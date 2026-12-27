@@ -42,8 +42,8 @@ jobs:
                - { runner: ubuntu-24.04-arm, target: linux-arm64, binary: omp-linux-arm64, smoke: native }
                - { runner: ubuntu-24.04, target: linux-musl-x64, binary: omp-linux-musl-x64, smoke: alpine }
                - { runner: ubuntu-24.04-arm, target: linux-musl-arm64, binary: omp-linux-musl-arm64, smoke: alpine }
-               - { runner: macos-15, target: darwin-arm64, binary: omp-darwin-arm64, smoke: native }
-               - { runner: macos-15, target: darwin-x64, binary: omp-darwin-x64, smoke: cross }
+               - { runner: macos-26, target: darwin-arm64, binary: omp-darwin-arm64, smoke: native }
+               - { runner: macos-26, target: darwin-x64, binary: omp-darwin-x64, smoke: cross }
                - { runner: windows-2025, target: win32-x64, binary: omp-windows-x64.exe, smoke: aot, ext: '.exe' }
                - { runner: ubuntu-24.04, target: win32-arm64, binary: omp-windows-arm64.exe, smoke: cross }
       runs-on: ${{ matrix.runner }}
@@ -60,14 +60,39 @@ jobs:
               bun-version-file: .bun-version
          - run: bun install --frozen-lockfile
          - name: Install the matching published native addon
+           if: matrix.smoke != 'alpine'
            run: |
               version=$(bun -p 'require("./packages/natives/package.json").version')
-              target='${{ matrix.target }}'
-              addon=${target/-musl/}
-              name=pi_natives.$addon.node
-              archive=$(npm pack --ignore-scripts --silent "@oh-my-pi/pi-natives-$addon@$version")
+              name=pi_natives.${{ matrix.target }}.node
+              archive=$(npm pack --ignore-scripts --silent "@oh-my-pi/pi-natives-${{ matrix.target }}@$version")
               tar xzf "$archive" -C packages/natives/native --strip-components=1 "package/$name"
               test -s "packages/natives/native/$name"
+         # npm's Linux addons use glibc. Only the native dependency is reused from
+         # the pinned musl release; build and smoke-test the fork CLI separately.
+         - name: Extract the matching musl addon in an isolated Alpine container
+           if: matrix.smoke == 'alpine'
+           run: |
+              version=$(bun -p 'require("./packages/natives/package.json").version')
+              case "$version/${{ matrix.target }}" in
+                19.8.14/linux-musl-x64) hash=6f4db3744f008082cd5ca764257ce8521ae4222e7965c06137037d94a8630132 ;;
+                19.8.14/linux-musl-arm64) hash=2dddc70986f1a634011e77038e20aaafa9eaea995ab0bef88c57f743efef5960 ;;
+                *) echo 'Missing musl dependency checksum' >&2; exit 1 ;;
+              esac
+              dep="$RUNNER_TEMP/upstream-omp"
+              curl -fsSL --retry 3 -o "$dep" "https://github.com/can1357/oh-my-pi/releases/download/v$version/${{ matrix.binary }}"
+              echo "$hash  $dep" | sha256sum -c -
+              chmod +x "$dep"
+              docker build -t omp-alpine - <<'DOCKER'
+              FROM alpine:3.22
+              RUN apk add --no-cache libstdc++ libgcc
+              DOCKER
+              mkdir "$RUNNER_TEMP/addon"
+              docker run --network none --rm -v "$dep:/usr/local/bin/omp:ro" -v "$RUNNER_TEMP/addon:/out" omp-alpine sh -ec '
+                PI_NATIVES_DIR=/tmp/natives omp --smoke-test
+                cp /tmp/natives/*/embedded-*/pi_natives.linux-*.node /out/
+              '
+              target='${{ matrix.target }}'
+              cp "$RUNNER_TEMP/addon/pi_natives.${target/-musl/}.node" packages/natives/native/
          - name: Build standalone bytecode
            run: |
               bun run ci:release:build-binaries --targets ${{ matrix.target }}
@@ -84,8 +109,7 @@ jobs:
          - name: Smoke-test musl bytecode in Alpine
            if: matrix.smoke == 'alpine'
            run: |
-              docker run --rm -v "$PWD/packages/coding-agent/binaries/${{ matrix.binary }}:/usr/local/bin/omp:ro" alpine:3.22 sh -ec '
-                apk add --no-cache libstdc++ libgcc >/dev/null
+              docker run --network none --rm -v "$PWD/packages/coding-agent/binaries/${{ matrix.binary }}:/usr/local/bin/omp:ro" omp-alpine sh -ec '
                 omp --version --json
                 omp --smoke-test
               '
