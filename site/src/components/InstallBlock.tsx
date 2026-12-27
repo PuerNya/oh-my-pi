@@ -8,10 +8,20 @@ type Tab = {
 };
 
 const tabs: ReadonlyArray<Tab> = [
-	{ id: "curl", label: "curl", cmd: "curl -fsSL https://omp.sh/install | sh", hint: "macOS · Linux" },
+	{
+		id: "curl",
+		label: "curl",
+		cmd: "curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh",
+		hint: "macOS · Linux · gh",
+	},
 	{ id: "brew", label: "brew", cmd: "brew install can1357/tap/omp", hint: "macOS · Linux" },
-	{ id: "bun", label: "bun", cmd: "bun install -g @oh-my-pi/pi-coding-agent", hint: "recommended" },
-	{ id: "ps", label: "ps1", cmd: "irm https://omp.sh/install.ps1 | iex", hint: "Windows" },
+	{ id: "bun", label: "bun", cmd: "bun install -g @oh-my-pi/pi-coding-agent", hint: "upstream" },
+	{
+		id: "ps",
+		label: "ps1",
+		cmd: "irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1 | iex",
+		hint: "Windows · gh",
+	},
 	{ id: "mise", label: "mise", cmd: "mise use -g github:can1357/oh-my-pi", hint: "pinned versions" },
 ];
 

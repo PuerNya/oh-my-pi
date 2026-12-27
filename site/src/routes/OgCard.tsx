@@ -57,8 +57,8 @@ export function OgCard() {
 						<span aria-hidden className="terminal border-r hairline px-4 py-3.5 text-[16px] text-[var(--accent)]">
 							$
 						</span>
-						<code className="terminal whitespace-nowrap px-4 py-3.5 text-[16px] text-[var(--fg)]">
-							curl -fsSL https://omp.sh/install | sh
+						<code className="terminal whitespace-nowrap px-4 py-3.5 text-[13px] text-[var(--fg)]">
+							curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh
 						</code>
 					</div>
 					<div className="flex items-center gap-2.5 border hairline bg-[#09090b]/70 px-4 py-2.5 text-[var(--fg)]">

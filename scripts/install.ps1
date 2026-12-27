@@ -1,22 +1,17 @@
 # OMP Coding Agent Installer for Windows
-# Usage: irm https://omp.sh/install.ps1 | iex
-#
+# Usage: irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1 | iex
 # Or with options:
-#   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Source
-#   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Binary
-#   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Aot
-#   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Source -Ref v18.8.9
-#   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Source -Ref main
-#   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Binary -Ref v18.8.9
-#   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Uninstall
-#   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Purge
+#   $install = [scriptblock]::Create((irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1))
+#   & $install -Source
+#   & $install -Binary -Ref v<version>
+#   & $install -Aot
+#   & $install -Uninstall
+#   & $install -Purge
 #
-# The prebuilt binary is the default, since it updates itself with delta
-# patches; -Source installs the package via bun and is implied by a bare -Ref.
+# The prebuilt binary is the default. A bare -Ref implies -Source.
 # -Ref takes any tag/commit/branch with -Source; binary installs take a release
-# tag (v<version>). Prebuilt binaries come from the build service
-# ($env:PI_BUILD_URL, default https://build.stencil.so) and are checked against
-# the sha256 in the release's signed manifest (its signature verified) before install.
+# tag (v<version>). gh verifies the provenance of the fork's GitHub Release
+# checksums against the release commit before the binary is installed.
 #
 # Binary installs preserve detected AOT mode. -Aot requests conversion even
 # for a fresh installation, and takes a release tag when used with -Ref.
@@ -38,19 +33,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Fail fast on hosts older than Windows PowerShell 5.1: cmdlets used below
-# (e.g. Invoke-WebRequest -TimeoutSec) are missing or unreliable there and
-# fail with cryptic errors halfway through the install. Anything newer,
-# including PowerShell 7+, passes this check.
 if ($PSVersionTable.PSVersion -lt [version]"5.1") {
     throw "Windows PowerShell 5.1 or newer is required (found $($PSVersionTable.PSVersion)). Install PowerShell 7 from https://aka.ms/powershell and re-run the installer."
 }
 
-$Repo = "can1357/oh-my-pi"
+$Repo = "PuerNya/oh-my-pi"
+$SourceRef = "feat/omp-aot"
 $Package = "@oh-my-pi/pi-coding-agent"
 $InstallDir = if ($env:PI_INSTALL_DIR) { $env:PI_INSTALL_DIR } else { "$env:LOCALAPPDATA\omp" }
 $ExplorerClasses = "HKEY_CURRENT_USER\Software\Classes"
-$BuildUrl = if ($env:PI_BUILD_URL) { $env:PI_BUILD_URL.TrimEnd("/") } else { "https://build.stencil.so" }
 # Windows PowerShell 5.1 (.NET Framework) does not reliably resolve
 # [System.Runtime.InteropServices.RuntimeInformation] without an
 # assembly-qualified name, while PowerShell 7+ (Core) loads that type from a
@@ -76,8 +67,7 @@ $MinimumBunVersion = "1.4.4"
 # executable writes to stderr while $ErrorActionPreference is "Stop", regardless
 # of the process exit code. Tools like bun and git emit normal progress on
 # stderr, so run them with the preference relaxed to "Continue" and let callers
-# gate on $LASTEXITCODE. Global "Stop" stays in effect for the cmdlet-driven
-# operations (Invoke-WebRequest/Invoke-RestMethod) that depend on it.
+# gate on $LASTEXITCODE. Keep "Stop" for the installer's own cmdlets.
 function Invoke-Native {
     param([Parameter(Mandatory = $true)][scriptblock]$Command)
     $previous = $ErrorActionPreference
@@ -280,149 +270,42 @@ function Install-Bun {
 }
 
 function Install-ViaBun {
-    Write-Host "Installing via bun..."
-    if ($Ref) {
-        if (-not (Test-GitInstalled)) {
-            throw "git is required for -Ref when installing from source"
-        }
-
-        $tmpRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("omp-install-" + [System.Guid]::NewGuid().ToString("N"))
-        New-Item -ItemType Directory -Force -Path $tmpRoot | Out-Null
-
-        try {
-            $repoUrl = "https://github.com/$Repo.git"
-            Invoke-Native { git clone --depth 1 --branch $Ref $repoUrl $tmpRoot 2>&1 | Out-Null }
-            if ($LASTEXITCODE -ne 0) {
-                Invoke-Native { git clone $repoUrl $tmpRoot 2>&1 | Out-Null }
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Failed to clone $repoUrl"
-                }
-                Push-Location $tmpRoot
-                try {
-                    Invoke-Native { git checkout $Ref 2>&1 | Out-Null }
-                    if ($LASTEXITCODE -ne 0) {
-                        throw "Failed to checkout $Ref"
-                    }
-                } finally {
-                    Pop-Location
-                }
-            }
-
-            $packagePath = Join-Path $tmpRoot "packages\coding-agent"
-            if (-not (Test-Path $packagePath)) {
-                throw "Expected package at $packagePath"
-            }
-
-            Invoke-Native { bun install -g $packagePath }
-            if ($LASTEXITCODE -ne 0) {
-                throw "Failed to install from $packagePath via bun"
-            }
-        } finally {
-            Remove-Item -Recurse -Force $tmpRoot -ErrorAction SilentlyContinue
-        }
-    } else {
-        Invoke-Native { bun install -g $Package }
-        if ($LASTEXITCODE -ne 0) {
-            throw "Failed to install $Package via bun"
-        }
+    if (-not (Test-GitInstalled)) { throw "git is required to install $Repo from source" }
+    $revision = if ($Ref) { $Ref } else { $SourceRef }
+    # bun link needs the checkout after installation. Never reuse a user's working tree.
+    $bunRoot = if ($env:BUN_INSTALL) { $env:BUN_INSTALL } else { Join-Path $env:USERPROFILE '.bun' }
+    $checkout = Join-Path $bunRoot ("omp-sources\omp-" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $checkout -Force | Out-Null
+    Write-Host "Installing $Repo at $revision from $checkout"
+    $linking = $false
+    Push-Location -LiteralPath $checkout
+    try {
+        Invoke-Native { git init -q }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to initialize $checkout" }
+        Invoke-Native { git fetch --depth 1 -- "https://github.com/$Repo.git" $revision }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to fetch $revision from $Repo" }
+        Invoke-Native { git checkout --detach FETCH_HEAD }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to check out $revision" }
+        Invoke-Native { bun install --frozen-lockfile }
+        if ($LASTEXITCODE -ne 0) { throw 'Failed to install workspace dependencies' }
+        $native = Get-Content -Raw -LiteralPath 'packages\natives\package.json' | ConvertFrom-Json
+        $arch = if ($BuildTarget -eq 'windows-arm64') { 'arm64' } else { 'x64' }
+        Invoke-Native { bun install --no-save --ignore-scripts "@oh-my-pi/pi-natives-win32-$arch@$($native.version)" }
+        if ($LASTEXITCODE -ne 0) { throw 'Failed to install the matching native addon' }
+        # A failed link may already point at the checkout.
+        $linking = $true
+        Invoke-Native { bun --cwd=packages/coding-agent link }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to link omp from $checkout" }
+    } finally {
+        Pop-Location
+        if (-not $linking) { [IO.Directory]::Delete($checkout, $true) }
     }
-
-    Write-Host ""
-    Write-Host "[OK] Installed omp via bun" -ForegroundColor Green
-
+    Write-Host "Installed omp from $checkout. Keep this directory while the link is in use."
     Configure-BashShell
-
-    Write-Host "Run 'omp' to get started!"
 }
 
-# Stencil Labs, Inc.'s release signing key (RSA modulus and exponent); the same
-# key omp pins (STENCIL_RELEASE_KEYS in packages/coding-agent/src/cli/build-manifest.ts).
-$StencilReleaseKeyModulus = "2TicY6aI2WCeyXRkWzQiGpiMU4R7kFR0bF2oj1zlZaG8zlftHHxmlAuJix+AUsalrkBKrJhmsjI3nr1c9aWbvVhDJsiSh7z9u3BEoiGjgqFOp9XwkcCjKeG8MkkoMlWXLEsAk0XqeI3U+7j1CU+0nKabtTHUM1yF/gh2MAOW1p/4Gi1JH+GaB+RR6u0WfxRDxvdNNlgeZ6GW/xGDn/9NeEzFcf6ZH40E4NYrlxDsQrxJvX3Q6pwA47MH1k0cbzOMWp5JK/UC6wDDPtZoCgkSKM3+qMdfOJS5J0CoALTRm4caW5iecqPB/CA+aTY+MM9iRGvcWbWndcUZnMr9Ux+1K94E5/tVkTnCsPUwaYHEpB2tsXjfqLldV4XTeEzI1RXt0xf7cgdmDOyvze49ub6QDpC9u9oPwOa+sAeydeYpBuFPC9PL53xMtmrsfYCTo0OgJJaDdNxM1tLPf4BPxGoQc6riTAkyoC9llu8ohDNiAp5oZsvM+cAk/3QK/ZsLUD97"
-$StencilReleaseKeyExponent = "AQAB"
-
-# Lowest version a latest install accepts, so a compromised build service cannot
-# hand fresh installs an older (validly signed) release. Set by hand to the first
-# release with a signed manifest when that release ships (a placeholder until
-# then: nothing older is signed); after that scripts/release.ts raises it to the
-# newest release of an earlier minor line whenever it cuts a stable one.
+# Minimum accepted stable version for an unpinned installation.
 $OmpVersionFloor = "19.7.1"
-
-# The body of $Uri, read into memory and refused once it exceeds $Limit bytes,
-# so a hostile server cannot stream an unbounded file before the signature check.
-function Get-CappedBytes {
-    param([string]$Uri, [int]$Limit)
-    $Request = [System.Net.WebRequest]::Create($Uri)
-    $Request.Timeout = 60000
-    $Response = $Request.GetResponse()
-    try {
-        $Stream = $Response.GetResponseStream()
-        $Body = New-Object System.IO.MemoryStream
-        $Chunk = New-Object byte[] 8192
-        while (($Read = $Stream.Read($Chunk, 0, $Chunk.Length)) -gt 0) {
-            $Body.Write($Chunk, 0, $Read)
-            if ($Body.Length -gt $Limit) { throw "$Uri is larger than $Limit bytes" }
-        }
-        return , $Body.ToArray()
-    } finally {
-        $Response.Close()
-    }
-}
-
-# The sha256 the signed manifest of omp $Version lists for $FileName on
-# $Target, after checking the manifest's signature against the pinned key.
-# A non-empty $Channel must match the manifest's. Throws on any mismatch.
-function Get-SignedSha256 {
-    param([string]$Version, [string]$FileName, [string]$Target, [string]$Channel)
-    $Base = "$BuildUrl/web/omp/$Version"
-    $Manifest = Get-CappedBytes -Uri "$Base/omp-build-manifest.txt" -Limit 65536
-    $Signature = Get-CappedBytes -Uri "$Base/omp-build-manifest.txt.sig" -Limit 1024
-
-    $Context = [System.Text.Encoding]::UTF8.GetBytes("stencil.build-manifest.v1`n")
-    $Message = New-Object byte[] ($Context.Length + $Manifest.Length)
-    [System.Array]::Copy($Context, 0, $Message, 0, $Context.Length)
-    [System.Array]::Copy($Manifest, 0, $Message, $Context.Length, $Manifest.Length)
-    $KeyParameters = New-Object System.Security.Cryptography.RSAParameters
-    $KeyParameters.Modulus = [System.Convert]::FromBase64String($StencilReleaseKeyModulus)
-    $KeyParameters.Exponent = [System.Convert]::FromBase64String($StencilReleaseKeyExponent)
-    $Rsa = [System.Security.Cryptography.RSA]::Create()
-    try {
-        $Rsa.ImportParameters($KeyParameters)
-        $Valid = $Rsa.VerifyData(
-            $Message,
-            $Signature,
-            [System.Security.Cryptography.HashAlgorithmName]::SHA256,
-            [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
-    } finally {
-        $Rsa.Dispose()
-    }
-    if (-not $Valid) { throw "The signed manifest of omp $Version does not verify with the release key" }
-
-    # One `key value...` line each, LF-terminated (packages/coding-agent/src/cli/build-manifest.ts);
-    # unknown keys are later additions and are skipped.
-    $Fields = @{}
-    $Sha256 = $null
-    foreach ($Line in [System.Text.Encoding]::ASCII.GetString($Manifest).Split("`n")) {
-        $Parts = $Line.Split(" ")
-        $Key = $Parts[0]
-        if ($Key -cin @("product", "version", "channel", "source")) {
-            if ($Fields.ContainsKey($Key)) { throw "The signed manifest of omp $Version has $Key twice" }
-            $Fields[$Key] = $Parts[1]
-        } elseif ($Key -ceq "file" -and $Parts.Count -eq 5 -and $Parts[3] -ceq $Target -and $Parts[4] -ceq $FileName) {
-            if ($Sha256) { throw "The signed manifest of omp $Version lists $FileName twice" }
-            $Sha256 = $Parts[1]
-        }
-    }
-    if ($Fields["product"] -cne "omp" -or $Fields["version"] -cne $Version) {
-        throw "The signed manifest is not for omp $Version"
-    }
-    if ($Channel -and $Fields["channel"] -cne $Channel) {
-        throw "The signed manifest of omp $Version is for the $($Fields["channel"]) channel, not $Channel"
-    }
-    if ("$Sha256" -cnotmatch '^[0-9a-f]{64}$') {
-        throw "The signed manifest of omp $Version lists no $FileName for $Target"
-    }
-    return $Sha256
-}
 
 function Get-OmpVersionOutput {
     param([string]$Path, [string]$Format)
@@ -556,63 +439,57 @@ function Install-VerifiedBinary {
 }
 
 function Install-Binary {
-    if ($Ref) {
-        if ($Ref -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') {
-            throw "Binary installs take a release tag (v<version>) for -Ref, got: $Ref`nFor branch/commit installs, use -Source with -Ref."
-        }
-        $RequestedVersion = $Matches[1]
-        Write-Host "Fetching omp $RequestedVersion..."
-        $ApiUrl = "$BuildUrl/api/products/omp/versions/$RequestedVersion/$BuildTarget"
-    } else {
-        Write-Host "Fetching latest release..."
-        $ApiUrl = "$BuildUrl/api/products/omp/latest/${BuildTarget}?channel=stable"
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+        throw "Install and authenticate GitHub CLI (gh) to verify $Repo releases, or use -Source"
     }
-    try {
-        $Answer = Invoke-RestMethod -Uri $ApiUrl -TimeoutSec 60
-    } catch {
-        throw "Failed to resolve an omp build for $BuildTarget from ${ApiUrl}: $_"
+    if ($Ref -and $Ref -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\z') {
+        throw "Binary installs take a release tag (v<version>), got: $Ref"
     }
-
-    $Version = "$($Answer.build.version)"
-    $BinaryName = "$($Answer.file.name)"
-    $DownloadUrl = $Answer.download
-    $ExpectedBinaryName = if ($BuildTarget -eq "windows-arm64") { "omp-windows-arm64.exe" } else { "omp-windows-x64.exe" }
-    if ($Version -cnotmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$' -or $BinaryName -cne $ExpectedBinaryName -or -not $DownloadUrl) {
-        throw "Unexpected answer from $ApiUrl"
+    $release = if ($Ref) { "tags/$Ref" } else { 'latest' }
+    $tag = Invoke-Native { gh api --hostname github.com "repos/$Repo/releases/$release" --jq 'select(.draft == false) | .tag_name' }
+    if ($LASTEXITCODE -ne 0 -or -not $tag) { throw "No accessible release ($release) in $Repo. Check gh auth status or use -Source." }
+    if ($tag -isnot [string] -or ($Ref -and $tag -cne $Ref) -or (-not $Ref -and $tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+\z')) {
+        throw "Unexpected release tag for $Repo $release`: $tag"
     }
-    if ($Ref -and $Version -cne $RequestedVersion) {
-        throw "$ApiUrl answered version $Version, not $RequestedVersion"
+    $Version = $tag.Substring(1)
+    if (-not $Ref -and [version]$Version -lt [version]$OmpVersionFloor) {
+        throw "Refusing $tag, older than the minimum $OmpVersionFloor"
     }
-    if (-not $Ref -and [version]($Version -replace '[-+].*$', '') -lt [version]$OmpVersionFloor) {
-        throw "$ApiUrl answered $Version, older than this installer accepts ($OmpVersionFloor); refusing it"
+    $commit = Invoke-Native { gh api --hostname github.com "repos/$Repo/commits/tags/$tag" --jq .sha }
+    if ($LASTEXITCODE -ne 0 -or $commit -isnot [string] -or $commit -cnotmatch '^[0-9a-f]{40}$') {
+        throw "Could not resolve $Repo $tag"
     }
-    # The build service is not trusted with the checksum: it comes from the
-    # release's signed manifest. Latest installs only accept a stable build.
-    $RequiredChannel = if ($Ref) { "" } else { "stable" }
-    try {
-        $ExpectedSha256 = Get-SignedSha256 -Version $Version -FileName $BinaryName -Target $BuildTarget -Channel $RequiredChannel
-    } catch {
-        throw "omp $Version has no valid release signature for $BinaryName ($BuildTarget); refusing to install it: $_"
-    }
-    Write-Host "Using version: $Version (signature verified)"
-
+    $BinaryName = if ($BuildTarget -eq 'windows-arm64') { 'omp-windows-arm64.exe' } else { 'omp-windows-x64.exe' }
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-
-    # Download next to the destination and move it into place only once the
-    # checksum matches, so a bad download never replaces a working omp.
-    Write-Host "Downloading $BinaryName..."
     $dir = (Get-Item -LiteralPath $InstallDir).FullName
-    $OutPath = Join-Path $dir "omp.exe"
-    $DownloadPath = Join-Path $dir ('.omp.download.' + [Guid]::NewGuid().ToString('N') + '.exe')
+    $OutPath = Join-Path $dir 'omp.exe'
+    $stage = Join-Path $dir ('.omp-install-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $stage | Out-Null
+    $sums = Join-Path $stage 'SHA256SUMS.txt'
+    $DownloadPath = Join-Path $stage $BinaryName
     try {
-        Invoke-WebRequest -Uri $DownloadUrl -OutFile $DownloadPath -TimeoutSec 900
+        Invoke-Native { gh release download $tag --repo "github.com/$Repo" --pattern SHA256SUMS.txt --output $sums }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to download SHA256SUMS.txt for $Repo $tag" }
+        Invoke-Native { gh attestation verify $sums --hostname github.com --repo $Repo --signer-workflow "$Repo/.github/workflows/ci.yml" --source-digest $commit }
+        if ($LASTEXITCODE -ne 0) { throw "Invalid checksum attestation for $Repo $tag" }
+        $name = [regex]::Escape($BinaryName)
+        $entries = @(Get-Content -LiteralPath $sums | Where-Object { $_ -cmatch "^\s*\S+\s+$name(\s|$)" })
+        if ($entries.Count -ne 1 -or $entries[0] -cnotmatch "^([a-f0-9]{64})  $name$") {
+            throw "Missing or ambiguous checksum for $BinaryName in $Repo $tag"
+        }
+        $ExpectedSha256 = $Matches[1]
+        Write-Host "Downloading $BinaryName from $Repo $tag..."
+        Invoke-Native { gh release download $tag --repo "github.com/$Repo" --pattern $BinaryName --output $DownloadPath }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to download $BinaryName for $Repo $tag" }
         $ActualSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $DownloadPath).Hash.ToLowerInvariant()
         if ($ActualSha256 -ne $ExpectedSha256) {
             throw "Checksum mismatch for ${BinaryName}: expected $ExpectedSha256, got $ActualSha256"
         }
         Install-VerifiedBinary -DownloadPath $DownloadPath -OutPath $OutPath -Version $Version -Sha256 $ExpectedSha256
     } finally {
-        Remove-Item -Force -LiteralPath $DownloadPath -ErrorAction SilentlyContinue
+        [IO.File]::Delete($DownloadPath)
+        [IO.File]::Delete($sums)
+        [IO.Directory]::Delete($stage)
     }
 
     Write-Host ""

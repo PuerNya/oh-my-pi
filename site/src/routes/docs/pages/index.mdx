@@ -9,16 +9,18 @@ omp is a terminal coding agent that runs directly inside your repository. Descri
 
 ## Install in one command
 
+Binary installs need an authenticated `gh` and a published fork release. See [Install & update](/docs/install) to install from source before the first release.
+
 On macOS or Linux:
 
 ```sh
-curl -fsSL https://omp.sh/install | sh
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-irm https://omp.sh/install.ps1 | iex
+irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1 | iex
 ```
 
 Run `omp` inside a project folder to sign in, pick a default model, and start your first session. See [Install & update](/docs/install) for Homebrew, Bun, Nix, mise, and updating, or follow the [Quickstart](/docs/quickstart) for a guided first task.

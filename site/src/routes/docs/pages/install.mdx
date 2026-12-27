@@ -5,14 +5,14 @@ title: Install & update
 lede: Install omp on macOS, Linux, or Windows, keep it updated, and remove it cleanly.
 ---
 
-omp ships as a standalone prebuilt binary and through Homebrew, Bun, Nix, and mise. The standalone binary is the default install method because it verifies downloads with SHA-256 checksums and updates itself with binary delta patches.
+The scripts below install [PuerNya/oh-my-pi](https://github.com/PuerNya/oh-my-pi). Binary installs need a published [fork release](https://github.com/PuerNya/oh-my-pi/releases) and an authenticated GitHub CLI (`gh`). Until the first release, use the source instructions below. The scripts do not fall back to an upstream build.
 
 ## Supported platforms
 
 - **macOS:** Apple Silicon (`arm64`) and Intel (`x86_64`)
 - **Linux:** `x86_64` and `arm64`, both glibc and musl (Alpine)
 - **Windows:** `x86_64` and `arm64`, with Windows PowerShell 5.1 or PowerShell 7+
-- **Bun / source installs:** require Bun 1.4.4 or newer
+- **Source installs:** require Git, Bun 1.4.4 or newer, and a matching published native addon for your platform
 
 **Note:** On Alpine Linux or other musl distributions, the prebuilt musl binary links `libstdc++` and `libgcc` dynamically. Install them before running omp: `apk add libstdc++ libgcc`.
 
@@ -23,54 +23,54 @@ omp ships as a standalone prebuilt binary and through Homebrew, Bun, Nix, and mi
 On macOS or Linux:
 
 ```sh
-curl -fsSL https://omp.sh/install | sh
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-irm https://omp.sh/install.ps1 | iex
+irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1 | iex
 ```
 
 The installer places `omp` in `~/.local/bin/omp` on macOS and Linux (or `%LOCALAPPDATA%\omp\omp.exe` on Windows and adds it to your user `PATH`). Set `PI_INSTALL_DIR` to install into a different directory.
 
-The installer only installs a release whose build manifest is signed by Stencil's release key, and checks the binary against it; on macOS and Linux that check needs `openssl`.
+The installer verifies the GitHub attestation for `SHA256SUMS.txt` against the fork's release workflow and the tagged commit, then checks the downloaded binary's SHA-256.
 
 The installer preserves AOT mode when the existing `omp` at the destination reports it. Otherwise it installs bytecode by default. To request AOT without probing the old installation, even on a fresh install:
 
 ```sh
-curl -fsSL https://omp.sh/install | sh -s -- --aot
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh -s -- --aot
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Aot
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1))) -Aot
 ```
 
 AOT requires a release that supports `convert-aot`. The installer checks for support before replacement, then runs the command once on the installed binary. `omp` keeps its name and the bytecode version remains beside it as `omp-bytecode`. An explicit AOT install moves any previous `omp-bytecode` to a separate directory and prints its path. Use `omp --version --json` to check `buildMode` and `canConvertAot`. You can combine `--aot` with `--ref` for a release tag, but not with `--source`. Source installs never check the old binary or convert it.
 
-To pin a specific release tag (19.4.11 or later: earlier releases have no signed manifest):
+To pin a specific release, replace `vX.Y.Z` with a published fork tag:
 
 ```sh
 # macOS / Linux
-curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.4.11
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh -s -- --binary --ref vX.Y.Z
 ```
 
 ```powershell
 # Windows (PowerShell)
-& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Binary -Ref v19.4.11
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1))) -Binary -Ref vX.Y.Z
 ```
 
-To install from source via Bun instead (installing Bun if needed, and allowing branch or commit refs):
+To install from source, use Git and Bun (the installer installs Bun if needed). The default ref is `feat/omp-aot`; pass `--ref` or `-Ref` to choose a branch, tag, or full commit SHA. Bun links the checkout under `$BUN_INSTALL/omp-sources` (default `~/.bun/omp-sources`). Keep the active checkout; uninstalling leaves the source files in place.
 
 ```sh
-curl -fsSL https://omp.sh/install | sh -s -- --source
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh -s -- --source
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Source
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1))) -Source
 ```
 
-### Package managers
+### Package managers (upstream builds)
 
 **Homebrew (macOS and Linux):**
 
@@ -160,7 +160,9 @@ Add `--check` (or `--json`) to inspect dependency status without installing.
 
 ## Update omp
 
-Run `omp update` to check for and install the latest release:
+To stay on this fork, rerun its installer and leave automatic updates off. The built-in updater and update settings below still target upstream releases.
+
+Run `omp update` to check for and install the latest upstream release:
 
 ```sh
 omp update
@@ -194,11 +196,11 @@ Configure update behavior in `/settings` under **Startup & Updates** or in `~/.o
 Run the installer script with `--uninstall` (macOS/Linux) or `-Uninstall` (Windows):
 
 ```sh
-curl -fsSL https://omp.sh/install | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh -s -- --uninstall
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1))) -Uninstall
 ```
 
 The uninstaller removes the standalone binary (`~/.local/bin/omp` or `$PI_INSTALL_DIR/omp`; on Windows `%LOCALAPPDATA%\omp\omp.exe` and the user `PATH` entry added by the installer) as well as any global Bun or npm install of `@oh-my-pi/pi-coding-agent`. If you installed via Homebrew, run `brew uninstall omp`.

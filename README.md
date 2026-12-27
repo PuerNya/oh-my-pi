@@ -41,10 +41,12 @@ The most capable agent surface that ships. Continuously tuned by real-world use 
 **macOS · Linux**
 
 ```sh
-curl -fsSL https://omp.sh/install | sh
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh
 ```
 
-The install scripts fetch the prebuilt binary from `build.stencil.so` and check its SHA-256 before installing it; pass `--source` (PowerShell: `-Source`) to install the package with bun instead. Pin a release with `curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v<version>` (PowerShell: `-Binary -Ref v<version>`).
+The scripts require an authenticated GitHub CLI (`gh`) to verify the provenance of `SHA256SUMS.txt` and the binary's SHA-256 from [PuerNya/oh-my-pi releases](https://github.com/PuerNya/oh-my-pi/releases). Pin a published tag with `sh -s -- --binary --ref v<version>` (PowerShell: `-Binary -Ref v<version>`). Until the first release, use `sh -s -- --source` instead of `sh` (PowerShell: `-Source`). This links a Git checkout of `feat/omp-aot` with Bun. No upstream binary is substituted.
+
+To stay on the fork, rerun its installer instead of `omp update` and leave automatic updates off. The package-manager commands below install upstream builds.
 
 > **Alpine / musl:** the prebuilt musl binary links `libstdc++`/`libgcc` dynamically, which stock Alpine does not ship. Install them first: `apk add libstdc++ libgcc`.
 
@@ -54,7 +56,7 @@ The install scripts fetch the prebuilt binary from `build.stencil.so` and check 
 brew install can1357/tap/omp
 ```
 
-**Bun (recommended)**
+**Bun (upstream)**
 
 ```sh
 bun install -g @oh-my-pi/pi-coding-agent
@@ -94,7 +96,7 @@ Both the release and source flakes expose `packages.<system>.omp`, `overlays.def
 **Windows (PowerShell)**
 
 ```powershell
-irm https://omp.sh/install.ps1 | iex
+irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1 | iex
 ```
 
 The PowerShell installer adds **Open with OMP** to File Explorer for your account. Right-click a folder or the empty space inside it to start `omp` there. On Windows 11, look under **Show more options**. Uninstalling removes the menu entries.
@@ -112,11 +114,11 @@ The standalone installer preserves a detected AOT build at the destination. Pass
 ### Uninstall
 
 ```sh
-curl -fsSL https://omp.sh/install | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh -s -- --uninstall
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1))) -Uninstall
 ```
 
 The uninstaller removes what the install scripts installed: the standalone binary (`~/.local/bin/omp`, or `$PI_INSTALL_DIR/omp`; on Windows `%LOCALAPPDATA%\omp\omp.exe` and the user `PATH` entry the installer added) or the bun global package. It also removes an npm global install of `@oh-my-pi/pi-coding-agent`. For a Homebrew install it prints `brew uninstall omp` for you to run.

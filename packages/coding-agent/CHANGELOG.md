@@ -9,6 +9,10 @@
 - `omp --version --verbose` shows the build mode. Use `omp --version --json` for machine-readable version, platform, and AOT conversion support.
 - The standalone installers preserve detected AOT builds. Pass `--aot` (PowerShell: `-Aot`) to request AOT on any binary install, including a fresh one.
 
+### Changed
+
+- The fork installers use `PuerNya/oh-my-pi` for source and binary installs. Binary installs require an authenticated GitHub CLI to verify release provenance.
+
 ## [19.8.14] - 2026-12-24
 
 ### Added
