@@ -36,6 +36,18 @@ The installer places `omp` in `~/.local/bin/omp` on macOS and Linux (or `%LOCALA
 
 The installer only installs a release whose build manifest is signed by Stencil's release key, and checks the binary against it; on macOS and Linux that check needs `openssl`.
 
+The installer preserves AOT mode when the existing `omp` at the destination reports it. Otherwise it installs bytecode by default. To request AOT without probing the old installation, even on a fresh install:
+
+```sh
+curl -fsSL https://omp.sh/install | sh -s -- --aot
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Aot
+```
+
+AOT requires a release that supports `convert-aot`. The installer checks for support before replacement, then runs the command once on the installed binary. `omp` keeps its name and the bytecode version remains beside it as `omp-bytecode`. An explicit AOT install moves any previous `omp-bytecode` to a separate directory and prints its path. Use `omp --version --json` to check `buildMode` and `canConvertAot`. You can combine `--aot` with `--ref` for a release tag, but not with `--source`. Source installs never check the old binary or convert it.
+
 To pin a specific release tag (19.4.11 or later: earlier releases have no signed manifest):
 
 ```sh

@@ -4,6 +4,7 @@
 # Or with options:
 #   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Source
 #   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Binary
+#   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Aot
 #   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Source -Ref v18.8.9
 #   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Source -Ref main
 #   & ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Binary -Ref v18.8.9
@@ -17,8 +18,11 @@
 # ($env:PI_BUILD_URL, default https://build.stencil.so) and are checked against
 # the sha256 in the release's signed manifest (its signature verified) before install.
 #
-# -Uninstall removes omp: the binary this script installs (and the user PATH
-# entry it added), or the bun/npm global package. It keeps omp's state
+# Binary installs preserve detected AOT mode. -Aot requests conversion even
+# for a fresh installation, and takes a release tag when used with -Ref.
+# Both install modes add "Open with OMP" to File Explorer for the current user.
+# -Uninstall removes the menu and omp: the binary this script installs (and the
+# user PATH entry it added), or the bun/npm global package. It keeps omp's state
 # directory (%USERPROFILE%\.omp, or $env:PI_CONFIG_DIR under the profile)
 # unless you confirm at the prompt; -Purge uninstalls and deletes that state
 # without asking.
@@ -28,7 +32,8 @@ param(
     [switch]$Binary,
     [string]$Ref,
     [switch]$Uninstall,
-    [switch]$Purge
+    [switch]$Purge,
+    [switch]$Aot
 )
 
 $ErrorActionPreference = "Stop"
@@ -419,6 +424,137 @@ function Get-SignedSha256 {
     return $Sha256
 }
 
+function Get-OmpVersionOutput {
+    param([string]$Path, [string]$Format)
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $Path
+    $start.Arguments = "--version $Format"
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $process.StandardInput.Close()
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $null = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(10000)) {
+            $process.Kill()
+            $null = $process.WaitForExit(5000)
+            return
+        }
+        if ($process.ExitCode -eq 0 -and $stdout.Wait(1000)) { return $stdout.Result.Trim() }
+    } finally {
+        $process.Dispose()
+    }
+}
+
+# Probe the actual destination, never an unrelated omp on PATH. Old versions may
+# accept --json but still print the plain version and exit successfully.
+function Get-OmpBuildInfo {
+    param([string]$Path)
+    try {
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+        $file = Get-Item -LiteralPath $Path -Force
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { return }
+        $report = Get-OmpVersionOutput $file.FullName '--json'
+        if ($report -cmatch '^omp/(\d+\.\d+\.\d+(?:-[\w.-]+)?)$') {
+            $legacyVersion = $Matches[1]
+            $verbose = Get-OmpVersionOutput $file.FullName '--verbose'
+            if ($verbose -ceq "omp/$legacyVersion (AOT)") {
+                return @{ version = $legacyVersion; buildMode = 'aot' }
+            }
+            if ($verbose -ceq "omp/$legacyVersion (Bytecode)") {
+                return @{ version = $legacyVersion; buildMode = 'bytecode' }
+            }
+            return
+        }
+        if (-not $report -or $report[0] -ne '{') { return }
+        $info = $report | ConvertFrom-Json -ErrorAction Stop
+        if ($info.name -is [string] -and $info.name -ceq 'omp' -and
+            $info.version -is [string] -and $info.version -cmatch '^\d+\.\d+\.\d+(?:-[\w.-]+)?$' -and
+            $info.buildMode -is [string]) { return $info }
+    } catch {
+        # A broken or older launcher must not prevent a regular binary repair.
+        return
+    }
+}
+
+function Install-VerifiedBinary {
+    param([string]$DownloadPath, [string]$OutPath, [string]$Version, [string]$Sha256)
+    $previous = if (-not $Aot) { Get-OmpBuildInfo $OutPath }
+    if (-not $Aot -and (-not $previous -or $previous.buildMode -cne 'aot')) {
+        Move-Item -Force -LiteralPath $DownloadPath -Destination $OutPath
+        return
+    }
+
+    # Never send an unknown command to an older CLI: it could treat it as a prompt.
+    $next = Get-OmpBuildInfo $DownloadPath
+    if (-not $next -or $next.version -cne $Version -or $next.buildMode -cne 'bytecode' -or
+        $next.canConvertAot -isnot [bool] -or -not $next.canConvertAot) {
+        throw "omp $Version does not report support for convert-aot; installation unchanged."
+    }
+    $dir = Split-Path -Parent $OutPath
+    $bytecode = Join-Path $dir 'omp-bytecode.exe'
+    $hasBytecode = Test-Path -LiteralPath $bytecode
+    if ($hasBytecode -and -not $Aot) {
+        $companion = Get-OmpBuildInfo $bytecode
+        if (-not $companion -or $companion.buildMode -cne 'bytecode' -or $companion.version -cne $previous.version) {
+            throw "Refusing to replace an unrelated $bytecode. Move it aside and retry."
+        }
+    }
+
+    # The converter needs a vacant omp-bytecode.exe. Keep both originals on
+    # this volume until the converted launcher has reported the expected mode.
+    $saved = Join-Path $dir ('.omp-previous-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $saved -ErrorAction Stop | Out-Null
+    $oldExe = Join-Path $saved 'omp.exe'
+    $oldBytecode = Join-Path $saved 'omp-bytecode.exe'
+    $installed = $false
+    try {
+        if ([IO.File]::Exists($OutPath)) { [IO.File]::Move($OutPath, $oldExe) }
+        if ($hasBytecode) { [IO.File]::Move($bytecode, $oldBytecode) }
+        [IO.File]::Move($DownloadPath, $OutPath)
+        $installed = $true
+        Write-Host 'Converting the installed binary to AOT...'
+        Invoke-Native { & $OutPath convert-aot | Out-Host }
+        if ($LASTEXITCODE -ne 0) { throw "convert-aot exited with code $LASTEXITCODE" }
+        $actual = Get-OmpBuildInfo $OutPath
+        if (-not $actual -or $actual.version -cne $Version -or $actual.buildMode -cne 'aot' -or
+            -not [IO.File]::Exists($bytecode)) {
+            throw "Expected an AOT build of omp $Version after conversion"
+        }
+    } catch {
+        $reason = $_
+        try {
+            if ($installed -and [IO.File]::Exists($OutPath)) { [IO.File]::Move($OutPath, $DownloadPath) }
+            if ([IO.File]::Exists($oldExe)) { [IO.File]::Move($oldExe, $OutPath) }
+            # Conversion may have published the pair before the final probe failed.
+            if ($installed -and [IO.File]::Exists($bytecode) -and
+                (Get-FileHash -Algorithm SHA256 -LiteralPath $bytecode).Hash -eq $Sha256) {
+                [IO.File]::Delete($bytecode)
+            }
+            if ([IO.File]::Exists($oldBytecode)) { [IO.File]::Move($oldBytecode, $bytecode) }
+            [IO.Directory]::Delete($saved)
+        } catch {
+            throw "AOT installation failed: $reason. Recovery incomplete; check $saved and ${dir}: $_"
+        }
+        throw "AOT installation failed; rolled back the installation: $reason"
+    }
+    try {
+        [IO.File]::Delete($oldExe)
+        # Explicit -Aot skips probing the old pair; never discard an unidentified sibling.
+        if ($hasBytecode -and $Aot) {
+            Write-Host "Previous bytecode file kept at $oldBytecode"
+        } else {
+            if ($hasBytecode) { [IO.File]::Delete($oldBytecode) }
+            [IO.Directory]::Delete($saved)
+        }
+    } catch {
+        Write-Host "[WARN] Previous binaries remain in ${saved}: $_" -ForegroundColor Yellow
+    }
+}
+
 function Install-Binary {
     if ($Ref) {
         if ($Ref -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$') {
@@ -465,15 +601,16 @@ function Install-Binary {
     # Download next to the destination and move it into place only once the
     # checksum matches, so a bad download never replaces a working omp.
     Write-Host "Downloading $BinaryName..."
-    $OutPath = Join-Path $InstallDir "omp.exe"
-    $DownloadPath = Join-Path $InstallDir ".omp.download.exe"
+    $dir = (Get-Item -LiteralPath $InstallDir).FullName
+    $OutPath = Join-Path $dir "omp.exe"
+    $DownloadPath = Join-Path $dir ('.omp.download.' + [Guid]::NewGuid().ToString('N') + '.exe')
     try {
         Invoke-WebRequest -Uri $DownloadUrl -OutFile $DownloadPath -TimeoutSec 900
         $ActualSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $DownloadPath).Hash.ToLowerInvariant()
         if ($ActualSha256 -ne $ExpectedSha256) {
             throw "Checksum mismatch for ${BinaryName}: expected $ExpectedSha256, got $ActualSha256"
         }
-        Move-Item -Force -LiteralPath $DownloadPath -Destination $OutPath
+        Install-VerifiedBinary -DownloadPath $DownloadPath -OutPath $OutPath -Version $Version -Sha256 $ExpectedSha256
     } finally {
         Remove-Item -Force -LiteralPath $DownloadPath -ErrorAction SilentlyContinue
     }
@@ -527,7 +664,7 @@ function Remove-UpdateLeftovers {
     }
     $pattern = '^' + [regex]::Escape((Split-Path -Leaf $Path)) + '\.(?:\d+(?:\.\d+)*\.(?:bak|new|patch)|bak|new)$'
     Get-ChildItem -LiteralPath $dir -Force |
-        Where-Object { $_.Name -match $pattern -or $_.Name -eq ".omp.download.exe" } |
+        Where-Object { $_.Name -match $pattern -or $_.Name -match '^\.omp\.download(?:\.[a-f0-9]{32})?\.exe$' } |
         ForEach-Object { Remove-OmpPath $_.FullName }
 }
 
@@ -689,9 +826,12 @@ function Uninstall-Omp {
     Remove-OmpState
 }
 
+if ($Source -and $Aot) {
+    throw "-Source and -Aot are mutually exclusive"
+}
 if ($Uninstall -or $Purge) {
-    if ($Source -or $Binary -or $Ref) {
-        throw "-Uninstall and -Purge do not combine with -Source, -Binary or -Ref"
+    if ($Source -or $Binary -or $Aot -or $Ref) {
+        throw "-Uninstall and -Purge do not combine with -Source, -Binary, -Aot or -Ref"
     }
     Uninstall-Omp
     return
@@ -699,7 +839,7 @@ if ($Uninstall -or $Purge) {
 
 # Main logic. A ref can name a branch or commit, which only a source install
 # can build, so a bare -Ref selects source.
-if ($Ref -and -not $Binary) {
+if ($Ref -and -not $Binary -and -not $Aot) {
     $Source = $true
 }
 

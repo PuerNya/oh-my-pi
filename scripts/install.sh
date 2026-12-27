@@ -9,6 +9,7 @@ set -e
 # Options:
 #   --source       Install via bun (installs bun if needed)
 #   --binary       Install the prebuilt binary (default)
+#   --aot          Convert the prebuilt binary to AOT, even on a fresh install
 #   --ref <ref>    Install specific tag/commit/branch (source mode); binary
 #                  mode takes a release tag (v<version>)
 #   -r <ref>       Shorthand for --ref
@@ -33,12 +34,20 @@ MIN_BUN_VERSION="1.4.4"
 
 # Parse arguments
 MODE=""
+AOT=""
+SOURCE=""
 REF=""
 UNINSTALL=""
 PURGE=""
 while [ $# -gt 0 ]; do
     case "$1" in
+        --aot)
+            AOT=1
+            MODE="binary"
+            shift
+            ;;
         --source)
+            SOURCE=1
             MODE="source"
             shift
             ;;
@@ -88,8 +97,12 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+if [ -n "$AOT" ] && [ -n "$SOURCE" ]; then
+    echo "--source and --aot are mutually exclusive" >&2
+    exit 1
+fi
 if [ -n "$UNINSTALL" ] && { [ -n "$MODE" ] || [ -n "$REF" ]; }; then
-    echo "--uninstall and --purge do not combine with --source, --binary or --ref"
+    echo "--uninstall and --purge do not combine with --source, --binary, --aot or --ref"
     exit 1
 fi
 
@@ -343,6 +356,133 @@ sha256_of() {
     fi
 }
 
+omp_version_output() {
+    if command -v timeout >/dev/null 2>&1; then
+        timeout 10 "$1" --version "$2" </dev/null 2>/dev/null
+    else
+        "$1" --version "$2" </dev/null 2>/dev/null
+    fi
+}
+
+# Probe only the launcher being replaced. Older CLIs ignore --json and return
+# the plain version; accept their verbose mode only for that exact version.
+omp_build_info() {
+    [ -f "$1" ] && [ -x "$1" ] && [ ! -L "$1" ] || return 1
+    report=$(omp_version_output "$1" --json) || return 1
+    case "$report" in
+        *'
+'*) return 1 ;;
+        omp/*)
+            printf '%s\n' "$report" | grep -Eq '^omp/[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || return 1
+            verbose=$(omp_version_output "$1" --verbose) || return 1
+            case "$verbose" in
+                "$report (AOT)") echo "aot/${report#omp/}" ;;
+                "$report (Bytecode)") echo "bytecode/${report#omp/}" ;;
+                *) return 1 ;;
+            esac
+            ;;
+        *)
+            # The version protocol is a single flat object of strings and booleans.
+            # Reject partial or nested output without requiring jq for installation.
+            printf '%s\n' "$report" | awk -F, '
+                NR != 1 || $0 !~ /^[[:space:]]*\{.*\}[[:space:]]*$/ { bad=1; exit }
+                {
+                    sub(/^[[:space:]]*\{/, ""); sub(/\}[[:space:]]*$/, "")
+                    for (i=1; i<=NF; i++) {
+                        if ($i !~ /^[[:space:]]*"[a-zA-Z]+"[[:space:]]*:[[:space:]]*("[a-zA-Z0-9_.+-]+"|true|false)[[:space:]]*$/) { bad=1; exit }
+                        gsub(/[[:space:]]/, "", $i)
+                        split($i, pair, ":")
+                        gsub(/"/, "", pair[1])
+                        if (pair[1] in info) { bad=1; exit }
+                        info[pair[1]]=pair[2]
+                    }
+                }
+                END {
+                    v=info["version"]; mode=info["buildMode"]
+                    if (bad || info["name"] != "\"omp\"" || v !~ /^"[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?"$/) exit 1
+                    if (mode != "\"aot\"" && mode != "\"bytecode\"") exit 1
+                    gsub(/"/, "", v); gsub(/"/, "", mode)
+                    print mode "/" v (mode == "bytecode" && info["canConvertAot"] == "true" ? "/convert" : "")
+                }'
+            ;;
+    esac
+}
+
+install_verified_binary() {
+    launcher="$INSTALL_DIR/omp"
+    if [ -z "$AOT" ]; then
+        previous=$(omp_build_info "$launcher" || :)
+        case "$previous" in
+            aot/*) ;;
+            *) mv -f "$DOWNLOAD_PATH" "$launcher"; return ;;
+        esac
+    fi
+
+    # An older release may interpret an unknown subcommand as a prompt.
+    if [ "$(omp_build_info "$DOWNLOAD_PATH" || :)" != "bytecode/$VERSION/convert" ]; then
+        echo "omp $VERSION does not report support for convert-aot; installation unchanged." >&2
+        exit 1
+    fi
+    bytecode="$INSTALL_DIR/omp-bytecode"
+    had_bytecode=""
+    if path_exists "$bytecode"; then
+        had_bytecode=1
+        if [ -d "$bytecode" ]; then
+            echo "Refusing to replace a directory at $bytecode" >&2
+            exit 1
+        fi
+        if [ -z "$AOT" ]; then
+            companion=$(omp_build_info "$bytecode" || :)
+            if [ "${companion%/convert}" != "bytecode/${previous#aot/}" ]; then
+                echo "Refusing to replace an unrelated $bytecode. Move it aside and retry." >&2
+                exit 1
+            fi
+        fi
+    fi
+
+    # Keep the old pair on the same file system until conversion is verified.
+    saved=$(mktemp -d "$INSTALL_DIR/.omp-previous-XXXXXXXX")
+    if path_exists "$launcher" && { [ -d "$launcher" ] || ! mv "$launcher" "$saved/omp"; }; then
+        rmdir "$saved"
+        exit 1
+    fi
+    if [ -n "$had_bytecode" ] && ! mv "$bytecode" "$saved/omp-bytecode"; then
+        if path_exists "$saved/omp"; then mv "$saved/omp" "$launcher"; fi
+        rmdir "$saved"
+        exit 1
+    fi
+    echo 'Converting the installed binary to AOT...'
+    if mv "$DOWNLOAD_PATH" "$launcher" && "$launcher" convert-aot </dev/null &&
+        [ -f "$bytecode" ] && [ "$(omp_build_info "$launcher" || :)" = "aot/$VERSION" ]; then
+        rm -f "$saved/omp"
+        if [ -n "$AOT" ] && [ -n "$had_bytecode" ]; then
+            echo "Previous bytecode file kept at $saved/omp-bytecode"
+        else
+            rm -f "$saved/omp-bytecode"
+            rmdir "$saved"
+        fi
+        return
+    fi
+    echo "AOT installation failed; rolling back from $saved" >&2
+    if path_exists "$saved/omp"; then
+        mv -f "$saved/omp" "$launcher"
+    elif ! path_exists "$DOWNLOAD_PATH"; then
+        rm -f "$launcher"
+    fi
+    if [ -f "$bytecode" ] && [ ! -L "$bytecode" ] && [ "$(sha256_of "$bytecode")" = "$EXPECTED_SHA256" ]; then
+        rm -f "$bytecode"
+    fi
+    if path_exists "$saved/omp-bytecode"; then
+        if path_exists "$bytecode"; then
+            echo "Recovery incomplete; previous bytecode retained at $saved/omp-bytecode" >&2
+            exit 1
+        fi
+        mv "$saved/omp-bytecode" "$bytecode"
+    fi
+    rmdir "$saved"
+    exit 1
+}
+
 # Install binary from the build service
 install_binary() {
     if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
@@ -444,7 +584,7 @@ install_binary() {
         exit 1
     fi
     chmod +x "$DOWNLOAD_PATH"
-    mv -f "$DOWNLOAD_PATH" "${INSTALL_DIR}/omp"
+    install_verified_binary
 
     # Verify the freshly installed binary can actually start before reporting
     # success. Bun's musl-target binaries link libstdc++/libgcc dynamically,

@@ -107,6 +107,8 @@ mise use -g github:can1357/oh-my-pi
 
 macOS · Linux · Windows · bun ≥ 1.4.4
 
+The standalone installer preserves a detected AOT build at the destination. Pass `--aot` (PowerShell: `-Aot`) to request AOT even on a fresh install. The installer runs `convert-aot` once on the new binary and keeps `omp-bytecode` beside it. Source installs cannot use this option. Check the current build with `omp --version --json`.
+
 ### Uninstall
 
 ```sh

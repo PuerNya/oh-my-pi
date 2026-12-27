@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- The Windows installer adds **Open with OMP** to the File Explorer context menu for folders and folder backgrounds.
+- `omp convert-aot` replaces the bytecode executable with a verified native build and keeps the original as `omp-bytecode` (`omp-bytecode.exe` on Windows). Use `--out` to write a separate file instead.
+- `omp --version --verbose` shows the build mode. Use `omp --version --json` for machine-readable version, platform, and AOT conversion support.
+- The standalone installers preserve detected AOT builds. Pass `--aot` (PowerShell: `-Aot`) to request AOT on any binary install, including a fresh one.
+
 ## [19.8.14] - 2026-12-24
 
 ### Added
