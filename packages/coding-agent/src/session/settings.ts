@@ -872,14 +872,28 @@ export const cfgRetryMaxRetries = register({
 		tab: "model",
 		group: "Retry & Fallback",
 		label: "Retry Attempts",
-		description: "Maximum retry attempts on API errors",
+		description:
+			"Zero repeats retry rounds when retriesBeforeFallback is positive; otherwise zero skips same-model retries.",
 		options: [
+			{ value: "0", label: "0 (repeat rounds if retriesBeforeFallback > 0)" },
 			{ value: "1", label: "1 retry" },
 			{ value: "2", label: "2 retries" },
 			{ value: "3", label: "3 retries" },
 			{ value: "5", label: "5 retries" },
 			{ value: "10", label: "10 retries" },
 		],
+	},
+});
+
+export const cfgRetryRetriesBeforeFallback = register({
+	id: "retry.retriesBeforeFallback",
+	type: "number",
+	default: 0,
+	validate: raw => {
+		if (raw === undefined || raw === null) return;
+		if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 0) {
+			throw new Error("retry.retriesBeforeFallback must be a non-negative safe integer");
+		}
 	},
 });
 
@@ -1067,6 +1081,7 @@ export const cfgRetryFallbackRevertPolicy = register({
 export const cfgRetry = combine({
 	enabled: cfgRetryEnabled,
 	maxRetries: cfgRetryMaxRetries,
+	retriesBeforeFallback: cfgRetryRetriesBeforeFallback,
 	baseDelayMs: cfgRetryBaseDelayMs,
 	maxDelayMs: cfgRetryMaxDelayMs,
 	waitForUsageReset: cfgRetryWaitForUsageReset,

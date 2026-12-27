@@ -219,8 +219,8 @@ export function createSettingsAwareStreamFn(
 			...streamOptions,
 			maxTokens,
 			estimatedPromptTokens,
-			// Turn recovery owns Stencil retries and fallback. Never start a fresh transport retry loop per turn retry.
-			maxHttpAttempts: streamOptions?.maxHttpAttempts ?? (model.provider === "stencil" ? 1 : undefined),
+			// One dispatch per attempt, even when session retries are disabled or the caller supplied a larger budget.
+			maxHttpAttempts: 1,
 			preferWebsockets: resolveWebsocketPreference(settings, model, streamOptions?.preferWebsockets),
 			deltaTunnel: streamOptions?.deltaTunnel ?? cfgProvidersDeltaTunnel.get(settings),
 			openrouterVariant: streamOptions?.openrouterVariant ?? openrouterVariant,

@@ -1,5 +1,6 @@
 import type { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import type { Model } from "@oh-my-pi/pi-ai";
+import * as AIError from "@oh-my-pi/pi-ai/error";
 import type { ModelRegistry } from "../config/model-registry";
 import { cfgModelRoles } from "../config/model-settings";
 import { formatModelSelectorValue, parseModelString } from "../config/model-selector";
@@ -378,6 +379,69 @@ export function validateRetryFallbackChains(
 /** Returns the configured fallback-primary restoration policy. */
 export function getRetryFallbackRevertPolicy(settings: Settings): RetryFallbackRevertPolicy {
 	return cfgRetryFallbackRevertPolicy.get(settings) === "never" ? "never" : "cooldown-expiry";
+}
+
+/** A positive per-model allowance makes zero an unlimited number of rounds, not zero attempts. */
+export function repeatsRetryRounds(retry: RetrySettings): boolean {
+	return retry.enabled && retry.maxRetries === 0 && retry.retriesBeforeFallback > 0;
+}
+
+export function isTransientRetry(id: number): boolean {
+	return (
+		AIError.is(id, AIError.Flag.Transient) &&
+		!AIError.is(id, AIError.Flag.UsageLimit) &&
+		!AIError.is(id, AIError.Flag.AccountPolicy) &&
+		AIError.retriable(id)
+	);
+}
+
+/** Whether this one-based same-model retry should precede a configured fallback. */
+export function shouldRetryBeforeFallback(retry: RetrySettings, id: number, attempt: number): boolean {
+	return (
+		attempt <= retry.retriesBeforeFallback &&
+		(attempt <= retry.maxRetries || repeatsRetryRounds(retry)) &&
+		isTransientRetry(id)
+	);
+}
+
+export interface RetryRound {
+	selector: string;
+	delayMs: number;
+}
+
+/** Only requests that can recover with time may re-enter a later pass. Keep their original order on ties. */
+export class RetryRounds {
+	readonly #routes = new Map<string, { selector: string; readyAt: number }>();
+	#round = 0;
+
+	get hasCandidates(): boolean {
+		return this.#routes.size > 0;
+	}
+
+	record(key: string, selector: string, waitMs: number | undefined, visited: Set<string>): void {
+		if (waitMs === undefined) {
+			this.#routes.delete(key);
+			visited.add(key);
+		} else {
+			this.#routes.set(key, { selector, readyAt: Date.now() + Math.ceil(waitMs) });
+		}
+	}
+
+	/** Release only temporary failures; permanent failures stay excluded for the entire request. */
+	next(retry: RetrySettings, visited: Set<string>, onlySelector?: string): RetryRound | undefined {
+		if (!this.#routes.size) return undefined;
+		const now = Date.now();
+		const backoff = calculateRetryBackoffDelayMs(retry.baseDelayMs > 0 ? retry.baseDelayMs : 500, ++this.#round);
+		const earliest = now + Math.ceil(retry.maxDelayMs > 0 ? Math.min(backoff, retry.maxDelayMs) : backoff);
+		let next: RetryRound | undefined;
+		for (const [key, route] of this.#routes) {
+			if (onlySelector && route.selector !== onlySelector) continue;
+			visited.delete(key);
+			const delayMs = Math.max(earliest, route.readyAt) - now;
+			if (!next || delayMs < next.delayMs) next = { selector: route.selector, delayMs };
+		}
+		return next;
+	}
 }
 
 /** Whether `retry.fallbackOn` lets a failure walk the fallback chain. */

@@ -94,6 +94,22 @@ async function withServer<T>(
 	}
 }
 
+it("does not restart a session request without a checkpoint on an incomplete stream", async () => {
+	let requests = 0;
+	const result = await withServer(
+		providerStream => {
+			requests++;
+			providerStream.once("data", () => {
+				providerStream.respond({ ":status": 200, "content-type": "application/connect+proto" });
+				providerStream.end();
+			});
+		},
+		model => streamCursor(model, context, { apiKey: "test-token", maxHttpAttempts: 1 }).result(),
+	);
+	expect(result.stopReason).toBe("error");
+	expect(requests).toBe(1);
+});
+
 it("resumes from the latest replay-safe checkpoint after an incomplete stream", async () => {
 	const requestIds: string[] = [];
 	const originalRequestIds: string[] = [];

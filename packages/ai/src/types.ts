@@ -723,8 +723,10 @@ export interface StreamOptions {
 	estimatedPromptTokens?: number;
 	signal?: AbortSignal;
 	/**
-	 * HTTP attempt budget for Chat Completions, Responses SSE and Anthropic Messages.
-	 * Set to one when the caller owns transient retries and model fallback.
+	 * HTTP attempt budget, including the first request. One delegates transient
+	 * failures and empty completions to the caller instead of replaying the
+	 * generation in the transport or provider. Protocol repairs and credential
+	 * changes are separate from retries of the same request.
 	 */
 	maxHttpAttempts?: number;
 	apiKey?: string;

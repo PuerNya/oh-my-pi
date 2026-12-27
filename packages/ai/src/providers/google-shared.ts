@@ -1390,7 +1390,8 @@ function streamGoogleGenAIOnce<T extends "google-generative-ai" | "google-vertex
 				if (
 					output.stopReason !== "stop" ||
 					hasMeaningfulGoogleContent(output) ||
-					options?.acceptEmptyResponse === true
+					options?.acceptEmptyResponse === true ||
+					options?.maxHttpAttempts === 1
 				) {
 					break;
 				}

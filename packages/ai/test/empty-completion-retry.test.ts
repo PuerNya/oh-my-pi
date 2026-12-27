@@ -224,6 +224,22 @@ describe("withReplaySafeStreamRetry", () => {
 		expect(result.content).toEqual(committed ? [{ type: "text", text: "partial" }] : hello);
 	});
 
+	it.each([
+		["empty", emptyAttempt, "stop"],
+		["failed", () => attempt(socketFailure()), "error"],
+	] as const)("returns the first %s generation when the session owns recovery", async (_, first, stopReason) => {
+		const run = retry(
+			n => (n === 1 ? first() : contentAttempt()),
+			{ ...emptyRetries, ...providerErrors },
+			{
+				maxHttpAttempts: 1,
+			},
+		);
+		expect((await run.stream.result()).stopReason).toBe(stopReason);
+		expect(run.attempts()).toBe(1);
+		expect(run.waits).toEqual([]);
+	});
+
 	it("settles the outer stream when the attempt factory throws synchronously", async () => {
 		const error = new Error("explicit prompt caching is unsupported");
 		const run = retry(() => {

@@ -445,7 +445,12 @@ describe("subagent runtime fallback on a real provider error", () => {
 	 * Spawns a real `pinned-worker` child whose role shares the `default` model. The primary
 	 * fails every request with a retryable error; `default`'s chain names a fallback that yields.
 	 */
-	async function runPinnedWorker(id: string, roleChain: string[] | undefined) {
+	async function runPinnedWorker(
+		id: string,
+		roleChain: string[] | undefined,
+		retriesBeforeFallback = 0,
+		maxRetries = 2,
+	) {
 		const authStorage = createInMemoryAuthStorage();
 		authStorage.keys.setRuntime("primary", "test-key");
 		authStorage.keys.setRuntime("fallback", "test-key");
@@ -489,7 +494,8 @@ describe("subagent runtime fallback on a real provider error", () => {
 					"task.agentIdleTtlMs": 0,
 					"compaction.enabled": false,
 					"retry.baseDelayMs": 1,
-					"retry.maxRetries": 2,
+					"retry.maxRetries": maxRetries,
+					"retry.retriesBeforeFallback": retriesBeforeFallback,
 					"todo.enabled": false,
 					"todo.reminders": false,
 					"advisor.enabled": false,
@@ -513,6 +519,20 @@ describe("subagent runtime fallback on a real provider error", () => {
 		expect(result.exitCode).not.toBe(0);
 		expect(result.resolvedModelIsFallback).toBeFalsy();
 		expect(result.error).toContain(OVERLOADED);
+	});
+
+	it("uses the child's same-model retry allowance before the inherited fallback", async () => {
+		const { result, primaryRequests } = await runPinnedWorker("RetryBeforeFallback", undefined, 2);
+		expect(primaryRequests).toBe(3);
+		expect(result.exitCode).toBe(0);
+		expect(result.resolvedModel).toBe(FALLBACK);
+	});
+
+	it("keeps the child's per-model allowance when retry rounds are unlimited", async () => {
+		const { result, primaryRequests } = await runPinnedWorker("UnlimitedRounds", undefined, 3, 0);
+		expect(primaryRequests).toBe(4);
+		expect(result.exitCode).toBe(0);
+		expect(result.resolvedModel).toBe(FALLBACK);
 	});
 
 	it("recovers on the inherited default fallback when the role has no chain", async () => {

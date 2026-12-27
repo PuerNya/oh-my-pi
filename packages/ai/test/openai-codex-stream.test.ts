@@ -1345,6 +1345,18 @@ describe("openai-codex streaming", () => {
 		expect(requests).toHaveLength(1);
 	});
 
+	it("leaves a truncated SSE stream for session recovery when limited to one attempt", async () => {
+		const fetchMock = captureFetch(() =>
+			sseResponse(toSse([{ type: "response.created", response: { id: "resp_cut", status: "in_progress" } }])),
+		);
+		const result = await runCodex(createSseTestModel(), createCodexTestContext(), {
+			fetch: fetchMock,
+			maxHttpAttempts: 1,
+		});
+		expect(fetchMock.requests).toHaveLength(1);
+		expect(result.stopReason).toBe("error");
+	});
+
 	it("retries a replay-safe SSE stream that ends before its terminal event", async () => {
 		vi.spyOn(scheduler, "wait").mockResolvedValue(undefined);
 		const fetchMock = captureFetch((_request, index) =>

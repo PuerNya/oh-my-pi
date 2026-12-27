@@ -27,9 +27,11 @@ Retry and compaction are checked from the same `agent_end` path, but they are in
 
 So: overload/rate/server/network-style failures use this retry policy; context-window overflow uses compaction recovery.
 
+Session, subagent and advisor requests use one transport attempt per generation. A transient HTTP error or pre-output stream failure returns to the caller without another provider replay, including when `retry.enabled` is off. For example, with `retry.maxRetries` and `retry.retriesBeforeFallback` both set to `10`, persistent HTTP 503 responses on a standard Responses route cost 11 requests before the next available model, not 11 batches of requests. Empty stops go to the session's empty-stop handler. Credential changes, protocol repairs, checkpoint resumes and retries performed by an upstream gateway are not retries of the same generation by the client.
+
 ### Responses request-body-read timeout exception
 
-An exact OpenAI Responses HTTP 408 whose error text says `Timed out reading request body` is special only when the provider recorded that the **actual submitted request** was a full replay, not a `previous_response_id` delta. The transport surfaces that full-replay case after the first response. Delta and unknown/legacy request shapes retain ordinary transport retry behavior: mutating history after a delta can force a larger full replay, so automatic local elision must not infer safety from the diagnostic alone. Before any full-replay recovery, the session preserves the normal replay-safety veto and retry budget, requires enabled compaction with `shake` in `compaction.methodOrder`, then performs one conservative, artifact-backed local `shake elide`. The one-shot marker is scoped to the logical prompt sequence and is cleared by any turn that produced output, so a long prompt that keeps making progress can recover a later timeout over its newly grown history while back-to-back timeouts still get exactly one changed request; prompt generation remains the cancellation/session-transition fence. A retry occurs only when that operation rewrote eligible history; disabled, no-progress, artifact-save failure, cancellation, an exhausted retry budget, or a second matching error terminates the turn without an unchanged replay.
+An exact OpenAI Responses HTTP 408 whose error text says `Timed out reading request body` is special only when the provider recorded that the **actual submitted request** was a full replay, not a `previous_response_id` delta. The transport surfaces that full-replay case after the first response. Delta and unknown/legacy request shapes follow ordinary session retry policy: mutating history after a delta can force a larger full replay, so automatic local elision must not infer safety from the diagnostic alone. Before any full-replay recovery, the session preserves the normal replay-safety veto and retry budget, requires enabled compaction with `shake` in `compaction.methodOrder`, then performs one conservative, artifact-backed local `shake elide`. The one-shot marker is scoped to the logical prompt sequence and is cleared by any turn that produced output, so a long prompt that keeps making progress can recover a later timeout over its newly grown history while back-to-back timeouts still get exactly one changed request; prompt generation remains the cancellation/session-transition fence. A retry occurs only when that operation rewrote eligible history; disabled, no-progress, artifact-save failure, cancellation, an exhausted retry budget, or a second matching error terminates the turn without an unchanged replay.
 
 Automatic request-body-timeout recovery elides only eligible tool-result text. It never rewrites assistant/user text, fenced/XML blocks, reasoning, images, or native Responses replay payloads; a session with no eligible tool result terminates rather than submitting another unchanged request.
 
@@ -105,7 +107,13 @@ Flow (`#handleRetryableError`):
 
 The retry promise resolves and clears whenever the chain ends.
 
+With `retry.retriesBeforeFallback: 3`, a transient failure can get three retries on the original model before the chain is consulted (four requests including the first). A successful response, including a tool call within the same prompt, ends the streak. Changing error text does not. A fallback starts with its own initial request and backoff; switching does not spend one of its three retries. The chain skips models already left during this pass.
+
 ## Backoff and max-attempt semantics
+
+With retries enabled, set `retry.maxRetries: 0` and `retry.retriesBeforeFallback` to a **positive** integer to repeat passes for transient failures. Each model gets the stated number of extra attempts per visit. After the last eligible model, the session backs off and tries an available route again, including the original model. Without an alternative it retries the same route. The displayed count is per visit. **This can generate billable requests indefinitely.** Cancel the retry to stop it. To skip same-model retries and only try the fallback chain once, set both values to `0`.
+
+A timed quota may wait past `maxDelayMs` in repeating mode: the earliest known reset is preferred when all routes are blocked. A billing failure or unknown quota reset does not qualify a model for another pass. Unsafe replays, explicit provider vetoes, specialized retry caps and separate compaction budgets still apply. The setting does not change the underlying one-request transport policy.
 
 Settings:
 
@@ -198,6 +206,7 @@ Defined in `packages/coding-agent/src/session/settings.ts`:
 - `retry.waitForUsageReset` (default `false`)
 - `retry.modelFallback` (default `true`; gates configured retry model-fallback switching)
 - `retry.fallbackOn` (default `"any"`; `"usage-limit"` or `"except-usage-limit"` restrict which errors walk the chains)
+- `retry.retriesBeforeFallback` (default `0`; delays an eligible chain walk for transient failures only, subject to the retry budget, transport exhaustion and delay cap)
 - `retry.rateLimitWalksChain` (default `false`; `true` walks the chain as soon as a rate limit fails the turn, including after signed thinking, instead of keeping the failing model for its whole retry budget)
 - `retry.fallbackChains`
 - `retry.fallbackRevertPolicy` (`"cooldown-expiry"` by default; `"never"` disables automatic restoration)

@@ -1692,7 +1692,7 @@ function streamCursorWithWireMode(
 			const repeatedCheckpoint = checkpointHash !== undefined && checkpointHash === retryContext?.checkpointHash;
 			const noProgressResumes = repeatedCheckpoint ? (retryContext?.noProgressResumes ?? 0) + 1 : 0;
 			const checkpointRetry =
-				(hasFreshCheckpoint || !sawProgressOrSideEffect) &&
+				(hasFreshCheckpoint || (!sawProgressOrSideEffect && options?.maxHttpAttempts !== 1)) &&
 				!options?.signal?.aborted &&
 				retryAttempt < CURSOR_MAX_STREAM_RETRIES &&
 				noProgressResumes <= 2 &&

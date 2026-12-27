@@ -38,11 +38,17 @@ import type {
 	ServiceTier,
 	SimpleStreamOptions,
 } from "@oh-my-pi/pi-ai";
-import { completeSimple, isUsageLimitOutcome, resolveModelServiceTier, streamSimple } from "@oh-my-pi/pi-ai";
+import {
+	completeSimple,
+	isBillingCapUsageLimit,
+	isUsageLimitOutcome,
+	resolveModelServiceTier,
+	streamSimple,
+} from "@oh-my-pi/pi-ai";
 import * as AIError from "@oh-my-pi/pi-ai/error";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
 import { modelsAreEqual } from "@oh-my-pi/pi-catalog/models";
-import { extractHttpStatusFromError, logger, prompt } from "@oh-my-pi/pi-utils";
+import { extractHttpStatusFromError, logger, prompt, sleepLong } from "@oh-my-pi/pi-utils";
 import type { AdvisorConfig } from "../advisor/advisor-config-types";
 import type { ExtensionAgentIdentity } from "../extensibility/extensions/types";
 import {
@@ -126,9 +132,13 @@ import {
 	calculateRetryBackoffDelayMs,
 	formatRetryFallbackSelector,
 	getRetryFallbackRevertPolicy,
+	isTransientRetry,
 	parseRetryFallbackSelector,
+	repeatsRetryRounds,
+	RetryRounds,
 	type RetryFallbackSelector,
 	retryFallbackAdmits,
+	shouldRetryBeforeFallback,
 } from "./retry-fallback-chains";
 import { getOpenAiRemoteCompactionPayload } from "./session-context";
 import { formatSessionDumpText } from "./session-dump-format";
@@ -151,8 +161,6 @@ import { cfgCompaction, cfgContextPromotionEnabled } from "./context-settings";
 import { textToolCallsAllowed } from "./text-tool-call-consent";
 import { resolveModelCompactionSettings } from "./model-compaction-threshold";
 import { cfgProvidersOpenaiCodexDaybreak, cfgRetry, cfgTextVerbosity, cfgTierAdvisor } from "./settings";
-
-const ADVISOR_CODEX_SSE_MAX_ATTEMPTS = 1;
 
 /**
  * Buffer added to a sibling credential's unblock deadline before the advisor
@@ -390,8 +398,9 @@ interface ActiveAdvisor {
 	 * would ping-pong forever. Reset with the batch's recovery budgets.
 	 */
 	retryFallbackWalkTried: Set<string>;
+	retryRounds?: RetryRounds;
 	/**
-	 * Consecutive provider-block waits (usage limit or timed rate limit), bounded
+	 * Consecutive provider waits (including retries before fallback), bounded
 	 * by retry.maxRetries. Reset on turn success, abandonment, and conversation
 	 * reset — never on exhaustion of a non-latching rate limit, so the runtime's
 	 * 3-strike drop can fire.
@@ -1584,18 +1593,14 @@ export class SessionAdvisors {
 				// session's provider state, so a latch they flip there reaches the session too.
 				const options = {
 					...this.#host.observeProviderLatches(streamOptions ?? {}),
+					// An injected advisor stream can bypass the SDK's settings-aware wrapper.
+					maxHttpAttempts: 1,
 					preferWebsockets: streamOptions?.preferWebsockets ?? this.#host.preferWebsockets(requestModel),
 					cursorRole: streamOptions?.cursorRole ?? ("main" as const),
 				};
 				// The advisor bills its own lane, whose ledger counts delivered replies only: an attempt
 				// a retry discards stays out of it rather than landing in the primary session's journal.
 				options.onDiscardedAttempt ??= () => {};
-				if (requestModel.api === "openai-codex-responses") {
-					return baseAdvisorStreamFn(requestModel, context, {
-						...options,
-						codexSseMaxAttempts: ADVISOR_CODEX_SSE_MAX_ATTEMPTS,
-					});
-				}
 				if (requestModel.api === "google-generative-ai" || requestModel.api === "google-vertex") {
 					return baseAdvisorStreamFn(requestModel, context, { ...options, acceptEmptyResponse: true });
 				}
@@ -2262,6 +2267,8 @@ export class SessionAdvisors {
 	/** Restore an advisor's configured primary once its fallback cooldown expires. */
 	async #maybeRestoreAdvisorRetryFallbackPrimary(advisor: ActiveAdvisor, signal: AbortSignal): Promise<void> {
 		const fallback = advisor.retryFallback;
+		// A new pass can itself land on the primary. Do not clear the pending success on drain.
+		if (advisor.retryRounds && advisor.retryFallbackPendingSuccess) return;
 		if (!fallback || fallback.pinned || getRetryFallbackRevertPolicy(this.#host.settings) !== "cooldown-expiry") {
 			return;
 		}
@@ -2430,38 +2437,113 @@ export class SessionAdvisors {
 						signal,
 					)
 				: Promise.resolve(false);
-		if (!retrySettings.enabled || !retrySettings.modelFallback) return waitOrDecline();
-		if (!retryFallbackAdmits(retrySettings.fallbackOn, usageLimit)) return waitOrDecline();
+		const repeat = repeatsRetryRounds(retrySettings);
+		const canWalk =
+			retrySettings.enabled &&
+			retrySettings.modelFallback &&
+			retryFallbackAdmits(retrySettings.fallbackOn, usageLimit);
+		if (!repeat && !canWalk) return waitOrDecline();
 		// Same two-key walk the main loop uses: the chain that owns this advisor's
 		// active fallback, then the chain the current model owns. Without the
 		// second key an advisor that lands on the last entry of one chain never
 		// reaches that entry's own chain and re-hits the dead model instead.
-		const chainKeys = this.#host.retryFallbackChainKeys(currentSelector, currentModel, {
-			pinnedRole: advisor.retryFallback?.role,
-			roleHint: "advisor",
-		});
+		const chainKeys = canWalk
+			? this.#host.retryFallbackChainKeys(currentSelector, currentModel, {
+					pinnedRole: advisor.retryFallback?.role,
+					roleHint: "advisor",
+				})
+			: [];
 		if (
+			!repeat &&
 			!chainKeys.some(role => this.#host.findRetryFallbackCandidates(role, currentSelector, currentModel).length > 0)
 		) {
 			return waitOrDecline();
 		}
 
+		const attempt = advisor.providerWaitRetries + 1;
+		const refusal = assistantFailure !== undefined && isClassifierRefusal(assistantFailure);
+		let roundWait: number | undefined;
+		if (!usageLimit && !refusal && isTransientRetry(errorId)) {
+			const delayMs = Math.max(retryAfterMs ?? 0, calculateRetryBackoffDelayMs(retrySettings.baseDelayMs, attempt));
+			if (retrySettings.maxDelayMs <= 0 || delayMs <= retrySettings.maxDelayMs) {
+				if (shouldRetryBeforeFallback(retrySettings, errorId, attempt)) {
+					await scheduler.wait(delayMs, { signal });
+					advisor.providerWaitRetries = attempt;
+					return true;
+				}
+				roundWait = Math.max(1, Math.ceil(delayMs));
+			}
+		} else if (
+			repeat &&
+			usageLimit &&
+			!isBillingCapUsageLimit(assistantFailure?.errorStatus, message) &&
+			!AIError.is(errorId, AIError.Flag.RetriesExhausted)
+		) {
+			roundWait = planAdvisorUsageLimitWait({
+				retry: { ...retrySettings, maxRetries: retrySettings.retriesBeforeFallback, maxDelayMs: 0 },
+				attempt: 0,
+				nowMs: Date.now(),
+				retryAfterMs,
+				retryAtMs: usageRetryAtMs,
+				blockedUntilMs: usageBlockedUntilMs,
+				requestedBlockedUntilMs: usageRequestedBlockedUntilMs,
+				reportResetAtMs: usageReportResetAtMs,
+				priorBlockedUntilMs: usagePriorBlockedUntilMs,
+				priorBlockedUntilTimed: usagePriorBlockedUntilTimed,
+			});
+		}
+
 		// A refusal by the advisor's primary judges this context, not the model's health:
 		// skip its cooldown and pin the switch. A refusing fallback gets the usual cooldown.
 		const primaryRefused =
-			assistantFailure !== undefined &&
-			isClassifierRefusal(assistantFailure) &&
-			(advisor.retryFallback === undefined || advisor.retryFallback.originalSelector === currentSelector);
-		if (!primaryRefused) this.#host.noteRetryFallbackCooldown(currentSelector, retryAfterMs, message);
-		// The request shape this hop leaves. Captured before any swap so the
-		// applied candidate's thinking level cannot leak into the key.
+			refusal && (advisor.retryFallback === undefined || advisor.retryFallback.originalSelector === currentSelector);
+		const leftKey = this.#advisorFallbackWalkKey(currentModel, advisor.thinkingLevel);
+		if (!primaryRefused && canWalk)
+			this.#host.noteRetryFallbackCooldown(
+				currentSelector,
+				repeat ? (roundWait ?? retryAfterMs) : retryAfterMs,
+				message,
+			);
+		if (repeat) {
+			advisor.retryRounds ??= new RetryRounds();
+			advisor.retryRounds.record(leftKey, currentSelector, roundWait, advisor.retryFallbackWalkTried);
+		}
+		if (await this.#tryAdvisorFallback(advisor, chainKeys, message, primaryRefused, signal)) return true;
+		if (!repeat || refusal) return waitOrDecline();
+		const next = advisor.retryRounds?.next(
+			retrySettings,
+			advisor.retryFallbackWalkTried,
+			canWalk ? undefined : currentSelector,
+		);
+		if (!next) return false;
+		await sleepLong(next.delayMs, signal);
+		if (advisor.agent.requireModel() !== currentModel) return false;
+		advisor.providerWaitRetries = 0;
+		if (next.selector === currentSelector) return true;
+		const restart = parseRetryFallbackSelector(next.selector, this.#host.modelRegistry);
+		return restart !== undefined && this.#tryAdvisorFallback(advisor, chainKeys, message, false, signal, restart);
+	}
+
+	async #tryAdvisorFallback(
+		advisor: ActiveAdvisor,
+		chainKeys: string[],
+		message: string,
+		primaryRefused: boolean,
+		signal: AbortSignal,
+		restart?: RetryFallbackSelector,
+	): Promise<boolean> {
+		const currentModel = advisor.agent.requireModel();
+		const currentSelector = formatRetryFallbackSelector(currentModel, advisor.thinkingLevel);
 		const leftKey = this.#advisorFallbackWalkKey(currentModel, advisor.thinkingLevel);
 		const fallbackPrimarySelector =
 			advisor.retryFallback !== undefined
 				? parseRetryFallbackSelector(advisor.retryFallback.originalSelector, this.#host.modelRegistry)
 				: undefined;
 		for (const role of chainKeys) {
-			for (const selector of this.#host.findRetryFallbackCandidates(role, currentSelector, currentModel)) {
+			const candidates = restart
+				? [restart]
+				: this.#host.findRetryFallbackCandidates(role, currentSelector, currentModel);
+			for (const selector of candidates) {
 				if (this.#host.isRetryFallbackSelectorSuppressed(selector)) continue;
 				const resolved = resolveModelOverride([selector.raw], this.#host.modelRegistry, this.#host.settings);
 				const candidate = resolved.model ?? this.#host.modelRegistry.find(selector.provider, selector.id);
@@ -2493,7 +2575,8 @@ export class SessionAdvisors {
 				if (!apiKey) continue;
 				signal.throwIfAborted();
 				const nextThinkingLevel = this.#setAdvisorModel(advisor, candidate, requestedThinkingLevel);
-				advisor.retryFallbackWalkTried.add(leftKey);
+				if (!restart) advisor.retryFallbackWalkTried.add(leftKey);
+				if (cfgRetry.get(this.#host.settings).retriesBeforeFallback > 0) advisor.providerWaitRetries = 0;
 				if (advisor.retryFallback) {
 					advisor.retryFallback.lastAppliedThinkingLevel = nextThinkingLevel;
 					advisor.retryFallback.autoThinking = selector.thinkingLevel === AUTO_THINKING;
@@ -2520,7 +2603,7 @@ export class SessionAdvisors {
 				return true;
 			}
 		}
-		return waitOrDecline();
+		return false;
 	}
 
 	/**
@@ -2546,6 +2629,7 @@ export class SessionAdvisors {
 	/** Start the next batch with a fresh fallback walk; only a true batch end calls this. */
 	#resetFallbackWalk(advisor: ActiveAdvisor): void {
 		advisor.retryFallbackWalkTried.clear();
+		advisor.retryRounds = undefined;
 	}
 
 	/** Identity of one advisor fallback-walk request shape: routed model plus effective thinking level. */

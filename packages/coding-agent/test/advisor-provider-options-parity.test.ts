@@ -210,7 +210,7 @@ describe("AgentSession advisor provider-options parity", () => {
 		await advisor.prompt("ping").catch(() => {});
 
 		expect(captured[0]?.model.api).toBe("openai-codex-responses");
-		expect(captured[0]?.opts?.codexSseMaxAttempts).toBe(1);
+		expect(captured[0]?.opts?.maxHttpAttempts).toBe(1);
 		expect(captured[0]?.opts?.preferWebsockets).toBe(true);
 		expect(requestCount).toBe(1);
 		expect(advisor.state.error).toContain("socket connection was closed unexpectedly");

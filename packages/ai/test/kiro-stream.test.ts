@@ -138,6 +138,13 @@ test("records billed credits and marks token counts unknown when the runtime sen
 	expect(refused.result.usage.tokensMissing).toBeUndefined();
 });
 
+test("hands a capacity throttle to the caller without spending a second attempt", async () => {
+	const { attempts, waits, result } = await run(() => framesResponse([CAPACITY_FRAME]), { maxHttpAttempts: 1 });
+	expect(result.stopReason).toBe("error");
+	expect(attempts).toBe(1);
+	expect(waits).toEqual([]);
+});
+
 test("retries one pre-output capacity throttle with the identical frozen body and per-attempt CLI headers", async () => {
 	let hooks = 0;
 	const headers: Record<string, string>[] = [];
