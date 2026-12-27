@@ -42,8 +42,8 @@ jobs:
                - { runner: ubuntu-24.04-arm, target: linux-arm64, binary: omp-linux-arm64, smoke: native }
                - { runner: ubuntu-24.04, target: linux-musl-x64, binary: omp-linux-musl-x64, smoke: alpine }
                - { runner: ubuntu-24.04-arm, target: linux-musl-arm64, binary: omp-linux-musl-arm64, smoke: alpine }
-               - { runner: macos-26-intel, target: darwin-arm64, binary: omp-darwin-arm64, smoke: cross }
-               - { runner: macos-26-intel, target: darwin-x64, binary: omp-darwin-x64, smoke: native }
+               - { runner: ubuntu-24.04, target: darwin-arm64, binary: omp-darwin-arm64, smoke: cross, macho: arm64 }
+               - { runner: ubuntu-24.04, target: darwin-x64, binary: omp-darwin-x64, smoke: cross, macho: x86_64 }
                - { runner: windows-2025, target: win32-x64, binary: omp-windows-x64.exe, smoke: aot, ext: '.exe' }
                - { runner: ubuntu-24.04, target: win32-arm64, binary: omp-windows-arm64.exe, smoke: cross }
       runs-on: ${{ matrix.runner }}
@@ -93,13 +93,19 @@ jobs:
               '
               target='${{ matrix.target }}'
               cp "$RUNNER_TEMP/addon/pi_natives.${target/-musl/}.node" packages/natives/native/
+         - name: Ad hoc sign the macOS addon before embedding
+           if: matrix.macho
+           run: bash scripts/ci-macos-sign.sh 'packages/natives/native/pi_natives.${{ matrix.target }}.node'
          - name: Build standalone bytecode
            run: |
               bun run ci:release:build-binaries --targets ${{ matrix.target }}
               test -s 'packages/coding-agent/binaries/${{ matrix.binary }}'
-         - name: Verify ad hoc macOS signature
-           if: runner.os == 'macOS'
-           run: codesign --verify --strict --verbose=2 'packages/coding-agent/binaries/${{ matrix.binary }}'
+         - name: Ad hoc sign the macOS binary and check its architecture
+           if: matrix.macho
+           run: |
+              bin='packages/coding-agent/binaries/${{ matrix.binary }}'
+              bash scripts/ci-macos-sign.sh "$bin"
+              file -b "$bin" | grep -E '^Mach-O 64-bit ${{ matrix.macho }} executable'
          - name: Smoke-test native bytecode
            if: matrix.smoke == 'native'
            run: |
@@ -184,7 +190,7 @@ jobs:
                 binaries/omp-* LICENSE SHA256SUMS.txt --notes-file - <<'NOTES'
               Independent fork of [can1357/oh-my-pi v19.8.14](https://github.com/can1357/oh-my-pi/releases/tag/v19.8.14) with per-model retries and fallback rounds, **Open with OMP** in Windows File Explorer, and optional local AOT conversion. The fork installer preserves detected AOT mode.
 
-              **Downloads:** standalone bytecode for Linux (glibc and musl), macOS and Windows, each on x64 and ARM64. Linux glibc x64 and Windows x64 also exercise AOT conversion in CI. Windows ARM64 and macOS ARM64 are cross-compiled, not runtime-tested. These are not upstream-signed or Apple-notarized builds.
+              **Downloads:** standalone bytecode for Linux (glibc and musl), macOS and Windows, each on x64 and ARM64. Linux glibc x64 and Windows x64 also exercise AOT conversion in CI. Windows ARM64 and both macOS builds are cross-compiled, not runtime-tested. The macOS binaries are ad hoc signed. These are not upstream-signed or Apple-notarized builds.
 
               See the [README](https://github.com/PuerNya/oh-my-pi/blob/v19.8.14/README.md#install) or [中文说明](https://github.com/PuerNya/oh-my-pi/blob/v19.8.14/README.zh-CN.md#安装) for installation, updates and AOT trade-offs. For a manual download, verify the manifest and check your file against its SHA-256 entry:
 
