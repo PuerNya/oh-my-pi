@@ -110,6 +110,11 @@ export const commands: CommandEntry[] = [
 		help: commandHelp.configHelp,
 	},
 	{
+		name: "convert-aot",
+		load: () => import("./commands/convert-aot").then(m => m.default),
+		help: commandHelp.convertAotHelp,
+	},
+	{
 		name: "debug",
 		load: () => import("./commands/debug").then(m => m.default),
 		help: commandHelp.debugHelp,

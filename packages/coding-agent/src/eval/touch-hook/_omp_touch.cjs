@@ -88,7 +88,23 @@ function install(getRoute) {
 	if (typeof Bun !== "undefined") {
 		wrap(Bun, "write", args => [bunPath(args[0])]);
 		const file = Object.getPrototypeOf(Bun.file("."));
-		for (const name of ["write", "writer", "delete", "unlink"]) wrap(file, name, (_args, self) => [bunPath(self)]);
+		// AOT freezes Blob.prototype. Share wrappers across the files returned to the eval cell instead.
+		const methods = Bun.isStandaloneExecutable && getRoute ? {} : file;
+		for (const name of ["write", "writer", "delete", "unlink"]) {
+			if (methods !== file && typeof file[name] === "function") {
+				Object.defineProperty(methods, name, { value: file[name], writable: true, configurable: true });
+			}
+			wrap(methods, name, (_args, self) => [bunPath(self)]);
+		}
+		if (methods !== file) {
+			const descriptors = Object.getOwnPropertyDescriptors(methods);
+			Bun.file = new Proxy(Bun.file, {
+				apply(target, receiver, args) {
+					const result = Reflect.apply(target, receiver, args);
+					return result instanceof Blob ? Object.defineProperties(result, descriptors) : result;
+				},
+			});
+		}
 	}
 	// Node: ESM importers of `node:fs` see the wrappers too. Bun's namespaces stay snapshots.
 	require("node:module").syncBuiltinESMExports?.();
@@ -97,6 +113,7 @@ function install(getRoute) {
 /** `namespace` (the module `specifier` named) as code should see it: for `node:fs`, with the wrappers. */
 function trackedBuiltin(specifier, namespace) {
 	if (!installed) return namespace;
+	if (specifier === "bun" && typeof Bun !== "undefined") return { ...namespace, file: Bun.file, write: Bun.write };
 	const module =
 		specifier === "fs" || specifier === "node:fs"
 			? fs
