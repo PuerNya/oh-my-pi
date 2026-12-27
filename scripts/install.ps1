@@ -44,6 +44,7 @@ if ($PSVersionTable.PSVersion -lt [version]"5.1") {
 $Repo = "can1357/oh-my-pi"
 $Package = "@oh-my-pi/pi-coding-agent"
 $InstallDir = if ($env:PI_INSTALL_DIR) { $env:PI_INSTALL_DIR } else { "$env:LOCALAPPDATA\omp" }
+$ExplorerClasses = "HKEY_CURRENT_USER\Software\Classes"
 $BuildUrl = if ($env:PI_BUILD_URL) { $env:PI_BUILD_URL.TrimEnd("/") } else { "https://build.stencil.so" }
 # Windows PowerShell 5.1 (.NET Framework) does not reliably resolve
 # [System.Runtime.InteropServices.RuntimeInformation] without an
@@ -212,6 +213,56 @@ function Configure-BashShell {
         }
     } catch {
         Write-Host "[WARN] Could not configure bash shell: $_" -ForegroundColor Yellow
+    }
+}
+
+function Update-ExplorerMenu {
+    param([switch]$Remove)
+
+    if (-not $Remove) {
+        try {
+            $binDir = $InstallDir
+            if ($Source) {
+                $binDir = @(Invoke-Native { bun pm bin -g 2>$null })[0]
+                if ($LASTEXITCODE -ne 0 -or -not $binDir) {
+                    throw "Could not locate bun's global bin directory"
+                }
+            }
+            # PATH may still point to a different installation.
+            $launcher = (Get-Item -LiteralPath (Join-Path $binDir "omp.exe")).FullName
+        } catch {
+            Write-Host "[WARN] Could not add the File Explorer menu: $_" -ForegroundColor Yellow
+            return
+        }
+    }
+
+    # A drive root ends in a backslash. Append a dot component so the trailing
+    # backslash cannot escape the closing quote in the Windows command line.
+    $locations = @{ "Directory" = "%1"; "Directory\Background" = "%V\." }
+    foreach ($location in $locations.Keys) {
+        $key = "$ExplorerClasses\$location\shell\OhMyPi"
+        try {
+            # GetValue returns null for a missing key and the default for a missing value.
+            $owner = [Microsoft.Win32.Registry]::GetValue($key, "OmpInstaller", "")
+            if ($null -ne $owner -and $owner -ne "install.ps1") {
+                Write-Host "[WARN] Leaving an existing File Explorer menu at $key untouched." -ForegroundColor Yellow
+                continue
+            }
+            if ($Remove) {
+                if ($owner) {
+                    Remove-Item -LiteralPath "Registry::$key" -Recurse -Force
+                }
+                continue
+            }
+
+            $command = '"{0}" --cwd "{1}"' -f $launcher, $locations[$location]
+            [Microsoft.Win32.Registry]::SetValue($key, "OmpInstaller", "install.ps1")
+            [Microsoft.Win32.Registry]::SetValue($key, "", "Open with OMP")
+            [Microsoft.Win32.Registry]::SetValue($key, "Icon", ('"{0}",0' -f $launcher))
+            [Microsoft.Win32.Registry]::SetValue("$key\command", "", $command)
+        } catch {
+            Write-Host "[WARN] Could not update the File Explorer menu at ${key}: $_" -ForegroundColor Yellow
+        }
     }
 }
 
@@ -621,6 +672,7 @@ function Uninstall-Omp {
     if (Uninstall-NpmPackage) {
         $removed = $true
     }
+    Update-ExplorerMenu -Remove
 
     if ($removed) {
         Write-Host ""
@@ -660,3 +712,4 @@ if ($Source) {
 } else {
     Install-Binary
 }
+Update-ExplorerMenu

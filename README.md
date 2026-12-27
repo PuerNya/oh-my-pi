@@ -97,6 +97,8 @@ Both the release and source flakes expose `packages.<system>.omp`, `overlays.def
 irm https://omp.sh/install.ps1 | iex
 ```
 
+The PowerShell installer adds **Open with OMP** to File Explorer for your account. Right-click a folder or the empty space inside it to start `omp` there. On Windows 11, look under **Show more options**. Uninstalling removes the menu entries.
+
 **Pinned versions (mise)**
 
 ```sh
