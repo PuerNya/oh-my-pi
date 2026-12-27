@@ -1,0 +1,77 @@
+name: Fork compile
+
+on:
+   push:
+      branches: [feat/omp-aot]
+
+permissions:
+   contents: read
+
+jobs:
+   check:
+      if: github.repository == 'PuerNya/oh-my-pi'
+      runs-on: ubuntu-24.04
+      timeout-minutes: 20
+      steps:
+         - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+           with:
+              persist-credentials: false
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+           with:
+              bun-version-file: .bun-version
+         - run: bun install --frozen-lockfile
+         - run: bun run ci:check:full
+         - name: Check installer syntax
+           run: sh -n scripts/install.sh
+         - name: Check PowerShell installer syntax
+           shell: pwsh
+           run: |
+              $errors = $null
+              $null = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/install.ps1), [ref]$null, [ref]$errors)
+              if ($errors) { throw $errors[0] }
+
+   compile:
+      if: github.repository == 'PuerNya/oh-my-pi'
+      name: Bytecode and AOT (${{ matrix.target }})
+      strategy:
+         fail-fast: false
+         matrix:
+            include:
+               - { runner: ubuntu-24.04, target: linux-x64, binary: omp-linux-x64, ext: '' }
+               - { runner: windows-2025, target: win32-x64, binary: omp-windows-x64.exe, ext: '.exe' }
+      runs-on: ${{ matrix.runner }}
+      timeout-minutes: 25
+      defaults:
+         run:
+            shell: bash
+      steps:
+         - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+           with:
+              persist-credentials: false
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+           with:
+              bun-version-file: .bun-version
+         - run: bun install --frozen-lockfile
+         - name: Install the matching published native addon
+           run: |
+              version=$(bun -p 'require("./packages/natives/package.json").version')
+              name=pi_natives.${{ matrix.target }}.node
+              archive=$(npm pack --ignore-scripts --silent "@oh-my-pi/pi-natives-${{ matrix.target }}@$version")
+              tar xzf "$archive" -C packages/natives/native --strip-components=1 "package/$name"
+              test -s "packages/natives/native/$name"
+         - name: Build standalone bytecode
+           run: bun run ci:release:build-binaries --targets ${{ matrix.target }}
+         - name: Convert and verify both executables
+           run: |
+              cd packages/coding-agent/binaries
+              mv '${{ matrix.binary }}' 'omp${{ matrix.ext }}'
+              bin='./omp${{ matrix.ext }}'
+              backup='./omp-bytecode${{ matrix.ext }}'
+              "$bin" --version --json | jq -e '.buildMode == "bytecode" and .canConvertAot == true'
+              original=$(sha256sum "$bin" | cut -d ' ' -f1)
+              "$bin" convert-aot
+              test "$(sha256sum "$backup" | cut -d ' ' -f1)" = "$original"
+              "$bin" --version --json | jq -e '.buildMode == "aot" and .canConvertAot == false'
+              "$backup" --version --json | jq -e '.buildMode == "bytecode"'
+              "$bin" --smoke-test
+              "$backup" --smoke-test
