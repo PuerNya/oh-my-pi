@@ -470,7 +470,7 @@ function Install-Binary {
     try {
         Invoke-Native { gh release download $tag --repo "github.com/$Repo" --pattern SHA256SUMS.txt --output $sums }
         if ($LASTEXITCODE -ne 0) { throw "Failed to download SHA256SUMS.txt for $Repo $tag" }
-        Invoke-Native { gh attestation verify $sums --hostname github.com --repo $Repo --signer-workflow "$Repo/.github/workflows/ci.yml" --source-digest $commit }
+        Invoke-Native { gh attestation verify $sums --hostname github.com --repo $Repo --signer-workflow "$Repo/.github/workflows/fork-compile.yml" --source-ref "refs/tags/$tag" --source-digest $commit }
         if ($LASTEXITCODE -ne 0) { throw "Invalid checksum attestation for $Repo $tag" }
         $name = [regex]::Escape($BinaryName)
         $entries = @(Get-Content -LiteralPath $sums | Where-Object { $_ -cmatch "^\s*\S+\s+$name(\s|$)" })

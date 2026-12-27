@@ -461,7 +461,7 @@ install_binary() {
     sums="$VERIFY_DIR/SHA256SUMS.txt"
     gh release download "$tag" --repo "github.com/$REPO" --pattern SHA256SUMS.txt --output "$sums"
     gh attestation verify "$sums" --hostname github.com --repo "$REPO" \
-        --signer-workflow "$REPO/.github/workflows/ci.yml" --source-digest "$commit"
+        --signer-workflow "$REPO/.github/workflows/fork-compile.yml" --source-ref "refs/tags/$tag" --source-digest "$commit"
     if ! EXPECTED_SHA256=$(awk -v file="$BINARY" '
         $2 == file { count++; hash=$1; if ($0 != hash "  " file) exit 1 }
         END { if (count != 1 || length(hash) != 64 || hash !~ /^[0-9a-f]+$/) exit 1; print hash }

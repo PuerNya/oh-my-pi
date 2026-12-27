@@ -3,6 +3,7 @@ name: Fork compile
 on:
    push:
       branches: [feat/omp-aot]
+      tags: [v19.8.14]
 
 permissions:
    contents: read
@@ -13,7 +14,7 @@ jobs:
       runs-on: ubuntu-24.04
       timeout-minutes: 20
       steps:
-         - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
            with:
               persist-credentials: false
          - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -32,20 +33,26 @@ jobs:
 
    compile:
       if: github.repository == 'PuerNya/oh-my-pi'
-      name: Bytecode and AOT (${{ matrix.target }})
+      name: Build ${{ matrix.target }}
       strategy:
          fail-fast: false
          matrix:
             include:
-               - { runner: ubuntu-24.04, target: linux-x64, binary: omp-linux-x64, ext: '' }
-               - { runner: windows-2025, target: win32-x64, binary: omp-windows-x64.exe, ext: '.exe' }
+               - { runner: ubuntu-24.04, target: linux-x64, binary: omp-linux-x64, smoke: aot }
+               - { runner: ubuntu-24.04-arm, target: linux-arm64, binary: omp-linux-arm64, smoke: native }
+               - { runner: ubuntu-24.04, target: linux-musl-x64, binary: omp-linux-musl-x64, smoke: alpine }
+               - { runner: ubuntu-24.04-arm, target: linux-musl-arm64, binary: omp-linux-musl-arm64, smoke: alpine }
+               - { runner: macos-15, target: darwin-arm64, binary: omp-darwin-arm64, smoke: native }
+               - { runner: macos-15, target: darwin-x64, binary: omp-darwin-x64, smoke: cross }
+               - { runner: windows-2025, target: win32-x64, binary: omp-windows-x64.exe, smoke: aot, ext: '.exe' }
+               - { runner: ubuntu-24.04, target: win32-arm64, binary: omp-windows-arm64.exe, smoke: cross }
       runs-on: ${{ matrix.runner }}
       timeout-minutes: 25
       defaults:
          run:
             shell: bash
       steps:
-         - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
            with:
               persist-credentials: false
          - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -55,18 +62,40 @@ jobs:
          - name: Install the matching published native addon
            run: |
               version=$(bun -p 'require("./packages/natives/package.json").version')
-              name=pi_natives.${{ matrix.target }}.node
-              archive=$(npm pack --ignore-scripts --silent "@oh-my-pi/pi-natives-${{ matrix.target }}@$version")
+              target='${{ matrix.target }}'
+              addon=${target/-musl/}
+              name=pi_natives.$addon.node
+              archive=$(npm pack --ignore-scripts --silent "@oh-my-pi/pi-natives-$addon@$version")
               tar xzf "$archive" -C packages/natives/native --strip-components=1 "package/$name"
               test -s "packages/natives/native/$name"
          - name: Build standalone bytecode
-           run: bun run ci:release:build-binaries --targets ${{ matrix.target }}
+           run: |
+              bun run ci:release:build-binaries --targets ${{ matrix.target }}
+              test -s 'packages/coding-agent/binaries/${{ matrix.binary }}'
+         - name: Verify ad hoc macOS signature
+           if: runner.os == 'macOS'
+           run: codesign --verify --strict --verbose=2 'packages/coding-agent/binaries/${{ matrix.binary }}'
+         - name: Smoke-test native bytecode
+           if: matrix.smoke == 'native'
+           run: |
+              bin='./packages/coding-agent/binaries/${{ matrix.binary }}'
+              "$bin" --version --json | jq -e '.buildMode == "bytecode"'
+              "$bin" --smoke-test
+         - name: Smoke-test musl bytecode in Alpine
+           if: matrix.smoke == 'alpine'
+           run: |
+              docker run --rm -v "$PWD/packages/coding-agent/binaries/${{ matrix.binary }}:/usr/local/bin/omp:ro" alpine:3.22 sh -ec '
+                apk add --no-cache libstdc++ libgcc >/dev/null
+                omp --version --json
+                omp --smoke-test
+              '
          - name: Convert and verify both executables
+           if: matrix.smoke == 'aot'
            run: |
               cd packages/coding-agent/binaries
-              mv '${{ matrix.binary }}' 'omp${{ matrix.ext }}'
               bin='./omp${{ matrix.ext }}'
               backup='./omp-bytecode${{ matrix.ext }}'
+              mv '${{ matrix.binary }}' "$bin"
               "$bin" --version --json | jq -e '.buildMode == "bytecode" and .canConvertAot == true'
               original=$(sha256sum "$bin" | cut -d ' ' -f1)
               "$bin" convert-aot
@@ -75,3 +104,71 @@ jobs:
               "$backup" --version --json | jq -e '.buildMode == "bytecode"'
               "$bin" --smoke-test
               "$backup" --smoke-test
+              mv "$backup" '${{ matrix.binary }}'
+         - name: Retain the original bytecode for release
+           if: github.ref_type == 'tag'
+           uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+           with:
+              name: omp-binary-${{ matrix.target }}
+              path: packages/coding-agent/binaries/${{ matrix.binary }}
+              if-no-files-found: error
+              retention-days: 1
+
+   release:
+      name: Attest checksums and stage release
+      needs: [check, compile]
+      if: github.repository == 'PuerNya/oh-my-pi' && github.ref == 'refs/tags/v19.8.14'
+      runs-on: ubuntu-24.04
+      timeout-minutes: 25
+      permissions:
+         contents: write
+         id-token: write
+         attestations: write
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+           with:
+              persist-credentials: false
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+           with:
+              bun-version-file: .bun-version
+         - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+           with:
+              pattern: omp-binary-*
+              path: binaries
+              merge-multiple: true
+         - name: Check version and hash all eight binaries and the license
+           run: |
+              test "v$(bun -p 'require("./packages/coding-agent/package.json").version')" = "$GITHUB_REF_NAME"
+              bun --no-install scripts/ci-release-checksums.ts SHA256SUMS.txt \
+                binaries/omp-{linux,linux-musl,darwin}-{x64,arm64} binaries/omp-windows-{x64,arm64}.exe LICENSE
+              test "$(find binaries -type f | wc -l)" -eq 8
+         - name: Attest checksum manifest
+           uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f
+           with:
+              subject-path: SHA256SUMS.txt
+         - name: Verify provenance and stage the draft
+           env:
+              GH_TOKEN: ${{ github.token }}
+           run: |
+              set -euo pipefail
+              gh attestation verify SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+                --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/fork-compile.yml" \
+                --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+              test "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+              gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+                --target "$GITHUB_SHA" --title "omp $GITHUB_REF_NAME — PuerNya fork" \
+                binaries/omp-* LICENSE SHA256SUMS.txt --notes-file - <<'NOTES'
+              Independent fork of [can1357/oh-my-pi v19.8.14](https://github.com/can1357/oh-my-pi/releases/tag/v19.8.14) with per-model retries and fallback rounds, **Open with OMP** in Windows File Explorer, and optional local AOT conversion. The fork installer preserves detected AOT mode.
+
+              **Downloads:** standalone bytecode for Linux (glibc and musl), macOS and Windows, each on x64 and ARM64. Linux glibc x64 and Windows x64 also exercise AOT conversion in CI. Windows ARM64 and macOS x64 are cross-compiled, not runtime-tested. These are not upstream-signed or Apple-notarized builds.
+
+              See the [README](https://github.com/PuerNya/oh-my-pi/blob/v19.8.14/README.md#install) or [中文说明](https://github.com/PuerNya/oh-my-pi/blob/v19.8.14/README.zh-CN.md#安装) for installation, updates and AOT trade-offs. For a manual download, verify the manifest and check your file against its SHA-256 entry:
+
+              ```sh
+              gh attestation verify SHA256SUMS.txt --repo PuerNya/oh-my-pi --signer-workflow PuerNya/oh-my-pi/.github/workflows/fork-compile.yml --source-ref refs/tags/v19.8.14
+              sha256sum --check --ignore-missing SHA256SUMS.txt
+              ```
+              NOTES
+              id=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)
+              gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | select(.state == "uploaded") | "\(.digest)  \(.name)"' | sort > uploaded
+              { cat SHA256SUMS.txt; sha256sum SHA256SUMS.txt; } | sed 's/^/sha256:/' | sort | diff -u - uploaded
