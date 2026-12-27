@@ -13,8 +13,8 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@oh-my-pi/pi-coding-agent"><img src="https://img.shields.io/npm/v/@oh-my-pi/pi-coding-agent?style=flat&colorA=222222&colorB=CB3837" alt="npm version"></a>
-  <a href="https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep-E05735?style=flat&colorA=222222" alt="Changelog"></a>
-  <a href="https://github.com/can1357/oh-my-pi/actions"><img src="https://img.shields.io/github/actions/workflow/status/can1357/oh-my-pi/ci.yml?style=flat&colorA=222222&colorB=3FB950" alt="CI"></a>
+  <a href="packages/coding-agent/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep-E05735?style=flat&colorA=222222" alt="Changelog"></a>
+  <a href="https://github.com/PuerNya/oh-my-pi/actions/workflows/fork-compile.yml"><img src="https://img.shields.io/github/actions/workflow/status/PuerNya/oh-my-pi/fork-compile.yml?branch=feat%2Fomp-aot&style=flat&colorA=222222&colorB=3FB950" alt="派生版 CI"></a>
   <a href="https://github.com/can1357/oh-my-pi/blob/main/LICENSE"><img src="https://img.shields.io/github/license/can1357/oh-my-pi?style=flat&colorA=222222&colorB=58A6FF" alt="License"></a>
   <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat&colorA=222222&logo=typescript&logoColor=white" alt="TypeScript"></a>
   <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-DEA584?style=flat&colorA=222222&logo=rust&logoColor=white" alt="Rust"></a>
@@ -30,20 +30,51 @@
 
 **60+** 个模型提供商 · **31** 个内置工具 · **14** 种 LSP 操作 · **28** 种 DAP 操作 · **约 8 万**行 Rust 核心代码。
 
-> [!NOTE]
-> Pull Request 目前**临时向所有人开放**，作为一次试行。此前我们要求 PR 必须先获得担保（vouch）才会被接受；在评估开放贡献效果期间，这一要求暂时取消。视结果而定，担保机制可能会恢复。
+## 与上游的区别
+
+[PuerNya/oh-my-pi](https://github.com/PuerNya/oh-my-pi/tree/feat/omp-aot) 是基于 [can1357/oh-my-pi v19.8.14](https://github.com/can1357/oh-my-pi/tree/b5d5c0788df0edc83b960a1765eae2158de9b53e) 的独立派生版。两个仓库的版本号都是 `19.8.14`，但本仓库的同名标签还包含以下改动，下载时请认准仓库：
+
+- **重试与回退**：会话、子智能体和顾问可以在切换模型前先重试当前模型。启用重试后，若 `retry.maxRetries: 0` 且 `retry.retriesBeforeFallback` 为正数，符合条件的临时故障会触发多轮重试，直至恢复或取消，可能持续产生费用。两项都为零时只遍历一轮。详见[重试策略](docs/non-compaction-retry-policy.md)。
+- **独立程序**：可以保留默认的 Bytecode 版，也可以[在本机转换为 AOT](#bytecode-还是-aot)。安装脚本识别到已有的 AOT 版时会保留这一模式。
+- **Windows 右键菜单**：PowerShell 安装脚本会为当前用户添加 **Open with OMP**。右击文件夹或文件夹内的空白处即可在该目录启动；Windows 11 下可在「显示更多选项」中找到。卸载时会移除菜单项。
+
+**更新派生版**：重新运行本仓库的安装脚本，并保持 `update.auto` 关闭。内置的 `omp update` 以及下方的 Homebrew、Bun 全局包、Nix 和 mise 命令仍指向上游。
 
 ## 安装
 
 **macOS · Linux**
 
 ```sh
-curl -fsSL https://omp.sh/install | sh
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh
 ```
 
-安装脚本会从 `build.stencil.so` 下载预编译二进制，并在安装前校验其 SHA-256；如需改用 bun 安装软件包，请传入 `--source`（PowerShell：`-Source`）。可通过 `curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v<version>` 固定某个版本（PowerShell：`-Binary -Ref v<version>`）。
+**Windows（PowerShell）**
+
+```powershell
+irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1 | iex
+```
+
+安装脚本使用已登录的 GitHub CLI（`gh`）验证[本仓库发行版](https://github.com/PuerNya/oh-my-pi/releases)的 `SHA256SUMS.txt` 构建证明，再校验二进制文件的 SHA-256。验证失败不会改装上游版本。固定标签时，把管道后的 `sh` 换成 `sh -s -- --binary --ref v19.8.14`（PowerShell：`-Binary -Ref v19.8.14`）。从源码安装则使用 `sh -s -- --source`（PowerShell：`-Source`），通过 Git 检出 `feat/omp-aot` 并用 Bun 链接。
 
 > **Alpine / musl：** 预编译的 musl 二进制动态链接 `libstdc++`/`libgcc`，而原生 Alpine 并不自带。请先安装：`apk add libstdc++ libgcc`。
+
+### Bytecode 还是 AOT？
+
+**优先考虑兼容性或希望直接运行，选默认的 Bytecode。** 它的即时编译器（JIT）会在运行中优化频繁执行的代码。**如果经常启动短命令，可以试试 AOT。** [Bun 的实验性预编译器](https://bun.com/docs/compiler/aot)提前生成机器码，能减少启动时的编译工作，也可能降低内存占用。它不会缩短远端模型的响应时间。
+
+代价是每次升级都需要重新编译，同时保留两份程序也会多占磁盘空间。没有 JIT 时，动态 JavaScript 可能更慢，修改内置对象原型的扩展也可能不兼容。建议先另存一份，用常用工具试跑：
+
+```sh
+omp --version --json
+omp convert-aot --out ./omp-aot
+./omp-aot --version --verbose
+```
+
+Windows 下将两处路径都换成 `./omp-aot.exe`。转换前确认 `buildMode` 为 `bytecode`、`canConvertAot` 为 `true`。只转换可信程序：转换器会在目标机器上运行输入文件内嵌的 Bun 1.5.x 编译器，无需另装 Bun。
+
+要原地切换，请用 Bytecode 版运行 `omp convert-aot`，或为二进制安装脚本传入 `--aot`（PowerShell：`-Aot`）。验证通过后，`omp` 启动 AOT 版。要用回原版，直接运行 `omp-bytecode`（Windows 为 `omp-bytecode.exe`）；也可以用它配合 `--out` 再次转换。AOT 版不能重新编译自身，转换器也不会覆盖已有备份或输出文件。
+
+### 上游包管理器
 
 **Homebrew**
 
@@ -51,7 +82,7 @@ curl -fsSL https://omp.sh/install | sh
 brew install can1357/tap/omp
 ```
 
-**Bun（推荐）**
+**Bun（上游）**
 
 ```sh
 bun install -g @oh-my-pi/pi-coding-agent
@@ -88,12 +119,6 @@ nix run github:can1357/oh-my-pi/main
 }
 ```
 
-**Windows（PowerShell）**
-
-```powershell
-irm https://omp.sh/install.ps1 | iex
-```
-
 **固定版本（mise）**
 
 ```sh
@@ -105,11 +130,11 @@ macOS · Linux · Windows · bun ≥ 1.4.4
 ### 卸载
 
 ```sh
-curl -fsSL https://omp.sh/install | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh -s -- --uninstall
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1))) -Uninstall
 ```
 
 安装脚本当初装了什么，卸载程序就清什么：独立二进制（`~/.local/bin/omp`，或 `$PI_INSTALL_DIR/omp`；Windows 上是 `%LOCALAPPDATA%\omp\omp.exe`，以及安装程序加进用户 `PATH` 的条目），或者 bun 全局包。npm 全局安装的 `@oh-my-pi/pi-coding-agent` 也会一并移除。Homebrew 安装的，卸载程序会打印 `brew uninstall omp`，由你自己执行。

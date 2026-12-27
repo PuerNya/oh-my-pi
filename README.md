@@ -13,8 +13,8 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@oh-my-pi/pi-coding-agent"><img src="https://img.shields.io/npm/v/@oh-my-pi/pi-coding-agent?style=flat&colorA=222222&colorB=CB3837" alt="npm version"></a>
-  <a href="https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep-E05735?style=flat&colorA=222222" alt="Changelog"></a>
-  <a href="https://github.com/can1357/oh-my-pi/actions"><img src="https://img.shields.io/github/actions/workflow/status/can1357/oh-my-pi/ci.yml?style=flat&colorA=222222&colorB=3FB950" alt="CI"></a>
+  <a href="packages/coding-agent/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep-E05735?style=flat&colorA=222222" alt="Changelog"></a>
+  <a href="https://github.com/PuerNya/oh-my-pi/actions/workflows/fork-compile.yml"><img src="https://img.shields.io/github/actions/workflow/status/PuerNya/oh-my-pi/fork-compile.yml?branch=feat%2Fomp-aot&style=flat&colorA=222222&colorB=3FB950" alt="Fork CI"></a>
   <a href="https://github.com/can1357/oh-my-pi/blob/main/LICENSE"><img src="https://img.shields.io/github/license/can1357/oh-my-pi?style=flat&colorA=222222&colorB=58A6FF" alt="License"></a>
   <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat&colorA=222222&logo=typescript&logoColor=white" alt="TypeScript"></a>
   <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-DEA584?style=flat&colorA=222222&logo=rust&logoColor=white" alt="Rust"></a>
@@ -30,11 +30,15 @@ The most capable agent surface that ships. Continuously tuned by real-world use 
 
 **60+** providers · **31** built-in tools · **14** lsp ops · **28** dap ops · **~80k** lines of Rust core.
 
-> [!NOTE]
-> Pull requests are **temporarily open to everyone** as a trial. We previously
-> required a vouch before accepting PRs; that requirement is lifted for now
-> while we evaluate how open contributions go. Depending on the results, the
-> vouch system may return.
+## How this fork differs from upstream
+
+[PuerNya/oh-my-pi](https://github.com/PuerNya/oh-my-pi/tree/feat/omp-aot) is an independent fork of [can1357/oh-my-pi v19.8.14](https://github.com/can1357/oh-my-pi/tree/b5d5c0788df0edc83b960a1765eae2158de9b53e). Both report `19.8.14`. The fork's tag includes these changes, so check the repository as well as the version when downloading:
+
+- **Retries:** sessions, subagents and advisors can retry a model before switching. With retries enabled, `retry.maxRetries: 0` and a positive `retry.retriesBeforeFallback` repeat eligible rounds until recovery or cancellation. This can incur ongoing charges. Setting both to zero makes one pass. See [retry policy](docs/non-compaction-retry-policy.md).
+- **Standalone builds:** keep the default bytecode executable or [convert it locally to AOT](#bytecode-or-aot). The installer preserves a detected AOT install.
+- **Windows:** the PowerShell installer adds **Open with OMP** to the File Explorer menu for folders and folder backgrounds. On Windows 11, look under **Show more options**. Uninstalling removes the entries.
+
+**Updates:** rerun this fork's installer and keep `update.auto` off. The built-in `omp update` and the Homebrew, Bun package, Nix and mise commands below still target upstream.
 
 ## Install
 
@@ -44,11 +48,33 @@ The most capable agent surface that ships. Continuously tuned by real-world use 
 curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.sh | sh
 ```
 
-The scripts require an authenticated GitHub CLI (`gh`) to verify the provenance of `SHA256SUMS.txt` and the binary's SHA-256 from [PuerNya/oh-my-pi releases](https://github.com/PuerNya/oh-my-pi/releases). Pin a published tag with `sh -s -- --binary --ref v<version>` (PowerShell: `-Binary -Ref v<version>`). Until the first release, use `sh -s -- --source` instead of `sh` (PowerShell: `-Source`). This links a Git checkout of `feat/omp-aot` with Bun. No upstream binary is substituted.
+**Windows (PowerShell)**
 
-To stay on the fork, rerun its installer instead of `omp update` and leave automatic updates off. The package-manager commands below install upstream builds.
+```powershell
+irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1 | iex
+```
+
+The scripts use an authenticated GitHub CLI (`gh`) to verify the [fork release](https://github.com/PuerNya/oh-my-pi/releases)'s `SHA256SUMS.txt` attestation and check the binary's SHA-256. They never substitute upstream binaries. To pin a tag, replace `sh` after the pipe with `sh -s -- --binary --ref v19.8.14` (PowerShell: `-Binary -Ref v19.8.14`). For a source install, use `sh -s -- --source` (PowerShell: `-Source`) to link a Git checkout of `feat/omp-aot` with Bun.
 
 > **Alpine / musl:** the prebuilt musl binary links `libstdc++`/`libgcc` dynamically, which stock Alpine does not ship. Install them first: `apk add libstdc++ libgcc`.
+
+### Bytecode or AOT?
+
+**Stay with bytecode** for the simplest install and the broadest compatibility. Its JIT can optimize frequently used code as the session runs. **Try AOT** if you start many short-lived CLI processes. [Bun's experimental ahead-of-time compiler](https://bun.com/docs/compiler/aot) generates native code before launch, which can reduce startup work and memory use. It won't speed up a remote model's response.
+
+Conversion takes time on each upgrade, and keeping both executables costs disk space. Dynamic JavaScript can run slower without the JIT, and extensions that patch built-in prototypes may fail. Test your usual tools with a separate output first:
+
+```sh
+omp --version --json
+omp convert-aot --out ./omp-aot
+./omp-aot --version --verbose
+```
+
+On Windows use `./omp-aot.exe` for both paths. Check for `buildMode: "bytecode"` and `canConvertAot: true` before converting. Only use trusted binaries: the converter runs the input's embedded Bun 1.5.x compiler on the target machine. No separate Bun installation is needed.
+
+To switch in place, run `omp convert-aot` from the bytecode build, or pass `--aot` (PowerShell: `-Aot`) to the binary installer. After verification, `omp` runs AOT. Run `omp-bytecode` (`omp-bytecode.exe` on Windows) to use the original or to convert again with `--out`. AOT cannot recompile itself. The converter refuses to overwrite an existing backup or output.
+
+### Upstream package managers
 
 **Homebrew**
 
@@ -93,14 +119,6 @@ Both the release and source flakes expose `packages.<system>.omp`, `overlays.def
 }
 ```
 
-**Windows (PowerShell)**
-
-```powershell
-irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/feat/omp-aot/scripts/install.ps1 | iex
-```
-
-The PowerShell installer adds **Open with OMP** to File Explorer for your account. Right-click a folder or the empty space inside it to start `omp` there. On Windows 11, look under **Show more options**. Uninstalling removes the menu entries.
-
 **Pinned versions (mise)**
 
 ```sh
@@ -108,8 +126,6 @@ mise use -g github:can1357/oh-my-pi
 ```
 
 macOS · Linux · Windows · bun ≥ 1.4.4
-
-The standalone installer preserves a detected AOT build at the destination. Pass `--aot` (PowerShell: `-Aot`) to request AOT even on a fresh install. The installer runs `convert-aot` once on the new binary and keeps `omp-bytecode` beside it. Source installs cannot use this option. Check the current build with `omp --version --json`.
 
 ### Uninstall
 
