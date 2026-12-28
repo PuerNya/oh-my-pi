@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Set `maxHttpAttempts: 1` to handle transient failures and empty completions in the caller without an extra provider replay.
+
 ## [19.8.15] - 2026-12-27
 
 ### Breaking Changes

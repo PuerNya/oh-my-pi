@@ -1415,6 +1415,9 @@ async function runGitLabDuoWorkflow(
 			// (status CREATED → START branch, no checkpoint replay), then reopen the
 			// socket. The accumulated conversation replays through the goal transcript.
 			// Bounded to a single retry so a persistently dead endpoint can't loop on quota.
+			if (lastSocketResult === "timeout" && options.maxHttpAttempts === 1) {
+				throw new AIError.StreamTimeoutError("GitLab Duo workflow stream timed out");
+			}
 			if (lastSocketResult === "timeout" && !timeoutReconnected) {
 				timeoutReconnected = true;
 				traceGitLabDuoWorkflow("websocket.idle_restart", { workflowId });
@@ -1461,6 +1464,7 @@ async function runGitLabDuoWorkflow(
 			// so a deterministic failure surfaces instead of looping on quota.
 			if (
 				lastSocketResult === "retryable_error" &&
+				options.maxHttpAttempts !== 1 &&
 				genericErrorRetries < GITLAB_DUO_WORKFLOW_MAX_GENERIC_ERROR_RETRIES
 			) {
 				genericErrorRetries++;
@@ -1480,6 +1484,7 @@ async function runGitLabDuoWorkflow(
 				// the byte size, not a transient fault — surface it as a context-overflow so
 				// the session auto-compacts instead of hard-failing.
 				if (state.goalOverflowMessage) state.output.errorMessage = state.goalOverflowMessage;
+				else if (options.maxHttpAttempts === 1) state.output.errorId = AIError.create(AIError.Flag.Transient);
 				state.stream.push({ type: "error", reason: "error", error: state.output });
 			}
 			// A stall that exhausted its fresh-workflow restarts is a persistent failure to

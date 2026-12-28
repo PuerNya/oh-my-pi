@@ -722,6 +722,19 @@ describe("Gemini Interactions errors", () => {
 		expect(AIError.isAccountPolicyError(message)).toBe(false);
 	});
 
+	it("leaves a single-dispatch 503 retryable by the session", async () => {
+		const { fetch, captured } = scripted([() => jsonError(503, "The model is overloaded.", "unavailable")]);
+		const message = await streamGoogleInteractions(hydrogen, userTurn, {
+			apiKey: "k",
+			fetch,
+			maxHttpAttempts: 1,
+			...noWait,
+		}).result();
+		expect(captured.bodies).toHaveLength(1);
+		expect(message.errorStatus).toBe(503);
+		expect(AIError.retriable(AIError.classifyMessage(message))).toBe(true);
+	});
+
 	it("spends exactly the transport's two retries on a persistent 503 and forbids any later replay", async () => {
 		const { fetch, captured } = scripted([() => jsonError(503, "The model is overloaded.", "unavailable")]);
 

@@ -13,7 +13,7 @@ const NOW = 1_000_000;
 const RETRY = { enabled: true, baseDelayMs: 500, maxDelayMs: 5 * 60 * 1000, maxRetries: 10 };
 const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
 type Input = Omit<AdvisorUsageLimitWaitArgs, "retry" | "nowMs" | "attempt"> & {
-	retry?: Partial<typeof RETRY>;
+	retry?: Partial<AdvisorUsageLimitWaitArgs["retry"]>;
 	attempt?: number;
 };
 
@@ -23,6 +23,11 @@ const plan = ({ retry, attempt = 0, ...input }: Input) =>
 describe("planAdvisorUsageLimitWait", () => {
 	it.each<[string, Input, number | undefined]>([
 		["waits out a transient block within maxDelayMs", { blockedUntilMs: NOW + 50_000, retryAfterMs: 50_000 }, 50_000],
+		[
+			"caps local backoff but still waits for the credential to unblock",
+			{ retryAfterMs: 200, retry: { maxBackoffDelayMs: 100, maxDelayMs: 250 } },
+			200,
+		],
 		[
 			"uses a complete usage-report reset over a longer hintless heuristic block",
 			{

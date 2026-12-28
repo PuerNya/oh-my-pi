@@ -40,6 +40,10 @@ const bundledLookup = lookup(
 	].filter(model => model !== undefined),
 );
 
+it.each([0, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])("rejects an invalid retry backoff cap of %s ms", cap => {
+	expect(() => Settings.isolated({ "retry.maxBackoffDelayMs": cap })).toThrow("retry.maxBackoffDelayMs");
+});
+
 describe("retry fallback selector resolution", () => {
 	it("chooses exact model, longest wildcard, role and default in order", () => {
 		const selector = "openrouter/google/gemini-3.5-flash";

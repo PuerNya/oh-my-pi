@@ -27,6 +27,20 @@ async function run(frames: Uint8Array[]): Promise<{ events: AssistantMessageEven
 	return { events, result: await stream.result() };
 }
 
+it("surfaces a Bedrock outage to the session without a second POST", async () => {
+	let posts = 0;
+	const stream = streamBedrock(bedrockTestModel(), BEDROCK_TEST_CONTEXT, {
+		bearerToken: "test-token",
+		maxHttpAttempts: 1,
+		fetch: async () => {
+			posts++;
+			return Response.json({ message: "Service unavailable" }, { status: 503, headers: { "retry-after": "0" } });
+		},
+	});
+	expect(await stream.result()).toMatchObject({ stopReason: "error", errorStatus: 503 });
+	expect(posts).toBe(1);
+});
+
 describe("bedrock stream cut off before messageStop", () => {
 	it("fails the turn as a retryable incomplete stream and never finalizes the cut-off tool call", async () => {
 		const { events, result } = await run([

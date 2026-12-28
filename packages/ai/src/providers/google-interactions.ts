@@ -910,7 +910,7 @@ const streamGoogleInteractionsOnce = (
 							clearWatchdog = watchdog.clear;
 							return { signal: watchdog.signal };
 						},
-						maxAttempts: TRANSIENT_MAX_ATTEMPTS,
+						maxAttempts: options.maxHttpAttempts ?? TRANSIENT_MAX_ATTEMPTS,
 						defaultDelayMs: TRANSIENT_RETRY_DELAYS_MS,
 						maxDelayMs: options.maxRetryDelayMs,
 						shouldRetryResponse: isRetryableInteractionResponse,
@@ -926,6 +926,7 @@ const streamGoogleInteractionsOnce = (
 				const delayMs = PERMISSION_PROPAGATION_RETRY_DELAYS_MS[propagationRetry];
 				if (
 					response.status === 403 &&
+					options.maxHttpAttempts !== 1 &&
 					delayMs !== undefined &&
 					PERMISSION_PROPAGATION_PATTERN.test(error?.message ?? bodyText)
 				) {
@@ -940,7 +941,8 @@ const streamGoogleInteractionsOnce = (
 					continue;
 				}
 				transportOwnedStatus = AIError.isTransientStatus(response.status);
-				transportRetriedStatus = response.status === 503 || response.status === 504;
+				transportRetriedStatus =
+					options.maxHttpAttempts !== 1 && (response.status === 503 || response.status === 504);
 				throw await interactionRefusal(response, bodyText, model.id);
 			}
 			await notifyProviderResponse(options, response, model, response.headers.get("x-goog-request-id"));
@@ -997,7 +999,7 @@ const streamGoogleInteractionsOnce = (
 			if (firstTokenTime) output.ttft = firstTokenTime - startTime;
 			// The transport already spent its retries on this status; a replay would multiply them.
 			if (transportOwnedStatus) transportExhaustedMessages.add(output);
-			// A 503/504 already cost TRANSIENT_MAX_ATTEMPTS charged requests: no layer above may replay the turn.
+			// A single dispatch leaves the caller's retry budget intact.
 			if (transportRetriedStatus) output.errorId = AIError.addFlag(output.errorId, AIError.Flag.RetriesExhausted);
 			stream.push({ type: "error", reason: result.stopReason, error: output });
 			stream.end();

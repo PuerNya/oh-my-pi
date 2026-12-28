@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Use `retry.retriesBeforeFallback` to retry each model before switching. With retries enabled, a positive value and `retry.maxRetries: 0` repeat rounds on transient failures until success or cancellation, which can incur ongoing charges.
+- Set `retry.maxBackoffDelayMs` to cap local retry backoff independently of provider-requested waits. The default remains 8 seconds.
+
 ## [19.8.15] - 2026-12-27
 
 ### Added

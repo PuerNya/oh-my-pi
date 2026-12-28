@@ -30,6 +30,10 @@ The most capable agent surface that ships. Continuously tuned by real-world use 
 
 **60+** providers · **31** built-in tools · **14** lsp ops · **28** dap ops · **~80k** lines of Rust core.
 
+## How this fork differs from upstream
+
+- **Retries and fallback:** sessions, subagents and advisors can retry each model before switching. With retries enabled, `retry.maxRetries: 0` and a positive `retry.retriesBeforeFallback` repeat rounds on eligible transient failures until success or cancellation. This can incur ongoing charges. Set both to zero for a single pass. `retry.maxBackoffDelayMs` caps local backoff before jitter (default: 8 seconds), not provider-requested waits. See the [retry policy](docs/non-compaction-retry-policy.md).
+
 > [!NOTE]
 > Pull requests are **temporarily open to everyone** as a trial. We previously
 > required a vouch before accepting PRs; that requirement is lifted for now
@@ -409,7 +413,7 @@ modelRoles:
 ### Four knobs that make routing useful
 
 - **Custom providers** — Declare anything that speaks `openai-completions`, `openai-responses`, `openai-codex-responses`, `azure-openai-responses`, `anthropic-messages`, `bedrock-converse-stream`, `google-generative-ai`, `google-vertex`, `typesafe`, `openrouter-decisions`, `openai-decisions`, or `workers-ai-systemone` (the judge APIs) in `~/.omp/agent/models.yml`.
-- **Fallback chains** — Per-role or per-model chains under `retry.fallbackChains`. When the primary throws 429s or hits a quota wall, the next entry takes the rest of the turn — restored on cooldown.
+- **Fallback chains** — Configure `retry.fallbackChains` by role or model. On eligible failures, omp can switch to the next available model and return to the primary after cooldown.
 - **Path-scoped models** — Scope `enabledModels` and `disabledProviders` entries to a `path:` prefix to pin a different model set on one repo without touching the global config. Scoped entries cover the path and everything under it.
 - **Round-robin credentials** — Stack API keys per provider and the runtime rotates with session affinity and per-credential backoff. Useful when one key would burn its quota by lunch.
 

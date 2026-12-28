@@ -195,7 +195,11 @@ Entries are tried from top to bottom; entries without valid credentials or catal
 | `provider/*` | Protects any model from that provider. | Keeps the failing model ID and tries it on the named provider. |
 | `provider/prefix/*` | Protects IDs under that provider-side prefix. | Re-prefixes the bare model ID (for example `google/gemini-4-neon` to `openrouter/google/gemini-4-neon`). |
 
-By default, omp switches on any provider error (`retry.fallbackOn: any`) and returns to the primary model once its cooldown expires (`retry.fallbackRevertPolicy: cooldown-expiry`). If you want omp to switch before hitting a hard subscription cap, enable `retry.usageAwareFallback: true` (see [Speed, usage & cost](/docs/usage#rotate-across-multiple-accounts)).
+By default, any provider error can trigger a switch (`retry.fallbackOn: any`). omp returns to the primary model after cooldown (`retry.fallbackRevertPolicy: cooldown-expiry`). To switch before hitting a hard subscription cap, enable `retry.usageAwareFallback: true` (see [Speed, usage & cost](/docs/usage#rotate-across-multiple-accounts)).
+
+For transient failures, `retry.retriesBeforeFallback: 3` allows up to three retries after the first request on each model. A successful response, including a tool call, resets the count. Sessions, subagents and advisors use this policy instead of replaying the same request inside the provider adapter.
+
+With retries enabled, `retry.maxRetries: 0` and a positive `retry.retriesBeforeFallback` repeat rounds until success or cancellation. **Requests can keep incurring charges.** Set both to `0` for one pass without same-model retries.
 
 ## Settings
 
@@ -209,6 +213,11 @@ By default, omp switches on any provider error (`retry.fallbackOn: any`) and ret
 | `modelTags` | `{}` | Display metadata (`name`, `color`, `hidden`) for built-in or custom roles. |
 | `modelProviderOrder` | `[]` | Preferred provider tie-breaking order when a bare model ID exists on multiple providers. |
 | `enabledModels` | `[]` | Allow-list of models (supports path-scoped entries). |
+| `retry.maxRetries` | `10` | Retries after the initial request on each model. See the special case for `0` above. |
+| `retry.retriesBeforeFallback` | `0` | Same-model retries before trying the chain for transient failures, subject to the retry and delay limits. |
+| `retry.baseDelayMs` | `500` | Initial local delay in milliseconds. |
+| `retry.maxBackoffDelayMs` | `8000` | Positive integer. Caps exponential backoff before jitter, including between rounds. Does not shorten provider-requested waits. |
+| `retry.maxDelayMs` | `300000` | Normally switch or fail instead of waiting longer. `0` disables this limit. Timed quota resets can exceed it in repeating mode. |
 | `retry.modelFallback` | `true` | Allow retry recovery to move along `retry.fallbackChains`. |
 | `retry.fallbackChains` | `{}` | Ordered fallback targets per role, model, or provider wildcard. |
 | `retry.fallbackOn` | `any` | Which failures trigger fallback: `any`, `usage-limit`, or `except-usage-limit`. |
