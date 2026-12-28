@@ -140,7 +140,9 @@ Defaults below are the built-in values. `omp config get <key>` shows what is in 
 | `autoResume` | `false` | Reopens the most recent session in the current directory at startup. |
 | `plan.defaultOnStartup` | `false` | Starts every session in plan mode. |
 | `startup.quiet` | `false` | Skips the welcome screen and startup messages. |
-| `update.auto` | `false` | Installs updates in the background at startup. |
+| `startup.checkUpdate` | `true` | Notify when an update is available. Disable this and `update.auto` to skip startup checks. |
+| `update.auto` | `false` | Install updates in the background at startup. Standalone installs require authenticated `gh` and preserve AOT. |
+| `update.channel` | `stable` | For standalone builds, select the latest stable [fork release](/docs/install#update-omp) or use `canary` to include published prereleases. |
 
 ### Appearance
 

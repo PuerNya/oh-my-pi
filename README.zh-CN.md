@@ -13,8 +13,8 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@oh-my-pi/pi-coding-agent"><img src="https://img.shields.io/npm/v/@oh-my-pi/pi-coding-agent?style=flat&colorA=222222&colorB=CB3837" alt="npm version"></a>
-  <a href="https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep-E05735?style=flat&colorA=222222" alt="Changelog"></a>
-  <a href="https://github.com/can1357/oh-my-pi/actions"><img src="https://img.shields.io/github/actions/workflow/status/can1357/oh-my-pi/ci.yml?style=flat&colorA=222222&colorB=3FB950" alt="CI"></a>
+  <a href="packages/coding-agent/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep-E05735?style=flat&colorA=222222" alt="Changelog"></a>
+  <a href="https://github.com/PuerNya/oh-my-pi/actions/workflows/fork-compile.yml"><img src="https://img.shields.io/github/actions/workflow/status/PuerNya/oh-my-pi/fork-compile.yml?branch=main&style=flat&colorA=222222&colorB=3FB950" alt="派生版 CI"></a>
   <a href="https://github.com/can1357/oh-my-pi/blob/main/LICENSE"><img src="https://img.shields.io/github/license/can1357/oh-my-pi?style=flat&colorA=222222&colorB=58A6FF" alt="License"></a>
   <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat&colorA=222222&logo=typescript&logoColor=white" alt="TypeScript"></a>
   <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-DEA584?style=flat&colorA=222222&logo=rust&logoColor=white" alt="Rust"></a>
@@ -32,22 +32,48 @@
 
 ## 与上游的区别
 
-- **重试与回退**：会话、子智能体和顾问可以在切换模型前先重试当前模型。启用重试后，若 `retry.maxRetries: 0` 且 `retry.retriesBeforeFallback` 为正数，符合条件的临时故障会触发多轮重试，直至成功或取消，可能持续产生费用。两项都为零时只遍历一轮。`retry.maxBackoffDelayMs` 限制加入随机抖动前的本地退避时间（默认 8 秒），不会缩短提供商要求的等待时间。详见[重试策略](docs/non-compaction-retry-policy.md)。
+[PuerNya/oh-my-pi](https://github.com/PuerNya/oh-my-pi/tree/main) 是基于 [can1357/oh-my-pi v19.8.15](https://github.com/can1357/oh-my-pi/tree/104132af441ab8eeff2c08f724d4a9b84228667e) 的独立派生版。本仓库沿用上游版本号，下载时请认准仓库。派生版包含以下改动：
 
-> [!NOTE]
-> Pull Request 目前**临时向所有人开放**，作为一次试行。此前我们要求 PR 必须先获得担保（vouch）才会被接受；在评估开放贡献效果期间，这一要求暂时取消。视结果而定，担保机制可能会恢复。
+- **重试与回退**：会话、子智能体和顾问可以在切换模型前先重试当前模型。启用重试后，若 `retry.maxRetries: 0` 且 `retry.retriesBeforeFallback` 为正数，符合条件的临时故障会触发多轮重试，直至成功或取消，可能持续产生费用。两项都为零时只遍历一轮。`retry.maxBackoffDelayMs` 限制加入随机抖动前的本地退避时间（默认 8 秒），不会缩短提供商要求的等待时间。详见[重试策略](docs/non-compaction-retry-policy.md)。
+- **独立程序**：可以保留默认的 Bytecode 版，也可以[在本机转换为 AOT](#bytecode-还是-aot)。安装脚本识别到已有的 AOT 版时会保留这一模式。
+
+**更新派生版**：独立程序可用 `omp update --check` 检查[本仓库的 GitHub Releases](https://github.com/PuerNya/oh-my-pi/releases)，用 `omp update` 安装更新。开启 `update.auto` 后，交互式启动时会在后台安装更新。检查和安装都需要已登录的 `gh`，升级会保留 AOT 模式。如果旧版程序仍使用上游更新器，请先重新运行本仓库的安装脚本。下方的 Homebrew、Bun 全局包、Nix 和 mise 命令仍指向上游。
 
 ## 安装
 
 **macOS · Linux**
 
 ```sh
-curl -fsSL https://omp.sh/install | sh
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh | sh
 ```
 
-安装脚本会从 `build.stencil.so` 下载预编译二进制，并在安装前校验其 SHA-256；如需改用 bun 安装软件包，请传入 `--source`（PowerShell：`-Source`）。可通过 `curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v<version>` 固定某个版本（PowerShell：`-Binary -Ref v<version>`）。
+**Windows（PowerShell）**
+
+```powershell
+irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.ps1 | iex
+```
+
+安装脚本使用已登录的 GitHub CLI（`gh`）验证[本仓库发行版](https://github.com/PuerNya/oh-my-pi/releases)的 `SHA256SUMS.txt` 构建证明，再校验二进制文件的 SHA-256。验证失败不会改装上游版本。固定标签时，把管道后的 `sh` 换成 `sh -s -- --binary --ref v19.8.14`（PowerShell：`-Binary -Ref v19.8.14`）。从源码安装则使用 `sh -s -- --source`（PowerShell：`-Source`），通过 Git 检出 `main` 并用 Bun 链接。
 
 > **Alpine / musl：** 预编译的 musl 二进制动态链接 `libstdc++`/`libgcc`，而原生 Alpine 并不自带。请先安装：`apk add libstdc++ libgcc`。
+
+### Bytecode 还是 AOT？
+
+**优先考虑兼容性或希望直接运行，选默认的 Bytecode。** 它的即时编译器（JIT）会在运行中优化频繁执行的代码。**如果经常启动短命令，可以试试 AOT。** [Bun 的实验性预编译器](https://bun.com/docs/compiler/aot)提前生成机器码，能减少启动时的编译工作，也可能降低内存占用。它不会缩短远端模型的响应时间。
+
+代价是每次升级都需要重新编译，同时保留两份程序也会多占磁盘空间。没有 JIT 时，动态 JavaScript 可能更慢，修改内置对象原型的扩展也可能不兼容。建议先另存一份，用常用工具试跑：
+
+```sh
+omp --version --json
+omp convert-aot --out ./omp-aot
+./omp-aot --version --verbose
+```
+
+Windows 下将两处路径都换成 `./omp-aot.exe`。转换前确认 `buildMode` 为 `bytecode`、`canConvertAot` 为 `true`。只转换可信程序：转换器会在目标机器上运行输入文件内嵌的 Bun 1.5.x 编译器，无需另装 Bun。
+
+要原地切换，请用 Bytecode 版运行 `omp convert-aot`，或为二进制安装脚本传入 `--aot`（PowerShell：`-Aot`）。验证通过后，`omp` 启动 AOT 版。要用回原版，直接运行 `omp-bytecode`（Windows 为 `omp-bytecode.exe`）；也可以用它配合 `--out` 再次转换。AOT 版不能重新编译自身，转换器也不会覆盖已有备份或输出文件。
+
+### 上游包管理器
 
 **Homebrew**
 
@@ -55,7 +81,7 @@ curl -fsSL https://omp.sh/install | sh
 brew install can1357/tap/omp
 ```
 
-**Bun（推荐）**
+**Bun（上游）**
 
 ```sh
 bun install -g @oh-my-pi/pi-coding-agent
@@ -92,12 +118,6 @@ nix run github:can1357/oh-my-pi/main
 }
 ```
 
-**Windows（PowerShell）**
-
-```powershell
-irm https://omp.sh/install.ps1 | iex
-```
-
 **固定版本（mise）**
 
 ```sh
@@ -109,14 +129,14 @@ macOS · Linux · Windows · bun ≥ 1.4.4
 ### 卸载
 
 ```sh
-curl -fsSL https://omp.sh/install | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh | sh -s -- --uninstall
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.ps1))) -Uninstall
 ```
 
-安装脚本当初装了什么，卸载程序就清什么：独立二进制（`~/.local/bin/omp`，或 `$PI_INSTALL_DIR/omp`；Windows 上是 `%LOCALAPPDATA%\omp\omp.exe`，以及安装程序加进用户 `PATH` 的条目），或者 bun 全局包。npm 全局安装的 `@oh-my-pi/pi-coding-agent` 也会一并移除。Homebrew 安装的，卸载程序会打印 `brew uninstall omp`，由你自己执行。
+卸载脚本会移除独立启动程序（`~/.local/bin/omp` 或 `$PI_INSTALL_DIR/omp`，Windows 默认为 `%LOCALAPPDATA%\omp\omp.exe`）和通过 Bun 或 npm 全局安装的 `@oh-my-pi/pi-coding-agent`，但会保留 `omp-bytecode`。Windows 上只有安装目录不再存在时，脚本才会移除用户 `PATH` 中对应的条目。通过 Homebrew 安装的版本请用 `brew uninstall omp` 卸载。
 
 omp 的状态都放在 `~/.omp`（如果设置了 `$HOME/$PI_CONFIG_DIR`，就是那个目录；如果运行过 `omp config init-xdg`，还会用到 `$XDG_*_HOME/omp`）：会话、设置、凭据、缓存，还有 omp 创建的 git worktree。这些状态默认保留，只有你在提示里确认，才会删除；提示只在交互式运行时出现（PowerShell，或 `sh install.sh --uninstall`）。`curl … | sh` 这类运行从不弹提示，因此不会自行删掉状态。想卸载时把状态一并删掉、又不想被问，就加上 `--purge`（PowerShell：`-Purge`）。你自己添加的 shell 补全文件和 `PATH` 条目会原样保留。
 
@@ -624,6 +644,8 @@ mcp:
 ```
 
 使用 `--no-extensions` 跳过自动的扩展发现；或使用 `--trusted-extension /absolute/path/to/file.ts` 指定精确的扩展白名单。`--no-tools` 会禁用内置工具，但项目工具模块属于另一个独立的发现来源。这些参数只会收窄输入范围，不会改变仓库信任模型。
+
+处理不信任的代码（例如陌生人提交的 PR）时，请从自己控制的目录启动 omp，用 `omp --cwd /path/to/checkout --untrusted-project` 指向检出的项目。omp 会忽略上述所有项目输入，包括上下文文件和 `SYSTEM.md`，并关闭 LSP；用户级配置仍然生效。之所以要从项目外启动，是因为在解析任何参数之前，Bun 和 omp 就会读取启动目录下的 `.env` 和 `bunfig.toml`。此时，`--config`、`--extension` 和用户级配置中的相对路径以智能体目录（`~/.omp/agent`）而非项目目录为基准，建议使用绝对路径。该参数不提供沙箱隔离：运行项目测试等命令仍会执行项目代码。
 
 ---
 

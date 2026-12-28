@@ -114,6 +114,7 @@ function wrapBunFiles() {
 /** `namespace` (the module `specifier` named) as code should see it: for `node:fs`, with the wrappers. */
 function trackedBuiltin(specifier, namespace) {
 	if (!installed) return namespace;
+	if (specifier === "bun" && typeof Bun !== "undefined") return { ...namespace, file: Bun.file, write: Bun.write };
 	const module =
 		specifier === "fs" || specifier === "node:fs"
 			? fs

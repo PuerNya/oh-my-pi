@@ -13,8 +13,8 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@oh-my-pi/pi-coding-agent"><img src="https://img.shields.io/npm/v/@oh-my-pi/pi-coding-agent?style=flat&colorA=222222&colorB=CB3837" alt="npm version"></a>
-  <a href="https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep-E05735?style=flat&colorA=222222" alt="Changelog"></a>
-  <a href="https://github.com/can1357/oh-my-pi/actions"><img src="https://img.shields.io/github/actions/workflow/status/can1357/oh-my-pi/ci.yml?style=flat&colorA=222222&colorB=3FB950" alt="CI"></a>
+  <a href="packages/coding-agent/CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep-E05735?style=flat&colorA=222222" alt="Changelog"></a>
+  <a href="https://github.com/PuerNya/oh-my-pi/actions/workflows/fork-compile.yml"><img src="https://img.shields.io/github/actions/workflow/status/PuerNya/oh-my-pi/fork-compile.yml?branch=main&style=flat&colorA=222222&colorB=3FB950" alt="Fork CI"></a>
   <a href="https://github.com/can1357/oh-my-pi/blob/main/LICENSE"><img src="https://img.shields.io/github/license/can1357/oh-my-pi?style=flat&colorA=222222&colorB=58A6FF" alt="License"></a>
   <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat&colorA=222222&logo=typescript&logoColor=white" alt="TypeScript"></a>
   <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-DEA584?style=flat&colorA=222222&logo=rust&logoColor=white" alt="Rust"></a>
@@ -32,25 +32,50 @@ The most capable agent surface that ships. Continuously tuned by real-world use 
 
 ## How this fork differs from upstream
 
-- **Retries and fallback:** sessions, subagents and advisors can retry each model before switching. With retries enabled, `retry.maxRetries: 0` and a positive `retry.retriesBeforeFallback` repeat rounds on eligible transient failures until success or cancellation. This can incur ongoing charges. Set both to zero for a single pass. `retry.maxBackoffDelayMs` caps local backoff before jitter (default: 8 seconds), not provider-requested waits. See the [retry policy](docs/non-compaction-retry-policy.md).
+[PuerNya/oh-my-pi](https://github.com/PuerNya/oh-my-pi/tree/main) is an independent fork based on [can1357/oh-my-pi v19.8.15](https://github.com/can1357/oh-my-pi/tree/104132af441ab8eeff2c08f724d4a9b84228667e). The fork and upstream use the same version numbers, so check the repository when downloading. This fork adds:
 
-> [!NOTE]
-> Pull requests are **temporarily open to everyone** as a trial. We previously
-> required a vouch before accepting PRs; that requirement is lifted for now
-> while we evaluate how open contributions go. Depending on the results, the
-> vouch system may return.
+- **Retries and fallback:** sessions, subagents and advisors can retry each model before switching. With retries enabled, `retry.maxRetries: 0` and a positive `retry.retriesBeforeFallback` repeat rounds on eligible transient failures until success or cancellation. This can incur ongoing charges. Set both to zero for a single pass. `retry.maxBackoffDelayMs` caps local backoff before jitter (default: 8 seconds), not provider-requested waits. See the [retry policy](docs/non-compaction-retry-policy.md).
+- **Standalone builds:** keep the default bytecode executable or [convert it locally to AOT](#bytecode-or-aot). If the binary installer detects an existing AOT build, it preserves that mode on upgrade.
+
+**Updates:** for a standalone install, run `omp update --check` to check this fork's [GitHub Releases](https://github.com/PuerNya/oh-my-pi/releases), then `omp update` to install. Enable `update.auto` for background installs on interactive startup. Both checks and installs require an authenticated `gh`. Updates preserve AOT mode. If your build still uses the upstream updater, rerun this fork's installer first. The Homebrew, Bun package, Nix and mise commands below still target upstream.
 
 ## Install
 
 **macOS · Linux**
 
 ```sh
-curl -fsSL https://omp.sh/install | sh
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh | sh
 ```
 
-The install scripts fetch the prebuilt binary from `build.stencil.so` and check its SHA-256 before installing it; pass `--source` (PowerShell: `-Source`) to install the package with bun instead. Pin a release with `curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v<version>` (PowerShell: `-Binary -Ref v<version>`).
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.ps1 | iex
+```
+
+For binary installs, sign in to GitHub CLI (`gh`) first. The scripts verify the attestation for `SHA256SUMS.txt` from the [fork's release](https://github.com/PuerNya/oh-my-pi/releases), then check the binary's SHA-256 against that file. If verification fails, installation stops rather than falling back to an upstream binary.
+
+To pin a tag, replace `sh` after the pipe with `sh -s -- --binary --ref v19.8.14` (PowerShell: `-Binary -Ref v19.8.14`). For a source install, use `sh -s -- --source` (PowerShell: `-Source`) to link a Git checkout of `main` with Bun.
 
 > **Alpine / musl:** the prebuilt musl binary links `libstdc++`/`libgcc` dynamically, which stock Alpine does not ship. Install them first: `apk add libstdc++ libgcc`.
+
+### Bytecode or AOT?
+
+**Stay with bytecode** for the simplest install and the broadest compatibility. Its JIT can optimize frequently used code as the session runs. **Try AOT** if you start many short-lived CLI processes. [Bun's experimental ahead-of-time compiler](https://bun.com/docs/compiler/aot) generates native code before launch, which can reduce startup work and memory use. It won't speed up a remote model's response.
+
+Conversion takes time on each upgrade, and keeping both executables costs disk space. Dynamic JavaScript can run slower without the JIT, and extensions that patch built-in prototypes may fail. Test your usual tools with a separate output first:
+
+```sh
+omp --version --json
+omp convert-aot --out ./omp-aot
+./omp-aot --version --verbose
+```
+
+On Windows, use `./omp-aot.exe` for both paths. Before converting, check the JSON output: `buildMode` must be `bytecode` and `canConvertAot` must be `true`. Only convert trusted binaries: the converter runs the input's embedded Bun 1.5.x compiler on the target machine. No separate Bun installation is needed.
+
+To switch in place, run `omp convert-aot` from the bytecode build, or pass `--aot` (PowerShell: `-Aot`) to the binary installer. After verification, `omp` runs AOT. Run `omp-bytecode` (`omp-bytecode.exe` on Windows) to use the original or to convert again with `--out`. AOT cannot recompile itself. The converter refuses to overwrite an existing backup or output.
+
+### Upstream package managers
 
 **Homebrew**
 
@@ -58,7 +83,7 @@ The install scripts fetch the prebuilt binary from `build.stencil.so` and check 
 brew install can1357/tap/omp
 ```
 
-**Bun (recommended)**
+**Bun (upstream)**
 
 ```sh
 bun install -g @oh-my-pi/pi-coding-agent
@@ -95,12 +120,6 @@ Both the release and source flakes expose `packages.<system>.omp`, `overlays.def
 }
 ```
 
-**Windows (PowerShell)**
-
-```powershell
-irm https://omp.sh/install.ps1 | iex
-```
-
 **Pinned versions (mise)**
 
 ```sh
@@ -112,14 +131,14 @@ macOS · Linux · Windows · bun ≥ 1.4.4
 ### Uninstall
 
 ```sh
-curl -fsSL https://omp.sh/install | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh | sh -s -- --uninstall
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.ps1))) -Uninstall
 ```
 
-The uninstaller removes what the install scripts installed: the standalone binary (`~/.local/bin/omp`, or `$PI_INSTALL_DIR/omp`; on Windows `%LOCALAPPDATA%\omp\omp.exe` and the user `PATH` entry the installer added) or the bun global package. It also removes an npm global install of `@oh-my-pi/pi-coding-agent`. For a Homebrew install it prints `brew uninstall omp` for you to run.
+The uninstaller removes the standalone launcher (`~/.local/bin/omp` or `$PI_INSTALL_DIR/omp`; on Windows `%LOCALAPPDATA%\omp\omp.exe` by default) and global Bun or npm installs of `@oh-my-pi/pi-coding-agent`. It leaves `omp-bytecode` in place. On Windows it removes the user `PATH` entry only when the installation directory is gone. For Homebrew, run `brew uninstall omp`.
 
 omp keeps its state in `~/.omp` (`$HOME/$PI_CONFIG_DIR` when that is set, plus `$XDG_*_HOME/omp` if you ran `omp config init-xdg`): sessions, settings, credentials, caches, and the git worktrees omp created. The uninstaller keeps that state unless you confirm its prompt, which only interactive runs show (PowerShell, or `sh install.sh --uninstall`); `curl … | sh` runs never prompt, so they never delete it on their own. Pass `--purge` (PowerShell: `-Purge`) to uninstall and delete the state without a prompt. Shell completion files and `PATH` lines you added yourself stay in place.
 

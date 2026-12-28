@@ -265,8 +265,10 @@ jobs:
           fetch-depth: 0
 
       - name: Install omp
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL https://omp.sh/install | sh
+          curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Review the diff
@@ -296,7 +298,7 @@ A few choices in this workflow are worth copying:
 - `--no-tools --tools read,grep,glob` means a prompt injected through the diff cannot make omp edit files or run commands.
 - The step fails when omp exits non-zero, so a provider outage or the cost limit shows up as a failed check instead of an empty comment.
 - Workflows triggered by `pull_request` from a fork do not receive secrets. Run reviews for forks only after a maintainer approves them.
-- For repeatable runs, pin the omp version: `curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v<version>`.
+- For repeatable runs, pin a published fork release: `curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh | sh -s -- --binary --ref v<version>`.
 
 To let omp change code in CI, drop `--no-tools --tools ...`, give the job `contents: write`, and commit in a later step that you control. See [GitHub & GitLab](/docs/github) for working with pull requests from inside a session.
 

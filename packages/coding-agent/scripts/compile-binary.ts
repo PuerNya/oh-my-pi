@@ -4,18 +4,14 @@ import * as path from "node:path";
 import { APP_NAME, USER_AGENT, VERSION } from "@oh-my-pi/pi-utils/dirs";
 import { embeddedAddonFiles, type NativeEmbedTarget } from "../../natives/scripts/embed-native";
 import { author } from "../package.json" with { type: "json" };
+import { COMPILED_EXTERNAL_DEPENDENCIES } from "../src/cli/binary-dependencies";
 import { buildDocsIndexPayload } from "./generate-docs-index";
 import { embeddedRelayExtensionFiles } from "./embed-relay-extension";
 import { createJsonParsePlugin } from "./json-parse-plugin";
 import { createLegacyPiVirtualModulePlugin } from "./legacy-pi-virtual-module";
 import { brandWindowsExecutable, type WindowsBranding } from "./windows-branding";
 
-/** Native runtime dependencies always resolved from the on-demand install instead of embedded into compiled binaries. */
-export const COMPILED_EXTERNAL_DEPENDENCIES: readonly string[] = Object.freeze([
-	"@huggingface/transformers",
-	"fastembed",
-	"onnxruntime-node",
-]);
+export * from "../src/cli/binary-dependencies";
 
 /** Inputs shared by local and release coding-agent binary builds. */
 export interface CodingAgentCompileOptions {

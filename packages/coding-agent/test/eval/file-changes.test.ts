@@ -14,6 +14,8 @@ const CELLS = {
 		'import * as fs from "node:fs";',
 		'import { appendFileSync } from "node:fs";',
 		'import { writeFile } from "node:fs/promises";',
+		'import { file } from "bun";',
+		'await file("imported.txt").write("file\\n");',
 		'fs.writeFileSync("a.txt", "two\\n");',
 		'appendFileSync("a.txt", "three\\n");',
 		'await writeFile("new.txt", "n\\n");',
@@ -84,6 +86,7 @@ describe("eval file changes", () => {
 						: [
 								["edit", "a.txt"],
 								["edit", "b.txt"],
+								["write", "imported.txt"],
 								["write", "moved.txt"],
 								["write", "new.txt"],
 								["write", "w.txt"],

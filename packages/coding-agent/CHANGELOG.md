@@ -6,6 +6,14 @@
 
 - Use `retry.retriesBeforeFallback` to retry each model before switching. With retries enabled, a positive value and `retry.maxRetries: 0` repeat rounds on transient failures until success or cancellation, which can incur ongoing charges.
 - Set `retry.maxBackoffDelayMs` to cap local retry backoff independently of provider-requested waits. The default remains 8 seconds.
+- `omp convert-aot` replaces the bytecode executable with a verified native build and keeps the original as `omp-bytecode` (`omp-bytecode.exe` on Windows). Use `--out` to write a separate file instead.
+- `omp --version --verbose` shows the build mode. Use `omp --version --json` for machine-readable version, platform, and AOT conversion support.
+- The standalone installers preserve detected AOT builds. Pass `--aot` (PowerShell: `-Aot`) to request AOT on any binary install, including a fresh one.
+
+### Changed
+
+- The fork installers use `PuerNya/oh-my-pi` for source and binary installs. Binary installs require an authenticated GitHub CLI to verify release provenance.
+- Standalone startup checks, automatic updates and `omp update` now use `PuerNya/oh-my-pi` GitHub Releases via authenticated `gh`, verify downloads before installation and preserve AOT mode.
 
 ## [19.8.15] - 2026-12-27
 
