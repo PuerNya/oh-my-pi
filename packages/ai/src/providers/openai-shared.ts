@@ -6,6 +6,7 @@ import { minimumSupportedEffort } from "@oh-my-pi/pi-catalog/model-thinking";
 import { calculateCost } from "@oh-my-pi/pi-catalog/models";
 import type {
 	CatalogPolicyInputs,
+	CodexResponsesApi,
 	OpenAICompat,
 	OpenAIReasoningDisableMode,
 	OpenAIStreamMarkupHealingPattern,
@@ -130,13 +131,14 @@ import { getNativeFinishReasonError } from "./native-finish-reason";
 import { customToolInput } from "./grammar";
 import { isOpenAIRequestValidationError } from "./openai-request-error";
 import type { ChatCompletionCreateParamsStreaming } from "./openai-chat-wire";
-import { type InputItem, sanitizeCodexCallId } from "./openai-codex/request-transformer";
+import { type InputItem, type RequestBody, sanitizeCodexCallId } from "./openai-codex/request-transformer";
 import type {
 	Response as OpenAIResponse,
 	ResponseClientVideoReference,
 	ResponseComputerToolCall,
 	ResponseContentPartAddedEvent,
 	ResponseCreateParamsStreaming,
+	ResponseIncludable,
 	ResponseCustomToolCall,
 	ResponseFunctionToolCall,
 	ResponseInput,
@@ -160,6 +162,8 @@ import {
 	resolveOpenCodeGoCacheAffinity,
 	setHeaderIfAbsent,
 } from "./inference-headers";
+import { codexCallItemId, codexSdkCallId } from "./codex-compatible-input";
+import { codexMediaError, unsupportedCodexMedia } from "./codex-compatible-items";
 import { applyStencilSpeedHeader, recordStencilServedTier } from "./stencil-speed";
 import { isMalformedToolCallName, isValidToolCallId, transformMessages } from "./transform-messages";
 import { isUnresolvedBlobRef, UNRESOLVED_BLOB_IMAGE_PLACEHOLDER } from "../utils/blob-ref";
@@ -1787,6 +1791,7 @@ function responseInputCallId(item: ResponseInput[number]): string | undefined {
 export function pickUnrecordedResponsesToolCalls(
 	assistantMsg: AssistantMessage,
 	historyItems: readonly Record<string, unknown>[],
+	codexCompatiblePairs = false,
 ): ToolCall[] {
 	let hasToolCalls = false;
 	for (const block of assistantMsg.content) {
@@ -1796,20 +1801,31 @@ export function pickUnrecordedResponsesToolCalls(
 	}
 	if (!hasToolCalls) return [];
 	const recordedIds = new Set<string>();
+	const delta =
+		codexCompatiblePairs &&
+		assistantMsg.providerPayload?.type === "openaiResponsesHistory" &&
+		assistantMsg.providerPayload.dt;
 	for (let index = historyItems.length - 1; index >= 0; index--) {
 		const item = historyItems[index];
-		if (responsesToolOutputKind(item.type) !== undefined) break;
+		if (!delta && responsesToolOutputKind(item.type) !== undefined) break;
 		const role = item.role;
 		if ((item.type === "message" || item.type === undefined) && typeof role === "string" && role !== "assistant") {
 			break;
 		}
-		if (responsesToolCallKind(item.type) === undefined || typeof item.call_id !== "string") continue;
-		recordedIds.add(sanitizeCodexCallId(item.call_id));
+		const kind =
+			codexCompatiblePairs && item.type === "local_shell_call" ? "function" : responsesToolCallKind(item.type);
+		if (!kind || typeof item.call_id !== "string") continue;
+		const id = codexCompatiblePairs ? item.call_id : sanitizeCodexCallId(item.call_id);
+		recordedIds.add(codexCompatiblePairs ? `${kind}:${id}` : id);
 	}
 	const missing: ToolCall[] = [];
 	for (const block of assistantMsg.content) {
 		if (block.type !== "toolCall") continue;
-		if (recordedIds.has(sanitizeCodexCallId(block.id))) continue;
+		const kind = block.providerMetadata?.type ?? (block.customWireName ? "custom" : "function");
+		const id = codexCompatiblePairs
+			? codexSdkCallId(block.id, recordedIds, `${kind}:`)
+			: sanitizeCodexCallId(block.id);
+		if (recordedIds.has(codexCompatiblePairs ? `${kind}:${id}` : id)) continue;
 		if (
 			block.providerMetadata?.type !== "computer" &&
 			block.providerMetadata?.type !== "video_metadata" &&
@@ -2107,7 +2123,10 @@ function clampResponsesImageDetail(
 	return resolved === "original" && !supportsImageDetailOriginal ? "auto" : resolved;
 }
 
-function convertResponsesInputImage(image: ImageContent, supportsImageDetailOriginal: boolean): ResponseInputContent {
+function convertResponsesInputImage(
+	image: ImageContent,
+	supportsImageDetailOriginal: boolean,
+): ResponseInputImage | ResponseInputText {
 	const detail = clampResponsesImageDetail(image.detail, supportsImageDetailOriginal);
 	if (image.providerFile?.provider === "openai" && image.providerFile.id) {
 		return { type: "input_image", detail, file_id: image.providerFile.id };
@@ -2157,6 +2176,8 @@ export function convertResponsesInputContent(
 	escapeControlTokens = false,
 	supportsAudio = false,
 	supportsVideoRead = false,
+	preserveContentOrder = false,
+	codexCompatible = false,
 ): ResponseInputContent[] | undefined {
 	if (typeof content === "string") {
 		if (content.trim().length === 0) return undefined;
@@ -2170,11 +2191,19 @@ export function convertResponsesInputContent(
 	}
 
 	const normalizedContent: ResponseInputContent[] = [];
-	const imageBlocks: ImageContent[] = [];
-	const mediaBlocks: ResponseInputContent[] = [];
+	const imageBlocks = preserveContentOrder ? normalizedContent : [];
+	const mediaBlocks = preserveContentOrder ? normalizedContent : [];
 	let omittedImages = false;
 	for (const item of content) {
 		if (item.type === "text") {
+			if (codexCompatible && item.codexUnsupportedImage) {
+				normalizedContent.push(unsupportedCodexMedia("image"));
+				continue;
+			}
+			if (codexCompatible && item.codexMediaError) {
+				normalizedContent.push(codexMediaError(item.codexMediaError));
+				continue;
+			}
 			const raw = item.text.toWellFormed();
 			const text = escapeControlTokens ? escapeHarmonyControlTokens(raw) : raw;
 			if (text.trim().length === 0) continue;
@@ -2183,10 +2212,28 @@ export function convertResponsesInputContent(
 				text,
 			} satisfies ResponseInputText);
 		} else if (item.type === "image") {
-			if (supportsImages) imageBlocks.push(item);
+			if (
+				codexCompatible &&
+				item.codexLocalImage &&
+				!item.url &&
+				!(item.providerFile?.provider === "openai" && item.providerFile.id) &&
+				(!item.data || isUnresolvedBlobRef(item.data))
+			)
+				imageBlocks.push(codexMediaError("image"));
+			else if (supportsImages) imageBlocks.push(convertResponsesInputImage(item, supportsImageDetailOriginal));
+			else if (codexCompatible) imageBlocks.push(unsupportedCodexMedia("image"));
 			else omittedImages = true;
 		} else if (item.type === "audio") {
-			if (supportsAudio) {
+			const missing = codexCompatible && (!item.data || isUnresolvedBlobRef(item.data));
+			if (
+				codexCompatible &&
+				(item.codexLocalAudio || item.sourcePath) &&
+				(missing || !/^audio\/(?:wav|wave|x-wav|mpeg|mp3|mp4|webm|ogg|pcm)(?:;|$)/i.test(item.mimeType))
+			) {
+				mediaBlocks.push(codexMediaError("audio"));
+			} else if (codexCompatible && (missing || !supportsAudio)) {
+				mediaBlocks.push(unsupportedCodexMedia("audio"));
+			} else if (supportsAudio) {
 				mediaBlocks.push(convertResponsesInputAudio(item));
 			} else {
 				normalizedContent.push({
@@ -2198,7 +2245,8 @@ export function convertResponsesInputContent(
 			if (supportsVideoRead) {
 				mediaBlocks.push(convertResponsesInputVideoReference(item));
 			} else if (item.preview) {
-				if (supportsImages) imageBlocks.push(item.preview);
+				if (supportsImages) imageBlocks.push(convertResponsesInputImage(item.preview, supportsImageDetailOriginal));
+				else if (codexCompatible) imageBlocks.push(unsupportedCodexMedia("image"));
 				else omittedImages = true;
 			} else {
 				normalizedContent.push({
@@ -2208,11 +2256,9 @@ export function convertResponsesInputContent(
 			}
 		}
 	}
-	for (const item of imageBlocks) {
-		normalizedContent.push(convertResponsesInputImage(item, supportsImageDetailOriginal));
-	}
-	for (const item of mediaBlocks) {
-		normalizedContent.push(item);
+	if (!preserveContentOrder) {
+		for (const item of imageBlocks) normalizedContent.push(item);
+		for (const item of mediaBlocks) normalizedContent.push(item);
 	}
 	if (omittedImages) {
 		normalizedContent.push({
@@ -3124,9 +3170,10 @@ export function convertResponsesAssistantMessage<TApi extends Api>(
 			continue;
 		}
 
+		const compatible = model.api === "codex-compatible-responses";
 		if (block.providerMetadata?.type === "computer") {
+			const callId = compatible ? codexSdkCallId(block.id) : normalizeResponsesToolCallId(block.id, "ctc").callId;
 			if (model.supportsComputerUse !== true) {
-				const callId = normalizeResponsesToolCallId(block.id, "ctc").callId;
 				outputItems.push({
 					type: "message",
 					role: "assistant",
@@ -3134,13 +3181,12 @@ export function convertResponsesAssistantMessage<TApi extends Api>(
 				} as ResponseInput[number]);
 				continue;
 			}
-			const normalized = normalizeResponsesToolCallId(block.id, "ctc");
-			knownCallIds.add(normalized.callId);
-			computerCallIds?.add(normalized.callId);
+			knownCallIds.add(callId);
+			computerCallIds?.add(callId);
 			outputItems.push({
 				type: "computer_call",
 				id: block.providerMetadata.providerItemId,
-				call_id: normalized.callId,
+				call_id: callId,
 				actions: cloneJsonTree(block.providerMetadata.actions),
 				pending_safety_checks: cloneJsonTree(block.providerMetadata.pendingSafetyChecks),
 				status: "completed",
@@ -3148,7 +3194,7 @@ export function convertResponsesAssistantMessage<TApi extends Api>(
 			continue;
 		}
 		if (block.providerMetadata?.type === "video_metadata") {
-			const callId = normalizeResponsesToolCallId(block.id).callId;
+			const callId = compatible ? codexSdkCallId(block.id) : normalizeResponsesToolCallId(block.id).callId;
 			if (!modelSupportsVideoRead(model)) {
 				outputItems.push({
 					type: "message",
@@ -3170,7 +3216,7 @@ export function convertResponsesAssistantMessage<TApi extends Api>(
 			continue;
 		}
 		if (block.providerMetadata?.type === "video_read") {
-			const callId = normalizeResponsesToolCallId(block.id).callId;
+			const callId = compatible ? codexSdkCallId(block.id) : normalizeResponsesToolCallId(block.id).callId;
 			if (!modelSupportsVideoRead(model)) {
 				outputItems.push({
 					type: "message",
@@ -3201,15 +3247,13 @@ export function convertResponsesAssistantMessage<TApi extends Api>(
 			} as ResponseInput[number]);
 			continue;
 		}
-		const normalized = normalizeResponsesToolCallId(block.id, block.customWireName ? "ctc" : "fc");
+		const normalized = compatible
+			? { callId: codexSdkCallId(block.id), itemId: codexCallItemId(block.id) }
+			: normalizeResponsesToolCallId(block.id, block.customWireName ? "ctc" : "fc");
 		let itemId: string | undefined = normalized.itemId;
 		if (
-			!hasReplayableReasoningItem &&
-			(itemId?.startsWith("fc_") || itemId?.startsWith("fcr_") || itemId?.startsWith("ctc_"))
-		) {
-			itemId = undefined;
-		} else if (
-			isDifferentModel &&
+			!compatible &&
+			(!hasReplayableReasoningItem || isDifferentModel) &&
 			(itemId?.startsWith("fc_") || itemId?.startsWith("fcr_") || itemId?.startsWith("ctc_"))
 		) {
 			itemId = undefined;
@@ -3267,7 +3311,7 @@ export function convertResponsesAssistantMessage<TApi extends Api>(
  * cannot carry the native output array.
  */
 export interface ResponsesToolResultOutputEncoding {
-	output: string | Array<ResponseInputText | ResponseInputImage>;
+	output: string | Array<ResponseInputText | ResponseInputImage | ResponseInputAudioURL>;
 	outputText: string;
 }
 
@@ -3284,14 +3328,15 @@ export function wrapToolResultAsJson(text: string, isError: boolean): string {
 /**
  * Encodes one canonical tool result for OpenAI Responses replay.
  *
- * Image-capable models receive an ordered native content array; text-only
- * models and callers without images receive the compatible string form.
+ * Codex-compatible outputs retain media positions even on text-only models.
+ * Other Responses adapters use an array only when they can send images.
  */
 export function encodeResponsesToolResultOutput<TApi extends Api>(
 	toolResult: ToolResultMessage,
 	model: Model<TApi>,
 	supportsImageDetailOriginal: boolean,
 	hoistedUserMedia?: ResponseInputContent[],
+	codexCompatible = model.api === "codex-compatible-responses",
 ): ResponsesToolResultOutputEncoding {
 	const supportsImages = model.input.includes("image");
 	const supportsAudio = model.input.includes("audio");
@@ -3300,14 +3345,17 @@ export function encodeResponsesToolResultOutput<TApi extends Api>(
 	const wrapJson =
 		model.compat !== undefined && "wrapToolResultJson" in model.compat && model.compat.wrapToolResultJson;
 
-	// Function call outputs on the Responses API only accept text, image, and file parts;
-	// audio and video references must ride in a user message immediately after the tool batch.
-	const effectiveBlocks: Array<TextContent | ImageContent> = [];
+	const effectiveBlocks: Array<TextContent | ImageContent | AudioContent> = [];
+	let hasCodexMedia = false;
 	for (const block of toolResult.content) {
 		if (block.type === "text" || block.type === "image") {
+			if (codexCompatible && block.type === "text" && block.codexUnsupportedImage) hasCodexMedia = true;
 			effectiveBlocks.push(block);
 		} else if (block.type === "audio") {
-			if (supportsAudio && hoistedUserMedia) {
+			if (codexCompatible) {
+				effectiveBlocks.push(block);
+				hasCodexMedia = true;
+			} else if (supportsAudio && hoistedUserMedia) {
 				hoistedUserMedia.push(
 					{
 						type: "input_text",
@@ -3347,7 +3395,7 @@ export function encodeResponsesToolResultOutput<TApi extends Api>(
 		.map(block => block.text)
 		.join("\n");
 	const hasImages = effectiveBlocks.some((block): block is ImageContent => block.type === "image");
-	const omittedImages = hasImages && !supportsImages;
+	const omittedImages = hasImages && !supportsImages && !codexCompatible;
 	const rawOutput = (
 		omittedImages
 			? joinTextWithImagePlaceholder(textResult, true)
@@ -3361,14 +3409,20 @@ export function encodeResponsesToolResultOutput<TApi extends Api>(
 	// data; escape the transport copy so a grep/read result cannot poison the
 	// session (#6913). Covers every downstream branch that consumes `output`.
 	const outputText = escapeControlTokens ? escapeHarmonyControlTokens(rawOutput) : rawOutput;
-	const output: string | Array<ResponseInputText | ResponseInputImage> =
-		hasImages && supportsImages
-			? effectiveBlocks.map((block): ResponseInputText | ResponseInputImage => {
+	const output: ResponsesToolResultOutputEncoding["output"] =
+		hasCodexMedia || (hasImages && (supportsImages || codexCompatible))
+			? effectiveBlocks.map((block): ResponseInputText | ResponseInputImage | ResponseInputAudioURL => {
 					if (block.type === "image") {
-						return convertResponsesInputImage(block, supportsImageDetailOriginal) as
-							| ResponseInputText
-							| ResponseInputImage;
+						return supportsImages
+							? convertResponsesInputImage(block, supportsImageDetailOriginal)
+							: unsupportedCodexMedia("image");
 					}
+					if (block.type === "audio") {
+						return supportsAudio && block.data && !isUnresolvedBlobRef(block.data)
+							? convertResponsesInputAudio(block)
+							: unsupportedCodexMedia("audio");
+					}
+					if (codexCompatible && block.codexUnsupportedImage) return unsupportedCodexMedia("image");
 					const rawText = block.text.toWellFormed();
 					const text = escapeControlTokens ? escapeHarmonyControlTokens(rawText) : rawText;
 					return {
@@ -3397,7 +3451,10 @@ export function appendResponsesToolResultMessages<TApi extends Api>(
 	hoistedUserMedia?: ResponseInputContent[],
 ): void {
 	const supportsVideoRead = modelSupportsVideoRead(model);
-	const normalized = normalizeResponsesToolCallId(toolResult.toolCallId);
+	const normalized =
+		model.api === "codex-compatible-responses"
+			? { callId: codexSdkCallId(toolResult.toolCallId, knownCallIds) }
+			: normalizeResponsesToolCallId(toolResult.toolCallId);
 	if (
 		(toolResult.providerMetadata?.type === "video_metadata" || toolResult.providerMetadata?.type === "video_read") &&
 		!supportsVideoRead
@@ -5011,6 +5068,13 @@ export type ResponsesSamplingParamsExtras = {
 
 type CommonResponsesParams = ResponseCreateParamsStreaming & ResponsesSamplingParamsExtras;
 
+export function applyResponsesIncludes(params: CommonResponsesParams, include: StreamOptions["include"]): void {
+	if (!include?.length) return;
+	const fields = new Set<ResponseIncludable>();
+	for (const field of include) if (field !== "output.encrypted_content") fields.add(field);
+	if (fields.size) params.include = [...fields];
+}
+
 type CommonSamplingOptions = Pick<
 	StreamOptions,
 	"temperature" | "topP" | "topK" | "minP" | "presencePenalty" | "repetitionPenalty" | "maxTokens"
@@ -5075,7 +5139,7 @@ type ReasoningOptions = {
  * whenever reasoning is engaged, so the policy never fills the `"auto"` default.
  */
 export function resolveReasoningSummaryOption(
-	model: Model<"openai-responses" | "azure-openai-responses" | "openai-codex-responses">,
+	model: Model<"openai-responses" | "azure-openai-responses" | CodexResponsesApi>,
 	options: { reasoning?: string; reasoningSummary?: ReasoningSummary | null } | undefined,
 ): ReasoningSummary | null | undefined {
 	if (model.compat.supportsReasoningSummary) {
@@ -5153,7 +5217,7 @@ export function applyResponsesCompatPolicy<P extends ResponseCreateParamsStreami
  */
 export function applyResponsesReasoningParams<P extends ResponseCreateParamsStreaming>(
 	params: P,
-	model: Model<"openai-responses" | "azure-openai-responses" | "openai-codex-responses">,
+	model: Model<"openai-responses" | "azure-openai-responses" | CodexResponsesApi>,
 	options: ReasoningOptions | undefined,
 	mapEffort?: (effort: string) => string,
 	includeEncryptedReasoning?: boolean,
@@ -5361,6 +5425,66 @@ export function buildResponsesDeltaInput<TItem extends ResponseInputItem | Input
 		}
 	}
 	return current.input.slice(index) as TItem[];
+}
+
+const CODEX_DELIVERY_FIELDS = {
+	...TOP_LEVEL_EXCLUDE_MAP,
+	stream_options: true,
+	access_programs: true,
+	request_country: true,
+};
+const CODEX_INTERNAL_FIELDS = { internal_chat_message_metadata_passthrough: true };
+
+interface CodexExecutedCall {
+	name: string;
+	arguments: unknown;
+	tool_result_metadata?: unknown;
+}
+
+function codexExecutedCalls(item: InputItem): readonly CodexExecutedCall[] | undefined {
+	const metadata = item.internal_chat_message_metadata_passthrough as
+		| { executed_tool_calls?: CodexExecutedCall[] }
+		| undefined;
+	return Array.isArray(metadata?.executed_tool_calls) ? metadata.executed_tool_calls : undefined;
+}
+
+function sameCodexResultMetadata(previous: InputItem, current: InputItem): boolean {
+	const before = codexExecutedCalls(previous);
+	const after = codexExecutedCalls(current);
+	if (before === after) return true;
+	const count = Math.max(before?.length ?? 0, after?.length ?? 0);
+	for (let i = 0; i < count; i++) {
+		const a = before?.[i];
+		const b = after?.[i];
+		if (a?.tool_result_metadata === undefined && b?.tool_result_metadata === undefined) continue;
+		if (
+			!a ||
+			!b ||
+			a.name !== b.name ||
+			!Bun.deepEquals(a.arguments, b.arguments) ||
+			!Bun.deepEquals(a.tool_result_metadata, b.tool_result_metadata)
+		)
+			return false;
+	}
+	return true;
+}
+
+/** Codex accepts an unchanged prefix. Delivery hints can rotate, but a newly observed tool result changes history. */
+export function buildCodexCompatibleDeltaInput(
+	previous: RequestBody | undefined,
+	previousResponseItems: readonly InputItem[] | undefined,
+	current: RequestBody,
+): InputItem[] | null {
+	if (!Array.isArray(previous?.input) || !Array.isArray(current.input)) return null;
+	const prefixLength = previous.input.length + (previousResponseItems?.length ?? 0);
+	if (current.input.length < prefixLength || !deepEqualsWithout(previous, current, CODEX_DELIVERY_FIELDS)) return null;
+	for (let i = 0; i < prefixLength; i++) {
+		const before = i < previous.input.length ? previous.input[i] : previousResponseItems![i - previous.input.length];
+		const after = current.input[i];
+		if (!deepEqualsWithout(before, after, CODEX_INTERNAL_FIELDS) || !sameCodexResultMetadata(before, after))
+			return null;
+	}
+	return current.input.slice(prefixLength);
 }
 
 /** Stored HTTP responses and socket-local WS anchors use the same rejection vocabulary. */

@@ -12,6 +12,7 @@
  * the automatic request off; unset falls back to the process-wide default
  * from {@link configureCodexAccessPrograms}.
  */
+import type { CodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { logger } from "@oh-my-pi/pi-utils";
 import type { Model } from "../../types";
 import type { RequestBody } from "./request-transformer";
@@ -47,7 +48,7 @@ export function configureCodexAccessPrograms(enabled: boolean): void {
  */
 export function applyCodexAccessPrograms(
 	body: RequestBody,
-	model: Model<"openai-codex-responses">,
+	model: Model<CodexResponsesApi>,
 	accountId: string | undefined,
 	requested: boolean | undefined,
 ): void {
@@ -64,7 +65,7 @@ export function applyCodexAccessPrograms(
  */
 export function dropRejectedCodexAccessPrograms(
 	body: RequestBody,
-	model: Model<"openai-codex-responses">,
+	model: Model<CodexResponsesApi>,
 	accountId: string | undefined,
 	error: unknown,
 ): boolean {

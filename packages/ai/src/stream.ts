@@ -21,6 +21,7 @@ import {
 import { authPolicyFor } from "@oh-my-pi/pi-catalog/compat/auth";
 import { isKimiCodeEndpoint } from "@oh-my-pi/pi-catalog/compat/kimi-code";
 import { resolveSamplingParameters } from "@oh-my-pi/pi-catalog/compat/resolve";
+import { type CodexResponsesApi, isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { $env, logger } from "@oh-my-pi/pi-utils";
 import { getCustomApi } from "./api-registry";
 import {
@@ -66,6 +67,7 @@ import {
 	streamAppleFoundationModels,
 	streamAzureOpenAIResponses,
 	streamBedrock,
+	streamCodexCompatibleResponses,
 	streamCursor,
 	streamDevin,
 	streamGoogle,
@@ -703,6 +705,13 @@ function streamDispatch<TApi extends Api>(
 				providerOptions as OptionsForApi<"azure-openai-responses">,
 			);
 
+		case "codex-compatible-responses":
+			return streamCodexCompatibleResponses(
+				providerModel as Model<"codex-compatible-responses">,
+				context,
+				providerOptions as OptionsForApi<"codex-compatible-responses">,
+			);
+
 		case "openai-codex-responses":
 			return streamOpenAICodexResponses(
 				providerModel as Model<"openai-codex-responses">,
@@ -964,6 +973,8 @@ function streamSimpleRequest<TApi extends Api>(
 	if (apiKeyResolver) {
 		const outer = new AssistantMessageEventStream();
 		const signal = requestOptions?.signal;
+		const codexSamplingAttempt =
+			model.api === "codex-compatible-responses" && !requestOptions.codexCompaction ? {} : undefined;
 		// One inner attempt against a resolved key, or against the Bedrock AWS
 		// credential chain when its optional resolver has no stored bearer key.
 		// Retryable auth failures are buffered until replay is safe.
@@ -991,6 +1002,7 @@ function streamSimpleRequest<TApi extends Api>(
 					credentialId,
 					onResponse: withResponseCredential(requestOptions.onResponse, credentialId),
 					oauthIdentity: credential?.oauthIdentity,
+					...(codexSamplingAttempt && { codexSamplingAttempt }),
 					...(withheldTier ? { serviceTier: undefined } : {}),
 				};
 				const inner = streamSimpleRequest(model, context, attemptOptions);
@@ -1137,7 +1149,7 @@ function streamSimpleRequest<TApi extends Api>(
 			requestOptions = { ...requestOptions, reasoning: undefined };
 		} else {
 			requireSupportedEffort(model, requestOptions.reasoning);
-			if (model.api !== "openai-codex-responses") standardEffort(requestOptions.reasoning);
+			if (!isCodexResponsesApi(model.api)) standardEffort(requestOptions.reasoning);
 		}
 	}
 	return withProbedThinking(model, context, requestOptions, streamSimpleDispatch);
@@ -1977,9 +1989,16 @@ function mapOptionsForApi<TApi extends Api>(
 				forceReasoningOff: options?.forceReasoningOff,
 			});
 
+		case "codex-compatible-responses":
 		case "openai-codex-responses":
-			return castApi<"openai-codex-responses">({
+			return castApi<CodexResponsesApi>({
 				...base,
+				...(model.api === "codex-compatible-responses" && {
+					promptCache: options?.promptCache,
+					codexSamplingAttempt: options?.codexSamplingAttempt,
+					include: options?.include,
+					providerOptions: options?.providerOptions,
+				}),
 				reasoning: resolveMappedReasoningEffort(model, options),
 				toolChoice: mapOpenAiToolChoice(options?.toolChoice),
 				serviceTier: options?.serviceTier,

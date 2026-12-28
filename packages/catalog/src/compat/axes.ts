@@ -352,6 +352,22 @@ export const AXES: Readonly<Record<string, AxisDef>> = {
 
 	// ── catalog metadata ──
 	"supports-websockets": { key: "supportsWebsockets", set: "catalog", shape: "scalar", values: [true, false] },
+	"codex-openai-provider": { key: "codexOpenAIProvider", set: "catalog", shape: "scalar", values: [true, false] },
+	"codex-default-effort": { key: "codexDefaultEffort", set: "catalog", shape: "scalar", values: STANDARD_EFFORTS },
+	"codex-default-verbosity": {
+		key: "codexDefaultVerbosity",
+		set: "catalog",
+		shape: "scalar",
+		values: ["low", "medium", "high"],
+	},
+	"codex-default-summary": {
+		key: "codexDefaultSummary",
+		set: "catalog",
+		shape: "scalar",
+		values: ["none", "auto", "concise", "detailed"],
+	},
+	"codex-responses-lite": { key: "codexResponsesLite", set: "catalog", shape: "scalar", values: [true, false] },
+	"codex-effort-updates": { key: "codexEffortUpdates", set: "catalog", shape: "scalar", values: [true, false] },
 	/** The provider serves the `omp-tunnel.v1` WebSocket tunnel at `/v1/tunnel` of its origin; enablement is the client's. */
 	"supports-delta-tunnel": { key: "supportsDeltaTunnel", set: "catalog", shape: "scalar", values: [true, false] },
 	"apply-patch-tool-type": {
@@ -810,6 +826,7 @@ export const API_COMPAT_RECORDS: Readonly<Record<string, readonly CompatRecordNa
 	"openai-responses": ["openai-responses"],
 	"azure-openai-responses": ["openai-responses"],
 	"openai-codex-responses": ["openai-responses"],
+	"codex-compatible-responses": ["openai-responses"],
 	"anthropic-messages": ["anthropic"],
 	"bedrock-converse-stream": ["bedrock"],
 	"devin-agent": ["devin"],

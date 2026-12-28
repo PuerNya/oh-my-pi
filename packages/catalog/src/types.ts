@@ -5,11 +5,13 @@ import type { Effort } from "./effort";
 // `fetch`-compatible signature (tls-fetch's wrappers produce/accept it).
 export type { FetchImpl } from "@oh-my-pi/pi-utils";
 
+export type CodexResponsesApi = "openai-codex-responses" | "codex-compatible-responses";
+
 export type KnownApi =
 	| "openai-completions"
 	| "openai-responses"
 	| "openrouter"
-	| "openai-codex-responses"
+	| CodexResponsesApi
 	| "azure-openai-responses"
 	| "anthropic-messages"
 	| "bedrock-converse-stream"
@@ -24,6 +26,10 @@ export type KnownApi =
 	| "antigravity-acp"
 	| "apple-foundation-models";
 export type Api = KnownApi | (string & {});
+
+export function isCodexResponsesApi(api: Api | undefined): api is CodexResponsesApi {
+	return api === "openai-codex-responses" || api === "codex-compatible-responses";
+}
 
 /** Catalog kinds used to isolate role-specific runners from session chat models. */
 export const MODEL_KINDS = [
@@ -1614,7 +1620,7 @@ export type CompatConfigOf<TApi extends Api> = TApi extends
 	| "openrouter"
 	| "openai-responses"
 	| "azure-openai-responses"
-	| "openai-codex-responses"
+	| CodexResponsesApi
 	| "openai-images"
 	? OpenAICompat
 	: TApi extends "anthropic-messages"
@@ -1639,8 +1645,9 @@ export type CompatOf<TApi extends Api> = TApi extends "openrouter"
 		: // Image rows carry compat only when they configure `extraBody`.
 			TApi extends "openai-images"
 			? ResolvedOpenAICompat | undefined
-			: TApi extends "openai-responses" | "azure-openai-responses" | "openai-codex-responses"
-				? ResolvedOpenAIResponsesCompat
+			: TApi extends "openai-responses" | "azure-openai-responses" | CodexResponsesApi
+				? ResolvedOpenAIResponsesCompat &
+						(TApi extends "codex-compatible-responses" ? Pick<OpenAICompat, "extraBody"> : unknown)
 				: TApi extends "anthropic-messages"
 					? ResolvedAnthropicCompat
 					: TApi extends "bedrock-converse-stream"
@@ -1805,8 +1812,47 @@ export interface CursorModelRoute {
 	maxMode?: boolean;
 }
 
+/** Local session maintenance for codex-compatible-responses. Zero disables the corresponding count limit. */
+export interface CodexSessionPolicy {
+	maxRequests?: number;
+	maxMessages?: number;
+	compactionTargetRatio?: number;
+	maxRetainedRatio?: number;
+	sessionRotationFormat?: "off" | "dialogue" | "newSession";
+	sessionRotationNotice?: boolean;
+	compactionNotice?: boolean;
+}
+
+export const DEFAULT_CODEX_SESSION_POLICY = {
+	maxRequests: 0,
+	maxMessages: 0,
+	compactionTargetRatio: 0.2,
+	maxRetainedRatio: 0.8,
+	sessionRotationFormat: "off",
+	sessionRotationNotice: false,
+	compactionNotice: false,
+} as const satisfies Required<CodexSessionPolicy>;
+
+/** Return the effective local policy only for gateways with at least one enabled limit. */
+export function resolveCodexSessionPolicy(model: Model | undefined): Required<CodexSessionPolicy> | undefined {
+	if (model?.api !== "codex-compatible-responses") return undefined;
+	const defaults = DEFAULT_CODEX_SESSION_POLICY;
+	const maxRequests = model.maxRequests ?? defaults.maxRequests;
+	const maxMessages = model.maxMessages ?? defaults.maxMessages;
+	if (!(maxRequests > 0 || maxMessages > 0)) return undefined;
+	return {
+		maxRequests,
+		maxMessages,
+		compactionTargetRatio: model.compactionTargetRatio ?? defaults.compactionTargetRatio,
+		maxRetainedRatio: model.maxRetainedRatio ?? defaults.maxRetainedRatio,
+		sessionRotationFormat: model.sessionRotationFormat ?? defaults.sessionRotationFormat,
+		sessionRotationNotice: model.sessionRotationNotice ?? defaults.sessionRotationNotice,
+		compactionNotice: model.compactionNotice ?? defaults.compactionNotice,
+	};
+}
+
 // Model interface for the unified model system
-export interface Model<TApi extends Api = Api> {
+export interface Model<TApi extends Api = Api> extends CodexSessionPolicy {
 	id: string;
 	/** Role-specific runner capability; omitted for ordinary chat models. */
 	kind?: ModelKind;
@@ -2042,7 +2088,7 @@ export interface Model<TApi extends Api = Api> {
 	preferWebsockets?: boolean;
 	/**
 	 * Codex discovery's `use_responses_lite` (codex-rs sends Responses Lite for these models).
-	 * Informational: omp's turns and compaction both use full Responses unless `PI_CODEX_RESPONSES_LITE` opts in.
+	 * The compatible adapter follows this flag unless explicitly overridden. The original OMP adapter remains opt-in.
 	 */
 	useResponsesLite?: boolean;
 	/** Explicit Codex `supported_reasoning_levels` evidence. Absent lists defer to the bundled policy. */

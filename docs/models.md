@@ -440,6 +440,7 @@ override matching model tags. These fields do not configure the Anthropic Messag
 - `openai-completions`
 - `openai-responses`
 - `openai-codex-responses`
+- `codex-compatible-responses` (separate [Codex gateway adapter](#codex-gateways))
 - `azure-openai-responses`
 - `anthropic-messages`
 - `bedrock-converse-stream`
@@ -570,6 +571,7 @@ Must define at least one of:
 - non-empty `modelOverrides`
 - `discovery`
 - `remoteCompaction`
+- `preferWebsockets` (Codex gateways)
 
 ### Discovery
 
@@ -671,6 +673,7 @@ and transcripts record the concrete provider/model that executed the turn.
 Provider defaults vs per-model overrides:
 
 - Provider `headers`, `compat`, and `remoteCompaction` are baselines.
+- [Codex gateway settings](#codex-gateways), including both limits, retention ratios, rotation format and notices, also inherit from the provider. A model or `modelOverrides` entry can override them, including with `0`, `false` or `off`.
 - Model `headers` override provider header keys.
 - `modelOverrides` can override model metadata (`name`, `api`, `kind`, `reasoning`, `thinking`, `input`,
   `imageInputDecoder`, `imageCountBudget`, `snapcompactShape`, `tokenizer`, `supportsTools`, `cost`, `promptCache`, `premiumMultiplier`, `voice`, `speechFormats`, `contextWindow`,
@@ -1372,6 +1375,90 @@ Gateway routing (only applied when `baseUrl` matches the gateway):
 
 Provider-level `compat` is the baseline; per-model `compat` is deep-merged on top, with
 `openRouterRouting`, `vercelGatewayRouting`, `extraBody`, and `whenThinking` merged as nested objects.
+
+### Codex gateways
+
+Select `codex-compatible-responses` for a separate Codex-compatible chat transport. `openai-codex-responses` keeps its original OMP identity, connections and request format. Even with the same model ID and endpoint, the two adapters do not share WebSockets or continuation IDs.
+
+```yaml
+providers:
+   workbench:
+      api: codex-compatible-responses
+      baseUrl: https://gateway.example.com/v1
+      apiKey: WORKBENCH_API_KEY
+      preferWebsockets: true
+      remoteCompaction:
+         enabled: false
+      compat:
+         extraBody:
+            gateway_route: local
+      models:
+         - id: gpt-5.4-mini
+```
+
+Set `baseUrl` to the provider prefix, **not** the full Responses endpoint. As in [Codex](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/codex-client/src/provider.rs#L58-L68), OMP trims trailing slashes and appends `/responses` for chat, WebSocket prewarm and V2 compaction, or `/responses/compact` for V1. The example sends chat to `/v1/responses`. Include `/codex` or `/v1` yourself if required. Explicit [compaction endpoints](#compaction-options) remain complete URLs.
+
+Set the following options on the provider, on a `models` entry or in `modelOverrides`. A model's explicit value takes precedence over the provider default.
+
+- `remoteCompaction.enabled` must be `true` to use remote compaction. Omitting it or setting it to `false` skips V2, V1 and the global `compaction.remoteEndpoint`, even for an OpenAI provider name. Other [compaction methods](./compaction.md) remain available. Enabling it selects streaming V2 first unless only a V1 `endpoint` is configured. Set `v2StreamingEnabled: false` to disable V2, or `true` to try it before a configured V1 endpoint.
+- `preferWebsockets: false` uses HTTP/SSE without a WebSocket handshake or prewarm. `true` tries WebSocket first and falls back to SSE if the upgrade fails. An explicit request opt-out, `providers.openaiWebsockets: off` or `PI_CODEX_WEBSOCKET=0` still disables WS. With no preference, live sessions keep automatic transport selection. A custom SDK `fetch` handles HTTP only, not WebSockets.
+
+For gateways that limit requests per session or items per input, add these fields next to `api: codex-compatible-responses`:
+
+```yaml
+maxRequests: 100
+maxMessages: 200
+compactionTargetRatio: 0.2
+maxRetainedRatio: 0.8
+sessionRotationFormat: newSession
+sessionRotationNotice: true
+compactionNotice: true
+```
+
+Both limits are nonnegative integers. Omit either or use `0` to disable it. With either limit enabled, OMP skips remote compaction (including custom endpoints), even with `remoteCompaction.enabled: true`. Text summaries still make ordinary model requests. Neither limit applies to other adapters.
+
+- `maxRequests` rotates the upstream identity before the next call after the budget is spent. It preserves the local transcript and resumes the count per gateway and model. Successful model calls and accepted same-route summary requests consume slots; rejected requests and local tools do not. Rotation starts a new WebSocket chain and may lose prompt-cache hits. Speculative WebSocket prewarming is skipped with this limit.
+- `sessionRotationFormat` defaults to `off`: change identity without summarizing. `dialogue` asks the model for a short user/assistant exchange and can reuse the summary's upstream identity for inference. `newSession` writes a handoff and uses a clean identity for inference. Both can incur an extra call even below the message limit. A failed rebuild leaves the effective history intact; ordinary limits still apply. Neither creates a new local session.
+- `maxMessages` counts effective Responses input items **before** WebSocket delta encoding, not user turns or tokens. Going over the limit triggers [automatic compaction](./compaction.md) in the configured non-remote order. Token thresholds still apply. A main request that still exceeds the limit is rejected rather than silently truncated.
+- `compactionTargetRatio` (default `0.2`) is the desired retained fraction, not an exact cut. `maxRetainedRatio` (default `0.8`) allows a larger tail when needed to preserve a turn. Use `0 < target ≤ retained ≤ 1`. The example targets 40 items and allows 160 before seeking a smaller safe tail. For rotation alone the fractions use the current item count instead of 200. Current requests and outstanding tool calls take precedence.
+- `sessionRotationNotice` and `compactionNotice` default to `false`. Enable them to report rotations and count-based reductions outside the model input.
+
+The adapter uses the [Codex 0.180.0 client header format](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/login/src/auth/default_client.rs#L154-L181). The interactive CLI uses `codex-tui`, noninteractive CLI runs use `codex_exec`, and SDK calls use `codex_cli_rs`. `User-Agent` includes the OS, architecture and terminal. These client identities take precedence over configured headers. Use `auth: none` only with a keyless gateway; no bearer credential is manufactured.
+
+Provider identity, not the URL, determines which OpenAI fields are sent. A custom provider like `workbench` gets message IDs but no automatic `version`, organization, project or account routing headers, internal message classifications, sampling IDs or concurrent summary options. You can set explicit gateway headers. With the built-in `openai` or `openai-codex` identity, **even a replacement `baseUrl` receives** `version` and nonblank `OPENAI_ORGANIZATION` and `OPENAI_PROJECT` values. OMP sends the direct installation header only on authenticated requests to trusted OpenAI endpoints. This restriction does not remove the installation ID nested in request metadata.
+
+OMP still manages tool execution. Turn metadata reports no Codex-managed sandbox (`sandbox: none`, `sandbox_mode: danger-full-access`) or Codex auto-review. These are wire labels, not permission changes. Turn metadata distinguishes restored history, forks and spawned tasks. Sharing a prompt cache does not give a child its parent's thread ID.
+
+With WebSockets enabled, an idle session can send the base instructions and tool declarations to the gateway before the first turn, using `response.create` with `generate: false`. This uses the selected account and its available service tier without sending user messages. If the gateway accepts the prefix, the first matching request sends only the remaining input. Otherwise the turn sends its full input. A `before_provider_request` hook disables speculative prefix sends.
+
+A matching WebSocket continuation can send an empty `input` array. Changing the service tier requires the full input again. A WebSocket continuation does not by itself make the previous response a sampling predecessor: a new user turn starts a new sampling chain.
+
+The adapter follows the [Codex 0.180.0 model defaults](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/models-manager/models.json). For example, `gpt-6.3-astra:low` uses Responses Lite with `reasoning.context: all_turns`, low verbosity, no reasoning summary by default, and serial tool calls. Lite places tools in `input` rather than the top-level `tools` field. If the gateway only accepts full Responses, set `PI_CODEX_RESPONSES_LITE=0`. Models without advertised verbosity support omit `text.verbosity` even when `textVerbosity` is set.
+
+Tool selection is `auto`. On a custom provider, changing reasoning effort updates `reasoning.effort` directly. On supported OpenAI models, a live session keeps the request effort stable for caching and appends `configuration_update` after the input that triggered the change. Turn metadata reports the selected effort. OMP saves the change before sampling, even if the model never replies. Resuming an unanswered prompt reuses its turn ID. If you change effort before retrying, only the last consecutive update is sent. A new prompt after a cold resume, an ordinary fork or a model change establishes its own baseline; a startup prewarm can establish that baseline before the first turn. A successful compaction retires old overrides. With an OpenAI provider identity, set `PI_CODEX_CONCURRENT_SUMMARIES=0` to disable concurrent summary delivery. `include` always requests encrypted reasoning; only OpenAI providers can additionally request `output.encrypted_content`.
+
+New user and developer messages keep their IDs across restarts and forks, even if other messages shared their timestamp. Tool results carry their own IDs in addition to `call_id`. OMP matches the exact native `call_id` by tool kind, so a function, custom tool and tool search can reuse a call ID. An interrupted function or custom tool gets `aborted`; an interrupted client tool search gets an empty result. A reconstructed result gets a stable ID from a nonempty source item ID, even if that source ID lacks a prefix and is omitted from the request. OMP omits unmatched results without deleting them from the session log.
+
+For older messages without saved IDs, reconstruction still depends on the thread, timestamps and order. OpenAI requests preserve original item turns and creation times when known. Lite also distinguishes the source of each content block, including user media and its harness-generated labels. SDK `clientMetadata` allows 16 entries, with ASCII identifier keys up to 64 bytes and values up to 128 UTF-8 bytes. Reserved keys cannot override session identity.
+
+Resuming a compacted session restores the recorded context window. Ordinary forks keep the inherited compaction window; a new child agent starts its own. Remote compaction can replay a saved effort change even when the turn has no reply. It does not record a new selection. An explicitly configured V1 endpoint uses the account for the current credential and the reasoning and text settings supported by the compaction model.
+
+CLI file arguments keep their order, including text files, images, recordings and notices for attachments that could not be prepared. Local image and audio labels omit the file path. Inline media needs no labels. Tool audio stays in the tool result. A notice replaces each unsupported image or audio block in place.
+
+The decoded audio budget is 64 MiB. OMP protects current uploads and tool recordings the model has not yet seen, then keeps older recordings newest first. The server checks a single oversized recording. If it explicitly rejects the combined size, a turn or V2 compaction can retry up to three times, removing older audio each time. An unambiguous expired audio file reference has a separate one-retry limit. OMP does not retry an unchanged request or replay an answer that has already started for these errors.
+
+With [structured output](./cli-reference.md#structured-output---output-schema), prewarming, sampling and remote compaction use the same `text.format` JSON Schema. A completed JSON answer that passes local validation can finish a print run or a structured task without a `yield` call.
+
+Local agent mail with known sender and recipient paths uses native `agent_message` items. Date and working-directory reminders stay outside the delivered body. On OpenAI requests, `predecessor_response_ids` includes the previous sample in the same turn and the sources of unread mail in the effective input. An unknown source suppresses the entire list. Removing mail in a request hook leaves it unread, as does a failed or interrupted sample. Restored mail for this recipient counts as unknown until a successful sample sees it. A credential retry keeps the sampling ID, but a failed sample that already produced an output item invalidates its predecessor list. Custom providers receive no sampling IDs. See [request body compression](./environment-variables.md#request-body-compression) for the separate HTTP rules.
+
+`compat.extraBody` adds fields to gateway turns and remote compaction requests. The official Codex endpoint does not receive these fields. Overrides of protocol fields such as `model`, `input`, `instructions`, `store`, `stream`, `previous_response_id`, `client_metadata`, and `service_tier` are rejected before sending.
+
+To use a separate prompt, add a provider-qualified [template selector](./system-prompt-customization.md#per-model-templates) in `config.yml`. Keys retain their normal substring semantics:
+
+```yaml
+systemPromptTemplates:
+   "workbench/gpt-5.4-mini": ~/.omp/agent/prompts/workbench.md
+```
 
 ### Anthropic compatibility (`anthropic-messages`)
 

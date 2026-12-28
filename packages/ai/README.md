@@ -48,6 +48,7 @@ Unified LLM API with automatic model discovery, provider configuration, token an
 
 - **OpenAI**
 - **OpenAI Codex** (ChatGPT Plus/Pro subscription, requires OAuth, see below)
+- **[Codex-compatible gateways](../../docs/models.md#codex-gateways)** (`codex-compatible-responses`): supply the provider URL prefix, not the full `/responses` URL. To share a request budget across SDK calls, reuse `sessionId` and `providerSessionState`.
 - **Anthropic**
 - **Google**
 - **Vertex AI** (Gemini via Vertex AI)

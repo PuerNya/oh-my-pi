@@ -241,6 +241,7 @@ class ImageContent(TypedDict):
     detail: NotRequired[Literal["auto", "low", "high", "original"]]
     url: NotRequired[str]
     providerFile: NotRequired[JsonObject]
+    codexLocalImage: NotRequired[bool]
 
 
 class AudioContent(TypedDict):
@@ -253,6 +254,7 @@ class AudioContent(TypedDict):
     sampleRate: NotRequired[float]
     durationSeconds: NotRequired[float]
     sourcePath: NotRequired[str]
+    codexLocalAudio: NotRequired[bool]
 
 
 class ToolCall(TypedDict):

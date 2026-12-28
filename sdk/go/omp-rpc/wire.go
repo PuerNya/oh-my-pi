@@ -151,11 +151,12 @@ func (v RedactedThinkingContent) MarshalJSON() ([]byte, error) {
 // Inline image; also the shape hosts send with prompts.
 type ImageContent struct {
 	// Base64-encoded image bytes.
-	Data         string                     `json:"data"`
-	MimeType     string                     `json:"mimeType"`
-	Detail       *ImageContentDetail        `json:"detail,omitempty"`
-	URL          *string                    `json:"url,omitempty"`
-	ProviderFile map[string]json.RawMessage `json:"providerFile,omitempty"`
+	Data            string                     `json:"data"`
+	MimeType        string                     `json:"mimeType"`
+	Detail          *ImageContentDetail        `json:"detail,omitempty"`
+	URL             *string                    `json:"url,omitempty"`
+	ProviderFile    map[string]json.RawMessage `json:"providerFile,omitempty"`
+	CodexLocalImage *bool                      `json:"codexLocalImage,omitempty"`
 	// Extra holds undeclared keys and declared keys whose value did not decode (that field stays zero).
 	// Encoding writes them back, over a declared field with the same key.
 	Extra map[string]json.RawMessage `json:"-"`
@@ -174,6 +175,7 @@ func (v *ImageContent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("detail", &out.Detail)
 	d.optional("url", &out.URL)
 	d.optional("providerFile", &out.ProviderFile)
+	d.optional("codexLocalImage", &out.CodexLocalImage)
 	out.Extra = d.rest()
 	if d.err != nil {
 		return d.err
@@ -218,6 +220,7 @@ type AudioContent struct {
 	SampleRate      *float64 `json:"sampleRate,omitempty"`
 	DurationSeconds *float64 `json:"durationSeconds,omitempty"`
 	SourcePath      *string  `json:"sourcePath,omitempty"`
+	CodexLocalAudio *bool    `json:"codexLocalAudio,omitempty"`
 	// Extra holds undeclared keys and declared keys whose value did not decode (that field stays zero).
 	// Encoding writes them back, over a declared field with the same key.
 	Extra map[string]json.RawMessage `json:"-"`
@@ -237,6 +240,7 @@ func (v *AudioContent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("sampleRate", &out.SampleRate)
 	d.optional("durationSeconds", &out.DurationSeconds)
 	d.optional("sourcePath", &out.SourcePath)
+	d.optional("codexLocalAudio", &out.CodexLocalAudio)
 	out.Extra = d.rest()
 	if d.err != nil {
 		return d.err

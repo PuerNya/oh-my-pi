@@ -329,6 +329,7 @@ function rankPlannedRules(index: RuleIndex, prepared: PreparedTarget): RankedRul
 }
 
 function prepareTarget(target: ResolveTarget): PreparedTarget {
+	if (target.api === "codex-compatible-responses") target = { ...target, api: "openai-codex-responses" };
 	return { target, modelLower: target.model.toLowerCase() };
 }
 

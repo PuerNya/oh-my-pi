@@ -980,6 +980,9 @@
 					"type": "object",
 					"properties": {},
 					"additionalProperties": {}
+				},
+				"codexLocalImage": {
+					"type": "boolean"
 				}
 			},
 			"required": [
@@ -1014,6 +1017,9 @@
 				},
 				"sourcePath": {
 					"type": "string"
+				},
+				"codexLocalAudio": {
+					"type": "boolean"
 				}
 			},
 			"required": [

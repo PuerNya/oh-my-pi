@@ -1,12 +1,38 @@
 import { describe, expect, it } from "bun:test";
 import {
 	buildOutputValidator,
+	codexFinalOutput,
 	computeMissingRequired,
 	extractRequiredFields,
 	formatAllValidationIssues,
 	formatValidationIssueHeadline,
 	summarizeValidationFailure,
 } from "@oh-my-pi/pi-coding-agent/tools/output-schema-validator";
+import { assistantStop } from "../helpers/Ucodingagen10";
+
+describe("native Codex output", () => {
+	it("accepts only completed, tool-free JSON matching the declaration", () => {
+		const schema = { properties: { answer: { type: "string" } } };
+		const message = { ...assistantStop('{"answer":"ok"}'), api: "codex-compatible-responses" as const };
+		expect(codexFinalOutput(message, schema)).toEqual({ data: { answer: "ok" } });
+		for (const stopReason of ["aborted", "error", "length", "toolUse"] as const) {
+			expect(codexFinalOutput({ ...message, stopReason }, schema)).toBeUndefined();
+		}
+		expect(codexFinalOutput({ ...message, api: "openai-codex-responses" }, schema)).toBeUndefined();
+		expect(
+			codexFinalOutput(
+				{
+					...message,
+					content: [...message.content, { type: "toolCall", id: "call_a", name: "read", arguments: {} }],
+				},
+				schema,
+			),
+		).toBeUndefined();
+		for (const text of ['{"answer":1}', 'Here: {"answer":"ok"}', '{"answer":']) {
+			expect(codexFinalOutput({ ...message, content: [{ type: "text", text }] }, schema)).toBeUndefined();
+		}
+	});
+});
 
 describe("buildOutputValidator", () => {
 	it("distinguishes absent, unconstrained, and reject-all schemas", () => {

@@ -388,6 +388,8 @@ Watch the related names. The Google Gemini **API** models use the model provider
 
 Custom providers live in `~/.omp/agent/models.yml` under `providers:`. A provider ID defined there participates in the same selection, credential resolution, and `disabledProviders` rules as built-in providers.
 
+For a Codex-compatible gateway, use [`api: codex-compatible-responses`](./models.md#codex-gateways) instead of Chat Completions. The gateway adapter is separate from the built-in Codex subscription route.
+
 Minimal OpenAI-compatible provider:
 
 ```yaml

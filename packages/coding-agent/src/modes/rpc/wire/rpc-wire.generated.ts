@@ -34,6 +34,7 @@ export interface ImageContent {
 	detail?: "auto" | "low" | "high" | "original";
 	url?: string;
 	providerFile?: Record<string, unknown>;
+	codexLocalImage?: boolean;
 }
 
 /** Inline audio attachment carried in user or tool-result messages. */
@@ -46,6 +47,7 @@ export interface AudioContent {
 	sampleRate?: number;
 	durationSeconds?: number;
 	sourcePath?: string;
+	codexLocalAudio?: boolean;
 }
 
 export interface ToolCall {

@@ -37,6 +37,7 @@ import type {
 } from "@oh-my-pi/pi-catalog/discovery/cursor-proto";
 import type { Effort } from "@oh-my-pi/pi-catalog/effort";
 import type { Api, FetchImpl, KnownApi, Model, Provider, ThinkingBudgets, Usage } from "@oh-my-pi/pi-catalog/types";
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import type { RichTextPart } from "@oh-my-pi/pi-wire";
 import type { ApiKey } from "./auth-retry";
 import type { OAuthRequestIdentity } from "./auth/types";
@@ -55,6 +56,7 @@ import type { GoogleVertexOptions } from "./providers/google-vertex";
 import type { KiroOptions } from "./providers/kiro/stream";
 import type { OllamaChatOptions } from "./providers/ollama";
 import type { OpenAICodexResponsesOptions } from "./providers/openai-codex-responses";
+import type { ReasoningConfig as CodexReasoningConfig } from "./providers/openai-codex/request-transformer";
 import type { OpenAICompletionsOptions } from "./providers/openai-completions";
 import type { OpenAIResponsesOptions } from "./providers/openai-responses";
 import type { kStreamingPartialJson } from "./utils/block-symbols";
@@ -82,6 +84,7 @@ export interface ApiOptionsMap {
 	"openai-responses": OpenAIResponsesOptions;
 	openrouter: OpenAIResponsesOptions | OpenAICompletionsOptions;
 	"openai-codex-responses": OpenAICodexResponsesOptions;
+	"codex-compatible-responses": OpenAICodexResponsesOptions;
 	"azure-openai-responses": AzureOpenAIResponsesOptions;
 	"google-generative-ai": GoogleOptions;
 	"google-vertex": GoogleVertexOptions;
@@ -212,7 +215,7 @@ export function anthropicForcesFastMode(model: ServiceTierModel): boolean {
 // the sanctioned mechanism layer.
 
 function isOpenAIServiceTierApi(api: Api | undefined): boolean {
-	return api === "openai-completions" || api === "openai-responses" || api === "openai-codex-responses";
+	return api === "openai-completions" || api === "openai-responses" || isCodexResponsesApi(api);
 }
 
 function excludesInferredOpenAIServiceTier(provider: Provider | undefined): boolean {
@@ -321,7 +324,8 @@ export function shouldSendServiceTier(
 	}
 	if (
 		typeof target !== "string" &&
-		target?.api === "openai-codex-responses" &&
+		target !== undefined &&
+		isCodexResponsesApi(target.api) &&
 		serviceTier !== "flex" &&
 		serviceTier !== "default"
 	) {
@@ -788,8 +792,8 @@ export interface StreamOptions {
 	 * generic API transports do not forward its fields onto the wire.
 	 */
 	providerOptions?: Readonly<Record<string, unknown>>;
-	/** OpenAI Responses/Codex response fields to include verbatim. */
-	include?: OpenAIResponseInclude[];
+	/** Requested response fields. Only Codex-compatible OpenAI requests support output token replay. */
+	include?: (OpenAIResponseInclude | "output.encrypted_content")[];
 	/**
 	 * Config options for the thinking/response loop guard.
 	 */
@@ -919,6 +923,8 @@ export interface StreamOptions {
 	liveSteering?: LiveSteering;
 	/** Canonical Codex compaction classification; ignored by other providers. */
 	codexCompaction?: CodexCompactionRequestContext;
+	/** @internal Shared only by credential attempts of one Codex gateway generation. */
+	codexSamplingAttempt?: { id?: string; turnId?: string; partial?: true };
 	/**
 	 * Optional per-provider concurrent request cap for LLM stream calls. Keys are
 	 * provider ids (`model.provider`); positive numeric values cap in-flight
@@ -1263,6 +1269,8 @@ export interface TextSignatureV1 {
 
 export interface TextContent {
 	type: "text";
+	codexMediaError?: "image" | "audio";
+	codexUnsupportedImage?: "inline" | "local";
 	text: string;
 	textSignature?: string; // e.g., for OpenAI responses, message metadata (legacy id string or TextSignatureV1 JSON)
 	/**
@@ -1373,6 +1381,8 @@ export interface ProviderFileReference {
 
 export interface ImageContent {
 	type: "image";
+	/** A local attachment, not a bare image block. Its filesystem path stays with the host. */
+	codexLocalImage?: true;
 	data: string; // base64 encoded image data
 	mimeType: string; // e.g., "image/jpeg", "image/png"
 	/**
@@ -1398,6 +1408,7 @@ export interface ImageContent {
 /** Audio input block carried in user or tool-result messages for native audio models. */
 export interface AudioContent {
 	type: "audio";
+	codexLocalAudio?: true;
 	/** Base64-encoded audio bytes. */
 	data: string;
 	/** Audio media type (e.g. `audio/mpeg`, `audio/wav`, `audio/mp4`, `audio/ogg`, `audio/webm`, `audio/pcm`). */
@@ -1608,6 +1619,16 @@ export interface OpenAIResponsesHistoryPayload {
 	 * so the refused blobs are never sent again.
 	 */
 	encryptedReasoningFloor?: boolean;
+	/** Host-authored controls of the accepted request, never part of the provider's output items. */
+	codexEffort?: {
+		base: CodexReasoningConfig["effort"];
+		update?: CodexReasoningConfig["effort"];
+		window?: number | string;
+	};
+	/** Deliveries this completed sample consumed, independent of whether their sources were known. */
+	codexConsumedMail?: string[];
+	/** A steered response can be continued, but cannot be reported as a completed sample. */
+	codexInterrupted?: true;
 }
 
 /** Anthropic `output_config.effort` level. */
@@ -1767,8 +1788,29 @@ export interface UserMessage {
 	content: string | UserContentBlock[];
 	/** Structured prompt; projected to provider content only at the request boundary. */
 	richText?: readonly RichTextPart[];
+	/** Adapter-only reconstruction of quoted history, not an authored user turn. */
+	codexDialogue?: { user: string; assistant: string };
 	/** Original sender and body of a parent-agent IRC steer, for transcript presentation only. */
 	parentIrc?: { from: string; body: string };
+	/** Local delivery provenance for Codex sampling, not prompt text or a native input item. */
+	codexMail?: {
+		id: string;
+		responseId?: string;
+		provider?: string;
+		threadId?: string;
+		startsTurn?: true;
+		native?: { id: string; author: string; recipient: string };
+	};
+	/** Identity assigned to the input before its first Codex gateway request. */
+	codexMessageId?: string;
+	/** Original turn, retained even when a fork cuts off the response to this input. */
+	codexTurnId?: string;
+	/** Origin known to the host when a conversion changes the message role. */
+	codexSource?: "user" | "skills" | "hook" | "harness";
+	/** The first text block is a separately injected reminder, not user input. */
+	codexHarnessPrefix?: true;
+	/** Number of leading CLI file and stdin blocks, excluding the injected reminder. */
+	codexFilePrefixLength?: number;
 	/** True if the message was injected by the system (e.g., auto-continue). */
 	synthetic?: boolean;
 	/** True when injected mid-turn as a steer; consumed by the agent's pre-LLM transform to wrap it for emphasis. Never rendered. */
@@ -1788,6 +1830,9 @@ export interface UserMessage {
 
 export interface DeveloperMessage {
 	role: "developer";
+	codexMessageId?: string;
+	codexTurnId?: string;
+	codexSource?: UserMessage["codexSource"];
 	content: string | UserContentBlock[];
 	/** Who initiated this message for billing/attribution semantics. */
 	attribution?: MessageAttribution;
@@ -1910,6 +1955,10 @@ export interface RefusalTimeline {
 
 export interface AssistantMessage {
 	role: "assistant";
+	/** The Codex gateway turn that admitted the preceding input batch and produced this sample. */
+	codexTurnId?: string;
+	/** An output item completed before this failed sample lost its terminal response. */
+	codexPartialOutput?: true;
 	content: (
 		| TextContent
 		| ThinkingContent
@@ -2038,6 +2087,9 @@ export interface AssistantMessage {
 
 export interface ToolResultMessage<TDetails = unknown> {
 	role: "toolResult";
+	/** Identity of the result item itself, independent of the model's call ID. */
+	codexResultId?: string;
+	codexTurnId?: string;
 	toolCallId: string;
 	toolName: string;
 	content: UserContentBlock[];
@@ -2424,6 +2476,9 @@ export interface Tool<TParameters extends TSchema = TSchema> {
 export interface Context {
 	systemPrompt?: string[];
 	messages: Message[];
+	/** Native final-answer schema for codex-compatible-responses, independent of tool argument schemas. */
+	outputSchema?: Record<string, unknown>;
+	outputSchemaStrict?: boolean;
 	tools?: Tool[];
 	/**
 	 * Definitions of declared tools that are not in `tools`: those the transcript's latest Anthropic request declared,

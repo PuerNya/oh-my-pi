@@ -18,6 +18,7 @@ import { clampProviderContextAudio } from "@oh-my-pi/pi-coding-agent/session/pro
 
 const CODEX_ASTRA = getBundledModel("openai-codex", "gpt-6.3-astra");
 const OPENAI_ASTRA = getBundledModel("openai", "gpt-6.3-astra");
+const COMPATIBLE: Model = { ...CODEX_ASTRA, api: "codex-compatible-responses" };
 const { byteBudget, bytesPerSecond } = resolveDecodedAudioBudget(CODEX_ASTRA)!;
 const BUDGET_SECONDS = byteBudget / bytesPerSecond;
 
@@ -168,6 +169,141 @@ describe("clampProviderContextAudio", () => {
 			"runtime/short.wav|<audio>",
 			"runtime/huge.wav|[audio omitted: recording exceeds the provider audio limit; 1371s; source: runtime/huge.wav]",
 			"runtime/newest.wav|<audio>",
+		]);
+	});
+
+	it("reserves current uploads and every pending result, but not already sampled tools", () => {
+		const upload: UserMessage = {
+			role: "user",
+			content: readResult("upload", 900).content,
+			timestamp: 0,
+			codexTurnId: "current",
+		};
+		const sample: AssistantMessage = {
+			role: "assistant",
+			api: COMPATIBLE.api,
+			provider: COMPATIBLE.provider,
+			model: COMPATIBLE.id,
+			usage: emptyUsage(),
+			stopReason: "toolUse",
+			content: [{ type: "toolCall", name: "read", id: "call_a", arguments: {} }],
+			timestamp: 0,
+			codexTurnId: "current",
+		};
+		const previous = readResult("previous", 800);
+		const batch = clampProviderContextAudio(
+			{ messages: [previous, upload, { ...upload, content: "next" }] },
+			COMPATIBLE,
+		);
+		expect(texts(batch)).toEqual(["runtime/previous.wav", "runtime/upload.wav|<audio>", "next"]);
+		const sampled = readResult("sampled", 100);
+		const pending = reads(500, 500);
+		const messages = [upload, sampled, sample, ...pending, { ...sample, stopReason: "error" as const, content: [] }];
+		const result = clampProviderContextAudio({ messages }, COMPATIBLE);
+		expect(keptSeconds(result)).toBe(1900);
+		expect(result.messages[1].content).toEqual([{ type: "text", text: "runtime/sampled.wav" }]);
+		expect(result.messages.slice(3, 5)).toEqual(pending);
+		expect(sampled.content[1].type).toBe("audio");
+	});
+
+	it("uses 64 MiB of whole PCM16 samples, filling gaps newest first without an eviction step", () => {
+		const current: UserMessage = { role: "user", content: "next", timestamp: 0 };
+		const exact = (64 * 1024 * 1024) / 48_000;
+		const atLimit = { messages: [...reads(1000, exact - 1000), current] };
+		expect(clampProviderContextAudio(atLimit, COMPATIBLE)).toBe(atLimit);
+		const over = { messages: [...reads(1000, exact - 1000 + 1 / 48_000), current] };
+		expect(texts(clampProviderContextAudio(over, COMPATIBLE))[0]).toBe("runtime/c0.wav");
+		const gaps = { messages: [...reads(90, 500, 1100, 200), current] };
+		expect(keptSeconds(clampProviderContextAudio(gaps, COMPATIBLE, 100))).toBe(1390);
+		const oversized = { messages: [...reads(1800), current] };
+		expect(clampProviderContextAudio(oversized, COMPATIBLE)).toBe(oversized);
+	});
+
+	it("trims replay parts and aligned metadata without consuming literal wrappers or later compaction", () => {
+		const literal = { type: "input_text", text: "<audio>" };
+		const audio = { type: "input_audio", audio_url: m4aUrl(800) };
+		const item = {
+			type: "message",
+			role: "user",
+			content: [literal, literal, audio, { type: "input_text", text: "</audio>" }, audio],
+			internal_chat_message_metadata_passthrough: {
+				content_item_kinds: ["user.text", "audio.wrapper", "user.audio", "audio.wrapper", "user.audio"],
+				content_item_metadata: [0, 1, 2, 3, 4],
+			},
+			encrypted_content: "stale",
+		};
+		const before = { type: "reasoning", id: "before" };
+		const after = { type: "reasoning", id: "after" };
+		const marker = { type: "compaction", encrypted_content: "summary" };
+		const replay: UserMessage = {
+			role: "user",
+			content: "summary",
+			timestamp: 0,
+			providerPayload: {
+				type: "openaiResponsesHistory",
+				provider: COMPATIBLE.provider,
+				items: [before, item, after, marker],
+			},
+		};
+		const result = clampProviderContextAudio({ messages: [replay] }, COMPATIBLE);
+		const projected = result.messages[0];
+		expect(projected.role === "user" && projected.providerPayload).toEqual({
+			type: "openaiResponsesHistory",
+			provider: COMPATIBLE.provider,
+			items: [
+				before,
+				{
+					type: "message",
+					role: "user",
+					content: [literal, audio],
+					internal_chat_message_metadata_passthrough: {
+						content_item_kinds: ["user.text", "user.audio"],
+						content_item_metadata: [0, 4],
+					},
+				},
+				marker,
+			],
+		});
+		expect(item.content[2]).toBe(audio);
+	});
+
+	it("counts replayed Codex tool audio without adding a source notice or another message", () => {
+		const model = COMPATIBLE;
+		const audio = { type: "input_audio", audio_url: m4aUrl(1000) };
+		const text = { type: "input_text", text: "first" };
+		const item = { type: "custom_tool_call_output", call_id: "call_a", output: [text, audio] };
+		const user: UserMessage = {
+			role: "user",
+			content: "summary",
+			timestamp: 0,
+			providerPayload: { type: "openaiResponsesHistory", provider: model.provider, items: [item] },
+		};
+		const context = clampProviderContextAudio({ messages: [user, readResult("newest", 400)] }, model);
+		expect(context.messages[0]).toMatchObject({
+			providerPayload: {
+				items: [
+					{
+						type: "custom_tool_call_output",
+						call_id: "call_a",
+						output: [text],
+					},
+				],
+			},
+		});
+		expect(item.output).toEqual([text, audio]);
+		const privateResult = readResult("private", 1000);
+		const local = clampProviderContextAudio(
+			{
+				messages: [
+					{ ...privateResult, content: privateResult.content.slice(1) },
+					{ role: "user", content: "next", timestamp: 0 },
+					readResult("newest", 400),
+				],
+			},
+			model,
+		);
+		expect(local.messages[0].content).toEqual([
+			{ type: "text", text: "[Audio omitted to fit the combined audio limit.]" },
 		]);
 	});
 

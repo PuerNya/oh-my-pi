@@ -28,6 +28,8 @@ To opt into larger advertised context windows where a provider offers them (whic
 
 ## How automatic compaction works
 
+[Codex gateways](/docs/custom-models#codex-gateways) can also trigger compaction with `maxMessages`. This counts input items, including separate tool calls and results, not just user turns. Either `maxMessages` or `maxRequests` above zero skips `remote`, even with a custom endpoint. Non-remote summaries can still make billable model calls.
+
 Before calling a compaction method, omp automatically trims stale copies of files that were read again (`compaction.supersedeReads`, default `true`) and elides consumed results with no useful content, such as empty searches or timed-out waits (`compaction.dropUseless`, default `true`).
 
 When usage still crosses the trigger, omp walks `compaction.methodOrder` in order and falls through if a method is unavailable or fails. The default order is:

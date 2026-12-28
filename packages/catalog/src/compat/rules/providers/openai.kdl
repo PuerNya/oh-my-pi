@@ -7,6 +7,9 @@ provider "openai" {
 	native-tool-calls #true
 	env "OPENAI_API_KEY"
 	image-count-budget 200
+	on-api "openai-codex-responses" {
+		codex-openai-provider #true
+	}
 	on-api "openai-responses" {
 		supports-websockets #true
 		// Client-side agentic video inspection (`video_read` + `input_video_reference`)

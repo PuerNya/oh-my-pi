@@ -96,7 +96,13 @@ import {
 } from "@oh-my-pi/pi-catalog/provider-models";
 import { toModelSpec } from "@oh-my-pi/pi-catalog/provider-models/bundled-references";
 import { withThinkingCapability } from "@oh-my-pi/pi-catalog/thinking-capability";
-import { apiServesKind, type InputModality, modelKind, type ModelKind } from "@oh-my-pi/pi-catalog/types";
+import {
+	apiServesKind,
+	type CodexSessionPolicy,
+	type InputModality,
+	modelKind,
+	type ModelKind,
+} from "@oh-my-pi/pi-catalog/types";
 import { isOfficialCodexApiUrl } from "@oh-my-pi/pi-catalog/wire/codex";
 import { STENCIL_PROVIDER, stencilCloudOriginOverride } from "@oh-my-pi/pi-catalog/wire/stencil-cloud";
 import { getAgentDir, isBunTestRuntime, logger, wrapFetchForExtraCa } from "@oh-my-pi/pi-utils";
@@ -188,6 +194,8 @@ import {
 	PartialDiscoveryLandings,
 } from "./partial-discovery-landings";
 import {
+	codexSessionPatch,
+	validateCodexSessionRatios,
 	getUnknownCompatKeys,
 	ModelsConfigFile,
 	type ProviderValidationModel,
@@ -689,6 +697,7 @@ export class ModelRegistry {
 	// passes land in the order their fetches finished.
 	#discoveryLandingTail: Promise<void> | undefined;
 	#modelOverrides: Map<string, Map<string, ModelOverride>> = new Map();
+	readonly #codexSessionDefaults = new Map<string, CodexSessionPolicy>();
 	// `provider/id:kind` of modelOverrides kinds already reported as unserved, so
 	// every rebuild does not log the same ignored override again.
 	#warnedUnservedOverrideKinds: Set<string> = new Set();
@@ -2685,6 +2694,12 @@ export class ModelRegistry {
 							providerType: customModel.providerType ?? existingModel.providerType,
 							api: customModel.api,
 							baseUrl: customModel.baseUrl,
+							// A same-id gateway is a new route, not permission to compact on the bundled backend.
+							...(customModel.api === "codex-compatible-responses" &&
+								existingModel.api !== customModel.api && {
+									remoteCompaction: undefined,
+									preferWebsockets: undefined,
+								}),
 						},
 						customModel,
 						"replace",
@@ -3172,6 +3187,7 @@ export class ModelRegistry {
 	}
 
 	#loadCustomModels(): CustomModelsResult {
+		this.#codexSessionDefaults.clear();
 		this.#configEndpointProbes = new Map();
 		// Gateway mode: serve bundled + broker-discovered catalog metadata only.
 		// Local models.yml provider overrides (baseUrl/apiKey/headers/transport),
@@ -3239,7 +3255,13 @@ export class ModelRegistry {
 		for (const [providerName, providerConfig] of providerEntries) {
 			const commandConfigs = new Set<string>();
 			this.#collectCommandConfigValues(commandConfigs, providerConfig.apiKey, providerConfig.headers);
+			const defaults = codexSessionPatch(providerConfig);
+			if (defaults) this.#codexSessionDefaults.set(providerName, defaults);
 			for (const modelDef of providerConfig.models ?? []) {
+				const policy = codexSessionPatch(modelDef, defaults);
+				if (policy && policy !== defaults) {
+					this.#codexSessionDefaults.set(`${providerName}\u0000${modelDef.id}`, policy);
+				}
 				this.#collectCommandConfigValues(commandConfigs, undefined, modelDef.headers);
 			}
 			// Scope: effective APIs of models inheriting the provider URL; a
@@ -3266,6 +3288,7 @@ export class ModelRegistry {
 				providerConfig.guardrailIdentifier ||
 				providerConfig.requestMetadata ||
 				providerConfig.remoteCompaction ||
+				providerConfig.preferWebsockets !== undefined ||
 				providerConfig.transport
 			) {
 				const disableStrictCompat = providerConfig.disableStrictTools ? { disableStrictTools: true } : undefined;
@@ -3283,6 +3306,7 @@ export class ModelRegistry {
 					authHeader: providerConfig.authHeader,
 					compat: mergeCompat(providerConfig.compat, disableStrictCompat),
 					remoteCompaction: providerConfig.remoteCompaction,
+					preferWebsockets: providerConfig.preferWebsockets,
 					transport: providerConfig.transport,
 					guardrailIdentifier: providerConfig.guardrailIdentifier,
 					guardrailVersion: providerConfig.guardrailVersion,
@@ -4735,6 +4759,7 @@ export class ModelRegistry {
 				override.headers || baseOverride?.headers ? { ...baseOverride?.headers, ...override.headers } : undefined,
 			compat: override.compat ? mergeCompat(baseOverride?.compat, override.compat) : baseOverride?.compat,
 			remoteCompaction: mergeRemoteCompactionConfig(baseOverride?.remoteCompaction, override.remoteCompaction),
+			preferWebsockets: override.preferWebsockets ?? baseOverride?.preferWebsockets,
 			transport: override.transport ?? baseOverride?.transport,
 		};
 	}
@@ -4743,7 +4768,14 @@ export class ModelRegistry {
 		entry: ModelSpec<Api> | Model<Api>,
 		override: Pick<
 			ProviderOverride,
-			"baseUrl" | "baseUrlApis" | "headers" | "authHeader" | "apiKey" | "remoteCompaction" | "transport"
+			| "baseUrl"
+			| "baseUrlApis"
+			| "headers"
+			| "authHeader"
+			| "apiKey"
+			| "remoteCompaction"
+			| "preferWebsockets"
+			| "transport"
 		>,
 	): void {
 		const changesHeaders =
@@ -4761,13 +4793,21 @@ export class ModelRegistry {
 		entry.headers = changesHeaders || entry.resolveHeaders ? undefined : entry.headers;
 		entry.resolveHeaders = resolveHeaders;
 		if (override.transport !== undefined) entry.transport = override.transport;
+		if (entry.api === "codex-compatible-responses") entry.preferWebsockets ??= override.preferWebsockets;
 		entry.remoteCompaction = mergeProviderRemoteCompactionConfig(entry.remoteCompaction, override.remoteCompaction);
 	}
 	#applyProviderTransportOverrideToModel(
 		model: Model<Api>,
 		override: Pick<
 			ProviderOverride,
-			"baseUrl" | "baseUrlApis" | "headers" | "authHeader" | "apiKey" | "remoteCompaction" | "transport"
+			| "baseUrl"
+			| "baseUrlApis"
+			| "headers"
+			| "authHeader"
+			| "apiKey"
+			| "remoteCompaction"
+			| "preferWebsockets"
+			| "transport"
 		>,
 	): Model<Api> {
 		// Every projection rebuilds the rows of runtime-overridden providers; an
@@ -4839,7 +4879,7 @@ export class ModelRegistry {
 				}
 			}
 		}
-		if (overrides.size === 0 && customWindows.size === 0) {
+		if (overrides.size === 0 && customWindows.size === 0 && this.#codexSessionDefaults.size === 0) {
 			for (const model of models) this.#recordWindowTiers(model, this.#policyWindowTiers.get(model));
 			return models;
 		}
@@ -4855,7 +4895,26 @@ export class ModelRegistry {
 			const override = providerOverrides
 				? resolveModelOverrideWithAliases(providerOverrides, model, hasLiveModel)
 				: undefined;
-			const overridden = override ? this.#applyModelOverrideWithClamp(model, override) : model;
+			let overridden = override ? this.#applyModelOverrideWithClamp(model, override) : model;
+			// Project only after API overrides. Discovery also patches rows before writing its shared cache.
+			if (overridden.api === "codex-compatible-responses") {
+				const defaults =
+					this.#codexSessionDefaults.get(contextWindowKey(model)) ??
+					this.#codexSessionDefaults.get(model.provider);
+				const policy = override ? codexSessionPatch(override, defaults) : defaults;
+				if (policy) {
+					// Overlapping wildcards can first meet on a discovered id.
+					try {
+						validateCodexSessionRatios(`Provider ${model.provider}, model ${model.id}`, policy);
+						overridden = { ...overridden, ...policy };
+					} catch (err) {
+						this.#configError ??= new ConfigError(this.#modelsConfigFile.id, undefined, {
+							err,
+							stage: SKIPPED_MODELS_CONFIG_ENTRIES_STAGE,
+						});
+					}
+				}
+			}
 			// Resolve configuration before selecting a window. A context-only
 			// override remains fixed; an unrelated override preserves the custom pair.
 			const maximum =
@@ -4964,6 +5023,14 @@ export class ModelRegistry {
 	 */
 	#applyModelOverrideWithClamp(model: Model<Api>, override: ModelOverride): Model<Api> {
 		this.#warnUnservedOverrideKind(model, override);
+		if (override.api === "codex-compatible-responses" && model.api !== override.api) {
+			const provider = this.#providerOverrides.get(model.provider);
+			model = {
+				...model,
+				remoteCompaction: provider?.remoteCompaction,
+				preferWebsockets: provider?.preferWebsockets,
+			};
+		}
 		const overridden = applyModelOverride(model, override);
 		if (
 			override.contextWindow === undefined ||
@@ -5125,6 +5192,7 @@ export class ModelRegistry {
 					providerConfig.remoteCompaction,
 					modelDef as CustomModelDefinitionLike,
 					resolveProviderEndpointType(providerName, providerConfig),
+					providerConfig.preferWebsockets,
 				);
 				if (!model) continue;
 				models.push(model);
@@ -6260,6 +6328,7 @@ export class ModelRegistry {
 					config.remoteCompaction,
 					modelDef as CustomModelDefinitionLike,
 					resolveProviderEndpointType(providerName, config, this.#detectedEndpointTypes.get(providerName)),
+					config.preferWebsockets,
 				);
 				if (!overlay) {
 					throw new Error(`Provider ${providerName}, model ${modelDef.id}: no "api" specified.`);
@@ -6360,6 +6429,7 @@ export class ModelRegistry {
 							config.remoteCompaction,
 							modelDef as CustomModelDefinitionLike,
 							resolveProviderEndpointType(providerName, config, this.#detectedEndpointTypes.get(providerName)),
+							config.preferWebsockets,
 						);
 						if (!overlay) continue;
 						// Static registrations fail validation on this mismatch; a live row is dropped instead.
@@ -6388,6 +6458,7 @@ export class ModelRegistry {
 			config.apiKey ||
 			config.authHeader !== undefined ||
 			config.remoteCompaction !== undefined ||
+			config.preferWebsockets !== undefined ||
 			config.transport !== undefined
 		) {
 			const transportOverride = {
@@ -6396,6 +6467,7 @@ export class ModelRegistry {
 				apiKey: config.apiKey,
 				authHeader: config.authHeader,
 				remoteCompaction: config.remoteCompaction,
+				preferWebsockets: config.preferWebsockets,
 				transport,
 			};
 			const nextRuntimeOverride = this.#mergeProviderOverride(
@@ -6737,6 +6809,8 @@ export interface ProviderConfigInput {
 	headers?: Record<string, string>;
 	compat?: ModelSpec<Api>["compat"];
 	remoteCompaction?: RemoteCompactionConfig<Api>;
+	/** Default for this provider's Codex-compatible models; a per-model preference wins. */
+	preferWebsockets?: boolean;
 	authHeader?: boolean;
 	/** Streaming transport override — see {@link Model.transport}. */
 	transport?: Model<Api>["transport"];

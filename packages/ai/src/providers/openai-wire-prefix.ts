@@ -3,7 +3,9 @@
  * Responses and Codex transports.
  */
 
-export type OpenAIWireApi = "openai-responses" | "azure-openai-responses" | "openai-codex-responses";
+import type { CodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
+
+export type OpenAIWireApi = "openai-responses" | "azure-openai-responses" | CodexResponsesApi;
 
 /** Transport mode participating in OpenAI's server-side image encoding. */
 export type OpenAIWireTransport = "websocket" | "sse";

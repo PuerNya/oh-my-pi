@@ -19,6 +19,7 @@ import {
 } from "@oh-my-pi/pi-ai/images/shared";
 import { decodeDataUri } from "@oh-my-pi/pi-ai/providers/openai-data-uri";
 import { resolveInlineImageByteBudget, resolveRequestBodyByteLimit } from "@oh-my-pi/pi-catalog/compat/request-size";
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { isRecord } from "@oh-my-pi/pi-utils";
 import { LRUCache } from "@oh-my-pi/pi-utils/lru";
 import { isUnresolvedBlobRef } from "@oh-my-pi/pi-ai/utils/blob-ref";
@@ -93,6 +94,7 @@ function sendsComputerScreenshotMetadata(model: Model): boolean {
 		case "azure-openai-responses":
 			return true;
 		case "openai-codex-responses":
+		case "codex-compatible-responses":
 			return model.supportsComputerUse === true;
 		default:
 			return false;
@@ -486,7 +488,7 @@ function otherRequestBytes(context: Context, model: Model, metadataWire: boolean
 	const stringArguments =
 		model.api === "openai-responses" ||
 		model.api === "azure-openai-responses" ||
-		model.api === "openai-codex-responses" ||
+		isCodexResponsesApi(model.api) ||
 		model.api === "openai-completions";
 	const messages = context.messages.map(message => {
 		if (message.role === "toolResult") {
@@ -667,7 +669,7 @@ function sendsInlineImageBytes(image: ImageContent, model: Model): boolean {
 				if (
 					reference.id &&
 					(model.api === "openai-responses" ||
-						model.api === "openai-codex-responses" ||
+						isCodexResponsesApi(model.api) ||
 						model.api === "azure-openai-responses")
 				) {
 					return false;
@@ -718,10 +720,10 @@ async function replaceUnreadableContent(
 		const reason = await unreadableImageReason(part);
 		if (reason === null) continue;
 		replaced ??= [...content];
-		replaced[index] = {
-			type: "text",
-			text: `[image omitted: undecodable ${part.mimeType ?? "image"} data (${reason})]`,
-		};
+		replaced[index] =
+			model.api === "codex-compatible-responses" && part.codexLocalImage
+				? { type: "text", text: "Codex cannot attach local image.", codexMediaError: "image" }
+				: { type: "text", text: `[image omitted: undecodable ${part.mimeType ?? "image"} data (${reason})]` };
 	}
 	return replaced;
 }

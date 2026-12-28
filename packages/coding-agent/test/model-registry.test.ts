@@ -17,7 +17,7 @@ import { resolveWireModelId } from "@oh-my-pi/pi-catalog/model-thinking";
 import * as catalogModels from "@oh-my-pi/pi-catalog/models";
 import { calculateUsageCost, getBundledModels } from "@oh-my-pi/pi-catalog/models";
 import { writeThinkingCapability } from "@oh-my-pi/pi-catalog/thinking-capability";
-import { type Api, type ModelSpec, modelKind } from "@oh-my-pi/pi-catalog/types";
+import { type Api, type ModelSpec, modelKind, resolveCodexSessionPolicy } from "@oh-my-pi/pi-catalog/types";
 import { finalizeCustomModel } from "@oh-my-pi/pi-coding-agent/config/custom-models";
 import { applyModelPatch, mergeDiscoveredModel } from "@oh-my-pi/pi-coding-agent/config/model-patch";
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
@@ -27,6 +27,7 @@ import { resetSettingsForTest, Settings, settings } from "@oh-my-pi/pi-coding-ag
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { cfgCompactionModelThresholds, cfgExtendedContext } from "@oh-my-pi/pi-coding-agent/session/context-settings";
 import { removeSyncWithRetries, Snowflake } from "@oh-my-pi/pi-utils";
+import { captureFetch, createCodexTestContext } from "../../ai/test/helpers/tai5";
 
 const PROXY = "https://my-proxy.example.com/v1";
 const GATEWAY = "http://localhost:4000";
@@ -592,6 +593,142 @@ describe("ModelRegistry", () => {
 			await registry.refresh("online");
 
 			expect(registry.find("cliproxy", sol.id)).toMatchObject({ int: 60.9, tps: 70.4 });
+		});
+
+		test("Codex gateway provider switches apply only to the selected route and yield to explicit model settings", async () => {
+			const [replacement, rerouted] = getBundledModels("openai-codex").filter(
+				model => model.api === "openai-codex-responses" && model.remoteCompaction?.enabled,
+			);
+			const registry = await createFromYaml({
+				gateway: {
+					...customProvider(
+						"codex-compatible-responses",
+						GATEWAY,
+						"inherited",
+						{ id: "local", preferWebsockets: true, remoteCompaction: { enabled: false } },
+						{ id: "native", api: "openai-codex-responses" },
+					),
+					preferWebsockets: false,
+					remoteCompaction: { enabled: true },
+					modelOverrides: { inherited: { remoteCompaction: { v2StreamingEnabled: false } } },
+				},
+				"openai-codex": {
+					...customProvider("codex-compatible-responses", GATEWAY, replacement.id),
+					modelOverrides: { [rerouted.id]: { api: "codex-compatible-responses" } },
+				},
+			});
+			expect(registry.getError()).toBeUndefined();
+			expect(registry.find("gateway", "inherited")).toMatchObject({
+				preferWebsockets: false,
+				remoteCompaction: { enabled: true, v2StreamingEnabled: false },
+			});
+			expect(registry.find("gateway", "local")).toMatchObject({
+				preferWebsockets: true,
+				remoteCompaction: { enabled: false },
+			});
+			expect(registry.find("gateway", "native")?.preferWebsockets).toBeUndefined();
+			for (const { id } of [replacement, rerouted]) {
+				const model = registry.find("openai-codex", id);
+				expect(model?.api).toBe("codex-compatible-responses");
+				expect(model?.remoteCompaction?.enabled).not.toBe(true);
+			}
+		});
+
+		test("Codex session limits follow the final route and explicit zero, false and off override inherited settings", async () => {
+			const modelsPath = path.join(tempDir, "models.yml");
+			await Bun.write(
+				modelsPath,
+				`providers:
+  gateway:
+    baseUrl: ${GATEWAY}
+    api: codex-compatible-responses
+    auth: none
+    maxRequests: 10
+    compactionTargetRatio: 0.6
+    sessionRotationNotice: true
+    sessionRotationFormat: dialogue
+    models:
+      - id: chat
+        maxMessages: 40
+        maxRetainedRatio: 0.9
+      - id: disabled
+        maxRequests: 0
+      - id: native
+      - id: moved
+        api: openai-responses
+        maxRequests: 5
+    modelOverrides:
+      chat:
+        maxRequests: 0
+        sessionRotationNotice: false
+        sessionRotationFormat: off
+      ch*:
+        compactionTargetRatio: 0.9
+        sessionRotationFormat: newSession
+        compactionNotice: true
+      native:
+        api: openai-codex-responses
+      moved:
+        api: codex-compatible-responses
+`,
+			);
+			const registry = new ModelRegistry(authStorage, modelsPath);
+			expect(registry.getError()).toBeUndefined();
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "chat"))).toEqual({
+				maxRequests: 0,
+				maxMessages: 40,
+				compactionTargetRatio: 0.9,
+				maxRetainedRatio: 0.9,
+				sessionRotationFormat: "off",
+				sessionRotationNotice: false,
+				compactionNotice: true,
+			});
+			const disabled = registry.find("gateway", "disabled");
+			expect(disabled?.api).toBe("codex-compatible-responses");
+			expect(resolveCodexSessionPolicy(disabled)).toBeUndefined();
+			const native = registry.find("gateway", "native");
+			expect(native?.api).toBe("openai-codex-responses");
+			expect(native?.maxRequests).toBeUndefined();
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "moved"))).toMatchObject({
+				maxRequests: 5,
+				sessionRotationFormat: "dialogue",
+			});
+		});
+
+		test("discovered Codex models use current session limits rather than cached overrides", async () => {
+			const { fetch } = routes({ [`${PROXY}/models`]: listing("first", "second") });
+			const provider = discoveryProvider("openai-models-list", PROXY, "codex-compatible-responses");
+			const registry = create(
+				{ gateway: { ...provider, maxRequests: 6, modelOverrides: { first: { maxMessages: 22 } } } },
+				{ fetch, cacheDbPath: cacheDb },
+			);
+			await registry.refresh("online");
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "first"))).toMatchObject({
+				maxRequests: 6,
+				maxMessages: 22,
+			});
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "second"))?.maxRequests).toBe(6);
+			const cached = create({ gateway: { ...provider, maxRequests: 3 } }, { fetch, cacheDbPath: cacheDb });
+			expect(resolveCodexSessionPolicy(cached.find("gateway", "first"))).toMatchObject({
+				maxRequests: 3,
+				maxMessages: 0,
+			});
+		});
+
+		test("Codex session ratios are ordered after provider, model and override inheritance", () => {
+			const registry = create({
+				gateway: {
+					...customProvider("codex-compatible-responses", GATEWAY, "invalid", {
+						id: "valid",
+						maxRetainedRatio: 1,
+					}),
+					maxRequests: 5,
+					maxRetainedRatio: 0.4,
+					modelOverrides: { invalid: { compactionTargetRatio: 0.5 }, valid: { compactionTargetRatio: 0.95 } },
+				},
+			});
+			expect(registry.getError()?.message).toMatch(/invalid.*compactionTargetRatio.*maxRetainedRatio/);
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "valid"))?.compactionTargetRatio).toBe(0.95);
 		});
 
 		test("custom Codex Responses providers keep compat and merge remote compaction config", () => {
@@ -1226,6 +1363,44 @@ describe("ModelRegistry", () => {
 			expect(opus?.baseUrl).toBe(PROXY);
 			expect(opus?.name).not.toBe("Proxied Sonnet");
 			expect(resolvedCompat(opus)?.openRouterRouting).toEqual({ only: ["anthropic"] });
+		});
+
+		test("only the compatible adapter sends Codex gateway fields when both routes share one provider", async () => {
+			const registry = await createFromYaml({
+				gateway: {
+					...customProvider("codex-compatible-responses", GATEWAY, "chat", {
+						id: "native",
+						api: "openai-codex-responses",
+					}),
+					maxRequests: 4,
+					sessionRotationFormat: "dialogue",
+					headers: { originator: "ignored" },
+					compat: { extraBody: { lane: "main", region: "local" } },
+					modelOverrides: { chat: { compat: { extraBody: { lane: "secondary" } } } },
+				},
+			});
+			expect(registry.getError()).toBeUndefined();
+			for (const [id, api, originator] of [
+				["chat", "codex-compatible-responses", "codex_cli_rs"],
+				["native", "openai-codex-responses", "omp"],
+			] as const) {
+				const model = registry.find("gateway", id);
+				if (!model) throw new Error(`Missing gateway/${id}`);
+				const fetch = captureFetch();
+				const response = await streamSimple(model, createCodexTestContext(), {
+					apiKey: "k",
+					fetch,
+					preferWebsockets: false,
+				}).result();
+				expect(response.stopReason).toBe("stop");
+				expect(response.api).toBe(api);
+				const [{ headers, body }] = fetch.requests;
+				expect(headers.get("originator")).toBe(originator);
+				expect(body).not.toHaveProperty("maxRequests");
+				expect(body).not.toHaveProperty("sessionRotationFormat");
+				if (id === "chat") expect(body).toMatchObject({ region: "local", lane: "secondary" });
+				else expect(body).not.toHaveProperty("lane");
+			}
 		});
 
 		test("invalid models config exposes schema errors instead of silently dropping providers", () => {

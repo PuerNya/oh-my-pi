@@ -22,6 +22,7 @@ import {
 } from "../../task/executor";
 import { generateTaskName } from "../../task/name-generator";
 import { AgentOutputManager } from "../../task/output-manager";
+import { codexSpawnParent } from "../../task/root-session";
 import type { AgentDefinition, SubagentRunEnd } from "../../task/types";
 import { cleanTinyMessage, formatTitleConversationContext, MAX_TINY_MESSAGE_CHARS } from "../../tiny/message-preproc";
 import { USER_TODO_EDIT_CUSTOM_TYPE } from "../../tools/todo";
@@ -169,6 +170,7 @@ export class TanCommandController {
 		}
 
 		const parentSessionId = session.sessionId;
+		const codexParent = codexSpawnParent(session);
 		// Explicit keys stay pinned; automatic candidates must remain model-gated
 		// if the clone later switches models or falls back during authentication.
 		const taskPromptCacheKey = this.ctx.sessionManager.getHeader()?.taskPromptCacheKey;
@@ -304,6 +306,7 @@ export class TanCommandController {
 								advertiseVibeTools: VIBE_TOOL_NAMES.some(name => toolNames.includes(name)),
 								hasEditTool,
 								providerSessionId: `${parentSessionId}:tan:${Snowflake.next()}`,
+								codexParent,
 								providerPromptCacheKey: parentPromptCacheKey,
 								persistentThinkingSource: session.persistentThinking,
 								taskPromptCacheKey,

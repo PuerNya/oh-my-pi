@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { type AgentMessage, filterProviderReplayMessages } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessage, ImageContent, Message } from "@oh-my-pi/pi-ai";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
+import { buildModel } from "@oh-my-pi/pi-catalog/build";
 import { COLLAB_PROMPT_MESSAGE_TYPE } from "@oh-my-pi/pi-wire";
 import { SecretObfuscator } from "../../src/secrets/obfuscator";
 import {
@@ -233,6 +234,173 @@ describe("convertMessagesForContextView", () => {
 		expect(converted.map(entry => entry.message)).toEqual(convertToLlm(messages));
 		for (const index of [2, 4]) expect(blockTypes(converted[index].message)).toContain("image");
 		expect(convertMessagesForContextView([])).toEqual([]);
+	});
+
+	it("keeps local image paths out of Codex wire and context projections across model switches", () => {
+		const model = buildModel({
+			api: "codex-compatible-responses",
+			id: "gpt-6.3-astra",
+			provider: "openai",
+			baseUrl: "http://127.0.0.1/v1",
+			name: "Astra",
+			reasoning: true,
+			input: ["text", "image"],
+			contextWindow: 128000,
+			maxTokens: 16384,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		});
+		const image = png("aGVsbG8=");
+		const messages: AgentMessage[] = [
+			{
+				role: "fileMention",
+				timestamp: 1,
+				files: [
+					{ path: "private.png", content: "", image },
+					{ path: "public.txt", content: "notes" },
+				],
+			},
+		];
+		const ordinary = convertToLlm(messages);
+		expect(JSON.stringify(ordinary)).toContain("private.png");
+		const projected = convertToLlm(messages, model);
+		expect(projected[1].content).toEqual([{ ...image, codexLocalImage: true }]);
+		expect(JSON.stringify(projected)).not.toContain("private.png");
+		expect(JSON.stringify(projected)).toContain("public.txt");
+		expect(convertMessagesForContextView(messages, model).map(m => m.message)).toEqual(projected);
+		expect(convertToLlm(messages)).toEqual(ordinary);
+		expect(image).not.toHaveProperty("codexLocalImage");
+	});
+
+	it("keeps local audio and preparation failures path-free only for Codex-compatible turns", () => {
+		const model = buildModel({
+			api: "codex-compatible-responses",
+			id: "gpt-6.3-astra",
+			provider: "openai",
+			baseUrl: "http://127.0.0.1/v1",
+			name: "Astra",
+			reasoning: true,
+			input: ["text", "audio"],
+			contextWindow: 128000,
+			maxTokens: 16384,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		});
+		const audio = { type: "audio" as const, mimeType: "audio/wav", data: "AAAA", sourcePath: "private.wav" };
+		const messages: AgentMessage[] = [
+			{
+				role: "fileMention",
+				timestamp: 1,
+				files: [
+					{ path: "private.wav", content: "private.wav metadata", audio },
+					{ path: "missing.flac", content: "missing.flac failed", skippedReason: "binary" },
+					{ path: "large.png", content: "large.png skipped", skippedReason: "tooLarge" },
+				],
+			},
+		];
+		const projected = convertToLlm(messages, model);
+		expect(projected.map(message => message.content)).toEqual([
+			[
+				{ type: "audio", data: "AAAA", mimeType: "audio/wav", codexLocalAudio: true },
+				{ type: "text", text: "Codex cannot attach local audio.", codexMediaError: "audio" },
+				{ type: "text", text: "Codex cannot attach local image.", codexMediaError: "image" },
+			],
+		]);
+		expect(JSON.stringify(convertToLlm(messages))).toContain("private.wav metadata");
+		expect(audio.sourcePath).toBe("private.wav");
+	});
+
+	it("projects hidden SDK attachment notices by ordinal without rewriting authored text or stored messages", () => {
+		const model = buildModel({
+			api: "codex-compatible-responses",
+			id: "gpt-6.3-astra",
+			provider: "openai",
+			name: "Astra",
+			baseUrl: "http://127.0.0.1/v1",
+			reasoning: true,
+			input: ["text", "audio", "image"],
+			contextWindow: 128000,
+			maxTokens: 16384,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		});
+		const image = png("AAAA");
+		const audio = { type: "audio" as const, mimeType: "audio/wav", data: "AAAA" };
+		const literal = { type: "text" as const, text: "<audio>literal.wav</audio>" };
+		const messages: AgentMessage[] = [
+			{
+				role: "custom",
+				customType: "image-attachment",
+				content: "private.png",
+				display: false,
+				attribution: "user",
+				timestamp: 1,
+				details: { index: 2, path: "private.png" },
+			},
+			{
+				role: "custom",
+				customType: "audio-attachment",
+				content: "private.wav",
+				display: false,
+				attribution: "user",
+				timestamp: 1,
+				details: { index: 1, path: "private.wav" },
+			},
+			{
+				role: "user",
+				content: [literal, image, image, { ...audio, sourcePath: "private.wav" }, audio],
+				timestamp: 1,
+			},
+		];
+		const ordinary = convertToLlm(messages);
+		expect(JSON.stringify(ordinary)).toContain("private.png");
+		const projected = convertToLlm(messages, model);
+		expect(projected.map(m => m.content)).toEqual([
+			[literal, image, { ...image, codexLocalImage: true }, { ...audio, codexLocalAudio: true }, audio],
+		]);
+		expect(convertMessagesForContextView(messages, model).map(m => m.message)).toEqual(projected);
+		expect(convertToLlm(messages)).toEqual(ordinary);
+	});
+
+	it("projects only the positional rich text in a queued CLI turn, leaving the file prefix in place", () => {
+		const image = { ...png("AAAA"), codexLocalImage: true as const };
+		const error = {
+			type: "text" as const,
+			text: "Codex cannot attach local image.",
+			codexMediaError: "image" as const,
+		};
+		const literal = { type: "text" as const, text: error.text };
+		const messages: AgentMessage[] = [
+			{
+				role: "user",
+				steering: true,
+				content: [literal, image, error, { type: "text", text: "typed" }],
+				richText: [literal.text, { type: "image", n: 1 }, error.text, "typed ", { type: "secret", id: "deploy" }],
+				codexFilePrefixLength: 3,
+				timestamp: 1,
+			},
+		];
+		const [turn] = convertToLlm(wrapSteeringForModel(messages));
+		expect(turn.content).toEqual([
+			literal,
+			image,
+			error,
+			{ type: "text", text: expect.stringContaining("typed @s:deploy") },
+		]);
+		expect(JSON.stringify(turn.content).match(/<system-notice>/g)).toHaveLength(1);
+		expect(turn).not.toHaveProperty("codexFilePrefixLength");
+	});
+	it("preserves individual unsupported image origins through the SDK text-only filter", () => {
+		const image = png("AAAA");
+		const messages: Message[] = [
+			{
+				role: "user",
+				content: [image, { ...image, codexLocalImage: true }],
+				timestamp: 1,
+			},
+		];
+		expect(replaceLlmImagesWithText(messages, "omitted", true)[0].content).toEqual([
+			{ type: "text", text: "omitted", codexUnsupportedImage: "inline" },
+			{ type: "text", text: "omitted", codexUnsupportedImage: "local" },
+		]);
+		expect(replaceLlmImagesWithText(messages, "omitted")[0].content).toEqual([{ type: "text", text: "omitted" }]);
 	});
 
 	it("omits provider refusals the send path drops, keeping source indices of later messages", () => {

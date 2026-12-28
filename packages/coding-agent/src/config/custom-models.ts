@@ -80,6 +80,7 @@ export function buildCustomModelOverlay(
 	providerRemoteCompaction: RemoteCompactionConfig<Api> | undefined,
 	modelDef: CustomModelDefinitionLike,
 	providerType: string | undefined,
+	providerPreferWebsockets?: boolean,
 ): CustomModelOverlay | undefined {
 	const api = modelDef.api ?? providerApi;
 	if (!api) return undefined;
@@ -105,7 +106,8 @@ export function buildCustomModelOverlay(
 		maxTokens: modelDef.maxTokens,
 		omitMaxOutputTokens: modelDef.omitMaxOutputTokens,
 		sideTurnCache: modelDef.sideTurnCache,
-		preferWebsockets: modelDef.preferWebsockets,
+		preferWebsockets:
+			modelDef.preferWebsockets ?? (api === "codex-compatible-responses" ? providerPreferWebsockets : undefined),
 		resolveHeaders: mergeCustomModelHeaders(providerHeaders, modelDef.headers, authHeader, providerApiKey),
 		compat: mergeCompat(providerCompat, authoredPatchCompat(modelDef)),
 		contextPromotionTarget: modelDef.contextPromotionTarget,

@@ -9,6 +9,8 @@ import {
 	type JsonSchemaValidationResult,
 	validateJsonSchemaValue,
 } from "@oh-my-pi/pi-ai/utils/schema";
+import type { AssistantMessage, Context, Model } from "@oh-my-pi/pi-ai";
+import { joinTextContent } from "@oh-my-pi/pi-ai/utils/text-content";
 import { isRecord } from "@oh-my-pi/pi-utils";
 import { LRUCache } from "@oh-my-pi/pi-utils/lru";
 import { jtdToJsonSchema, normalizeSchema } from "./jtd-to-json-schema";
@@ -72,6 +74,42 @@ export function buildOutputValidator(schema: unknown): BuildOutputValidatorResul
 		schemaResults.set(key, cached);
 	}
 	return cached;
+}
+
+/** Use the same JSON Schema for the cached prefix, the sampled answer and local validation. */
+export function withCodexOutputSchema(
+	context: Context,
+	model: Model,
+	host?: { outputSchema?: unknown; outputSchemaMode?: "strict" | "permissive"; workPoolWorker?: boolean },
+): Context {
+	if (model.api !== "codex-compatible-responses" || host?.outputSchema === undefined || host.workPoolWorker)
+		return context;
+	const { jsonSchema, error } = buildOutputValidator(host.outputSchema);
+	if (error) throw new Error(`Invalid Codex output schema: ${error}`);
+	if (!jsonSchema) return context;
+	return { ...context, outputSchema: jsonSchema, outputSchemaStrict: host.outputSchemaMode !== "permissive" };
+}
+
+/** A native answer is the schema value itself; a top-level `data` property is not a yield envelope. */
+export function codexFinalOutput(message: AssistantMessage, schema: unknown): { data: unknown } | undefined {
+	if (
+		message.api !== "codex-compatible-responses" ||
+		message.stopReason !== "stop" ||
+		schema === undefined ||
+		message.content.some(block => block.type === "toolCall")
+	)
+		return undefined;
+	const { validator } = buildOutputValidator(schema);
+	if (!validator) return undefined;
+	let value: unknown;
+	try {
+		value = JSON.parse(joinTextContent(message.content));
+	} catch (error) {
+		if (error instanceof SyntaxError) return undefined;
+		throw error;
+	}
+	const data = validator.normalize(value);
+	return validator.validate(data).success ? { data } : undefined;
 }
 
 function buildOutputValidatorUncached(schema: unknown): BuildOutputValidatorResult {

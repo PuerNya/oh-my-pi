@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { Agent, type AgentMessage } from "@oh-my-pi/pi-agent-core";
+import { Agent, type AgentMessage, type AgentToolContext } from "@oh-my-pi/pi-agent-core";
+import { InternalUrlRouter } from "@oh-my-pi/pi-coding-agent/internal-urls/router";
+import type { ToolSession } from "@oh-my-pi/pi-coding-agent/tools/registry";
+import { assistantMessage } from "../helpers/agent-session-setup";
 import { AsyncJobManager } from "@oh-my-pi/pi-coding-agent/async/job-manager";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { IrcBus, type IrcBusApi } from "@oh-my-pi/pi-coding-agent/irc/bus";
@@ -114,6 +117,61 @@ describe("IRC", () => {
 	}
 
 	const send = (from: string, to: string, body: string) => bus.send({ from, to, body });
+
+	it("attributes agent:// writes only to the active sender call, never to stale or failed responses", async () => {
+		const { session } = createRealSession();
+		sessions.push(session);
+		registry.register({ id: "Main", kind: "main", displayName: "main", session });
+		const { delivered } = registerFake("Child");
+		const sender: ToolSession = {
+			cwd: session.sessionManager.getCwd(),
+			hasUI: false,
+			getSessionFile: () => session.sessionManager.getSessionFile() ?? null,
+			getSessionSpawns: () => null,
+			agentRegistry: registry,
+			getAgentId: () => "Main",
+			getAgentSession: () => session,
+			settings: Settings.isolated({ "task.maxRecursionDepth": 2 }),
+		};
+		const call = { id: "call1", name: "write" };
+		const context = {
+			primarySessionToolCall: true,
+			toolCall: { batchId: "batch", index: 0, total: 1, toolCalls: [call] },
+		} as AgentToolContext;
+		const write = () =>
+			InternalUrlRouter.instance().write("agent://Child", "hello", {
+				session: sender,
+				toolCall: { id: call.id, context },
+			});
+		const source = assistantMessage(
+			[{ type: "toolCall", ...call, arguments: { codexSource: { responseId: "forged" } } }],
+			{ api: "codex-compatible-responses", provider: "openai", responseId: "resp_real", stopReason: "toolUse" },
+		);
+		session.agent.appendMessage(source);
+		await write();
+		expect(delivered[0].codexSource).toEqual({ provider: "openai", responseId: "resp_real" });
+		session.agent.appendMessage({
+			role: "toolResult",
+			toolCallId: call.id,
+			toolName: call.name,
+			content: [],
+			isError: false,
+			timestamp: Date.now(),
+		});
+		await write();
+		expect(delivered[1].codexSource).toBeUndefined();
+		for (const next of [
+			assistantMessage("unrelated", { api: source.api, responseId: "resp_other" }),
+			{ ...source, stopReason: "aborted" as const },
+			{ ...source, stopReason: "error" as const },
+			{ ...source, api: "openai-codex-responses" as const },
+		]) {
+			session.agent.appendMessage(next);
+			const index = delivered.length;
+			await write();
+			expect(delivered[index].codexSource).toBeUndefined();
+		}
+	});
 
 	describe("IrcBus", () => {
 		it("send delivers to a live recipient and reports the session outcome", async () => {

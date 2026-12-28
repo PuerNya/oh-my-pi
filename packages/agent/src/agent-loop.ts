@@ -41,6 +41,7 @@ import {
 	wrapInbandToolStream,
 } from "@oh-my-pi/pi-ai/dialect";
 import * as AIError from "@oh-my-pi/pi-ai/error";
+import { peekCodexProviderSessionState } from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
 import { appendDuplicateSuffix, MAX_TOOL_CALL_ID_LENGTH } from "@oh-my-pi/pi-ai/providers/transform-messages";
 import {
 	type CursorExecResolvedCarrier,
@@ -1368,6 +1369,26 @@ function endAgentStream(
 	stream.push(buildAgentEndEvent(newMessages, telemetry, stepCount));
 	stream.end(newMessages);
 }
+
+/** Only new deliveries get IDs. History and native replay items already own their identities. */
+function identifyCodexInputs(messages: readonly AgentMessage[], api: Model["api"], config?: AgentLoopConfig): void {
+	if (api !== "codex-compatible-responses") return;
+	const session =
+		config?.sessionId && config.providerSessionState
+			? peekCodexProviderSessionState(config.providerSessionState)?.metadataSessions.get(config.sessionId)
+			: undefined;
+	let turnId = session?.reuseTurnForNextRequest ? session.turnId : undefined;
+	for (const message of messages) {
+		if (message.role === "user" || message.role === "developer") {
+			message.codexMessageId ??= `msg_${Bun.randomUUIDv7()}`;
+			if (config && !(message.role === "user" && (message.parentIrc || message.codexMail))) {
+				turnId ??= message.codexTurnId ?? Bun.randomUUIDv7();
+				message.codexTurnId ??= turnId;
+			}
+		}
+	}
+}
+
 function emitInputMessages(stream: EventStream<AgentEvent, AgentMessage[]>, messages: readonly AgentMessage[]): void {
 	for (const message of messages) {
 		stream.push({ type: "message_start", message });
@@ -1386,9 +1407,11 @@ function injectExecutionAdditionalContext(
 	newMessages: AgentMessage[],
 	stream: EventStream<AgentEvent, AgentMessage[]>,
 	additionalContext: string | undefined,
+	api: Model["api"],
 ): AgentMessage | undefined {
 	if (additionalContext === undefined) return undefined;
 	const contextMessage = createAdditionalContextMessage(additionalContext);
+	identifyCodexInputs([contextMessage], api);
 	currentContext.messages.push(contextMessage);
 	newMessages.push(contextMessage);
 	emitInputMessages(stream, [contextMessage]);
@@ -1555,6 +1578,7 @@ async function runLoopBody(
 				newMessages,
 				stream,
 				executionResult.additionalContext,
+				resumeTail.api,
 			);
 			await emitTurnEnd(stream, currentContext, resumeTail, executionResult.toolResults, config, signal, {
 				willContinue: !isDeadlineExceeded(config.deadline),
@@ -1654,7 +1678,13 @@ async function runLoopBody(
 						directiveResolvedForTurn = true;
 					}
 
-					preparedProviderCall = await prepareProviderCall(currentContext, config, signal, prep.laps);
+					preparedProviderCall = await prepareProviderCall(
+						currentContext,
+						config,
+						signal,
+						prep.laps,
+						turnMessages,
+					);
 					if (signal?.aborted && (await endAbortedBeforeModel(turnMessages, turnOpen))) return;
 					preparedProviderCall.liveSteering = openLiveSteering(config, signal, preparedProviderCall);
 					gateResult = (await config.beforeModelCall?.(preparedProviderCall.context, signal)) || undefined;
@@ -2006,6 +2036,7 @@ async function runLoopBody(
 						newMessages,
 						stream,
 						executionResult.additionalContext,
+						message.api,
 					);
 					if (injectedContext) additionalMessages.push(injectedContext);
 				} else if (toolCalls.length > 0) {
@@ -2281,6 +2312,7 @@ function openLiveSteering(
 			return messages;
 		},
 		toProvider: async (messages, signal) => {
+			identifyCodexInputs(messages, prepared.model.api);
 			const transformed = config.transformContext
 				? await config.transformContext(messages, bound(signal))
 				: messages;
@@ -2307,8 +2339,10 @@ async function prepareProviderCall(
 	config: AgentLoopConfig,
 	signal: AbortSignal | undefined,
 	laps?: Laps,
+	deliveries?: readonly AgentMessage[],
 ): Promise<PreparedProviderCall> {
 	const model = config.getModel?.() ?? config.model;
+	if (deliveries?.length) identifyCodexInputs(deliveries, model.api, config);
 	// Read with the model: a host prompt rebuild can flip pruning during the awaits below.
 	const pruneToolDescriptions = config.getPruneToolDescriptions?.() ?? !!config.pruneToolDescriptions;
 	let messages = context.messages;
@@ -3932,6 +3966,10 @@ async function executeToolCalls(
 			...(result.noop && !isError ? { noop: true } : {}),
 			timestamp: Date.now(),
 		};
+		if (assistantMessage.api === "codex-compatible-responses" && !isSyntheticToolResultMessage(toolResultMessage)) {
+			toolResultMessage.codexResultId = `${toolCall.customWireName ? "ctco" : "fco"}_${Bun.randomUUIDv7()}`;
+			if (assistantMessage.codexTurnId) toolResultMessage.codexTurnId = assistantMessage.codexTurnId;
+		}
 		record.result = result;
 		record.isError = isError;
 		record.toolResultMessage = toolResultMessage;

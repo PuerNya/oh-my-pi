@@ -182,6 +182,23 @@ describe("runSubprocess incremental yield loops", () => {
 		turn.emit(yieldEnd(data, id, type));
 	}
 
+	it("accepts a validated native Codex report without another yield request or unwrapping its data field", async () => {
+		const id = "NativeCodexAnswer";
+		const handle = runningSession(id, turn => {
+			emitMessage(turn, { ...assistantStop('{"data":"answer"}'), api: "codex-compatible-responses" });
+		});
+		const result = await drive(
+			runSubprocess({
+				...baseOptions(id, 0),
+				outputSchema: { type: "object", properties: { data: { type: "string" } }, required: ["data"] },
+				outputSchemaMode: "strict",
+			}),
+		);
+		expect(handle.prompts).toHaveLength(1);
+		expect(result.exitCode).toBe(0);
+		expect(result.structuredOutput).toMatchObject({ status: "valid", data: { data: "answer" } });
+	});
+
 	it.each([true, false])("stops retrying a dropped assignment after four attempts (delivered=%s)", async delivered => {
 		const id = "RetryAssignment";
 		const handle = runningSession(id, turn => {

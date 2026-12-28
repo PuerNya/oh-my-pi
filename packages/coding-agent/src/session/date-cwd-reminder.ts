@@ -13,7 +13,7 @@
  * revived subagent sends its earlier turns with the reminders they were sent
  * with instead of today's.
  */
-import type { Context, Message, UserMessage } from "@oh-my-pi/pi-ai";
+import type { Context, Message, Model, UserMessage } from "@oh-my-pi/pi-ai";
 import { isPerCallContextMessage, markPerCallContextMessage } from "@oh-my-pi/pi-ai/utils/block-symbols";
 import { isRecord, prompt } from "@oh-my-pi/pi-utils";
 import dateCwdReminderTemplate from "../prompts/system/date-cwd-reminder.md" with { type: "text" };
@@ -153,8 +153,14 @@ export function isDateCwdReminderControl(message: Message): boolean {
 	return reminderControls.has(message);
 }
 
-function createReminderControl(reminder: string): Message {
-	const control: Message = { role: "developer", content: reminder, synthetic: true, timestamp: Date.now() };
+function createReminderControl(reminder: string, mail?: UserMessage): Message {
+	const control: Message = {
+		role: "developer",
+		content: reminder,
+		synthetic: true,
+		timestamp: mail?.timestamp ?? Date.now(),
+	};
+	if (mail) control.codexSource = "harness";
 	reminderControls.add(control);
 	return control;
 }
@@ -181,6 +187,7 @@ interface Injection {
 	reminder: string;
 	source: UserMessage;
 	injected: UserMessage;
+	codex?: Message;
 }
 
 /** A developer reminder and the key of the turn it was placed after. */
@@ -248,7 +255,7 @@ export class DateCwdReminderInjector {
 	}
 
 	/** Apply the current reminder while preserving all earlier injected bytes. */
-	transform(context: Context, date: string, cwd: string): Context {
+	transform(context: Context, date: string, cwd: string, api?: Model["api"]): Context {
 		if (!context.systemPrompt || context.systemPrompt.length === 0 || context.messages.length === 0) return context;
 		const scope = this.#journal?.scope?.();
 		if (scope !== this.#scope) {
@@ -256,7 +263,7 @@ export class DateCwdReminderInjector {
 			this.#scope = scope;
 		}
 		const reminder = renderDateCwdReminder(date, cwd);
-		const messages = this.#inject(context.messages, reminder);
+		const messages = this.#inject(context.messages, reminder, api === "codex-compatible-responses");
 		return messages === context.messages ? context : { ...context, messages };
 	}
 
@@ -564,7 +571,7 @@ export class DateCwdReminderInjector {
 		if (moved) state.reminder = this.#carriedReminder(state, keys) ?? state.reminder;
 	}
 
-	#inject(messages: Message[], reminder: string): Message[] {
+	#inject(messages: Message[], reminder: string, compatible: boolean): Message[] {
 		// The root is the first persistent user turn: a per-call one (a context hook's bootstrap) need
 		// not come back, and the turn after it would then take a second first reminder. A request of
 		// per-call turns only (a side question on an empty history) still gets the reminder.
@@ -662,8 +669,26 @@ export class DateCwdReminderInjector {
 				if (injection.source !== message) {
 					injection.source = message;
 					injection.injected = injectReminder(message, injection.reminder);
+					injection.codex = undefined;
 				}
-				out.push(injection.injected);
+				if (compatible && message.attribution === "agent" && message.codexMail?.native) {
+					// Preserve both the delivered body and the reminder's position across cold replay.
+					injection.codex ??= createReminderControl(injection.reminder, message);
+					out.push(injection.codex, message);
+				} else if (compatible) {
+					injection.codex ??= {
+						...injection.injected,
+						codexHarnessPrefix: true,
+						content:
+							typeof message.content === "string"
+								? [
+										{ type: "text", text: injection.reminder },
+										{ type: "text", text: message.content },
+									]
+								: injection.injected.content,
+					};
+					out.push(injection.codex);
+				} else out.push(injection.injected);
 				changed = true;
 			} else {
 				out.push(message);

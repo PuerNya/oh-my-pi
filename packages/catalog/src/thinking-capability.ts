@@ -363,7 +363,8 @@ function enableOverrides(
 		case "openrouter":
 		case "openai-responses":
 		case "azure-openai-responses":
-		case "openai-codex-responses": {
+		case "openai-codex-responses":
+		case "codex-compatible-responses": {
 			const compat = model.compat;
 			const resolvedFormat =
 				ladderKnown && compat !== undefined && "thinkingFormat" in compat ? compat.thinkingFormat : undefined;

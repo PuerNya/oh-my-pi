@@ -25,6 +25,8 @@ These are the network flows that can happen during an ordinary interactive sessi
 | Version check → GitHub Releases for `PuerNya/oh-my-pi` via authenticated `gh` (standalone binary) or release registry (package install) | Notifies you when a newer omp release is available. | To skip startup checks, set both `startup.checkUpdate: false` (default `true`) and `update.auto: false` (default `false`). |
 | Plugin update check (only if marketplace plugins are installed) → Configured plugin registries | Notifies you of plugin updates. | Set `marketplace.autoUpdate: off` (default `notify`). |
 
+[Codex gateways](/docs/custom-models#codex-gateways) receive the installation ID in turn metadata even when the direct installation header is omitted. Using the built-in `openai` or `openai-codex` identity can also send `OPENAI_ORGANIZATION` and `OPENAI_PROJECT` to a replacement endpoint. Use a separate provider name for a third-party gateway.
+
 ## Opt-in and tool-triggered services
 
 These flows only run when you enable a feature, grant consent, or invoke a tool that needs the network:

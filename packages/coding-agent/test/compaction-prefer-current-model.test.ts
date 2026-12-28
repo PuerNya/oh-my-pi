@@ -13,6 +13,11 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
+import {
+	resolveRemoteCompactionProvider,
+	resolveSpeculationMethod,
+} from "@oh-my-pi/pi-coding-agent/session/compaction";
+import { cfgCompaction } from "@oh-my-pi/pi-coding-agent/session/context-settings";
 import { cfgRetryBaseDelayMs, cfgRetryEnabled, cfgRetryMaxRetries } from "@oh-my-pi/pi-coding-agent/session/settings";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import { completeSimpleSideStream } from "./helpers/complete-simple-side-stream";
@@ -179,6 +184,27 @@ describe("compaction prefers the current session model over modelRoles.default",
 
 		expect(attempts[0]).toBe(key(compactionModel));
 		expect(key(session!.model!)).toBe(key(current));
+	});
+
+	it("skips remote for a gateway in manual and speculative selection even with a global summary URL", async () => {
+		const current = buildModel({
+			...bundled("openai-codex", "gpt-6.3-astra"),
+			api: "codex-compatible-responses",
+			remoteCompaction: undefined,
+			compat: undefined,
+		});
+		const settings = makeSettings({
+			"compaction.methodOrder": ["remote", "soft"],
+			"compaction.remoteEndpoint": "https://gateway.example/summary",
+		});
+		const compaction = cfgCompaction.get(settings);
+		expect(resolveRemoteCompactionProvider(current, compaction)).toBe("none");
+		expect(resolveSpeculationMethod(current, compaction)).toBe("soft");
+		expect(resolveSpeculationMethod({ ...current, remoteCompaction: { enabled: true } }, compaction)).toBe("remote");
+		await createSession(current, settings, { [current.provider]: "test" });
+		const { spy } = stubCompact(() => "local summary");
+		await session!.compact(undefined, { mode: "remote" });
+		expect(spy.mock.calls[0][0].settings.remoteEnabled).toBe(false);
 	});
 
 	it("/compact remote skips a non-remote-capable compactionModel and uses the active remote-capable model", async () => {

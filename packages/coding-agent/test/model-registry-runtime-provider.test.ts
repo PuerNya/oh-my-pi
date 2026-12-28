@@ -656,6 +656,30 @@ describe("ModelRegistry runtime provider registration", () => {
 		expect(registry.find(provider, id)?.preferWebsockets).toBe(false);
 	});
 
+	test("runtime gateway switches survive refresh with a per-model opt-out", async () => {
+		const provider = "runtime-gateway";
+		register(
+			provider,
+			runtime({
+				api: "codex-compatible-responses",
+				preferWebsockets: true,
+				remoteCompaction: { enabled: true },
+				models: [spec("default"), spec("local", { preferWebsockets: false, remoteCompaction: { enabled: false } })],
+			}),
+		);
+		for (const refresh of [false, true]) {
+			if (refresh) await registry.refresh("offline");
+			expect(registry.find(provider, "default")).toMatchObject({
+				preferWebsockets: true,
+				remoteCompaction: { enabled: true },
+			});
+			expect(registry.find(provider, "local")).toMatchObject({
+				preferWebsockets: false,
+				remoteCompaction: { enabled: false },
+			});
+		}
+	});
+
 	test("headers-only runtime override preserves existing baseUrl across refresh", async () => {
 		const overrideBaseUrl = "https://runtime-baseurl.example.com/v1";
 		register("runtime-provider", runtime({ models: [baseModel] }));

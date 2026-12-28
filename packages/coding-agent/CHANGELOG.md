@@ -4,6 +4,12 @@
 
 ### Added
 
+- Set `api: codex-compatible-responses` in `models.yml` for a separate gateway that restores message IDs, compaction windows and effort changes on resume, and tracks the local agent replies actually sent on supported OpenAI requests.
+- Codex gateways can rotate upstream sessions with `maxRequests`, rebuild history as a dialogue or handoff, and compact by `maxMessages` without calling a remote compaction endpoint.
+- Codex gateway WebSocket prewarming honors the selected OAuth account and tier availability. On resume or fork, retained agent mail no longer claims a known source from an earlier session.
+- Codex gateway sessions save effort changes before sampling and resume unanswered prompts under the original turn ID. Date and directory reminders no longer appear inside agent mail.
+- Codex gateways keep CLI files and attachment errors in order, protect current audio within a 64 MiB history budget and accept validated native JSON for `--output-schema` and structured tasks.
+- Set `preferWebsockets` and `remoteCompaction.enabled` independently per Codex gateway or model. Remote compaction is off unless enabled.
 - Use `retry.retriesBeforeFallback` to retry each model before switching. With retries enabled, a positive value and `retry.maxRetries: 0` repeat rounds on transient failures until success or cancellation, which can incur ongoing charges.
 - Set `retry.maxBackoffDelayMs` to cap local retry backoff independently of provider-requested waits. The default remains 8 seconds.
 - `omp convert-aot` replaces the bytecode executable with a verified native build and keeps the original as `omp-bytecode` (`omp-bytecode.exe` on Windows). Use `--out` to write a separate file instead.

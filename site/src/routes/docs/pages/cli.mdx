@@ -143,6 +143,8 @@ See [Built-in tools](/docs/tools) for tool names and [Tool approvals](/docs/appr
 |---|---|
 | `-p`, `--print` | Process the prompt without the interactive UI, print the answer, and exit. |
 | `--mode <mode>` | Output mode: `text` (default), `json`, `rpc`, `rpc-ui`, or `acp`. |
+| `--output-schema <json\|path>` | Require [structured output](/docs/headless#require-structured-output) in a headless text or JSON run. |
+| `--output-schema-mode <mode>` | `strict` (default) or `permissive`. Native gateway answers still need to pass validation. |
 | `--print-thoughts` | Include thinking blocks in print-mode text output. |
 | `--wait-async` | In print mode, wait for background jobs and feed each result back to the session before exiting. |
 | `--max-time <duration>` | Stop the session after this long, such as `600`, `10m`, or `1h`. |

@@ -159,7 +159,7 @@ import {
 import { cfgCompaction, cfgContextPromotionEnabled } from "./context-settings";
 import { textToolCallsAllowed } from "./text-tool-call-consent";
 import { resolveModelCompactionSettings } from "./model-compaction-threshold";
-import { cfgProvidersOpenaiCodexDaybreak, cfgRetry, cfgTextVerbosity, cfgTierAdvisor } from "./settings";
+import { cfgProvidersOpenaiCodexDaybreak, cfgRetry, cfgTierAdvisor, configuredTextVerbosity } from "./settings";
 
 /**
  * Buffer added to a sibling credential's unblock deadline before the advisor
@@ -3085,7 +3085,7 @@ export class SessionAdvisors {
 						metadata: advisorMetadata,
 						providerSessionState: this.#host.providerSessionState,
 						preferWebsockets: this.#host.preferWebsockets(candidate),
-						textVerbosity: cfgTextVerbosity.get(this.#host.settings),
+						textVerbosity: configuredTextVerbosity(this.#host.settings, candidate.api),
 						codexAccessPrograms: cfgProvidersOpenaiCodexDaybreak.get(this.#host.settings),
 						codexCompaction,
 						// The default transport, wrapped so every provider attempt is journaled.

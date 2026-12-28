@@ -104,7 +104,14 @@ import { providerManagesServerContext } from "@oh-my-pi/pi-ai/provider-session-s
 import { clearAnthropicFastModeFallback } from "@oh-my-pi/pi-ai/providers/anthropic-state";
 import { noteClaudeCacheActivity } from "@oh-my-pi/pi-ai/providers/anthropic-cache-keepalive";
 import { prewarmModelConnection } from "@oh-my-pi/pi-ai/providers/connection-prewarm";
+import { bindCodexRotation } from "@oh-my-pi/pi-ai/providers/codex-compatible-rotation";
+import {
+	bindCodexCompatibleHistory,
+	resetOpenAICodexHistoryAfterCompaction as resetCompatibleHistoryAfterCompaction,
+	setCodexCompatibleSessionOrigin,
+} from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
 import { resetOpenAICodexHistoryAfterCompaction } from "@oh-my-pi/pi-ai/providers/openai-codex-state";
+import { normalizeOpenAIPromptCacheKey } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import { withCredentialRedaction } from "@oh-my-pi/pi-ai/providers/transform-messages";
 import {
 	type CursorExecResolvedCarrier,
@@ -120,7 +127,7 @@ import { supportsOutputTokenLimit } from "@oh-my-pi/pi-catalog/compat/output-lim
 import { canCacheMidTurnSideTurn } from "@oh-my-pi/pi-catalog/compat/side-turn-cache";
 import { requiresNativeTools, requiresToolFreeHistoryForToolOptOut } from "@oh-my-pi/pi-catalog/compat/tools";
 import { modelsAreEqual, routedModelsAreEqual } from "@oh-my-pi/pi-catalog/models";
-import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
+import { type CatalogPolicyInputs, isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { EditStore, type PowerAssertionOptions } from "@oh-my-pi/pi-natives";
 import {
 	$env,
@@ -273,6 +280,7 @@ import {
 	sessionLocalProtocolOptions,
 } from "../internal-urls";
 import { type ChainJudge, hasNativeJudge, journalJudgmentUsage, resolveJudge, sharedJudgmentCache } from "../judgment";
+import { codexAgentPath } from "../irc/codex-mail";
 import type { IrcMessage } from "../irc/irc-types";
 import { agentMesh } from "../irc/mesh";
 import type { JobWidgetEntry } from "../tools/details/job-widget";
@@ -338,6 +346,7 @@ import type { ImageAttachmentEntry, ToolSession } from "../tools";
 import { resolveApproval, resolveToolTier } from "../tools/approval";
 import { type AskToolDetails } from "../tools/details/ask";
 import { recoverAskHtml } from "../tools/ask";
+import { withCodexOutputSchema } from "../tools/output-schema-validator";
 import {
 	armIdleCloseForOwner,
 	cancelIdleCloseForOwner,
@@ -455,6 +464,7 @@ import type {
 	UsageFallbackConfirmer,
 } from "./agent-session-types";
 import { SHUTDOWN_CONSOLIDATE_BUDGET_MS } from "./agent-session-types";
+import { cliInputRichText } from "../cli/initial-message";
 import { writeArtifact } from "./artifacts";
 import { type PowerAssertionHandle, startPowerAssertion } from "./power-assertion-backend";
 import { renderAttachmentSourceNotice, renderAudioAttachmentSourceNotice } from "./attachment-source-notice";
@@ -655,6 +665,7 @@ import { collectSubSessions, type SubSession } from "./sub-sessions";
 import { completionRecord, journalCompletion } from "./model-usage-journal";
 import {
 	type BranchSummaryEntry,
+	CODEX_FRESH_WINDOW_CUSTOM_TYPE,
 	COMMITTED_HEAD_CUSTOM_TYPE,
 	isAutomaticForkTrigger,
 	type NewSessionOptions,
@@ -675,6 +686,7 @@ import {
 	type SpotlightRanker,
 } from "./compaction";
 import { spotlightSessionAccess } from "../spotlight/access";
+import { CodexRotation } from "./compaction/codex-rotation";
 import type { IdleCompactionTrigger } from "./compaction/labels";
 import {
 	COMPACTION_CHECK_NONE,
@@ -766,7 +778,7 @@ import {
 	cfgRetryUsageAwareFallback,
 	cfgSampling,
 	cfgSkillful,
-	cfgTextVerbosity,
+	configuredTextVerbosity,
 	cfgTierAdvisor,
 	cfgTierAnthropic,
 	cfgTierDevin,
@@ -1573,6 +1585,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	#branchSummaryAbortController: AbortController | undefined = undefined;
 
 	readonly #handoff: SessionHandoff;
+	readonly #codexRotation: CodexRotation;
 
 	// Retry state
 	readonly #recovery: TurnRecovery;
@@ -1720,7 +1733,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		SimpleStreamOptions["onPayload"]
 	>();
 	/** OpenAI Responses/Codex `textVerbosity` pinned per `(modelKey, sentFormEpoch)` so mid-epoch toggles hold until the next sanctioned fold. */
-	readonly #pinnedTextVerbosity = new Map<string, { epoch: number; verbosity: "low" | "medium" | "high" }>();
+	readonly #pinnedTextVerbosity = new Map<
+		string,
+		{ epoch: number; verbosity: SimpleStreamOptions["textVerbosity"] }
+	>();
 	/** {@link cacheModelKey} of the model whose request captured the head and awaits its reply, which writes that head to the cache. */
 	#replyPendingFor: string | undefined;
 	/** Whether a request of this session has settled; until then a startup change (tools, MCP servers) may fold into a transcript without replies. */
@@ -2946,6 +2962,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			isStreaming: () => this.isStreaming,
 			planModeEnabled: () => this.#planModeState?.enabled === true,
 			emitSessionEvent: event => this.#emitSessionEvent(event),
+			codexThreadId: () => (this.model?.api === "codex-compatible-responses" ? this.agent.sessionId : undefined),
 			wakeForIrc: records => this.#wakeForIrc(records),
 		};
 		this.#irc = new IrcBridge(ircHost);
@@ -3732,6 +3749,65 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// tool_execution_start, and the wrapper's approval gate.
 		this.agent.beforeToolCall = (ctx, signal) => this.#beforeToolCall(ctx, signal);
 		this.agent.providerSessionState = this.#providerSessionState;
+		bindCodexRotation(this.#providerSessionState, {
+			owner: () => this.sessionId,
+			read: route => this.sessionManager.getCodexGeneration(route),
+			commit: (owner, receipt) =>
+				this.sessionManager.commitCodexInput(receipt, () => {
+					if (this.#isDisposed || this.sessionId !== owner)
+						throw new Error("Codex session changed before receipt commit");
+				}),
+			notify: () => this.emitNotice("info", "Codex upstream session rotated", "compaction"),
+		});
+		bindCodexCompatibleHistory(
+			this.#providerSessionState,
+			() => this.sessionId,
+			() => this.sessionManager.getCodexWindow(),
+			() => {
+				const recipient = this.#agentId ? (codexAgentPath(this.#agentId) ?? "") : "/root";
+				const nativeIds = new Set<string>();
+				const consumedBy = new Set<string | number>();
+				for (const message of this.agent.state.messages) {
+					if (message.role === "assistant") {
+						const payload = message.providerPayload;
+						if (payload?.type === "openaiResponsesHistory" && payload.codexConsumedMail?.length) {
+							consumedBy.add(message.responseId ?? message.timestamp);
+						}
+					} else if (message.role === "user" && message.codexMail?.native) {
+						nativeIds.add(message.codexMail.native.id);
+					} else if (
+						message.role === "custom" &&
+						message.customType === "irc:incoming" &&
+						isRecord(message.details)
+					) {
+						const delivery = message.details.codexDelivery;
+						if (isRecord(delivery) && isRecord(delivery.native) && typeof delivery.native.id === "string") {
+							nativeIds.add(delivery.native.id);
+						}
+					}
+				}
+				return { recipient, nativeIds, consumedBy };
+			},
+			{
+				read: (provider, window) => this.sessionManager.getCodexEffortUpdates(provider, window),
+				readRejectedAudio: provider => this.sessionManager.getCodexRejectedAudio(provider),
+				commit: async (threadId, update) => {
+					const generation = this.#promptGeneration;
+					const assertCurrent = () => {
+						if (
+							this.#isDisposed ||
+							generation !== this.#promptGeneration ||
+							threadId !== normalizeOpenAIPromptCacheKey(this.sessionId)
+						) {
+							throw new Error("Codex sampling session changed before dispatch");
+						}
+					};
+					await Promise.all(this.#pendingMessageEndPersistence.values());
+					await this.#messageEndPersistenceTail;
+					await this.sessionManager.commitCodexInput(update, assertCurrent);
+				},
+			},
+		);
 		// Records this session's work writes name it; the getter follows every
 		// re-key (new session, resume, fork, relocation off a contended file).
 		const sessionManager = this.sessionManager;
@@ -3857,6 +3933,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 		const maintenanceHost: SessionMaintenanceHost = {
 			agent: this.agent,
+			codexRotationDue: model => this.#codexRotation.due(model),
+			prepareCodexRotation: (model, pending, signal) =>
+				this.#codexRotation.prepare(model, pending, signal ?? this.#promptSetupAbortController?.signal),
 			sessionManager: this.sessionManager,
 			settings: this.settings,
 			modelRegistry: this.#modelRegistry,
@@ -3964,7 +4043,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				}
 				const messages =
 					this.#persistentThinking?.replayPrefix(live.messages, cut, model) ?? live.messages.slice(0, cut);
-				return { ...live, messages };
+				return withCodexOutputSchema({ ...live, messages }, model, this.#evalToolSession);
 			},
 			obfuscateTextForProvider: text => this.#obfuscateTextForProvider(text),
 			obfuscatePreparationForProvider: preparation => this.#obfuscatePreparationForProvider(preparation),
@@ -4063,6 +4142,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			releaseSideSession: sessionId => this.releaseSideSession(sessionId),
 		};
 		this.#handoff = new SessionHandoff(handoffHost);
+		this.#codexRotation = new CodexRotation(
+			handoffHost,
+			this.#providerSessionState,
+			this.#handoff,
+			this.#maintenance,
+			message => this.emitNotice("info", message, "compaction"),
+		);
 
 		this.#rehydrateCheckpointRewindState();
 
@@ -8291,12 +8377,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * sanctioned epoch move.
 	 */
 	conversationTextVerbosity(model: Model): "low" | "medium" | "high" | undefined {
-		if (model.api !== "openai-codex-responses" && model.api !== "openai-responses") return undefined;
+		if (!isCodexResponsesApi(model.api) && model.api !== "openai-responses") return undefined;
 		const key = cacheModelKey(model.provider, model.id);
 		const epoch = this.sentFormEpochFor(model);
 		const pinned = this.#pinnedTextVerbosity.get(key);
 		if (pinned && pinned.epoch === epoch) return pinned.verbosity;
-		const verbosity = cfgTextVerbosity.get(this.settings);
+		const verbosity = configuredTextVerbosity(this.settings, model.api);
 		this.#pinnedTextVerbosity.set(key, { epoch, verbosity });
 		return verbosity;
 	}
@@ -8800,7 +8886,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	/** A terminal split explicitly pins the same key an in-place fork inherits from its header.
 	 * An unrelated caller-supplied prompt key must not become a Codex session header. */
 	forkCacheAffinitySessionId(model: Model): string | undefined {
-		if (model.api !== "openai-codex-responses" || this.#providerSessionId !== undefined) return undefined;
+		if (!isCodexResponsesApi(model.api) || this.#providerSessionId !== undefined) return undefined;
 		const inheritedKey = this.sessionManager.getHeader()?.providerPromptCacheKey;
 		return inheritedKey === this.agent.promptCacheKey ? inheritedKey : undefined;
 	}
@@ -9409,6 +9495,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		this.#maintenance.cancelSpeculation();
 		this.#freshProviderSessionId = Bun.randomUUIDv7();
 		this.#syncAgentSessionId();
+		if (this.model?.api === "codex-compatible-responses") {
+			this.sessionManager.appendCustomEntry(CODEX_FRESH_WINDOW_CUSTOM_TYPE);
+			setCodexCompatibleSessionOrigin(this.#providerSessionState, this.sessionId, {
+				historyInitialization: this.agent.state.messages.length > 0 ? "supplied_history" : "new",
+			});
+		}
 		this.#memory.rekeyForCurrentSessionId();
 		this.#restartHeads();
 		return {
@@ -9521,6 +9613,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// on-disk record and the plain `transcript:true` export path keep the full
 		// pre-reset history.
 		this.sessionManager.appendResetBoundary();
+		if (this.model?.api === "codex-compatible-responses") {
+			setCodexCompatibleSessionOrigin(this.#providerSessionState, this.sessionId, {
+				historyInitialization: "cleared",
+			});
+		}
 
 		resetCapabilities();
 		this.#transcriptEpoch++;
@@ -11732,6 +11829,26 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		};
 	}
 
+	#userPromptContent(
+		text: string,
+		images: ImageContent[] | undefined,
+		options?: Pick<PromptOptions, "audios" | "codexInput">,
+	): UserContentBlock[] {
+		const content: UserContentBlock[] = [];
+		if (options?.codexInput) {
+			let index = 0;
+			for (const part of options.codexInput) {
+				content.push(part.type === "image" ? images![index++] : part);
+			}
+			if (text) content.push({ type: "text", text });
+		} else {
+			content.push({ type: "text", text });
+			if (images) content.push(...images);
+			if (options?.audios) content.push(...options.audios);
+		}
+		return content;
+	}
+
 	async #dispatchPrompt(
 		text: string,
 		options: PromptOptions | undefined,
@@ -11824,6 +11941,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			if (options?.throwOnDrop) throw new PromptDroppedError();
 			return true;
 		}
+		if (options?.codexInput) {
+			const display = cliInputRichText(options.codexInput, input.imageRefs, input.audioRefs);
+			if (input.richText) display.push(...input.richText);
+			else if (input.display) display.push(input.display);
+			input.richText = display;
+		}
 		const expandedText = input.model;
 
 		// Magic keywords (see modes/magic-keywords.ts): append hidden system notices after the
@@ -11872,6 +11995,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				prependMessages: prependNotices,
 				rawText: typedText,
 				audios: options?.audios,
+				codexInput: options?.codexInput,
 				onPromptQueued: options?.onPromptQueued,
 				onPromptAdmitted: onPromptQueuedAdmitted,
 				preparedInput: input,
@@ -11908,15 +12032,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		);
 		const normalizedImages = await this.#normalizeImagesForModel(imagesWithKeptVideos);
 
-		const userContent: UserContentBlock[] = [
-			{ type: "text", text: options?.synthetic ? expandedText : input.display },
-		];
-		if (normalizedImages?.length) {
-			userContent.push(...normalizedImages);
-		}
-		if (options?.audios?.length) {
-			userContent.push(...options.audios);
-		}
+		const userContent = this.#userPromptContent(
+			options?.synthetic ? expandedText : input.display,
+			normalizedImages,
+			options,
+		);
 
 		// An agent-started run may have begun during the awaits above.
 		if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns();
@@ -11953,6 +12073,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				prependMessages: prependNotices,
 				rawText: typedText,
 				audios: options?.audios,
+				codexInput: options?.codexInput,
 				preprocessed: { images: normalizedImages },
 				preparedInput: input,
 				onPromptAdmitted: onPromptQueuedAdmitted,
@@ -11983,6 +12104,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					role: "user" as const,
 					content: userContent,
 					...(input.richText && { richText: input.richText }),
+					...(options?.codexInput && { codexFilePrefixLength: options.codexInput.length }),
 					attribution: promptAttribution,
 					timestamp: submittedAt,
 				};
@@ -13355,6 +13477,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			/** Original structured prompt for raw queue admission, or a previously prepared input. */
 			richText?: readonly RichTextPart[];
 			audios?: AudioContent[];
+			codexInput?: PromptOptions["codexInput"];
 			preparedInput?: {
 				richText?: readonly RichTextPart[];
 				display: string;
@@ -13438,13 +13561,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const normalizedImages = preprocessed
 			? preprocessed.images
 			: await this.#normalizeImagesForModel(imagesWithKeptVideos);
-		const content: UserContentBlock[] = [{ type: "text", text: input.display }];
-		if (normalizedImages?.length) {
-			content.push(...normalizedImages);
-		}
-		if (options?.audios?.length) {
-			content.push(...options.audios);
-		}
+		const content = this.#userPromptContent(input.display, normalizedImages, options);
 		if (
 			(mode !== "aside" && this.#sessionGeneration !== sessionGeneration) ||
 			(options?.promptGeneration !== undefined && this.#promptGeneration !== options.promptGeneration)
@@ -13471,6 +13588,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				role: "user",
 				content,
 				...(richText && { richText }),
+				...(options?.codexInput && { codexFilePrefixLength: options.codexInput.length }),
 				attribution,
 				timestamp: timestamp ?? Date.now(),
 			};
@@ -13496,6 +13614,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			timestamp ?? Date.now(),
 			rawText,
 			richText,
+			options?.codexInput?.length,
 		);
 		options?.onPromptQueued?.(queued);
 		options?.onPromptAdmitted?.();
@@ -13520,12 +13639,14 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		timestamp: number,
 		rawText: string,
 		richText?: readonly RichTextPart[],
+		codexFilePrefixLength?: number,
 	): AgentMessage[] {
 		this.#allowQueuedMessageDrainRetry();
 		const userMessage: AgentMessage = {
 			role: "user",
 			content,
 			...(richText && { richText }),
+			...(codexFilePrefixLength !== undefined && { codexFilePrefixLength }),
 			...(mode === "steer" && { steering: true }),
 			attribution,
 			timestamp,
@@ -16069,9 +16190,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			resumeSpillClaims();
 
 			// Update agent session ID
-			this.#freshProviderSessionId = undefined;
-			this.#adoptInheritedProviderPromptCacheKey();
-			this.#syncAgentSessionId();
+			this.#syncForkedSessionId();
 			// The list is the same, but under a new session id: no list write tells the backend.
 			this.#mirrorTodoPhases();
 			this.#scheduledPrompts.reload();
@@ -17122,16 +17241,30 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// Parked sessions served the history before the rewrite: switching back must not revive them.
 		this.#closeParkedProviderSessions();
 		const currentModel = this.model;
-		if (currentModel?.api !== "openai-codex-responses") return;
+		if (!currentModel || !isCodexResponsesApi(currentModel.api)) return;
 		this.#closeProviderSessionsForModelSwitch(currentModel, currentModel);
 	}
 
+	#syncForkedSessionId(): void {
+		const forkedFromThreadId = this.agent.sessionId;
+		this.#freshProviderSessionId = undefined;
+		this.#adoptInheritedProviderPromptCacheKey();
+		this.#syncAgentSessionId();
+		if (this.model?.api === "codex-compatible-responses" && forkedFromThreadId !== this.sessionId) {
+			setCodexCompatibleSessionOrigin(this.#providerSessionState, this.sessionId, {
+				historyInitialization: "warm_fork",
+				forkedFromThreadId,
+			});
+		}
+	}
+
 	#resetCodexProviderAfterCompaction(compaction: CodexCompactionContext): void {
-		resetOpenAICodexHistoryAfterCompaction({
-			providerSessionState: this.#providerSessionState,
-			sessionId: this.sessionId,
-			compaction,
-		});
+		const options = { providerSessionState: this.#providerSessionState, sessionId: this.sessionId, compaction };
+		if (this.model?.api === "codex-compatible-responses") {
+			resetCompatibleHistoryAfterCompaction({ ...options, window: this.sessionManager.getCodexWindow() });
+		} else {
+			resetOpenAICodexHistoryAfterCompaction(options);
+		}
 	}
 
 	#resetCurrentResponsesProviderSession(reason: string): void {
@@ -17141,7 +17274,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// the next success, while a fresh one on a host without connection
 			// binding would resend the native items the server just refused.
 			this.#providerSessionState.get(`openai-responses:${currentModel.provider}`)?.close();
-		} else if (currentModel?.api === "openai-codex-responses") {
+		} else if (currentModel && isCodexResponsesApi(currentModel.api)) {
 			this.#closeProviderSessionsForModelSwitch(currentModel, currentModel);
 		} else {
 			return;
@@ -17194,9 +17327,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 */
 	#retireProviderSessionsForModelSwitch(currentModel: Model, nextModel: Model): ProviderSessionState[] {
 		const providerKeys = new Set<string>();
-		if (currentModel.api === "openai-codex-responses" || nextModel.api === "openai-codex-responses") {
-			providerKeys.add("openai-codex-responses");
-		}
+		if (isCodexResponsesApi(currentModel.api)) providerKeys.add(currentModel.api);
+		if (isCodexResponsesApi(nextModel.api)) providerKeys.add(nextModel.api);
 		if (currentModel.api === "openai-responses") {
 			providerKeys.add(`openai-responses:${currentModel.provider}`);
 		}
@@ -17656,6 +17788,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const isMain = options.cursorRole !== "fork" && (parent === undefined || parent === prepared.sessionId);
 		const role = isMain ? "main" : "fork";
 		prepared.cursorRole = role;
+		if (isMain && !options.codexCompaction) context = withCodexOutputSchema(context, model, this.#evalToolSession);
 		if (isGuardedWireApi(model.api)) {
 			prepared.onPayload = this.#wrapPrefixEpochGuard(model, prepared.onPayload, role);
 		}
@@ -18549,6 +18682,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			if (switchingToDifferentSession) this.#recovery.clearActiveRetryFallback();
 			this.#persistRebuiltEvalStateContext(this.agent.state.messages);
 			if (switchingToDifferentSession || didReloadConversationChange) {
+				if (model?.api === "codex-compatible-responses") {
+					setCodexCompatibleSessionOrigin(this.#providerSessionState, this.sessionId, {
+						historyInitialization: "cold_resume",
+					});
+				}
 				this.#clearSessionScopedToolState({ sameSession: !switchingToDifferentSession });
 				this.#prunedTerminalFailure = undefined;
 			}
@@ -18902,9 +19040,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			this.#todo.syncFromBranch();
 			this.#scheduledPrompts.reload();
 			this.#syncBranchRegistries();
-			this.#freshProviderSessionId = undefined;
-			this.#adoptInheritedProviderPromptCacheKey();
-			this.#syncAgentSessionId();
+			this.#syncForkedSessionId();
 			this.#memory.rekeyForCurrentSessionId();
 			await this.#memory.resetContextForNewTranscript();
 
@@ -19041,9 +19177,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			this.#todo.syncFromBranch();
 			this.#scheduledPrompts.reload();
 			this.#syncBranchRegistries();
-			this.#freshProviderSessionId = undefined;
-			this.#adoptInheritedProviderPromptCacheKey();
-			this.#syncAgentSessionId();
+			this.#syncForkedSessionId();
 			this.#memory.rekeyForCurrentSessionId();
 			await this.#memory.resetContextForNewTranscript();
 

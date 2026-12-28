@@ -735,6 +735,7 @@ async function runInteractiveMode(
 	startupRestore?: () => Promise<RestoreOutcome>,
 	modelFallbackMessage?: string,
 	initialAudios?: AudioContent[],
+	codexInput?: FileProcessor.ProcessedFiles["codex"],
 ): Promise<void> {
 	// Captured before setup: the setup wizard may replace the model the fallback warning describes.
 	const modelBeforeSetup = session.model;
@@ -938,6 +939,7 @@ async function runInteractiveMode(
 			submitCliPrompt(cliPromptHost, initialMessage, {
 				images: initialImages,
 				audios: initialAudios,
+				codexInput,
 				streamingBehavior: "steer",
 				commandStart: initialCommandStart,
 			}),
@@ -2416,18 +2418,6 @@ export async function runRootCommand(
 						});
 					})
 				: undefined;
-		const {
-			initialMessage,
-			initialImages,
-			initialAudios,
-			commandStart: initialCommandStart,
-		} = buildInitialMessage({
-			parsed: initialArgs,
-			fileText: processedFiles?.text,
-			fileImages: processedFiles?.images,
-			fileAudios: processedFiles?.audios,
-			stdinContent: pipedInput,
-		});
 
 		const showStartupSplash = shouldShowStartupSplash({
 			configured: cfgStartupShowSplash.get(settingsInstance),
@@ -2685,6 +2675,23 @@ export async function runRootCommand(
 			process.exit(1);
 		}
 
+		const codexFiles =
+			session.model?.api === "codex-compatible-responses" ? (processedFiles?.codex ?? []) : undefined;
+		const {
+			initialMessage,
+			codexInput,
+			initialImages,
+			initialAudios,
+			commandStart: initialCommandStart,
+		} = buildInitialMessage({
+			parsed: initialArgs,
+			codexFiles,
+			fileText: processedFiles?.text,
+			fileImages: processedFiles?.images,
+			fileAudios: processedFiles?.audios,
+			stdinContent: pipedInput,
+		});
+
 		if (isRpcMode(mode) || isInteractive) {
 			// Long-lived hosts apply on-disk config edits live (no-op unless this is the persisting global instance).
 			settingsInstance.startWatching();
@@ -2752,6 +2759,7 @@ export async function runRootCommand(
 						: undefined,
 					modelFallbackMessage,
 					initialAudios,
+					codexInput,
 				);
 			} finally {
 				startupLease?.dispose();
@@ -2768,6 +2776,7 @@ export async function runRootCommand(
 				initialImages,
 				initialAudios,
 				initialCommandStart,
+				codexInput,
 				printThoughts: initialArgs.printThoughts,
 				planYolo: parsedArgs.planYolo,
 				mcpManager,

@@ -2660,7 +2660,15 @@ export interface ExtensionAPI {
  */
 export interface ProviderConfig extends Pick<
 	ProviderConfigInput,
-	"stream" | "generateImage" | "webSearch" | "discoverModels" | "rules" | "optionalRules" | "credentials"
+	| "stream"
+	| "generateImage"
+	| "webSearch"
+	| "discoverModels"
+	| "rules"
+	| "optionalRules"
+	| "credentials"
+	| "preferWebsockets"
+	| "remoteCompaction"
 > {
 	/** Base URL for the API endpoint. Required when defining models. */
 	baseUrl?: string;
@@ -2745,6 +2753,7 @@ export interface ProviderModelConfig {
 	sideTurnCache?: Model["sideTurnCache"];
 	/** WebSocket preference within catalog policy; explicit false disables transport selection. */
 	preferWebsockets?: boolean;
+	remoteCompaction?: Model["remoteCompaction"];
 	/** Custom headers for this model. */
 	headers?: Record<string, string>;
 	/** OpenAI compatibility settings. */

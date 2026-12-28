@@ -1,4 +1,17 @@
+import { getCodexCompatibleTurnIdentity } from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
+import { type AgentSessionHandle, isLocalAgentSession } from "../session/agent-session-handle";
 import type { ToolSession } from "../tools";
+
+export function codexSpawnParent(parent: AgentSessionHandle | undefined) {
+	if (!parent || !isLocalAgentSession(parent)) return undefined;
+	const parentThreadId = parent.sessionId;
+	if (!parentThreadId) return undefined;
+	const turn =
+		parent.model?.api === "codex-compatible-responses"
+			? getCodexCompatibleTurnIdentity(parent.providerSessionState, parentThreadId)
+			: undefined;
+	return { parentThreadId, parentTurnId: turn?.turnId, rootTurnId: turn?.rootTurnId };
+}
 
 /**
  * The main session whose subagent tree a spawn from `session` joins (`ExecutorOptions.rootSessionId`): the root the

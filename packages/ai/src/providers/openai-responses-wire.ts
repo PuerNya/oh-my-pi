@@ -622,7 +622,11 @@ export interface ResponseCustomToolCallItem extends ResponseCustomToolCall {
 
 export interface ResponseCustomToolCallOutput {
 	call_id: string;
-	output: string | Array<ResponseInputText | ResponseInputImage | ResponseInputFile>;
+	output:
+		| string
+		| Array<
+				ResponseInputText | ResponseInputImage | ResponseInputFile | ResponseInputAudioURL | ResponseInputAudioFile
+		  >;
 	type: "custom_tool_call_output";
 	id?: string;
 }
@@ -746,6 +750,8 @@ export interface ResponseFunctionCallArgumentsDoneEvent {
 export type ResponseFunctionCallOutputItem =
 	| ResponseInputTextContent
 	| ResponseInputImageContent
+	| ResponseInputAudioURL
+	| ResponseInputAudioFile
 	| ResponseInputFileContent;
 
 export type ResponseFunctionCallOutputItemList = Array<ResponseFunctionCallOutputItem>;
@@ -832,7 +838,11 @@ export interface ResponseFunctionToolCallItem extends ResponseFunctionToolCall {
 export interface ResponseFunctionToolCallOutputItem {
 	id: string;
 	call_id: string;
-	output: string | Array<ResponseInputText | ResponseInputImage | ResponseInputFile>;
+	output:
+		| string
+		| Array<
+				ResponseInputText | ResponseInputImage | ResponseInputFile | ResponseInputAudioURL | ResponseInputAudioFile
+		  >;
 	status: "in_progress" | "completed" | "incomplete";
 	type: "function_call_output";
 	created_by?: string;
@@ -1108,6 +1118,7 @@ export type ResponseInputItem =
 	| ResponseInputItem.ToolSearchCall
 	| ResponseToolSearchOutputItemParam
 	| ResponseInputItem.AdditionalTools
+	| ResponseInputItem.AgentMessage
 	| ResponseReasoningItem
 	| ResponseCompactionItemParam
 	| ResponseInputItem.ImageGenerationCall
@@ -1168,6 +1179,13 @@ export declare namespace ResponseInputItem {
 		call_id?: string | null;
 		execution?: "server" | "client";
 		status?: "in_progress" | "completed" | "incomplete" | null;
+	}
+	interface AgentMessage {
+		type: "agent_message";
+		id: string;
+		author: string;
+		recipient: string;
+		content: Array<ResponseInputText | { type: "encrypted_content"; encrypted_content: string }>;
 	}
 	interface AdditionalTools {
 		role: "developer";

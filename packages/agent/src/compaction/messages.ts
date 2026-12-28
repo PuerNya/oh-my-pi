@@ -50,6 +50,7 @@ export interface BranchSummaryMessage {
 
 export interface CompactionSummaryMessage {
 	role: "compactionSummary";
+	codexDialogue?: { user: string; assistant: string };
 	/** Runtime replay state: a spoken delegation was still open at the retained-history boundary. */
 	liveVoiceOpen?: true;
 	summary: string;
@@ -288,6 +289,7 @@ export function convertMessageToLlm(message: AgentMessage): Message | undefined 
 								],
 					attribution: "agent",
 					historyRewriteAt: message.historyRewriteAt ?? message.timestamp,
+					...(message.codexDialogue && { codexDialogue: message.codexDialogue }),
 					providerPayload: message.providerPayload,
 					timestamp: message.timestamp,
 				};

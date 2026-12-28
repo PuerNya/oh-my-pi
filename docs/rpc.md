@@ -131,6 +131,8 @@ Important edge behavior from runtime:
 
 ### Prompting
 
+[Codex gateway](./models.md#codex-gateways) attachments can carry `codexLocalImage: true` on `ImageContent` or `codexLocalAudio: true` on `AudioContent`. These optional flags mark local attachments for path-free labels, not file paths. They do not add an audio parameter to image-only commands.
+
 - `{ id?, type: "prompt", message: string, images?: ImageContent[], streamingBehavior?: "steer" | "followUp" }`
 - `{ id?, type: "steer", message: string, images?: ImageContent[] }`
 - `{ id?, type: "follow_up", message: string, images?: ImageContent[] }`

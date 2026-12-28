@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `codex-compatible-responses` models follow Codex 0.180.0 defaults for reasoning, verbosity and Responses Lite, including GPT-6.3 Astra, and accept custom gateway fields in `compat.extraBody`.
+- Codex gateway models accept request and message limits, retention ratios and rotation preferences.
+
 ## [19.8.15] - 2026-12-27
 
 ### Added

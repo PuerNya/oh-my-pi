@@ -30,6 +30,7 @@ export interface ProviderOverride {
 	authHeader?: boolean;
 	compat?: ModelSpec<Api>["compat"];
 	remoteCompaction?: RemoteCompactionConfig<Api>;
+	preferWebsockets?: boolean;
 	transport?: Model<Api>["transport"];
 	guardrailIdentifier?: Model<Api>["guardrailIdentifier"];
 	guardrailVersion?: Model<Api>["guardrailVersion"];
@@ -101,7 +102,7 @@ export function mergeDiscoveredModel<TApi extends Api>(
 	existing: Model<TApi> | undefined,
 	providerOverride?: Pick<
 		ProviderOverride,
-		"baseUrl" | "baseUrlApis" | "headers" | "transport" | "authHeader" | "apiKey"
+		"baseUrl" | "baseUrlApis" | "headers" | "transport" | "authHeader" | "apiKey" | "preferWebsockets"
 	> &
 		Pick<ModelSpec<TApi>, "compat" | "remoteCompaction">,
 ): Model<TApi> {
@@ -117,8 +118,13 @@ export function mergeDiscoveredModel<TApi extends Api>(
 	if (existing || providerOverride?.transport !== undefined) {
 		spec.transport = providerOverride?.transport ?? existing?.transport ?? model.transport;
 	}
+	const gateway = model.api === "codex-compatible-responses";
+	if (gateway) spec.preferWebsockets ??= providerOverride?.preferWebsockets;
 	spec.remoteCompaction = mergeProviderRemoteCompactionConfig(
-		mergeRemoteCompactionConfig(existing?.remoteCompaction, model.remoteCompaction),
+		mergeRemoteCompactionConfig(
+			gateway && existing?.api !== model.api ? undefined : existing?.remoteCompaction,
+			model.remoteCompaction,
+		),
 		providerOverride?.remoteCompaction,
 	);
 	const supportsTools = model.supportsTools ?? existing?.supportsTools;

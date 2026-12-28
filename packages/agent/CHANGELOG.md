@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- `codex-compatible-responses` preserves input and tool result IDs on forks. Compaction keeps tool audio with its result and repairs interrupted calls without inventing missing source IDs.
+- Codex gateway streaming compaction uses the selected OAuth account, Lite mode and HTTP compression, including on custom V2 endpoints.
+- Codex gateway compaction keeps pending effort changes and structured output. V1 follows account changes, and V2 can recover from combined audio limits and expired audio files.
+- Codex gateway remote compaction now requires `remoteCompaction.enabled: true` and tries V2 first unless configured for V1 only.
+- Codex gateways with session limits use non-remote compaction and can shorten long histories of small messages while preserving tool batches.
+
 ## [19.8.15] - 2026-12-27
 
 ### Added

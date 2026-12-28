@@ -138,6 +138,8 @@ Types: `OpenAICompat` / `ResolvedOpenAISharedCompat` in `packages/catalog/src/ty
 
 ### Responses-only flags (`ResolvedOpenAIResponsesCompat`)
 
+The [Codex gateway adapter](./models.md#codex-gateways) also accepts `compat.extraBody` for gateway-specific fields. It does not allow these fields to override protocol or session metadata. This option does not extend the built-in `openai-codex-responses` adapter.
+
 | Flag                                   | Default detection                                                   | Wire effect                                                                                                                                                                                                                                                                           |
 | -------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `supportsLongPromptCacheRetention`     | Official OpenAI                                                     | Sends `prompt_cache_retention: "24h"` when requested                                                                                                                                                                                                                                  |

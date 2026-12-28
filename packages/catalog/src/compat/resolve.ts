@@ -20,7 +20,9 @@ import { classifyEndpointHosts, hasLocalLoopbackBaseUrl, type KnownHost, modelMa
 import {
 	type Api,
 	type CatalogPolicyInputs,
+	type CodexResponsesApi,
 	type CompatOf,
+	isCodexResponsesApi,
 	type Model,
 	type ModelSpec,
 	type OpenAICompat,
@@ -719,7 +721,7 @@ function resolveOpenAICompletionsPolicy(
 
 /** Detected Responses-API baseline (ported from `buildOpenAIResponsesCompat`). */
 function resolveOpenAIResponsesPolicy(
-	spec: ModelSpec<"openai-responses" | "azure-openai-responses" | "openai-codex-responses" | "openrouter">,
+	spec: ModelSpec<"openai-responses" | "azure-openai-responses" | CodexResponsesApi | "openrouter">,
 	facts: IdentityFacts,
 	axes: ResolvedAxes,
 	api: Api,
@@ -834,6 +836,7 @@ function resolveOpenAIResponsesPolicy(
 		emptyLengthFinishIsContextError: false,
 		usesOpenAIToolCallIdLimit: false,
 		// Present as keys so models.yml `compat` can set them; unset unless a rule assigns them.
+		...(api === "codex-compatible-responses" && { extraBody: undefined }),
 		promptCacheSessionHeader: undefined,
 		sessionHeader: undefined,
 		streamFirstEventTimeoutMs: undefined,
@@ -844,6 +847,13 @@ function resolveOpenAIResponsesPolicy(
 	applyWireAxes(compat, axes.wire, api);
 	applyCompatOverrides(compat, spec.compat);
 	overlayEffortMapAxis(compat, axes, spec.compat);
+	if (api === "codex-compatible-responses") {
+		compat.supportsConfigurationUpdate =
+			axes.catalog.codexOpenAIProvider === true &&
+			axes.catalog.codexEffortUpdates === true &&
+			spec.compat?.supportsConfigurationUpdate !== false &&
+			spec.reasoningMode !== "pro";
+	}
 	if (isXaiHost && "reasoningEffortMap" in axes.wire) {
 		// The rules carry the canonical first-party xAI effort map; re-assert it
 		// over stale spec/cache overrides and drop clamp keys the canonical map
@@ -1073,7 +1083,7 @@ const DEFAULT_REASONING_EFFORTS: readonly Effort[] = [Effort.Minimal, Effort.Low
 const DEFAULT_REASONING_EFFORTS_WITH_XHIGH: readonly Effort[] = [...DEFAULT_REASONING_EFFORTS, Effort.XHigh];
 
 function omitsWireReasoningEffort(api: Api, compat: CompatOf<Api>): boolean {
-	if (api !== "openai-responses" && api !== "openai-codex-responses" && api !== "azure-openai-responses") {
+	if (api !== "openai-responses" && !isCodexResponsesApi(api) && api !== "azure-openai-responses") {
 		return false;
 	}
 	return compat !== undefined && "supportsReasoningEffort" in compat && compat.supportsReasoningEffort === false;
@@ -1138,11 +1148,7 @@ function fallbackEfforts<TApi extends Api>(spec: ModelSpec<TApi>, compat: Compat
 		}
 		return DEFAULT_REASONING_EFFORTS;
 	}
-	if (
-		spec.api === "openai-responses" ||
-		spec.api === "openai-codex-responses" ||
-		spec.api === "azure-openai-responses"
-	) {
+	if (spec.api === "openai-responses" || isCodexResponsesApi(spec.api) || spec.api === "azure-openai-responses") {
 		return DEFAULT_REASONING_EFFORTS_WITH_XHIGH;
 	}
 	return DEFAULT_REASONING_EFFORTS;
@@ -1209,6 +1215,12 @@ function readRuleThinking(axes: ResolvedAxes): RuleThinking {
  */
 function compatReasoning<TApi extends Api>(spec: ModelSpec<TApi>, axes: ResolvedAxes): boolean {
 	if (spec.reasoning === true) return true;
+	if (
+		spec.api === "codex-compatible-responses" &&
+		spec.reasoning === undefined &&
+		axes.catalog.codexDefaultEffort !== undefined
+	)
+		return true;
 	return axes.reasoning && readRuleThinking(axes).upgradeNeutral === true;
 }
 
@@ -1235,6 +1247,10 @@ function resolveThinkingPolicy<TApi extends Api>(
 	compat: CompatOf<TApi>,
 ): ThinkingConfig | undefined {
 	const rule = readRuleThinking(axes);
+	if (spec.api === "codex-compatible-responses") {
+		const effort = effortValue(axes.catalog.codexDefaultEffort);
+		if (effort && (spec.thinking?.efforts ?? rule.efforts)?.includes(effort) !== false) rule.defaultLevel = effort;
+	}
 	const explicitThinking =
 		spec.thinking !== undefined && Array.isArray(spec.thinking.efforts) && spec.thinking.efforts.length > 0
 			? spec.thinking
@@ -1308,7 +1324,7 @@ function resolvePersistentThinking(
 ): ThinkingConfig | undefined {
 	const offered = thinking.efforts.includes(Effort.Persistent);
 	if (!offered && !spec.supportsPersistentThinking) return thinking;
-	const wire = spec.api === "openai-codex-responses" ? rule.effortMap?.[Effort.Persistent] : undefined;
+	const wire = isCodexResponsesApi(spec.api) ? rule.effortMap?.[Effort.Persistent] : undefined;
 	if (wire !== undefined && spec.supportsPersistentThinking !== false) {
 		if (offered && thinking.effortMap?.[Effort.Persistent] === wire) return thinking;
 		return {
@@ -1564,7 +1580,8 @@ export function resolveModelPolicy(input: ModelSpec<Api>): ResolvedModelPolicy<A
 	} else if (
 		specUsesApi(spec, "openai-responses") ||
 		specUsesApi(spec, "azure-openai-responses") ||
-		specUsesApi(spec, "openai-codex-responses")
+		specUsesApi(spec, "openai-codex-responses") ||
+		specUsesApi(spec, "codex-compatible-responses")
 	) {
 		compat = resolveOpenAIResponsesPolicy(spec, facts, axes, spec.api);
 	} else if (specUsesApi(spec, "anthropic-messages")) {
