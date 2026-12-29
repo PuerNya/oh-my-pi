@@ -70,6 +70,8 @@ A classifier refusal by the advisor's primary model (for example Anthropic's `Re
 
 `retry.fallbackOn` also decides which advisor failures may switch models: under `usage-limit` only a usage limit walks the chain, and any other failure stays on the advisor's own model with its usual retries before the review is dropped; under `except-usage-limit` a usage limit rotates credentials, waits, or pauses the advisor instead of switching.
 
+For transient failures, `retry.retriesBeforeFallback` lets the advisor retry its current model before switching. A positive allowance with `retry.maxRetries: 0` repeats [retry rounds](./non-compaction-retry-policy.md#backoff-and-max-attempt-semantics) until recovery or cancellation. Each new model and each successful review starts a fresh allowance. If a review fails after dispatching a tool that can change state, omp does not replay the batch. Inspect the tool result before requesting another review.
+
 ### Default advisor settings
 
 When no `WATCHDOG.yml` roster is present, the default advisor uses these settings from the Model tab:

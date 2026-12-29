@@ -210,6 +210,52 @@ describe("advisor tool-call loop guard", () => {
 		}
 	}
 
+	it.each([
+		["unlimited retry", "503 Service Unavailable", 0],
+		["bounded retry", "503 Service Unavailable", 1],
+		["quota recovery", "429 account rate limit exceeded", 1],
+	] as const)("does not replay a completed write during %s", async (_mode, error, maxRetries) => {
+		const { advisor } = createAdvisor({
+			settings: { "retry.maxRetries": maxRetries, "retry.retriesBeforeFallback": 1, "retry.baseDelayMs": 1 },
+		});
+		let writes = 0;
+		advisor.setTools([
+			{
+				name: "append",
+				label: "Append",
+				description: "Append an entry",
+				parameters: type({}),
+				approval: "write",
+				async execute() {
+					writes++;
+					return { content: [{ type: "text", text: "appended" }] };
+				},
+			},
+		]);
+		const contexts: Context[] = [];
+		const mock = createMockModel({ provider: "anthropic" });
+		advisor.streamFn = (model, context, options) => {
+			contexts.push(context);
+			if (contexts.length === 2) mock.push({ throw: error });
+			else if (contexts.length <= 3 && JSON.stringify(context.messages).includes("first update")) {
+				mock.push({ content: [{ type: "toolCall", id: "append-1", name: "append", arguments: {} }] });
+			} else mock.push({ content: ["reviewed"] });
+			return mock.stream(model, context, options);
+		};
+
+		await live().prompt("first update");
+		expect(await live().waitForAdvisorCatchup(2_000, { waitThroughRecovery: true })).toBe(true);
+		expect(contexts).toHaveLength(2);
+		expect(contexts[1].messages.at(-1)).toMatchObject({ role: "toolResult", toolName: "append", isError: false });
+		expect(writes).toBe(1);
+		await promptAndCatchUp("second update");
+		expect(contexts).toHaveLength(3);
+		const next = JSON.stringify(contexts[2].messages);
+		expect(next).toContain("second update");
+		expect(next).not.toContain("first update");
+		expect(writes).toBe(1);
+	});
+
 	it("lets an advisor read observe an earlier writer's final state", async () => {
 		const { advisor } = createAdvisor({ repeats: 0 });
 		const readStarted = Promise.withResolvers<void>();

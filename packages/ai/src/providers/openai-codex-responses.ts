@@ -1684,7 +1684,7 @@ async function openInitialCodexEventStream(
 }> {
 	const { transformedBody, websocketState } = requestContext;
 	if (websocketState && shouldUseCodexWebSocket(model, websocketState, options?.preferWebsockets)) {
-		const websocketRetryBudget = CODEX_WEBSOCKET_RETRY_BUDGET;
+		const websocketRetryBudget = options?.maxHttpAttempts === 1 ? 0 : CODEX_WEBSOCKET_RETRY_BUDGET;
 		let websocketRetries = 0;
 		while (true) {
 			try {
@@ -2154,7 +2154,7 @@ async function openCodexSseTransport(
 				requestContext.requestMetadata,
 				requestSetup.requestSignal,
 				requestSetup.firstEventTimeoutMs,
-				options?.codexSseMaxAttempts,
+				options?.maxHttpAttempts ?? options?.codexSseMaxAttempts,
 				codexRawEventObserver(options, model),
 				wrapFetchForRequestCompression(options?.fetch ?? fetch, model),
 				options?.onResponse
@@ -3080,6 +3080,10 @@ class CodexStreamProcessor {
 		websocketState.connection?.close("connection_limit");
 		websocketState.connection = undefined;
 		resetCodexWebSocketAppendState(websocketState);
+		if (this.options?.maxHttpAttempts === 1) {
+			recordCodexWebSocketFailure(websocketState, true);
+			return false;
+		}
 
 		if (this.output.content.length > 0 && !this.runtime.canSafelyReplayWebsocketOverSse) {
 			// A toolcall_end already reached the consumer; a full replay would emit
@@ -3254,6 +3258,11 @@ class CodexStreamProcessor {
 			await this.#reopenSseStream(state);
 			return true;
 		}
+		if (this.options?.maxHttpAttempts === 1) {
+			// The next session attempt may use SSE, but never resend this turn here.
+			recordCodexWebSocketFailure(state, true);
+			return false;
+		}
 		const streamError = toError(error);
 		const replayingBufferedOutputOverSse = this.output.content.length > 0;
 		const fatalWebSocketMessage = streamError.message.toLowerCase();
@@ -3326,6 +3335,7 @@ class CodexStreamProcessor {
 	}
 
 	async #tryRetryProviderError(error: unknown): Promise<boolean> {
+		if (this.options?.maxHttpAttempts === 1) return false;
 		const retryable =
 			error instanceof CodexProviderStreamError ? error.retryable : AIError.isProviderRetryableError(error);
 		// A leading `response.output_item.added` opens an empty block and emits only

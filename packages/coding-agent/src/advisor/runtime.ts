@@ -48,6 +48,8 @@ export interface AdvisorAgent {
 	 * Defaults to the message count taken before the prompt.
 	 */
 	reviewStart?(): number;
+	/** Whether replaying this review is safe. Without dispatch information, assume tool results imply side effects. */
+	canReplayReview?(): boolean;
 	readonly state: { messages: AgentMessage[]; error?: string };
 }
 
@@ -1547,19 +1549,36 @@ export class AdvisorRuntime {
 						}
 					}
 				} catch (err) {
+					// reset()/dispose() aborts the in-flight prompt; drop the stale batch.
+					if (this.#epoch !== epoch) continue;
+					const failedStart = reviewStart();
+					const failedMessages = this.agent.state.messages.slice(failedStart);
+					// Rollback cannot undo tool effects. Every recovery path below restarts
+					// the entire review, including a held or quota-parked batch.
+					const canReplay =
+						this.agent.canReplayReview?.() ?? !failedMessages.some(message => message.role === "toolResult");
+					if (!canReplay) {
+						this.#rollbackFailedTurn(failedStart);
+						this.#consecutiveFailures = 0;
+						this.#consecutiveQuarantines = 0;
+						this.#refusalModelsTried.clear();
+						if (!this.#sessionTransitionPaused && !this.#superseded) this.#notifyFailureOnce(err);
+						this.#superseded = false;
+						this.#notifyTurnAbandoned();
+						this.#backlog = Math.max(0, this.#backlog - finalTurns);
+						this.#notifyWaiters();
+						continue;
+					}
 					if (this.#sessionTransitionPaused) {
-						this.#rollbackFailedTurn(reviewStart());
+						this.#rollbackFailedTurn(failedStart);
 						this.#pending.unshift(...popped);
 						continue;
 					}
 					if (this.#superseded) {
-						this.#rollbackFailedTurn(reviewStart());
+						this.#rollbackFailedTurn(failedStart);
 						this.#holdSuperseded(batchText, rawMessages, finalTurns, wip);
 						continue;
 					}
-					// reset()/dispose() aborts the in-flight prompt; treat it as a
-					// reset, not a transient failure — drop the stale batch.
-					if (this.#epoch !== epoch) continue;
 					// Release any parked primary-agent waiters IMMEDIATELY — before
 					// the async onTurnError hook or any retry sleep — and refuse new
 					// parks until a turn succeeds. A failing advisor must never hold
@@ -1568,8 +1587,6 @@ export class AdvisorRuntime {
 					// the fallback switch below.
 					this.#failing = true;
 					this.#releaseFailureWaiters();
-					const failedStart = reviewStart();
-					const failedMessages = this.agent.state.messages.slice(failedStart);
 					const terminalFailure = this.#terminalAssistantFailure(failedStart);
 					const rawErrorId = AIError.classify(err);
 					const terminalFailureId =

@@ -747,6 +747,18 @@ describe("GitLab Duo Workflow WebSocket state machine", () => {
 		expect(extractHttpStatusFromError({ message: result.errorMessage })).toBe(400);
 	});
 
+	it.each(["timeout", "failure"])("surfaces a %s without creating a second workflow for a session", async kind => {
+		const rest = duoFetch();
+		const sockets = socketFactory(socket => {
+			socket.open();
+			if (kind === "failure") socket.frame({ status: "FAILED", error: GENERIC_PROCESSING_ERROR });
+		});
+		const result = await streamDuo(rest.fetch, sockets.factory, { idleTimeoutMs: 25, maxHttpAttempts: 1 }).result();
+		expect(rest.created).toEqual(["workflow-1"]);
+		expect(result.stopReason).toBe("error");
+		expect(result.errorMessage).toContain(kind === "timeout" ? "timed out" : GENERIC_PROCESSING_ERROR);
+	});
+
 	it("creates a fresh workflow when the socket idles out, never reconnecting the dead id", async () => {
 		const rest = duoFetch();
 		// The first socket goes half-open (never sends a frame); same-id reconnect is

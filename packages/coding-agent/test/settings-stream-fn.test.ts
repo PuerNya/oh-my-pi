@@ -140,6 +140,51 @@ describe("createSettingsAwareStreamFn", () => {
 		expect(calls[3]?.options?.kimiApiFormat).toBeUndefined();
 	});
 
+	it.each([
+		"openai-completions",
+		"openai-responses",
+		"openai-codex-responses",
+		"azure-openai-responses",
+		"anthropic-messages",
+		"google-generative-ai",
+		"ollama-chat",
+	] as const)("surfaces a 503 from %s without a second provider request", async api => {
+		const model = buildModel({
+			provider: "local-gateway",
+			api,
+			id: "probe",
+			name: "Probe",
+			baseUrl: "http://127.0.0.1:1/v1",
+			reasoning: false,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128_000,
+			maxTokens: 1024,
+		});
+		let posts = 0;
+		const stream = createSettingsAwareStreamFn(Settings.isolated());
+		const response = await stream(
+			model,
+			{ messages: [{ role: "user", content: "hi", timestamp: 0 }] },
+			{
+				apiKey: "test-key",
+				preferWebsockets: false,
+				fetch: async () => {
+					posts++;
+					return Response.json(
+						{ error: { message: "Service unavailable" } },
+						{
+							status: 503,
+							headers: { "retry-after": "0" },
+						},
+					);
+				},
+			},
+		);
+		expect(await response.result()).toMatchObject({ stopReason: "error", errorStatus: 503 });
+		expect(posts).toBe(1);
+	});
+
 	it("keeps the WebSocket setting exclusive to Codex", () => {
 		for (const setting of ["auto", "on", "off"] as const) {
 			const settings = Settings.isolated({ "providers.openaiWebsockets": setting });

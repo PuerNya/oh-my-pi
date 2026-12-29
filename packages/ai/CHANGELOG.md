@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Set `maxHttpAttempts: 1` to handle transient failures and empty completions in the caller without an extra provider replay.
+- Google AI Ultra waits for new permissions to propagate without rotating accounts on that temporary 403.
+
 ## [19.8.16] - 2026-12-29
 
 ### Added

@@ -766,6 +766,7 @@ function classifyText(
 	let kinds = 0;
 	if (errorMessage) {
 		const statusClean = errorStatus ? errorStatus : (status({ message: errorMessage }) ?? undefined);
+		if (isGeminiPermissionPending(statusClean, errorMessage)) return create(Flag.Transient);
 		if (isOverflowText(errorMessage, statusClean)) kinds |= Flag.ContextOverflow;
 		if (matchesPayloadRejectionText(errorMessage)) kinds |= Flag.PayloadRejected;
 		if (isMalformedFunctionCallText(errorMessage)) kinds |= Flag.MalformedFunctionCall;
@@ -961,7 +962,8 @@ export function classify(error: unknown, api?: Api): number {
 			}
 			if (
 				(codeStatus === 401 || codeStatus === 403) &&
-				!(codeStatus === 403 && parseRateLimitReason(link.message) === "CONCURRENT_LIMIT")
+				!(codeStatus === 403 && parseRateLimitReason(link.message) === "CONCURRENT_LIMIT") &&
+				!isGeminiPermissionPending(codeStatus, link.message)
 			) {
 				linkKinds |= Flag.AuthFailed;
 			} else if (codeStatus === 429) {
@@ -1254,6 +1256,12 @@ const CLIENT_ACCESS_DISABLED_PATTERN = /\bhas turned off [^\n]{0,60}\baccess for
 /** Whether `errorMessage` is a transport's client-disabled copy (see {@link CLIENT_ACCESS_DISABLED_PATTERN}). */
 export function isClientAccessDisabledMessage(errorMessage: string | undefined): boolean {
 	return errorMessage !== undefined && CLIENT_ACCESS_DISABLED_PATTERN.test(errorMessage);
+}
+
+export const GEMINI_PERMISSION_PENDING = "Gemini permission propagation pending (403): ";
+
+export function isGeminiPermissionPending(status: number | undefined, message: string | undefined): boolean {
+	return status === 403 && message?.startsWith(GEMINI_PERMISSION_PENDING) === true;
 }
 
 const GITHUB_COPILOT_POLICY_DENIAL_PATTERN = /GitHub Copilot access denied \(HTTP 403\)/;

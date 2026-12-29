@@ -318,6 +318,7 @@ async function sendBedrockRequest(
 			method: "POST",
 			headers: requestHeaders,
 			body,
+			maxAttempts: options.maxHttpAttempts,
 			signal: watchdog.signal,
 			fetch: options.fetch,
 			timeout: false,

@@ -94,12 +94,17 @@ import {
 	formatRetryFallbackSelector,
 	getRetryFallbackChains,
 	getRetryFallbackRevertPolicy,
+	isTransientRetry,
 	parseRetryFallbackSelector,
+	repeatsRetryRounds,
+	type RetryRound,
+	RetryRounds,
 	type RetryFallbackChains,
 	type RetryFallbackResolutionContext,
 	type RetryFallbackSelector,
 	resolveRetryFallbackChainKey,
 	retryFallbackAdmits,
+	shouldRetryBeforeFallback,
 	type ServingModel,
 	type PreferredModel,
 	validateRetryFallbackChains,
@@ -493,6 +498,8 @@ export class TurnRecovery {
 	readonly #unexpectedStopJudgeTimeoutMs: number;
 	#retryAbortController: AbortController | undefined;
 	#retryAttempt = 0;
+	// The hop keeps the retry lifecycle open, but is not a retry of the destination model.
+	#firstRequestOnFallback = false;
 	/**
 	 * `abortRetry()` reached an open saga outside a wait (before its backoff, with its
 	 * continuation queued, or with the retried request in flight): no further attempt
@@ -513,13 +520,14 @@ export class TurnRecovery {
 	readonly #refusalWalkTried = new Set<string>();
 	/**
 	 * Routed model and effective thinking level a fallback hop has already left
-	 * in the current retry saga (see {@link #fallbackWalkKey}). A failed model's
+	 * in the current pass (see {@link #fallbackWalkKey}). A failed model's
 	 * suppression cooldown can expire while the saga is still running, so a
 	 * chain that points back at it (`A -> B -> A`) would be walked again; each
 	 * switch also resets the retry budget, so the budget alone cannot end that
-	 * walk. Cleared in `resolveRetry()`, which every end of a saga goes through.
+	 * walk. Only timed failures are released between passes; `resolveRetry()` clears the rest.
 	 */
 	readonly #fallbackWalkTried = new Set<string>();
+	#retryRounds?: RetryRounds;
 	/** Per-model account walk allowance, snapshotted once and cleared when the retry saga ends. */
 	readonly #accountPolicyRotationsRemaining = new Map<string, number>();
 	#requestBodyReadTimeoutRecoveryPromptSequence: number | undefined;
@@ -1203,8 +1211,10 @@ export class TurnRecovery {
 
 	/** Resolve the pending retry promise; the saga is over, and so is its fallback walk. */
 	resolveRetry(): void {
+		this.#firstRequestOnFallback = false;
 		this.#refusalWalkTried.clear();
 		this.#fallbackWalkTried.clear();
+		this.#retryRounds = undefined;
 		this.#reasoningRefusalRetriedModel = undefined;
 		this.#accountPolicyRotationsRemaining.clear();
 		if (this.#retryResolve) {
@@ -2099,7 +2109,8 @@ export class TurnRecovery {
 		if (
 			this.#requestBodyReadTimeoutRecoveryPromptSequence === promptSequence ||
 			!retrySettings.enabled ||
-			retrySettings.maxRetries <= this.#retryAttempt ||
+			(!repeatsRetryRounds(retrySettings) &&
+				retrySettings.maxRetries <= (this.#firstRequestOnFallback ? 0 : this.#retryAttempt)) ||
 			this.#host.isDisposed() ||
 			this.#host.abortInProgress() ||
 			this.#host.isCompacting() ||
@@ -2901,6 +2912,8 @@ export class TurnRecovery {
 			pinFallback?: boolean;
 			preserveFailedTurn?: boolean;
 			wrapAround?: boolean;
+			/** A new pass must recheck the chosen route after its cooldown, including credentials and context fit. */
+			restart?: RetryFallbackSelector;
 			/** This hop is a classifier-refusal walk, which visits each model at most once per turn. */
 			refusalWalk?: boolean;
 			/** The retry policy retries the failed model if this hop does not switch. */
@@ -2943,12 +2956,19 @@ export class TurnRecovery {
 			? this.#fallbackWalkKey(sourceModel, this.#host.configuredThinkingLevel())
 			: undefined;
 		for (const role of this.retryFallbackChainKeys(currentSelector)) {
-			for (const selector of this.findRetryFallbackCandidates(role, currentSelector, undefined, options)) {
+			const candidates = options?.restart
+				? [options.restart]
+				: this.findRetryFallbackCandidates(role, currentSelector, undefined, options);
+			for (const selector of candidates) {
 				if (this.isRetryFallbackSelectorSuppressed(selector)) continue;
 				// A refusal walk visits any one model at most once per turn. Without this a
 				// pair of chains naming each other alternates: each hop is a model the walk
 				// has already been refused on, and the budget no longer stops it.
-				if (options?.refusalWalk && this.#refusalWalkTried.has(formatRetryFallbackBaseSelector(selector))) continue;
+				if (
+					(options?.refusalWalk || options?.restart) &&
+					this.#refusalWalkTried.has(formatRetryFallbackBaseSelector(selector))
+				)
+					continue;
 				const resolved = resolveModelOverride([selector.raw], this.#host.modelRegistry, this.#host.settings);
 				const candidate = resolved.model ?? this.#host.modelRegistry.find(selector.provider, selector.id);
 				if (!candidate) continue;
@@ -3081,7 +3101,7 @@ export class TurnRecovery {
 						handle: creditHandle,
 					};
 				}
-				if (applied && leftKey) this.#fallbackWalkTried.add(leftKey);
+				if (applied && leftKey && !options?.restart) this.#fallbackWalkTried.add(leftKey);
 				return applied;
 			}
 		}
@@ -3181,8 +3201,11 @@ export class TurnRecovery {
 		}
 		if (this.#hasReplayUnsafeOutput(message)) return false;
 		const currentSelector = formatRetryFallbackSelector(model, this.#host.thinkingLevel());
-		return this.retryFallbackChainKeys(currentSelector).some(
-			role => this.findRetryFallbackCandidates(role, currentSelector).length > 0,
+		return (
+			(repeatsRetryRounds(retrySettings) && this.#retryRounds?.hasCandidates) ||
+			this.retryFallbackChainKeys(currentSelector).some(
+				role => this.findRetryFallbackCandidates(role, currentSelector).length > 0,
+			)
 		);
 	}
 
@@ -3410,7 +3433,9 @@ export class TurnRecovery {
 			this.#retryCancelRequested = false;
 			this.#retryContinuation++;
 		}
-		this.#retryAttempt++;
+		const previousAttempt = this.#retryAttempt;
+		this.#retryAttempt = this.#firstRequestOnFallback ? 1 : previousAttempt + 1;
+		this.#firstRequestOnFallback = false;
 		this.#genericAbortStreak =
 			message.errorMessage !== undefined && Object.hasOwn(GENERIC_ABORT_MESSAGES, message.errorMessage)
 				? this.#genericAbortStreak + 1
@@ -3441,12 +3466,14 @@ export class TurnRecovery {
 			(AIError.is(id, AIError.Flag.Transient) || AIError.is(id, AIError.Flag.Timeout));
 		// Discarded whole and resent, so its unrun calls are never preserved below.
 		const schemaEnforcementFailure = isSchemaEnforcementFailure(message);
-		const maxRetries =
-			stencilFailure || this.#isBoundedThinkingStreamClose(message)
-				? Math.min(retrySettings.maxRetries, 1)
-				: schemaEnforcementFailure
-					? Math.min(retrySettings.maxRetries, SCHEMA_ENFORCEMENT_MAX_RETRIES)
-					: retrySettings.maxRetries;
+		const repeat = repeatsRetryRounds(retrySettings);
+		const boundedClose = stencilFailure || this.#isBoundedThinkingStreamClose(message);
+		const visitBudget = repeat ? retrySettings.retriesBeforeFallback : retrySettings.maxRetries;
+		const maxRetries = boundedClose
+			? Math.min(visitBudget, 1)
+			: schemaEnforcementFailure
+				? Math.min(visitBudget, SCHEMA_ENFORCEMENT_MAX_RETRIES)
+				: visitBudget;
 		// The transport already spent this model's retry budget on the status:
 		// no same-model replay, but the fallback chain still gets its turn.
 		const transportRetriesExhausted = AIError.is(id, AIError.Flag.RetriesExhausted);
@@ -3490,9 +3517,10 @@ export class TurnRecovery {
 					})
 				: undefined;
 		let parsedRetryAfterMs = staleUsageLimit ? undefined : this.#parseRetryAfterMsFromError(errorMessage);
+		const { baseDelayMs, maxBackoffDelayMs } = retrySettings;
 		let delayMs = staleOpenAIResponsesReplayError
 			? 0
-			: calculateRetryBackoffDelayMs(retrySettings.baseDelayMs, this.#retryAttempt);
+			: calculateRetryBackoffDelayMs(baseDelayMs, this.#retryAttempt, maxBackoffDelayMs);
 		// Transient rate/concurrency caps stay on the same credential, but must
 		// honor their reason-specific windows. The default exponential base
 		// (≈500ms, capped at 8s) otherwise re-hits the cap and burns the retry
@@ -3517,6 +3545,7 @@ export class TurnRecovery {
 		let switchedCredential = false;
 		let poolUnavailableReason: string | undefined;
 		let switchedModel = false;
+		let nextRound: RetryRound | undefined;
 		this.#contextFitRejections = [];
 		// Set when a usage-limit error pinned the wait to credential
 		// availability — suppresses the generic retry-after bump below.
@@ -3554,7 +3583,7 @@ export class TurnRecovery {
 						const readDelayMs = Math.max(
 							1_000,
 							result.retryAfterMs,
-							calculateRetryBackoffDelayMs(retrySettings.baseDelayMs, attempt + 1),
+							calculateRetryBackoffDelayMs(baseDelayMs, attempt + 1, maxBackoffDelayMs),
 						);
 						if (retrySettings.maxDelayMs > 0 && Date.now() - startedAtMs + readDelayMs > retrySettings.maxDelayMs)
 							break;
@@ -3645,7 +3674,7 @@ export class TurnRecovery {
 			usageLimitWaitMs = undefined;
 			siblingAvailabilityWaitMs = undefined;
 			switchedCredential = false;
-			delayMs = calculateRetryBackoffDelayMs(retrySettings.baseDelayMs, this.#retryAttempt);
+			delayMs = calculateRetryBackoffDelayMs(baseDelayMs, this.#retryAttempt, maxBackoffDelayMs);
 		}
 		const allowModelFallback = options?.allowModelFallback !== false && !this.#host.modelFallbackDisabled?.();
 		const currentSelector = currentModel
@@ -3749,7 +3778,7 @@ export class TurnRecovery {
 		const billingCap = !staleUsageLimit && isBillingCapUsageLimit(message.errorStatus, errorMessage);
 		const exceedsDelayCap = (waitMs: number): boolean => {
 			const waitForUsageReset =
-				retrySettings.waitForUsageReset === true &&
+				(repeat || retrySettings.waitForUsageReset === true) &&
 				recordedUsageLimitOutcome !== undefined &&
 				(parsedRetryAfterMs !== undefined || recordedUsageLimitOutcome.reportResetAtMs !== undefined) &&
 				effectiveUsageLimitWaitMs !== undefined &&
@@ -3827,17 +3856,54 @@ export class TurnRecovery {
 			// once its switch has reset the retry budget.
 			const refusalWalkKey = this.#refusalWalkKey(currentSelector);
 			const refusalWalkRepeats = classifierRefusal && this.#refusalWalkTried.has(refusalWalkKey);
-			if (
+			if (usageLimitWaitMs === undefined && parsedRetryAfterMs && parsedRetryAfterMs > delayMs) {
+				delayMs = parsedRetryAfterMs;
+			}
+			// Defer the walk (including the cooldown) only if a retry can actually run.
+			const sameModelRetryAvailable =
+				!retryBudgetExhausted &&
+				!classifierRefusal &&
+				!accountPolicyDenial &&
+				!billingCap &&
+				!exceedsDelayCap(delayMs) &&
+				!((options?.fireworksFastFallback || options?.hardErrorFallback) && !this.isRetryableError(message));
+			const usageLimit = AIError.is(id, AIError.Flag.UsageLimit);
+			const canWalk =
 				allowModelFallback &&
 				retrySettings.modelFallback &&
-				retryFallbackAdmits(retrySettings.fallbackOn, AIError.is(id, AIError.Flag.UsageLimit)) &&
+				retryFallbackAdmits(retrySettings.fallbackOn, usageLimit);
+			const consult =
 				!staleUsageLimit &&
 				!thinkingLoop &&
 				!sameModelSteerReplay &&
 				(!waitForSiblingCredential || billingCap) &&
 				!refusalWalkRepeats &&
-				!this.#isFirstAttemptMidStreamTransportDrop(message, id, retryBudgetExhausted)
-			) {
+				!(sameModelRetryAvailable && shouldRetryBeforeFallback(retrySettings, id, this.#retryAttempt)) &&
+				!this.#isFirstAttemptMidStreamTransportDrop(message, id, retryBudgetExhausted);
+			let roundWait: number | undefined;
+			if (repeat && consult && currentModel && !classifierRefusal) {
+				// A synthetic quota backoff is not evidence that this account will recover.
+				const timedQuota =
+					usageLimit &&
+					!billingCap &&
+					(parsedRetryAfterMs !== undefined ||
+						recordedUsageLimitOutcome?.reportResetAtMs !== undefined ||
+						siblingAvailabilityWaitMs !== undefined);
+				if (timedQuota && !transportRetriesExhausted && effectiveUsageLimitWaitMs !== undefined)
+					roundWait = Math.max(1, Math.ceil(effectiveUsageLimitWaitMs));
+				else if (
+					isTransientRetry(id) &&
+					!boundedClose &&
+					!schemaEnforcementFailure &&
+					!AIError.is(id, AIError.Flag.MalformedFunctionCall) &&
+					!this.#genericAbortStreak &&
+					!exceedsDelayCap(delayMs) &&
+					this.isRetryableError(message)
+				) {
+					roundWait = Math.max(1, Math.ceil(delayMs));
+				}
+			}
+			if (canWalk && consult) {
 				if (classifierRefusal) {
 					this.#refusalWalkTried.add(refusalWalkKey);
 				} else {
@@ -3847,36 +3913,31 @@ export class TurnRecovery {
 					// to a still-exhausted primary. A switched credential means a
 					// sibling is free now, and that wait covers only the spent one.
 					const usageCooldownMs = recordedUsageLimitOutcome?.switchedCredential ? undefined : usageLimitWaitMs;
-					this.noteRetryFallbackCooldown(currentSelector, usageCooldownMs ?? parsedRetryAfterMs, errorMessage);
+					this.noteRetryFallbackCooldown(
+						currentSelector,
+						roundWait ?? usageCooldownMs ?? parsedRetryAfterMs,
+						errorMessage,
+					);
 				}
+			}
+			// A refusal retires the route even if an earlier pass recorded it as transient.
+			if (repeat && consult && currentModel && (!classifierRefusal || this.#retryRounds)) {
+				const rounds = (this.#retryRounds ??= new RetryRounds());
+				rounds.record(
+					this.#fallbackWalkKey(currentModel, this.#host.configuredThinkingLevel()),
+					currentSelector,
+					roundWait,
+					this.#fallbackWalkTried,
+				);
+			}
+			if (canWalk && consult) {
 				switchedModel = await this.#tryRetryModelFallback(currentSelector, message, {
 					exhaustedQuotaProvider: longUsageLimitFallback ? currentModel.provider : undefined,
 					pinFallback: classifierRefusal,
 					refusalWalk: classifierRefusal,
 					preserveFailedTurn,
-					wrapAround: longUsageLimitFallback,
-					// Deferring a chain candidate only pays when the code below makes
-					// another attempt on this model that can succeed. Each term is a
-					// branch below that, with no switch, ends the turn instead (a spent
-					// budget, a refusal or account-policy denial, a hard-error or
-					// Fast-degrade consult the classifier would not retry, a wait past
-					// the fail-fast cap), or, under `retry.rateLimitWalksChain`, a rate
-					// limit on this model, which the next attempt re-hits.
-					sameModelRetryAvailable:
-						!retryBudgetExhausted &&
-						!sourceRateLimited &&
-						!classifierRefusal &&
-						!accountPolicyDenial &&
-						!(
-							(options?.fireworksFastFallback || options?.hardErrorFallback) &&
-							!this.isRetryableError(message)
-						) &&
-						!billingCap &&
-						!exceedsDelayCap(
-							usageLimitWaitMs === undefined && parsedRetryAfterMs && parsedRetryAfterMs > delayMs
-								? parsedRetryAfterMs
-								: delayMs,
-						),
+					wrapAround: longUsageLimitFallback && !repeat,
+					sameModelRetryAvailable: sameModelRetryAvailable && !sourceRateLimited,
 				});
 			}
 			// Auto fallback from a Fireworks Fast variant to its base model. Independent
@@ -3886,10 +3947,14 @@ export class TurnRecovery {
 			if (!switchedModel && allowModelFallback && options?.fireworksFastFallback) {
 				switchedModel = await this.#tryFireworksFastFallback(currentSelector, message);
 			}
-			if (switchedModel) {
-				delayMs = 0;
-			} else if (usageLimitWaitMs === undefined && parsedRetryAfterMs && parsedRetryAfterMs > delayMs) {
-				delayMs = parsedRetryAfterMs;
+			if (switchedModel) delayMs = 0;
+			else if (repeat && consult && !classifierRefusal && this.#retryRounds) {
+				nextRound = this.#retryRounds.next(
+					retrySettings,
+					this.#fallbackWalkTried,
+					canWalk ? undefined : currentSelector,
+				);
+				if (nextRound) delayMs = nextRound.delayMs;
 			}
 		}
 
@@ -3951,30 +4016,27 @@ export class TurnRecovery {
 			// provider's fail-fast cap or reset window.
 			this.#retryAttempt = 1;
 			delayMs = 0;
-		} else if (retryBudgetExhausted) {
-			if (!switchedModel && !switchedCredential) {
-				const attempt = this.#retryAttempt - 1;
-				// A transport-exhausted failure was never retried here; its own message already says what happened.
-				message.errorMessage =
-					transportRetriesExhausted && attempt === 0
-						? terminalError
-						: `Retry budget exhausted after ${attempt} ${attempt === 1 ? "retry" : "retries"}: ${terminalError}`;
-				await this.#closeRetrySaga(
-					{ success: false, attempt, finalError: withFitSkipped(terminalError) },
-					{ terminalTurn: message, retryErrors: { status: "superseded" } },
-				);
-				return false;
-			}
-			// A fallback model gets a fresh retry budget. Credential rotation
-			// instead keeps the cumulative attempt count while bypassing the
-			// same-route budget: every distinct account must be tried first.
-			if (switchedModel) {
-				this.#retryAttempt = 1;
-				this.#genericAbortStreak = 0;
-			}
+		} else if (retryBudgetExhausted && !nextRound && !switchedModel && !switchedCredential) {
+			const attempt = this.#retryAttempt - 1;
+			// A transport-exhausted failure was never retried here; its own message already says what happened.
+			message.errorMessage =
+				transportRetriesExhausted && attempt === 0
+					? terminalError
+					: `Retry budget exhausted after ${attempt} ${attempt === 1 ? "retry" : "retries"}: ${terminalError}`;
+			await this.#closeRetrySaga(
+				{ success: false, attempt, finalError: withFitSkipped(terminalError) },
+				{ terminalTurn: message, retryErrors: { status: "superseded" } },
+			);
+			return false;
+		} else if (nextRound || (switchedModel && (retryBudgetExhausted || retrySettings.retriesBeforeFallback > 0))) {
+			// A visit begins with an initial request. Only credential rotation keeps the cumulative count.
+			this.#retryAttempt = 1;
+			this.#firstRequestOnFallback = retrySettings.retriesBeforeFallback > 0;
+			this.#genericAbortStreak = 0;
 		}
 		if (
 			(classifierRefusal || accountPolicyDenial) &&
+			!nextRound &&
 			!switchedCredential &&
 			!switchedModel &&
 			!stripDemotedReasoning &&
@@ -3982,16 +4044,10 @@ export class TurnRecovery {
 			!firstRequestEffort
 		) {
 			if (poolUnavailableReason || reasoningRefusal) message.errorMessage = terminalError;
-			// A prior attempt in this saga already announced `auto_retry_start`
-			// (retryAttempt was incremented for each call to this method, so > 1
-			// means at least one earlier attempt started the loop) but this
-			// attempt is not going to retry — the saga must close with its own
-			// `auto_retry_end` so subscribers tracking retry-outstanding state
-			// (e.g. suppressing a duplicate error toast) don't stay latched on
-			// an announcement that never resolves.
-			if (this.#retryAttempt > 1) {
+			// A hop already announced auto_retry_start, even on the new model's first failure.
+			if (previousAttempt > 0) {
 				await this.#closeRetrySaga(
-					{ success: false, attempt: this.#retryAttempt - 1, finalError: withFitSkipped(terminalError) },
+					{ success: false, attempt: previousAttempt, finalError: withFitSkipped(terminalError) },
 					{ terminalTurn: message },
 				);
 			}
@@ -4006,13 +4062,14 @@ export class TurnRecovery {
 		// surface it instead.
 		if (
 			(options?.fireworksFastFallback || options?.hardErrorFallback) &&
+			!nextRound &&
 			!switchedModel &&
 			!this.isRetryableError(message)
 		) {
 			// Same auto_retry_end backstop as the classifier-refusal branch above.
-			if (this.#retryAttempt > 1) {
+			if (previousAttempt > 0) {
 				await this.#closeRetrySaga(
-					{ success: false, attempt: this.#retryAttempt - 1, finalError: withFitSkipped(errorMessage) },
+					{ success: false, attempt: previousAttempt, finalError: withFitSkipped(errorMessage) },
 					{ terminalTurn: message },
 				);
 			}
@@ -4022,7 +4079,7 @@ export class TurnRecovery {
 		}
 
 		// The fail-fast cap (`exceedsDelayCap`, defined above the chain consult).
-		if (!switchedCredential && !switchedModel && (billingCap || exceedsDelayCap(delayMs))) {
+		if (!nextRound && !switchedCredential && !switchedModel && (billingCap || exceedsDelayCap(delayMs))) {
 			const attempt = this.#retryAttempt;
 			this.#retryAttempt = 0;
 			await this.#closeRetrySaga(
@@ -4040,7 +4097,12 @@ export class TurnRecovery {
 			return false;
 		}
 
-		await this.#recordPendingRetryError(message, id, { switchedCredential, switchedModel, delayMs });
+		const restartSelector = nextRound && nextRound.selector !== currentSelector ? nextRound.selector : undefined;
+		await this.#recordPendingRetryError(message, id, {
+			switchedCredential,
+			switchedModel: switchedModel || !!restartSelector,
+			delayMs,
+		});
 		// Quota resets elapse while the machine sleeps; capture the deadline before event delivery.
 		const usageResetDeadline = AIError.is(id, AIError.Flag.UsageLimit) ? Date.now() + delayMs : undefined;
 
@@ -4068,7 +4130,7 @@ export class TurnRecovery {
 		// Quota waits follow the wall clock; ordinary backoff stays monotonic.
 		const retryAbortController = this.#armRetryWait();
 		try {
-			if (usageResetDeadline !== undefined && usageResetWait && !staleUsageLimit) {
+			if (usageResetDeadline !== undefined && usageResetWait && !staleUsageLimit && !restartSelector) {
 				await usageResetWait.until(usageResetDeadline, retryAbortController.signal);
 			} else if (usageResetDeadline !== undefined) {
 				await sleepUntil(usageResetDeadline, retryAbortController.signal);
@@ -4084,6 +4146,29 @@ export class TurnRecovery {
 		}
 		if (this.#retryAbortController === retryAbortController) {
 			this.#retryAbortController = undefined;
+		}
+
+		if (restartSelector && currentSelector) {
+			if (
+				this.#retryCancelRequested ||
+				this.#host.abortInProgress() ||
+				this.#host.promptGeneration() !== generation
+			) {
+				return this.#endCancelledRetry();
+			}
+			if (this.#host.model() === currentModel) {
+				const restart = parseRetryFallbackSelector(restartSelector, this.#host.modelRegistry);
+				if (
+					!restart ||
+					!(await this.#tryRetryModelFallback(currentSelector, message, { restart, preserveFailedTurn }))
+				) {
+					await this.#closeRetrySaga(
+						{ success: false, attempt: previousAttempt, finalError: terminalError },
+						{ terminalTurn: message },
+					);
+					return false;
+				}
+			}
 		}
 
 		// The identity-keyed removal above can miss when a context rebuild
