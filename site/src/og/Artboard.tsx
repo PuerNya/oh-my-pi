@@ -23,10 +23,10 @@ const PERCH = 0.16;
 const FOOT = rimPoint(LIMB, PERCH, ARTBOARD_WIDTH / ARTBOARD_HEIGHT);
 
 /** The install command the card prints. */
-const INSTALL = 'curl -fsSL https://omp.sh/install | sh';
+const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh | sh';
 
 /** How much larger than a control the command plate is printed: a link card is read at a fraction of its size. */
-const PLATE_SCALE = 1.375;
+const PLATE_SCALE = 0.95;
 
 /** Props for {@link Artboard}. */
 export interface ArtboardProps {

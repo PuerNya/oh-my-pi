@@ -1,0 +1,280 @@
+name: Fork compile
+
+on:
+   push:
+      branches: [main]
+      tags: ["v*"]
+
+permissions:
+   contents: read
+
+jobs:
+   prepare:
+      if: github.repository == 'PuerNya/oh-my-pi' && github.event.deleted == false
+      runs-on: ubuntu-24.04
+      timeout-minutes: 5
+      permissions:
+         contents: read
+         attestations: read
+      outputs:
+         version: ${{ steps.versions.outputs.version }}
+         natives: ${{ steps.versions.outputs.natives }}
+         linux-musl-x64: ${{ steps.musl.outputs.linux-musl-x64 }}
+         linux-musl-arm64: ${{ steps.musl.outputs.linux-musl-arm64 }}
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+           with:
+              persist-credentials: false
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+           with:
+              bun-version-file: .bun-version
+         - name: Validate CLI, runtime and native versions before building
+           id: versions
+           shell: bash
+           run: |
+              set -euo pipefail
+              version=$(bun -p 'require("./packages/coding-agent/package.json").version')
+              runtime=$(bun -p 'require("./packages/utils/package.json").version')
+              natives=$(bun -p 'require("./packages/natives/package.json").version')
+              number='(0|[1-9][0-9]*)'
+              identifier="($number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+              semver="^$number[.]$number[.]$number(-$identifier([.]$identifier)*)?$"
+              if [[ ! $version =~ $semver || ! $natives =~ $semver ]]; then
+                echo '::error::Expected release versions without build metadata in coding-agent and natives.'
+                exit 1
+              fi
+              if [[ $runtime != "$version" ]]; then
+                echo "::error::packages/utils (omp --version) must match packages/coding-agent ($version)."
+                exit 1
+              fi
+              if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
+                echo "::error::Release tag must be v$version to match the compiled CLI."
+                exit 1
+              fi
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              echo "natives=$natives" >> "$GITHUB_OUTPUT"
+         # Upstream publishes from main. Bind its signed checksums to the commit behind the native release tag.
+         - name: Verify upstream musl checksums
+           id: musl
+           shell: bash
+           env:
+              GH_TOKEN: ${{ github.token }}
+              NATIVE_VERSION: ${{ steps.versions.outputs.natives }}
+           run: |
+              set -euo pipefail
+              repo=can1357/oh-my-pi
+              tag="v$NATIVE_VERSION"
+              commit=$(gh api --hostname github.com "repos/$repo/commits/tags/$tag" --jq .sha)
+              [[ $commit =~ ^[0-9a-f]{40}$ ]]
+              sums="$RUNNER_TEMP/SHA256SUMS.txt"
+              gh release download "$tag" --repo "github.com/$repo" --pattern SHA256SUMS.txt --output "$sums"
+              gh attestation verify "$sums" --hostname github.com --repo "$repo" \
+                --signer-workflow "$repo/.github/workflows/ci.yml" --source-ref refs/heads/main --source-digest "$commit"
+              for target in linux-musl-x64 linux-musl-arm64; do
+                hash=$(awk -v file="omp-$target" '
+                  $2 == file { count++; hash=$1; if ($0 != hash "  " file) exit 1 }
+                  END { if (count != 1 || hash !~ /^[0-9a-f]+$/ || length(hash) != 64) exit 1; print hash }
+                ' "$sums") || { echo "::error::Missing or invalid checksum for omp-$target in $repo $tag"; exit 1; }
+                echo "$target=$hash" >> "$GITHUB_OUTPUT"
+              done
+
+   check:
+      needs: prepare
+      runs-on: ubuntu-24.04
+      timeout-minutes: 20
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+           with:
+              persist-credentials: false
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+           with:
+              bun-version-file: .bun-version
+         - run: bun install --frozen-lockfile
+         - run: bun run ci:check:full
+         - name: Check installer syntax
+           run: sh -n scripts/install.sh
+         - name: Check source and staged AOT installation
+           run: sh scripts/install-tests/installer.sh
+         - name: Check PowerShell installer syntax
+           shell: pwsh
+           run: |
+              $errors = $null
+              $null = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/install.ps1), [ref]$null, [ref]$errors)
+              if ($errors) { throw $errors[0] }
+
+   compile:
+      needs: prepare
+      name: Build ${{ matrix.target }}
+      env:
+         CLI_VERSION: ${{ needs.prepare.outputs.version }}
+         NATIVE_VERSION: ${{ needs.prepare.outputs.natives }}
+      strategy:
+         fail-fast: false
+         matrix:
+            include:
+               - { runner: ubuntu-24.04, target: linux-x64, binary: omp-linux-x64, smoke: aot }
+               - { runner: ubuntu-24.04-arm, target: linux-arm64, binary: omp-linux-arm64, smoke: native }
+               - { runner: ubuntu-24.04, target: linux-musl-x64, binary: omp-linux-musl-x64, smoke: alpine }
+               - { runner: ubuntu-24.04-arm, target: linux-musl-arm64, binary: omp-linux-musl-arm64, smoke: alpine }
+               - { runner: ubuntu-24.04, target: darwin-arm64, binary: omp-darwin-arm64, smoke: cross, macho: arm64 }
+               - { runner: ubuntu-24.04, target: darwin-x64, binary: omp-darwin-x64, smoke: cross, macho: x86_64 }
+               - { runner: windows-2025, target: win32-x64, binary: omp-windows-x64.exe, smoke: aot, ext: ".exe" }
+               - { runner: ubuntu-24.04, target: win32-arm64, binary: omp-windows-arm64.exe, smoke: cross }
+      runs-on: ${{ matrix.runner }}
+      timeout-minutes: 25
+      defaults:
+         run:
+            shell: bash
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+           with:
+              persist-credentials: false
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+           with:
+              bun-version-file: .bun-version
+         - run: bun install --frozen-lockfile
+         - name: Check Windows source and staged AOT installation
+           if: runner.os == 'Windows'
+           shell: pwsh
+           run: ./scripts/install-tests/installer.ps1
+         - name: Install the matching published native addon
+           if: matrix.smoke != 'alpine'
+           run: |
+              name=pi_natives.${{ matrix.target }}.node
+              archive=$(npm pack --ignore-scripts --silent "@oh-my-pi/pi-natives-${{ matrix.target }}@$NATIVE_VERSION")
+              tar xzf "$archive" -C packages/natives/native --strip-components=1 "package/$name"
+              test -s "packages/natives/native/$name"
+         # npm's Linux addons use glibc. Extract only the addon from the verified musl binary.
+         - name: Extract the matching musl addon in an isolated Alpine container
+           if: matrix.smoke == 'alpine'
+           env:
+              EXPECTED_SHA256: ${{ needs.prepare.outputs[matrix.target] }}
+           run: |
+              set -euo pipefail
+              [[ $EXPECTED_SHA256 =~ ^[0-9a-f]{64}$ ]]
+              dep="$RUNNER_TEMP/upstream-omp"
+              curl -fsSL --retry 3 -o "$dep" "https://github.com/can1357/oh-my-pi/releases/download/v$NATIVE_VERSION/${{ matrix.binary }}"
+              echo "$EXPECTED_SHA256  $dep" | sha256sum -c -
+              chmod +x "$dep"
+              docker build -t omp-alpine - <<'DOCKER'
+              FROM alpine:3.22
+              RUN apk add --no-cache libstdc++ libgcc
+              DOCKER
+              mkdir "$RUNNER_TEMP/addon"
+              docker run --network none --rm -v "$dep:/usr/local/bin/omp:ro" -v "$RUNNER_TEMP/addon:/out" omp-alpine sh -ec '
+                PI_NATIVES_DIR=/tmp/natives omp --smoke-test
+                cp /tmp/natives/*/embedded-*/pi_natives.linux-*.node /out/
+              '
+              target='${{ matrix.target }}'
+              cp "$RUNNER_TEMP/addon/pi_natives.${target/-musl/}.node" packages/natives/native/
+         - name: Ad hoc sign the macOS addon before embedding
+           if: matrix.macho
+           run: bash scripts/ci-macos-sign.sh 'packages/natives/native/pi_natives.${{ matrix.target }}.node'
+         - name: Build standalone bytecode
+           run: |
+              bun run ci:release:build-binaries --targets ${{ matrix.target }}
+              test -s 'packages/coding-agent/binaries/${{ matrix.binary }}'
+         - name: Ad hoc sign the macOS binary and check its architecture
+           if: matrix.macho
+           run: |
+              bin='packages/coding-agent/binaries/${{ matrix.binary }}'
+              bash scripts/ci-macos-sign.sh "$bin"
+              file -b "$bin" | grep -E '^Mach-O 64-bit ${{ matrix.macho }} executable'
+         - name: Smoke-test native bytecode
+           if: matrix.smoke == 'native'
+           run: |
+              bin='./packages/coding-agent/binaries/${{ matrix.binary }}'
+              "$bin" --version --json | jq -e '.version == env.CLI_VERSION and .buildMode == "bytecode"'
+              "$bin" --smoke-test
+         - name: Smoke-test musl bytecode in Alpine
+           if: matrix.smoke == 'alpine'
+           run: |
+              docker run --network none --rm -v "$PWD/packages/coding-agent/binaries/${{ matrix.binary }}:/usr/local/bin/omp:ro" omp-alpine sh -ec '
+                omp --version --json
+                omp --smoke-test
+              '
+         - name: Convert and verify both executables
+           if: matrix.smoke == 'aot'
+           run: |
+              cd packages/coding-agent/binaries
+              bin='./omp${{ matrix.ext }}'
+              backup='./omp-bytecode${{ matrix.ext }}'
+              mv '${{ matrix.binary }}' "$bin"
+              "$bin" --version --json | jq -e '.version == env.CLI_VERSION and .buildMode == "bytecode" and .canConvertAot == true'
+              original=$(sha256sum "$bin" | cut -d ' ' -f1)
+              "$bin" convert-aot
+              test "$(sha256sum "$backup" | cut -d ' ' -f1)" = "$original"
+              "$bin" --version --json | jq -e '.version == env.CLI_VERSION and .buildMode == "aot" and .canConvertAot == false'
+              "$backup" --version --json | jq -e '.version == env.CLI_VERSION and .buildMode == "bytecode"'
+              "$bin" --smoke-test
+              "$backup" --smoke-test
+              mv "$backup" '${{ matrix.binary }}'
+         - name: Retain the original bytecode for release
+           if: github.ref_type == 'tag'
+           uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+           with:
+              name: omp-binary-${{ matrix.target }}
+              path: packages/coding-agent/binaries/${{ matrix.binary }}
+              if-no-files-found: error
+              retention-days: 1
+
+   release:
+      name: Attest checksums and stage release
+      needs: [check, compile]
+      if: github.repository == 'PuerNya/oh-my-pi' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+      runs-on: ubuntu-24.04
+      timeout-minutes: 25
+      permissions:
+         contents: write
+         id-token: write
+         attestations: write
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+           with:
+              persist-credentials: false
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+           with:
+              bun-version-file: .bun-version
+         - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+           with:
+              pattern: omp-binary-*
+              path: binaries
+              merge-multiple: true
+         - name: Check version and hash all eight binaries and the license
+           run: |
+              test "v$(bun -p 'require("./packages/coding-agent/package.json").version')" = "$GITHUB_REF_NAME"
+              bun --no-install scripts/ci-release-checksums.ts SHA256SUMS.txt \
+                binaries/omp-{linux,linux-musl,darwin}-{x64,arm64} binaries/omp-windows-{x64,arm64}.exe LICENSE
+              test "$(find binaries -type f | wc -l)" -eq 8
+         - name: Attest checksum manifest
+           uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f
+           with:
+              subject-path: SHA256SUMS.txt
+         - name: Verify provenance and stage the draft
+           env:
+              GH_TOKEN: ${{ github.token }}
+           run: |
+              set -euo pipefail
+              gh attestation verify SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+                --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/fork-compile.yml" \
+                --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+              test "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+              flags=(--draft)
+              if [[ $GITHUB_REF_NAME == *-* ]]; then flags+=(--prerelease); fi
+              gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
+                --target "$GITHUB_SHA" --title "omp $GITHUB_REF_NAME — PuerNya fork" \
+                binaries/omp-* LICENSE SHA256SUMS.txt --notes-file - <<NOTES
+              Independent fork of [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) with per-model retries and fallback rounds and optional local AOT conversion. The fork installer preserves detected AOT mode.
+
+              **Downloads:** standalone bytecode for Linux (glibc and musl), macOS and Windows, each on x64 and ARM64. Linux glibc x64 and Windows x64 also exercise AOT conversion in CI. Windows ARM64 and both macOS builds are cross-compiled, not runtime-tested. The macOS binaries are ad hoc signed. These are not upstream-signed or Apple-notarized builds.
+
+              See the [README](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#install) or [中文说明](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.zh-CN.md#安装) for installation, updates and AOT trade-offs. For a manual download, verify the manifest and check your file against its SHA-256 entry:
+
+              \`\`\`sh
+              gh attestation verify SHA256SUMS.txt --repo $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/fork-compile.yml --source-ref $GITHUB_REF --source-digest $GITHUB_SHA
+              sha256sum --check --ignore-missing SHA256SUMS.txt
+              \`\`\`
+              NOTES
+              id=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)
+              gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --jq '.[] | select(.state == "uploaded") | "\(.digest)  \(.name)"' | sort > uploaded
+              { cat SHA256SUMS.txt; sha256sum SHA256SUMS.txt; } | sed 's/^/sha256:/' | sort | diff -u - uploaded

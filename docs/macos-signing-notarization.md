@@ -1,5 +1,9 @@
 # macOS signing & notarization
 
+**Fork releases:** [Fork compile](../.github/workflows/fork-compile.yml) cross-compiles both macOS targets on Linux, signs the native addon and executable ad hoc, and checks the Mach-O architecture. It does not run the binaries on macOS or submit them to Apple for notarization. A GitHub attestation verifies the provenance of the checksum file, not Apple notarization.
+
+## Upstream release pipeline
+
 The compiled macOS `omp` binaries (served by build.stencil.so and attached to
 GitHub Releases) can be signed with a
 **Developer ID Application** certificate and **notarized** by Apple. This makes
@@ -73,7 +77,7 @@ signing or credential failure.
 
 What this means in practice:
 
-- `curl https://omp.sh/install | sh` — `curl` sets no quarantine bit, so
+- `curl` downloads — `curl` sets no quarantine bit, so
   Gatekeeper is not consulted.
 - Homebrew **formula** installs — Homebrew does not quarantine formula files, so
   Gatekeeper is not consulted.

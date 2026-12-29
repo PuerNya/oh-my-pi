@@ -41,6 +41,7 @@ import {
 import { installSqliteLockShim } from "@oh-my-pi/pi-natives/sqlite-locks";
 import { commands, resolveCliArgv } from "./cli-commands";
 import type * as LaunchArgs from "./cli/args";
+import { AOT_BUN_SERIES, BUILD_MODE } from "./cli/build-mode";
 import { isNativeShell, runNativeShell } from "./cli/native-shell";
 import { isSessionPathArg } from "./cli/flag-tables";
 import { extractProfileFlags } from "./cli/profile-bootstrap";
@@ -662,12 +663,22 @@ export async function runCli(argv: string[]): Promise<void> {
 		process.stdout.write(formatLicenseOutput());
 		return;
 	}
+	const versionRequested = resolvedArgv[0] === "--version" || resolvedArgv[0] === "-v";
+	if (versionRequested && resolvedArgv[1] === "--json") {
+		const info = {
+			name: APP_NAME,
+			version: VERSION,
+			buildMode: BUILD_MODE,
+			platform: process.platform,
+			arch: process.arch,
+			bunVersion: Bun.version,
+			canConvertAot: BUILD_MODE === "bytecode" && Bun.version.startsWith(`${AOT_BUN_SERIES}.`),
+		};
+		process.stdout.write(`${JSON.stringify(info)}\n`);
+		return;
+	}
 	const helpOrVersion =
-		resolvedArgv[0] === "--help" ||
-		resolvedArgv[0] === "-h" ||
-		resolvedArgv[0] === "--version" ||
-		resolvedArgv[0] === "-v" ||
-		resolvedArgv[0] === "help";
+		versionRequested || resolvedArgv[0] === "--help" || resolvedArgv[0] === "-h" || resolvedArgv[0] === "help";
 	// Before any store opens (the prepaint composer's cache included): SQLite's POSIX
 	// locks would be released by any other close of the same file in this process
 	// (issue #15586); OFD locks are not. Help and version open no store and load no addon.
@@ -705,7 +716,12 @@ export async function runCli(argv: string[]): Promise<void> {
 			return;
 		}
 		runningCommand = resolved.argv[0];
-		await run({ bin: APP_NAME, version: VERSION, argv: resolved.argv, commands, metadataHelp: showHelp });
+		let version = VERSION;
+		if (versionRequested && resolvedArgv[1] === "--verbose") {
+			const mode = { aot: "AOT", bytecode: "Bytecode", source: "Source/npm" }[BUILD_MODE];
+			version = `${VERSION} (${mode})`;
+		}
+		await run({ bin: APP_NAME, version, argv: resolved.argv, commands, metadataHelp: showHelp });
 	} finally {
 		stopStartupComposer?.();
 	}

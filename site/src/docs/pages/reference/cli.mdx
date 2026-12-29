@@ -166,7 +166,7 @@ See [Headless & CI](/docs/headless), [RPC](/docs/rpc), and [Editors (ACP)](/docs
 | Flag | What it does |
 |---|---|
 | `-h`, `--help` | Show help for `omp` or a subcommand. |
-| `-v`, `--version` | Print the installed version. |
+| `-v`, `--version` | Print the installed version. Add `--verbose` for the build mode or `--json` for machine-readable `buildMode` and `canConvertAot`. |
 
 ## Subcommands
 
@@ -312,7 +312,8 @@ See [Editors (ACP)](/docs/acp) and [Web & browser](/docs/web).
 |---|---|
 | `omp setup` | Run the onboarding wizard. |
 | `omp setup python`, `omp setup speech` | Install what an optional feature needs. `--check` only reports. |
-| `omp update` | Install the latest version. `-c` only checks, `-f` forces, `-l` updates plugins, `--canary` and `--stable` switch channels. |
+| `omp convert-aot [input]` | Convert a trusted standalone bytecode executable locally, keeping the original as `omp-bytecode`. Use `--out` to write a separate executable. |
+| `omp update` | [Update omp](/docs/install#update-omp). Standalone builds use authenticated `gh` to check fork releases and preserve AOT. `-c` only checks, `-f` forces, `-l` updates plugins, `--canary` and `--stable` switch channels. |
 | `omp completions <bash\|zsh\|fish>` | Print a shell completion script. |
 | `omp debug <profile\|report\|memory> <pid>` | Collect a profile, a report bundle, or memory statistics from a running omp. Results land in `~/.omp/reports`. |
 | `omp read <path-or-url>` | Print what omp's `read` tool returns for a file, URL, or archive member. |

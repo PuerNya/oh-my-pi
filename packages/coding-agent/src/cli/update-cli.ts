@@ -27,6 +27,7 @@ import {
 } from "@oh-my-pi/pi-utils";
 import chalk from "@oh-my-pi/pi-utils/chalk";
 import { type FileLockHandle, tryAcquireFileLock, withFileLock } from "@oh-my-pi/pi-utils/file-lock";
+import { TempDir } from "@oh-my-pi/pi-utils/temp";
 import { $ } from "bun";
 import { Settings, settings } from "../config/settings";
 import {
@@ -35,6 +36,8 @@ import {
 	unsupportedProxyMessage,
 	withTimeoutSignal,
 } from "../utils/fetch-timeout";
+import { isNativeExecutable, swapBytecode } from "./aot-install";
+import { prepareAotUpdate } from "./aot-update";
 import {
 	BUILD_DOWNLOAD_TIMEOUT_MS,
 	type BuildAnswer,
@@ -44,6 +47,7 @@ import {
 	fetchBuild,
 	type UpdateChannel,
 } from "./build-service";
+import { FORK_REPO, type ForkRelease, getForkRelease, verifyForkRelease } from "./fork-release";
 import { isSourceCheckout, managedInstallName } from "./managed-install";
 import {
 	DEFAULT_NPM_REGISTRY,
@@ -220,6 +224,8 @@ export interface BinaryReplacementOptions {
 	backupPath: string;
 	expectedVersion: string;
 	verifyInstalledVersion: (expectedVersion: string) => Promise<InstalledVersionVerification>;
+	/** Publish the matching bytecode only after verifying the new AOT launcher. */
+	bytecode?: { source: string; path: string; backupPath: string; original?: fs.BigIntStats };
 }
 
 async function getBunGlobalBinDir(): Promise<string | undefined> {
@@ -774,8 +780,7 @@ async function fetchLatestManifest(
  * pointers ({@link resolveReleaseRename}) when the package has moved to a new
  * npm name. Version, dist, and install names all come from the final manifest
  * in the chain. This is the version source of package-manager installs (bun,
- * npm, Homebrew, mise, Nix); standalone binaries ask the build service
- * ({@link fetchBuild}) instead.
+ * npm, Homebrew, mise, Nix); standalone binaries use {@link getForkRelease} instead.
  *
  * The registry comes from the user's npm/bun configuration
  * ({@link loadNpmRegistryResolver}), so a configured feed is honored.
@@ -1067,23 +1072,6 @@ async function reportedVersionAtPath(binaryPath: string): Promise<string | undef
 	}
 }
 
-/** Whether `filePath` starts like an ELF, PE, or Mach-O executable rather than a script. */
-async function isNativeExecutable(filePath: string): Promise<boolean> {
-	const head = Buffer.alloc(4);
-	try {
-		const file = await fs.promises.open(filePath, "r");
-		try {
-			if ((await file.read(head, 0, 4, 0)).bytesRead < 4) return false;
-		} finally {
-			await file.close();
-		}
-	} catch {
-		return false;
-	}
-	if (head.toString("latin1") === "\x7fELF" || head.toString("latin1", 0, 2) === "MZ") return true;
-	return [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe].includes(head.readUInt32BE(0));
-}
-
 /**
  * The installed version a binary update names to the build service
  * (`from_version`) so its answer carries a patch from that build: what
@@ -1118,7 +1106,7 @@ async function validateExistingUpdateTarget(targetPath: string): Promise<void> {
 		? "is a shebang script, not an OMP binary"
 		: "does not report an OMP version when run directly";
 	throw new Error(
-		`Refusing to replace ${targetPath}: the resolved foreign symlink target ${reason}. Point PATH directly at the OMP binary you want to update, or reinstall with: ${installerHint()}`,
+		`Refusing to replace ${targetPath}: the resolved foreign symlink target ${reason}. Point PATH directly at the OMP binary you want to update, or reinstall from https://github.com/${FORK_REPO}/releases.`,
 	);
 }
 
@@ -1340,12 +1328,23 @@ export async function replaceBinaryForUpdate(options: BinaryReplacementOptions):
 			);
 		}
 
+		// This is the final commit point. A failed companion swap still rolls back
+		// the launcher; a newly created or changed companion is never ours to replace.
+		if (options.bytecode) {
+			const { source, path: destination, backupPath, original } = options.bytecode;
+			if (original) {
+				swapBytecode(destination, backupPath, source, original);
+			} else {
+				await fs.promises.link(source, destination);
+			}
+		}
 		backupReady = false;
 		// Swap done and verified. On Windows the backup is still the running
 		// process image and cannot be unlinked until this process exits, and on
 		// macOS unlinking the still-mapped backup would break the live image's
 		// TCC permission attribution, so either way a failure here must NOT fail
 		// an otherwise-successful update.
+		if (options.bytecode?.original) await removeBackupBestEffort(options.bytecode.backupPath);
 		await removeBackupBestEffort(options.backupPath);
 		return verification;
 	} catch (err) {
@@ -2088,6 +2087,7 @@ export async function updateViaBinaryAt(
 	options: BuildDownloadOptions & {
 		/** Refuse replacement unless the existing path is a non-script OMP executable. */
 		validateExistingTarget?: boolean;
+		preserveAot?: boolean;
 		verifyInstalledVersion?: typeof verifyInstalledVersion;
 	} = {},
 ): Promise<void> {
@@ -2102,7 +2102,13 @@ export async function updateViaBinaryAt(
 	// the move-aside rename to overwrite it. pid, timestamp, and a process-local
 	// counter keep two updates started in the same millisecond from colliding.
 	const attempt = `${Date.now()}.${process.pid}.${updateAttemptSeq++}`;
-	const tempPath = `${targetPath}.${attempt}.new`;
+	// A fork release may have to run its own converter. Stage both executables
+	// privately on the destination volume, with executable names on Windows.
+	await using stage = options.preserveAot
+		? await TempDir.create(path.resolve(path.dirname(targetPath), ".omp-update-"))
+		: undefined;
+	const ext = process.platform === "win32" ? ".exe" : "";
+	const tempPath = stage?.join(`omp${ext}`) ?? `${targetPath}.${attempt}.new`;
 	const backupPath = `${targetPath}.${attempt}.bak`;
 	await downloadBuild(build, { basePath: targetPath, patchPath: `${targetPath}.${attempt}.patch`, tempPath }, options);
 	options.onProgress?.({ phase: "installing", version: build.version });
@@ -2113,9 +2119,12 @@ export async function updateViaBinaryAt(
 	// to a unique temp path and is safe to overlap; only the swap is shared.
 	const verification = await withFileLock(targetPath, async () => {
 		console.log(chalk.dim("Installing update..."));
+		const aotPath = stage?.join(`omp-aot${ext}`);
+		const companion = aotPath ? await prepareAotUpdate(targetPath, tempPath, aotPath, build.version) : undefined;
 		const result = await replaceBinaryForUpdate({
 			targetPath,
-			tempPath,
+			tempPath: companion && aotPath ? aotPath : tempPath,
+			bytecode: companion && { source: tempPath, backupPath: `${targetPath}.${attempt}.1.bak`, ...companion },
 			backupPath,
 			expectedVersion: build.version,
 			verifyInstalledVersion: options.verifyInstalledVersion ?? (version => verifyBinaryAtPath(targetPath, version)),
@@ -2256,13 +2265,7 @@ export async function updateViaShimTakeover(
 	console.log(chalk.dim(`Restart ${APP_NAME} to use the new version`));
 }
 
-/**
- * Platform-appropriate installer one-liner for recovery instructions.
- *
- * Forces the installer's binary mode (`--binary` / `-Binary`): the default
- * mode prefers a bun-based install whenever bun is present, which would send
- * a user recovering from a binary-only release straight back through bun.
- */
+/** Recovery instructions for upstream package-manager installs. */
 function installerHint(): string {
 	return process.platform === "win32"
 		? "& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Binary"
@@ -2308,6 +2311,8 @@ export interface UpdateOptions {
 	check: boolean;
 	/** Switch to and persist this channel; unset keeps `update.channel`. */
 	channel?: UpdateChannel;
+	/** Standalone worker: use the startup check's channel without persisting a switch. */
+	standaloneChannel?: UpdateChannel;
 	onProgress?: UpdateProgressListener;
 }
 
@@ -2372,37 +2377,34 @@ function announceOffer(version: string, request: UpdateRequest): boolean {
 	return true;
 }
 
-/**
- * Update a standalone binary install from the build service: the newest build
- * on the channel, asked with the installed version so the answer can carry a
- * patch from it. npm is never consulted.
- */
+/** A check needs only release metadata. An install also requires the fork's attested checksum. */
 async function runBinaryUpdate(
 	target: BinaryUpdateTarget | undefined,
 	targetError: unknown,
 	request: UpdateRequest,
 ): Promise<UpdateOutcome> {
-	let build: BuildAnswer;
+	let release: ForkRelease;
 	try {
-		const fromVersion = target ? await installedBuildVersion(target.path) : VERSION;
-		build = await fetchBuild({ channel: request.channel }, { fromVersion });
+		release = await getForkRelease(request.channel, RELEASE_METADATA_TIMEOUT_MS);
 	} catch (err) {
-		throw updateError("Failed to check for updates", err);
+		throw updateError(`Failed to check ${FORK_REPO} for updates`, err);
 	}
-	if (!announceOffer(build.version, request)) return { kind: "current" };
-	if (request.check) return { kind: "available", version: build.version };
+	if (!announceOffer(release.version, request)) return { kind: "current" };
+	if (request.check) return { kind: "available", version: release.version };
 
 	try {
 		if (!target) throw targetError;
+		const build = await verifyForkRelease(release);
 		await updateViaBinaryAt(target.path, build, {
 			validateExistingTarget: target.validateExistingTarget,
+			preserveAot: true,
 			onProgress: request.onProgress,
 		});
 		if (request.persistChannel) persistChannel(request.channel);
 	} catch (err) {
 		throw updateError("Update failed", err);
 	}
-	return { kind: "installed", version: build.version };
+	return { kind: "installed", version: release.version };
 }
 
 /**
@@ -2520,7 +2522,7 @@ async function runManagedUpdate(
  * Run the update command.
  *
  * The installer that owns the PATH `omp` decides where the version comes
- * from: a standalone binary asks the build service, a package-manager install
+ * from: a standalone binary asks the fork's GitHub Releases, a package-manager install
  * asks npm. When no target resolves, the running build's kind decides, so
  * `--check` still answers; installing then fails on the unresolved target.
  *
@@ -2539,7 +2541,7 @@ export async function runUpdateCommand(opts: UpdateOptions): Promise<UpdateOutco
 	await Settings.init({ cwd: getProjectDir() });
 	console.log(chalk.dim(`Current version: ${VERSION}`));
 	const persistedChannel = readPersistedChannel() ?? "stable";
-	const channel = opts.channel ?? persistedChannel;
+	const channel = opts.channel ?? opts.standaloneChannel ?? persistedChannel;
 	if (channel === "canary") console.log(chalk.dim("Current channel: canary"));
 	const request: UpdateRequest = {
 		force: opts.force,
@@ -2558,6 +2560,17 @@ export async function runUpdateCommand(opts: UpdateOptions): Promise<UpdateOutco
 			target = await resolveUpdateTarget({ allowPackageManagers: true, omp });
 		} catch (err) {
 			targetError = err;
+		}
+		// A standalone worker must never upgrade a different PATH install or fall
+		// through to an upstream package manager if the launcher changed.
+		if (opts.standaloneChannel) {
+			const running = tryRealpath(process.execPath);
+			if (target?.method !== "binary" || !running || tryRealpath(target.path) !== running) {
+				return {
+					kind: "unsupported",
+					reason: "The standalone omp being updated is not the active binary on PATH.",
+				};
+			}
 		}
 		if (target?.method === "binary") return await runBinaryUpdate(target, targetError, request);
 		if (!target && isCompiledBinary()) return await runBinaryUpdate(undefined, targetError, request);

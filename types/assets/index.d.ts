@@ -57,6 +57,16 @@ declare module "*.css" {
 	export default content;
 }
 
+declare module "*/aot-compiler.js" {
+	const content: string;
+	export default content;
+}
+
+declare module "*/_omp_touch.cjs" {
+	const content: string;
+	export default content;
+}
+
 declare module "*/template.js" {
 	const content: string;
 	export default content;

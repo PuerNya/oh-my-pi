@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TempDir } from "@oh-my-pi/pi-utils";
+import { VERSION } from "@oh-my-pi/pi-utils/dirs";
 import { runCli } from "../src/cli";
 
 const repoRoot = path.resolve(__dirname, "../../..");
@@ -56,6 +57,24 @@ describe("worker selector dispatch", () => {
 		expect(process.exitCode).toBe(0);
 		expect(stdout).toHaveBeenCalled();
 		expect(stderr).not.toHaveBeenCalledWith(expect.stringContaining("unknown worker selector"));
+	});
+
+	it("reports a source launch as non-self-converting JSON without changing plain version output", async () => {
+		const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+		await runCli(["--version", "--json"]);
+		const output = stdout.mock.calls.map(([chunk]) => String(chunk)).join("");
+		expect(JSON.parse(output)).toMatchObject({
+			name: "omp",
+			version: VERSION,
+			buildMode: "source",
+			platform: process.platform,
+			arch: process.arch,
+			bunVersion: Bun.version,
+			canConvertAot: false,
+		});
+		stdout.mockClear();
+		await runCli(["--version"]);
+		expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join("")).toBe(`omp/${VERSION}\n`);
 	});
 
 	it("exits promptly when an IPC worker selector is launched without an IPC channel", async () => {
