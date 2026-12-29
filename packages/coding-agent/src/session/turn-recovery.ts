@@ -481,6 +481,7 @@ type RetryPolicyOptions = {
 type UsageLimitOutcome = {
 	switchedCredential: boolean;
 	retryAfterMs: number;
+	requestedBlockedUntilMs: number | undefined;
 	retryAtMs: number | undefined;
 	blockedUntilMs: number | undefined;
 	priorBlockedUntilMs: number | undefined;
@@ -1097,7 +1098,7 @@ export class TurnRecovery {
 	#noteUsageLimitResetAt(provider: string, parsedRetryAfterMs: number | undefined, outcome: UsageLimitOutcome): void {
 		const at =
 			parsedRetryAfterMs !== undefined
-				? (outcome.blockedUntilMs ?? Date.now() + parsedRetryAfterMs)
+				? (outcome.blockedUntilMs ?? outcome.requestedBlockedUntilMs ?? Date.now() + parsedRetryAfterMs)
 				: outcome.reportResetAtMs;
 		if (at !== undefined) this.#usageLimitResetAt.set(provider, at);
 	}
@@ -1137,6 +1138,7 @@ export class TurnRecovery {
 				// sibling probe must never hold the run's terminal event. Bound the
 				// bookkeeping and treat a timeout as "no usage report", so the
 				// retry policy falls back to the retry-after hint.
+				const requestedDeadlineMs = Date.now() + retryAfterMs;
 				const bookkeepingTimeout = AbortSignal.timeout(USAGE_LIMIT_BOOKKEEPING_TIMEOUT_MS);
 				try {
 					const outcome = await this.#host.modelRegistry.authStorage.limits.markReached(
@@ -1156,6 +1158,11 @@ export class TurnRecovery {
 					const recordedOutcome: UsageLimitOutcome = {
 						switchedCredential: outcome.switched,
 						retryAfterMs,
+						// Untracked runtime keys have no stored block. Keep an explicit relative hint intact,
+						// but start a guessed backoff before bookkeeping even if no credential was found.
+						requestedBlockedUntilMs:
+							outcome.requestedBlockedUntilMs ??
+							(parsedRetryAfterMs === undefined ? requestedDeadlineMs : undefined),
 						retryAtMs: outcome.retryAtMs,
 						blockedUntilMs: outcome.blockedUntilMs,
 						priorBlockedUntilMs: outcome.priorBlockedUntilMs,
@@ -1169,6 +1176,7 @@ export class TurnRecovery {
 					const recordedOutcome: UsageLimitOutcome = {
 						switchedCredential: false,
 						retryAfterMs,
+						requestedBlockedUntilMs: requestedDeadlineMs,
 						retryAtMs: undefined,
 						blockedUntilMs: undefined,
 						priorBlockedUntilMs: undefined,
@@ -3550,10 +3558,8 @@ export class TurnRecovery {
 		// Set when a usage-limit error pinned the wait to credential
 		// availability — suppresses the generic retry-after bump below.
 		let usageLimitWaitMs: number | undefined;
-		let siblingAvailabilityWaitMs =
-			recordedUsageLimitOutcome?.retryAtMs === undefined
-				? undefined
-				: Math.max(0, recordedUsageLimitOutcome.retryAtMs - Date.now()) + SIBLING_UNBLOCK_BUFFER_MS;
+		let siblingAvailabilityWaitMs: number | undefined;
+		let providerWaitMs: number | undefined;
 
 		if (staleOpenAIResponsesReplayError) {
 			this.#host.resetCurrentResponsesProviderSession("stale replay error");
@@ -3568,7 +3574,10 @@ export class TurnRecovery {
 			if (!rotated) {
 				const resetAbortController = this.#armRetryWait();
 				const startedAtMs = Date.now();
-				const unblockAtMs = parsedRetryAfterMs === undefined ? undefined : startedAtMs + parsedRetryAfterMs;
+				const unblockAtMs =
+					parsedRetryAfterMs === undefined
+						? undefined
+						: (recordedUsageLimitOutcome.requestedBlockedUntilMs ?? startedAtMs + parsedRetryAfterMs);
 				try {
 					for (let attempt = 0; ; attempt++) {
 						const result = await this.#host.maybeAutoRedeemReset(unblockAtMs);
@@ -3609,58 +3618,36 @@ export class TurnRecovery {
 				// sibling minimum, one short-lived sibling block escalates a
 				// recoverable situation into the provider's multi-hour wait and
 				// trips the fail-fast cap below.
-				// The deadline merges every independent provider signal by
-				// longest-wins (mirroring extractRetryHint): the error-text hint
-				// (or heuristic fallback when hintless), the credential block
-				// the mark call persisted, and — when the usage report is a
-				// complete authority — its own reset, which replaces the
-				// heuristic instead of sleeping a guess.
-				usageLimitWaitMs = recordedUsageLimitOutcome.retryAfterMs;
-				if (recordedUsageLimitOutcome.reportResetAtMs !== undefined && parsedRetryAfterMs === undefined) {
-					// A hintless error can still carry an authoritative
-					// usage-report window: it replaces THIS call's 30-minute
-					// heuristic guess in both directions — sleeping the guess
-					// past a shorter reported reset overshoots, and vice
-					// versa.
-					usageLimitWaitMs = Math.max(0, recordedUsageLimitOutcome.reportResetAtMs - Date.now());
+				// Saved-reset discovery can take seconds. Compare the original deadlines, not fresh waits
+				// starting after discovery. A complete report can replace a heuristic, never a timed block.
+				const nowMs = Date.now();
+				const {
+					requestedBlockedUntilMs,
+					blockedUntilMs,
+					priorBlockedUntilMs,
+					priorBlockedUntilTimed,
+					reportResetAtMs,
+					retryAtMs,
+				} = recordedUsageLimitOutcome;
+				const requested = requestedBlockedUntilMs ?? nowMs + recordedUsageLimitOutcome.retryAfterMs;
+				let deadline =
+					parsedRetryAfterMs === undefined && reportResetAtMs !== undefined ? reportResetAtMs : requested;
+				if (priorBlockedUntilTimed && priorBlockedUntilMs !== undefined)
+					deadline = Math.max(deadline, priorBlockedUntilMs);
+				// A longer merged block still applies; the mark's own heuristic must not undo a shorter report.
+				if (blockedUntilMs !== undefined && blockedUntilMs > requested)
+					deadline = Math.max(deadline, blockedUntilMs);
+				if (retryAtMs !== undefined) {
+					const siblingDeadline = retryAtMs + SIBLING_UNBLOCK_BUFFER_MS;
+					siblingAvailabilityWaitMs = Math.max(0, siblingDeadline - nowMs);
+					deadline = Math.min(deadline, siblingDeadline);
 				}
-				if (
-					recordedUsageLimitOutcome.priorBlockedUntilMs !== undefined &&
-					recordedUsageLimitOutcome.priorBlockedUntilTimed === true
-				) {
-					// The merged deadline below masks a pre-existing block
-					// shorter than this call's heuristic fallback (longest-wins
-					// in the mark). The prior deadline is that block's own
-					// provenance — an earlier response's provider-stated
-					// window — and must survive this call's heuristic guess:
-					// waking before it retries a still-blocked credential. A
-					// prior deadline that was itself only a heuristic guess
-					// carries no such authority and must not extend the wait
-					// past an authoritative report window.
-					const priorRemainingMs = Math.max(0, recordedUsageLimitOutcome.priorBlockedUntilMs - Date.now());
-					if (priorRemainingMs > usageLimitWaitMs) usageLimitWaitMs = priorRemainingMs;
-				}
-				if (recordedUsageLimitOutcome.blockedUntilMs !== undefined) {
-					// The stored deadline merges every mark call for this
-					// credential (longest-wins). Only a deadline past what
-					// THIS call requested — a longer report window, or a
-					// longer block an earlier sibling-session response stored
-					// for the shared credential — may override the wait:
-					// retrying before the credential's actual unblock time
-					// re-hits the cap, but this call's own heuristic
-					// contribution must not re-inflate over the authoritative
-					// report window above.
-					const requestedBlockedUntilMs = Date.now() + (recordedUsageLimitOutcome.retryAfterMs ?? 0);
-					if (recordedUsageLimitOutcome.blockedUntilMs > requestedBlockedUntilMs) {
-						const blockedRemainingMs = Math.max(0, recordedUsageLimitOutcome.blockedUntilMs - Date.now());
-						if (blockedRemainingMs > usageLimitWaitMs) usageLimitWaitMs = blockedRemainingMs;
-					}
-				}
-				if (siblingAvailabilityWaitMs !== undefined && siblingAvailabilityWaitMs < usageLimitWaitMs) {
-					usageLimitWaitMs = siblingAvailabilityWaitMs;
-				}
-				if (usageLimitWaitMs > delayMs) {
+				usageLimitWaitMs = Math.max(0, deadline - nowMs);
+				if (usageLimitWaitMs >= delayMs) {
 					delayMs = usageLimitWaitMs;
+					// The cap applies to the remaining wait, but the provider stated the original interval.
+					if (deadline === requested && parsedRetryAfterMs !== undefined)
+						providerWaitMs = recordedUsageLimitOutcome.retryAfterMs;
 				}
 			}
 		}
@@ -3673,6 +3660,7 @@ export class TurnRecovery {
 			parsedRetryAfterMs = undefined;
 			usageLimitWaitMs = undefined;
 			siblingAvailabilityWaitMs = undefined;
+			providerWaitMs = undefined;
 			switchedCredential = false;
 			delayMs = calculateRetryBackoffDelayMs(baseDelayMs, this.#retryAttempt, maxBackoffDelayMs);
 		}
@@ -3856,8 +3844,9 @@ export class TurnRecovery {
 			// once its switch has reset the retry budget.
 			const refusalWalkKey = this.#refusalWalkKey(currentSelector);
 			const refusalWalkRepeats = classifierRefusal && this.#refusalWalkTried.has(refusalWalkKey);
-			if (usageLimitWaitMs === undefined && parsedRetryAfterMs && parsedRetryAfterMs > delayMs) {
+			if (usageLimitWaitMs === undefined && parsedRetryAfterMs && parsedRetryAfterMs >= delayMs) {
 				delayMs = parsedRetryAfterMs;
+				providerWaitMs = parsedRetryAfterMs;
 			}
 			// Defer the walk (including the cooldown) only if a retry can actually run.
 			const sameModelRetryAvailable =
@@ -3913,11 +3902,13 @@ export class TurnRecovery {
 					// to a still-exhausted primary. A switched credential means a
 					// sibling is free now, and that wait covers only the spent one.
 					const usageCooldownMs = recordedUsageLimitOutcome?.switchedCredential ? undefined : usageLimitWaitMs;
-					this.noteRetryFallbackCooldown(
-						currentSelector,
-						roundWait ?? usageCooldownMs ?? parsedRetryAfterMs,
-						errorMessage,
-					);
+					// An expired block needs no cooldown; zero must not become a fresh heuristic wait.
+					if (usageCooldownMs !== 0)
+						this.noteRetryFallbackCooldown(
+							currentSelector,
+							roundWait ?? usageCooldownMs ?? parsedRetryAfterMs,
+							errorMessage,
+						);
 				}
 			}
 			// A refusal retires the route even if an earlier pass recorded it as transient.
@@ -4090,7 +4081,7 @@ export class TurnRecovery {
 					// money — so the message the user acts on is the provider's own.
 					finalError: billingCap
 						? errorMessage
-						: `${delayMs === parsedRetryAfterMs ? "Provider requested" : "Retry requires"} ${Math.ceil(delayMs)}ms wait, exceeds retry.maxDelayMs (${maxDelayMs}ms).${fitSkipped ? ` ${fitSkipped}` : ""} Original error: ${errorMessage}`,
+						: `${providerWaitMs !== undefined ? "Provider requested" : "Retry requires"} ${Math.ceil(providerWaitMs ?? delayMs)}ms wait, exceeds retry.maxDelayMs (${maxDelayMs}ms).${fitSkipped ? ` ${fitSkipped}` : ""} Original error: ${errorMessage}`,
 				},
 				{ terminalTurn: message },
 			);

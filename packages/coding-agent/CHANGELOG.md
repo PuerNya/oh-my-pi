@@ -29,6 +29,10 @@
 - Source installs verify the platform addon and start the CLI before linking. The binary installers stage and verify AOT conversion before replacing the current launcher.
 - Standalone startup checks, automatic updates and `omp update` now use `PuerNya/oh-my-pi` GitHub Releases via authenticated `gh`, verify downloads before installation and preserve AOT mode.
 
+### Fixed
+
+- Quota retries count time spent checking usage and saved resets, keep the provider’s original wait in delay-limit errors, and skip fallback cooldowns for resets that already passed ([#24966](https://github.com/can1357/oh-my-pi/pull/24966) by [@PuerNya](https://github.com/PuerNya))
+
 ## [19.8.16] - 2026-12-29
 
 ### Added
