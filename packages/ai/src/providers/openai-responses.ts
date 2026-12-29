@@ -1,6 +1,7 @@
 import { resolveCatalogPolicy } from "@oh-my-pi/pi-catalog/compat/catalog-policy";
 import { resolveResponsesWebSocketPreference } from "@oh-my-pi/pi-catalog/compat/responses-websocket";
 import type { Effort } from "@oh-my-pi/pi-catalog/effort";
+import type { CodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { minimumSupportedEffort } from "@oh-my-pi/pi-catalog/model-thinking";
 import { $flag, cloneJsonTree, isUnexpectedSocketCloseMessage, logger, structuredCloneJSON } from "@oh-my-pi/pi-utils";
 import * as AIError from "../error";
@@ -106,6 +107,7 @@ import type {
 import { type StandardResponsesWebSocketLease, OpenAIResponsesTransportSessions } from "./openai-responses-session";
 import {
 	applyCommonResponsesSamplingParams,
+	applyResponsesIncludes,
 	applyOpenAIExtraBody,
 	applyOpenAIGatewayRouting,
 	applyResponsesCompatPolicy,
@@ -2043,7 +2045,7 @@ export function buildParams(
 		store: storesResponsesServerSide(model, options),
 		stream_options: model.compat.supportsObfuscationOptOut ? { include_obfuscation: false } : undefined,
 	};
-	if (options?.include?.length) params.include = Array.from(new Set(options.include));
+	applyResponsesIncludes(params, options?.include);
 	maybeAddOpenRouterAnthropicCacheControl(params, model, cacheRetention);
 	const outputToken = resolveOpenAIOutputTokenParam({
 		field: "max_output_tokens",
@@ -2238,7 +2240,7 @@ function minimizedResponsesEffort(
  * @internal Exported for tests.
  */
 export function supportsFreeformApplyPatch(
-	model: Model<"openai-responses" | "azure-openai-responses" | "openai-codex-responses">,
+	model: Model<"openai-responses" | "azure-openai-responses" | CodexResponsesApi>,
 ): boolean {
 	return model.applyPatchToolType === "freeform";
 }
@@ -2248,7 +2250,7 @@ export function supportsFreeformApplyPatch(
  * name-length limit), or undefined when the host takes names unchanged.
  */
 function responsesToolNaming(
-	model: Model<"openai-responses" | "azure-openai-responses" | "openai-codex-responses">,
+	model: Model<"openai-responses" | "azure-openai-responses" | CodexResponsesApi>,
 ): ResponsesToolNaming | undefined {
 	const prefix = model.compat.toolNamePrefix;
 	if (!prefix) return undefined;
@@ -2301,7 +2303,7 @@ export function mapOpenAIResponsesToolChoiceForTools(
 export function convertTools(
 	tools: Tool[],
 	strictMode: boolean,
-	model: Model<"openai-responses" | "azure-openai-responses" | "openai-codex-responses">,
+	model: Model<"openai-responses" | "azure-openai-responses" | CodexResponsesApi>,
 	onQuarantine: (toolName: string, schemaPath: string) => void = (toolName, schemaPath) =>
 		logger.warn(
 			`Tool "${toolName}" omitted from the openai-responses request: its parameter schema is invalid for this provider at ${schemaPath} (an enum/const value cannot match its declared type). Other tools are unaffected.`,

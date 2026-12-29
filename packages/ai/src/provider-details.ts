@@ -1,3 +1,5 @@
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
+import { getOpenAICodexTransportDetails as compatibleDetails } from "./providers/codex-compatible-state";
 import { getOpenAICodexTransportDetails, type OpenAICodexTransportDetails } from "./providers/openai-codex-state";
 import type { Api, Model, Provider, ProviderSessionState } from "./types";
 
@@ -38,13 +40,17 @@ export function getProviderDetails(context: ProviderDetailsContext): ProviderDet
 		fields.push({ label: "Source", value: context.credentialSource });
 	}
 
-	if (context.model.api === "openai-codex-responses") {
-		const codexDetails = getOpenAICodexTransportDetails(context.model as Model<"openai-codex-responses">, {
+	if (isCodexResponsesApi(context.model.api)) {
+		const options = {
 			sessionId: context.sessionId,
 			baseUrl: context.model.baseUrl,
 			preferWebsockets: context.preferWebsockets,
 			providerSessionState: context.providerSessionState,
-		});
+		};
+		const codexDetails =
+			context.model.api === "codex-compatible-responses"
+				? compatibleDetails(context.model as Model<"codex-compatible-responses">, options)
+				: getOpenAICodexTransportDetails(context.model as Model<"openai-codex-responses">, options);
 		fields.push({ label: "Transport", value: formatCodexTransport(codexDetails) });
 		fields.push({ label: "WebSocket", value: formatCodexWebSocket(codexDetails) });
 		fields.push({ label: "Reuse", value: formatCodexReuse(codexDetails, context.sessionId) });

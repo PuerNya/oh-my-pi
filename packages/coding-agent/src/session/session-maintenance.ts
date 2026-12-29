@@ -15,6 +15,7 @@ import {
 import {
 	AGGRESSIVE_SHAKE_CONFIG,
 	AUTO_HANDOFF_THRESHOLD_FOCUS,
+	type CodexTailBudget,
 	CompactionCancelledError,
 	type CompactionDetails,
 	type CompactionPreparation,
@@ -64,11 +65,14 @@ import type {
 	Message,
 	Model,
 	ProviderSessionState,
+	SimpleStreamOptions,
 } from "@oh-my-pi/pi-ai";
 import * as AIError from "@oh-my-pi/pi-ai/error";
 import { providerManagesServerContext } from "@oh-my-pi/pi-ai/provider-session-state";
 import { antigravityCliReplayedDigests } from "@oh-my-pi/pi-ai/providers/antigravity-cli";
 import { transcriptDigest } from "@oh-my-pi/pi-ai/providers/antigravity-cli/reconcile";
+import { countCodexPinnedItems } from "@oh-my-pi/pi-ai/providers/codex-compatible-input";
+import { countCodexTurnItems } from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
 import { replaysNativeResponsesHistory } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import { openAIResponsesReplaysNativeHistory } from "@oh-my-pi/pi-ai/providers/openai-responses-state";
 import { sendsImageInputOnWire } from "@oh-my-pi/pi-ai/providers/vision-guard";
@@ -81,7 +85,7 @@ import {
 	canCacheTurnEndSideTurn,
 } from "@oh-my-pi/pi-catalog/compat/side-turn-cache";
 import { modelsAreEqual, routedModelsAreEqual } from "@oh-my-pi/pi-catalog/models";
-import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
+import { type CatalogPolicyInputs, resolveCodexSessionPolicy } from "@oh-my-pi/pi-catalog/types";
 import { formatNumber, isRecord, logger, prompt, toError, withLoopPhase } from "@oh-my-pi/pi-utils";
 import { createSpotlightClient, forgetSpotlightDenial } from "../spotlight/access";
 import type { SpotlightClient } from "../spotlight/client";
@@ -147,6 +151,7 @@ import {
 	INTERRUPTED_THINKING_MESSAGE_TYPE,
 	isCustomMessageContent,
 	isUserAuthoredMessage,
+	isUserWrittenPrompt,
 	replaceLiveMessages,
 	type CustomMessage,
 } from "./messages";
@@ -193,7 +198,12 @@ import {
 	cfgSnapcompactShape,
 } from "./context-settings";
 import { resolveModelCompactionSettings } from "./model-compaction-threshold";
-import { cfgProvidersOpenaiCodexDaybreak, cfgRetry, cfgTextVerbosity, configuredCacheRetention } from "./settings";
+import {
+	cfgProvidersOpenaiCodexDaybreak,
+	cfgRetry,
+	configuredCacheRetention,
+	configuredTextVerbosity,
+} from "./settings";
 
 export type CompactionCheckResult = Readonly<{
 	continuationScheduled: boolean;
@@ -474,6 +484,7 @@ interface ArmedSpeculation {
 }
 
 type CompactionProjectionArgs = {
+	onProjected?: (messages: AgentMessage[]) => void;
 	summary: string;
 	shortSummary?: string;
 	tokensBefore: number;
@@ -597,8 +608,21 @@ function handoffSummaryFromDocument(
 
 type AutoCompactionOptions = NonNullable<Parameters<SessionMaintenance["runAutoCompaction"]>[2]>;
 
+interface CodexCountPass {
+	budget: CodexTailBudget;
+	before: number;
+	maximum: number;
+	limit: number;
+	notice: boolean;
+	count(messages?: AgentMessage[]): number;
+}
+
 /** Capabilities borrowed from the owning AgentSession. */
 export interface SessionMaintenanceHost {
+	previewCodexControls?(context: Context, model: Model, request: SimpleStreamOptions): Context;
+	codexRotationDue?(model: Model): boolean;
+	/** Returns true when rotation replaced the active history. */
+	prepareCodexRotation?(model: Model, pending: readonly AgentMessage[], signal?: AbortSignal): Promise<boolean>;
 	agent: Agent;
 	sessionManager: SessionManager;
 	settings: Settings;
@@ -875,6 +899,7 @@ export class SessionMaintenance {
 	 * configured `shake` still runs at every step: it is local, and skips itself while there is too little to remove.
 	 */
 	#failedCompactionKey: string | undefined;
+	#failedCodexPass: string | undefined;
 	/** Bumped by whatever makes another pass worthwhile; part of {@link #compactionKey}. */
 	#compactionEpoch = 0;
 	/** Suppress repeated fixed-context notices only within the transcript that received one. */
@@ -950,6 +975,12 @@ export class SessionMaintenance {
 		return this.#host.model();
 	}
 
+	#nextCodexWindow(): CompactionEntry["codexWindow"] {
+		if (this.#model?.api !== "codex-compatible-responses") return undefined;
+		const current = this.#host.sessionManager.getCodexWindow();
+		return { windowNumber: current.windowNumber + 1, contextWindowId: Bun.randomUUIDv7() };
+	}
+
 	/**
 	 * Compaction policy in force for the active model (its `compaction.modelThresholds` entry applied).
 	 * While a retry fallback stands in for a primary that cannot replay the fallback's provider-native
@@ -958,9 +989,19 @@ export class SessionMaintenance {
 	 * everything after it.
 	 */
 	get #compactionSettings(): CompactionSettings {
-		const settings = resolveModelCompactionSettings(this.#host.settings, this.#model);
-		const order = resolveCompactionMethodOrder(settings.methodOrder);
 		const model = this.#model;
+		const settings = resolveModelCompactionSettings(this.#host.settings, model);
+		const order = resolveCompactionMethodOrder(settings.methodOrder);
+		if (resolveCodexSessionPolicy(model)) {
+			return {
+				...settings,
+				methodOrder: order.filter(method => method !== "remote"),
+				idleMethodOrder: resolveCompactionMethodOrder(settings.idleMethodOrder).filter(
+					method => method !== "remote",
+				),
+				remoteEndpoint: undefined,
+			};
+		}
 		if (!model || !order.includes("remote")) return settings;
 		const primary = this.#host.retryFallbackPrimary?.();
 		if (!primary || canReplayRemoteCompactionFrom(model, primary)) return settings;
@@ -3526,6 +3567,32 @@ export class SessionMaintenance {
 		return run.armed;
 	}
 
+	/** Commit a portable rotation boundary and rebuild the live context before the next request. */
+	async commitCodexRotation(
+		summary: string,
+		firstKeptEntryId: string,
+		tokensBefore: number,
+		dialogue?: { user: string; assistant: string },
+		splitTurn?: boolean,
+	): Promise<boolean> {
+		if (this.#host.isDisposed() || !resolveCodexSessionPolicy(this.#model)?.maxRequests) return false;
+		this.cancelSpeculation();
+		const entry = await this.#commitCompactionEntry({
+			summary,
+			shortSummary: undefined,
+			firstKeptEntryId,
+			tokensBefore,
+			details: { kind: "codex-rotation", dialogue, splitTurn },
+			fromExtension: false,
+			preserveData: undefined,
+			method: dialogue ? "soft" : "handoff",
+			codexCompaction: undefined,
+			advisorResetReason: "codex-rotation",
+			detachExtensionEmit: true,
+		});
+		return entry !== undefined;
+	}
+
 	/**
 	 * Append a compaction entry and run the shared post-commit sequence:
 	 * rebuild the display context, swap live agent messages, re-anchor stats,
@@ -3551,6 +3618,7 @@ export class SessionMaintenance {
 		// correction of the entry would rewrite the whole session file.
 		const evalStateContext = this.#host.evalStateContextMessage();
 		const projectionArgs = { ...args, followingMessage: evalStateContext };
+		const codexWindow = this.#nextCodexWindow();
 		const entryId = this.#host.sessionManager.appendCompaction(
 			args.summary,
 			args.shortSummary,
@@ -3563,6 +3631,7 @@ export class SessionMaintenance {
 				method: args.method,
 				idle: args.idle,
 				providerReplayThroughEntryId: args.providerReplayThroughEntryId,
+				codexWindow,
 				tokensAfter:
 					isRecord(args.details) && args.details.kind === "experimental-context-rollover"
 						? this.#projectExperimentalContextRolloverTokens(projectionArgs)
@@ -3781,6 +3850,7 @@ export class SessionMaintenance {
 
 	/** Forget that context could not get under the ceiling, so automatic compaction runs again. */
 	clearCompactionFailure(): void {
+		this.#failedCodexPass = undefined;
 		this.#failedCompactionKey = undefined;
 		this.#compactionEpoch++;
 	}
@@ -3801,6 +3871,8 @@ export class SessionMaintenance {
 		const storedBefore = this.#estimateStoredContextTokens();
 		const result = await this.runAutoCompaction("threshold", false, options);
 		if (!result.automaticContinuationBlocked) return result;
+		// An item budget can fail even when there is ample token headroom.
+		if (options.codexCount && options.codexCount.count() > options.codexCount.maximum) return result;
 		// A model, session or branch that replaced the one this pass measured gets a pass of its own.
 		if (this.#compactionKey() !== key) return { ...result, automaticContinuationBlocked: false };
 		const contextWindow = this.#model?.contextWindow ?? 0;
@@ -3951,6 +4023,98 @@ export class SessionMaintenance {
 		};
 	}
 
+	codexItemCounter(model: Model, pending?: AgentMessage[]): CodexCountPass["count"] {
+		const { systemPrompt, tools, thinkingLevel, disableReasoning } = this.#host.agent.state;
+		const pinned = countCodexPinnedItems(model, systemPrompt, tools.length);
+		const queued = pending?.length ? convertToLlm(pending, model) : undefined;
+		return (messages = this.#host.messages()) => {
+			const request = {
+				reasoning: thinkingLevel,
+				disableReasoning,
+				forceReasoningOff: this.#host.conversationReasoningPolicy(model).forceReasoningOff,
+				sessionId: this.#host.sessionId(),
+				providerSessionState: this.#host.providerSessionState,
+			};
+			const converted = convertToLlm(messages, model);
+			const context = { messages: queued ? converted.concat(queued) : converted, tools };
+			const projected = this.#host.previewCodexControls?.(context, model, request) ?? context;
+			return pinned + countCodexTurnItems(model, projected.messages, request);
+		};
+	}
+
+	#codexCountPass(model: Model, history: AgentMessage[], pending?: AgentMessage[]): CodexCountPass | undefined {
+		const policy = resolveCodexSessionPolicy(model);
+		if (!policy?.maxMessages) return undefined;
+		const count = this.codexItemCounter(model, pending);
+		const before = count(history);
+		if (before <= policy.maxMessages) return undefined;
+		const maximum = Math.floor(policy.maxMessages * policy.maxRetainedRatio);
+		// One item for the replacement summary; pending input cannot be summarized.
+		const overhead = count([]) + 1;
+		return {
+			budget: {
+				target: Math.max(0, Math.floor(policy.maxMessages * policy.compactionTargetRatio) - overhead),
+				maximum: Math.max(0, maximum - overhead),
+				convertToLlm: messages => convertToLlm(messages, model),
+				isUserAuthored: isUserWrittenPrompt,
+			},
+			before,
+			maximum,
+			limit: policy.maxMessages,
+			notice: policy.compactionNotice,
+			count,
+		};
+	}
+
+	async #compactCodexCount(
+		pass: CodexCountPass,
+		triggerContextTokens: number,
+		phase: "pre_turn" | "mid_turn",
+		pending?: AgentMessage[],
+	): Promise<CompactionCheckResult> {
+		// A failed item pass must not block token-based maintenance, or vice versa.
+		const key = JSON.stringify([
+			this.#compactionKey(),
+			this.#host.promptGeneration(),
+			pass.limit,
+			pass.maximum,
+			pass.budget.target,
+			pass.budget.maximum,
+		]);
+		const repeated = this.#failedCodexPass === key;
+		const shakeOnly = repeated && phase === "mid_turn";
+		if (shakeOnly && !resolveCompactionMethodOrder(this.#compactionSettings.methodOrder).includes("shake")) {
+			return COMPACTION_CHECK_BLOCK_AUTOMATIC_CONTINUATION;
+		}
+		// Token-only speculation may have kept the entire over-limit tail.
+		this.cancelSpeculation();
+		const result = await this.#runThresholdPass({
+			codexCount: pass,
+			...(shakeOnly && { methodsOverride: ["shake"] }),
+			triggerContextTokens,
+			pendingContextTokens: pending && this.#tokenizer.countMessages(pending, { excludeEncryptedReasoning: true }),
+			phase,
+			detachPostCommit: phase === "mid_turn",
+			suppressContinuation: true,
+		});
+		const after = pass.count();
+		if (!result.vetoedByHook && (result.automaticContinuationBlocked || result.historyRewritten)) {
+			this.#failedCodexPass = after > pass.limit ? key : undefined;
+		}
+		if (after > pass.limit) {
+			if (repeated) return { ...result, automaticContinuationBlocked: true };
+			this.#host.emitNotice(
+				"error",
+				`Compaction left ${after} input items (maxMessages: ${pass.limit}). Reduce the input or raise the limit.`,
+				"compaction",
+			);
+			return { ...result, automaticContinuationBlocked: true };
+		}
+		if (pass.notice) this.#host.emitNotice("info", `Compacted input: ${pass.before} → ${after} items.`, "compaction");
+		if (after > pass.maximum) return { ...result, automaticContinuationBlocked: true };
+		return result;
+	}
+
 	/**
 	 * Context maintenance before a new turn goes out: the cold-resume or model-switch pass a user turn owes, then
 	 * the threshold pass sized with the turn's pending `messages`. The caller sends the turn itself, so no pass
@@ -3964,12 +4128,24 @@ export class SessionMaintenance {
 		const cold = options?.isUserTurn ? this.#takeColdCompactionState(model) : undefined;
 		if (!model) return;
 		const contextWindow = model.contextWindow ?? 0;
-		if (contextWindow <= 0) return;
 		const compactionSettings = this.#compactionSettings;
+		const policy = resolveCodexSessionPolicy(model);
+		const rotated =
+			policy?.maxRequests && this.#host.codexRotationDue?.(model) === true
+				? await this.#host.prepareCodexRotation?.(model, messages)
+				: false;
+		if (contextWindow <= 0 && !policy?.maxMessages) return;
 
-		if (cold) await this.#runColdResumePass(model, contextWindow, cold, options?.followupQuery);
+		if (!rotated && cold) await this.#runColdResumePass(model, contextWindow, cold, options?.followupQuery);
 
 		const contextTokens = this.#estimatePrePromptContextTokens(messages, contextWindow);
+		if (compactionSettings.enabled && policy?.maxMessages) {
+			const pass = this.#codexCountPass(model, this.#host.messages(), messages);
+			if (pass) {
+				await this.#compactCodexCount(pass, contextTokens, "pre_turn", messages);
+				return;
+			}
+		}
 		if (!shouldCompact(contextTokens, contextWindow, compactionSettings)) {
 			this.maybeStartSpeculativeCompaction(contextTokens, contextWindow);
 			return;
@@ -4089,16 +4265,6 @@ export class SessionMaintenance {
 		return true;
 	}
 
-	/**
-	 * Query text of the user submission the loop delivers after this turn ({@link queuedSubmissionQuery}): the
-	 * queued steering, or at a stop boundary the follow-ups when no steering waits.
-	 */
-	#queuedSubmissionQuery(context: AgentTurnEndContext | undefined): string | undefined {
-		const agent = this.#host.agent;
-		const steering = agent.peekSteeringQueue();
-		return queuedSubmissionQuery(steering.length > 0 || context?.willContinue ? steering : agent.peekFollowUpQueue());
-	}
-
 	#replaceActiveMessages(activeMessages: AgentMessage[]): void {
 		const compactedMessages = this.#host.agent.state.messages;
 		if (compactedMessages === activeMessages) return;
@@ -4137,20 +4303,35 @@ export class SessionMaintenance {
 		}
 		// A user submission queued behind this turn goes out next, from a stop boundary too, so it gets what a typed
 		// prompt gets before its request: the pass its composer chip previews, then the threshold check.
-		const submission = this.#queuedSubmissionQuery(context);
+		const steering = this.#host.agent.peekSteeringQueue();
+		const queued = steering.length > 0 || context?.willContinue ? steering : this.#host.agent.peekFollowUpQueue();
+		const submission = queuedSubmissionQuery(queued);
 		if ((!context?.willContinue && submission === undefined) || signal?.aborted) return;
 
 		const model = this.#model;
 		const contextWindow = model?.contextWindow ?? 0;
-		if (contextWindow <= 0) return;
+		const policy = resolveCodexSessionPolicy(model);
+		let rotated = false;
+		let persisted = false;
+		if (model && policy?.maxRequests && this.#host.codexRotationDue?.(model) === true) {
+			if (!(await this.#host.persistTurnMessagesForMidRunCompaction(context))) return;
+			if (signal?.aborted || this.#host.isDisposed()) return;
+			persisted = true;
+			rotated = (await this.#host.prepareCodexRotation?.(model, queued, signal)) === true;
+			if (rotated) this.#replaceActiveMessages(activeMessages);
+			if (signal?.aborted || this.#host.isDisposed()) return;
+		}
+		if (contextWindow <= 0 && !policy?.maxMessages) return;
 		let coldPassRan = false;
 		if (submission !== undefined && model) {
 			const cold = this.#takeColdCompactionState(model);
-			coldPassRan = await this.#runColdResumePass(model, contextWindow, cold, submission, {
-				activeMessages,
-				context,
-				signal,
-			});
+			if (!rotated) {
+				coldPassRan = await this.#runColdResumePass(model, contextWindow, cold, submission, {
+					activeMessages,
+					context,
+					signal,
+				});
+			}
 			if (signal?.aborted) return;
 		}
 		const compactionSettings = this.#compactionSettings;
@@ -4185,6 +4366,21 @@ export class SessionMaintenance {
 			return;
 		}
 
+		if (model && policy?.maxMessages) {
+			const pending = queued.length ? [...queued] : undefined;
+			const pass = this.#codexCountPass(model, activeMessages, pending);
+			if (pass) {
+				if (!persisted && !coldPassRan && !(await this.#host.persistTurnMessagesForMidRunCompaction(context)))
+					return;
+				if (signal?.aborted || this.#host.isDisposed()) return;
+				const tokens = this.#estimateStoredContextTokens(pending, this.#tokenizer, activeMessages);
+				await this.#compactCodexCount(pass, tokens, "mid_turn", pending);
+				if (signal?.aborted || this.#host.isDisposed()) return;
+				this.#replaceActiveMessages(activeMessages);
+				return;
+			}
+		}
+		coldPassRan ||= rotated;
 		const lastAssistantIndex = activeMessages.findLastIndex(message => message.role === "assistant");
 		const lastAssistant = activeMessages[lastAssistantIndex];
 		if (
@@ -4197,7 +4393,7 @@ export class SessionMaintenance {
 
 		// Decide from the live agent context before waiting for the asynchronous
 		// session journal. Ordinary turns and grace-band deferrals do not await
-		// persistence; rewrites and dead-end cut-point rechecks do. Awaiting it on every tool turn lets
+		// persistence; rewrites do. Awaiting it on every tool turn lets
 		// a slow message_end listener leave the TUI "generating" with no provider
 		// request or tool running.
 		let serverTokens: number | undefined;
@@ -4258,7 +4454,7 @@ export class SessionMaintenance {
 			return;
 		}
 
-		if (!(await this.#host.persistTurnMessagesForMidRunCompaction(context))) return;
+		if (!persisted && !(await this.#host.persistTurnMessagesForMidRunCompaction(context))) return;
 
 		// Promote to a larger-context sibling before compacting, mirroring the
 		// pre-prompt (runPrePromptCompactionIfNeeded) and post-turn threshold
@@ -4894,6 +5090,31 @@ export class SessionMaintenance {
 						storedContextTokens ?? 0,
 					);
 		const thresholdTokens = resolveThresholdTokens(contextWindow, compactionSettings);
+		if (model && resolveCodexSessionPolicy(model)?.maxMessages) {
+			let pass = this.#codexCountPass(model, this.#host.messages());
+			if (pass && this.#host.codexRotationDue?.(model) && (await this.#host.prepareCodexRotation?.(model, []))) {
+				pass = this.#codexCountPass(model, this.#host.messages());
+				if (!pass) return { ...COMPACTION_CHECK_NONE, historyRewritten: true };
+			}
+			if (pass) {
+				const result = await this.#compactCodexCount(pass, postMaintenanceContextTokens, "pre_turn");
+				if (
+					!autoContinue ||
+					!compactionSettings.autoContinue ||
+					!result.historyRewritten ||
+					result.automaticContinuationBlocked
+				) {
+					return result;
+				}
+				const continuationScheduled = this.#host.scheduleCompactionContinuation({
+					generation,
+					autoContinue,
+					terminalTextAnswer: isTerminalTextAssistantAnswer(assistantMessage),
+					suppressContinuation: false,
+				});
+				return { ...result, continuationScheduled };
+			}
+		}
 		const shouldThresholdCompact = shouldCompact(contextTokens, contextWindow, compactionSettings);
 		logger.debug("Auto-compaction threshold decision", {
 			phase: "post-agent-end",
@@ -5235,7 +5456,11 @@ export class SessionMaintenance {
 			}),
 			providerSessionState: this.#host.providerSessionState,
 			preferWebsockets: this.#host.preferWebsockets(candidate),
-			textVerbosity: this.#host.conversationTextVerbosity?.(candidate) ?? cfgTextVerbosity.get(this.#host.settings),
+			textVerbosity:
+				this.#host.conversationTextVerbosity?.(candidate) ??
+				(candidate.api === "codex-compatible-responses" && this.#host.conversationTextVerbosity
+					? undefined
+					: configuredTextVerbosity(this.#host.settings, candidate.api)),
 			codexAccessPrograms: cfgProvidersOpenaiCodexDaybreak.get(this.#host.settings),
 		};
 	}
@@ -5687,8 +5912,9 @@ export class SessionMaintenance {
 					blocks,
 				},
 			);
-			const following = args.followingMessage ? [args.followingMessage] : [];
-			return nonMessageTokens + this.#countProjectedMessages([summaryMessage, ...following]);
+			const messages = args.followingMessage ? [summaryMessage, args.followingMessage] : [summaryMessage];
+			args.onProjected?.(messages);
+			return nonMessageTokens + this.#countProjectedMessages(messages);
 		}
 		const pending: CompactionEntry = {
 			type: "compaction",
@@ -5715,6 +5941,7 @@ export class SessionMaintenance {
 			});
 		}
 		const rebuilt = buildSessionContext(projected, undefined, undefined, this.#contextBuildOptions);
+		args.onProjected?.(rebuilt.messages);
 		return nonMessageTokens + this.#countProjectedMessages(rebuilt.messages, projected);
 	}
 
@@ -6400,6 +6627,7 @@ export class SessionMaintenance {
 		// archive's text reads; an unknown window cannot show that.
 		if ((rebuilt.frames.length === 0 || readsText) && (band === undefined || tokensAfter > band)) return undefined;
 
+		const codexWindow = this.#nextCodexWindow();
 		const rebuiltEntryId = this.#host.sessionManager.appendCompaction(
 			result.summary,
 			result.shortSummary,
@@ -6410,6 +6638,7 @@ export class SessionMaintenance {
 				preserveData: result.preserveData,
 				method: "snapcompact",
 				idle: staleEntry.idle,
+				codexWindow,
 				tokensAfter,
 			},
 		);
@@ -7003,6 +7232,7 @@ export class SessionMaintenance {
 		options: {
 			autoContinue?: boolean;
 			triggerContextTokens?: number;
+			codexCount?: CodexCountPass;
 			/** Tokens from pending messages included in triggerContextTokens but absent from the prepared history. */
 			pendingContextTokens?: number;
 			/** Stored context before pending messages, measured before preparation rewrites its representation. */
@@ -7058,10 +7288,10 @@ export class SessionMaintenance {
 			// A competing threshold pass would invalidate the background handoff's snapshot.
 			if (this.isBackgroundCompacting) return COMPACTION_CHECK_NONE;
 
-			const deadEnd = this.#thresholdFixedContextDeadEnd();
+			const deadEnd = options.codexCount ? undefined : this.#thresholdFixedContextDeadEnd();
 			if (deadEnd) return deadEnd;
 		}
-		if (this.#usesExperimentalContextManagement()) {
+		if (!options.codexCount && this.#usesExperimentalContextManagement()) {
 			return await this.#runExperimentalContextRollover(reason, willRetry, options);
 		}
 		// The explicit request is valid only on the notes-backed rollover path.
@@ -7113,6 +7343,7 @@ export class SessionMaintenance {
 				options.fallbackFromMethod,
 				laterUsable,
 				held,
+				options.codexCount,
 			);
 		/** Commits the held result once the order ran out, unless the branch it belongs to is gone. */
 		const commitHeldSmolscan = async (): Promise<CompactionCheckResult | undefined> => {
@@ -7252,6 +7483,7 @@ export class SessionMaintenance {
 				options.followupQuery,
 				options.idleTrigger,
 				options.fallbackFromMethod,
+				options.codexCount,
 			);
 			if (!("tokensFreed" in outcome)) return outcome;
 			return await tryNextMethod(outcome.tokensFreed);
@@ -7441,7 +7673,29 @@ export class SessionMaintenance {
 			const pathEntries = this.#host.sessionManager.getModelBranch();
 
 			let pathEntriesForCompaction = pathEntries;
-			let preparation = prepareCompaction(pathEntriesForCompaction, effectiveSettings, this.#model, this.#tokenizer);
+			const countPass = options.codexCount;
+			let preparation = prepareCompaction(
+				pathEntriesForCompaction,
+				effectiveSettings,
+				this.#model,
+				this.#tokenizer,
+				countPass?.budget,
+			);
+			if (!preparation && countPass) {
+				// Token-only elision cannot open a missing item boundary.
+				await emitAuto(
+					{
+						type: "auto_compaction_end",
+						action,
+						result: undefined,
+						aborted: false,
+						willRetry: false,
+						skipped: true,
+					},
+					options.detachPostCommit === true,
+				);
+				return await tryNextMethod();
+			}
 			if (!preparation) {
 				// prepareCompaction found nothing to summarize because the kept region
 				// is a single oversized recent turn — findCutPoint never cuts inside a
@@ -8131,6 +8385,9 @@ export class SessionMaintenance {
 				providerReplayThroughEntryId = compactResult.providerReplayThroughEntryId;
 			}
 
+			if (countPass && preparation.isSplitTurn && firstKeptEntryId === preparation.firstKeptEntryId) {
+				details = { ...(isRecord(details) ? details : {}), codexSplitTurn: true };
+			}
 			const liveTriggerTokensBefore =
 				options.triggerContextTokens !== undefined
 					? Math.max(0, options.triggerContextTokens - (options.pendingContextTokens ?? 0))
@@ -8138,7 +8395,14 @@ export class SessionMaintenance {
 			const branchTokensBefore = this.#projectCurrentBranchContextTokens(pathEntriesForCompaction);
 			const effectiveTokensBefore = Math.max(tokensBefore, liveTriggerTokensBefore ?? 0);
 			const candidateTokensBefore = Math.max(effectiveTokensBefore, branchTokensBefore);
+			let projectedItems = 0;
 			const projectedAfter = this.#projectCompactedContextTokens({
+				onProjected: countPass
+					? messages => {
+							projectedItems = countPass.count(messages);
+						}
+					: undefined,
+				followingMessage: countPass ? this.#host.evalStateContextMessage() : undefined,
 				summary,
 				shortSummary,
 				firstKeptEntryId,
@@ -8149,7 +8413,31 @@ export class SessionMaintenance {
 				providerReplayThroughEntryId,
 			});
 			if (
+				countPass &&
+				(projectedItems > countPass.limit || (projectedItems > countPass.maximum && laterMethodUsable(methodIndex)))
+			) {
+				await emitAuto(
+					{
+						type: "auto_compaction_end",
+						action,
+						result: undefined,
+						aborted: false,
+						willRetry: false,
+						skipped: true,
+						errorMessage: `Compaction would retain ${projectedItems} input items (target ceiling: ${countPass.maximum}).`,
+					},
+					options.detachPostCommit === true,
+				);
+				return await tryNextMethod();
+			}
+			if (
 				compactionPrep.kind !== "fromHook" &&
+				(!countPass ||
+					shouldCompact(
+						projectedAfter + (options.pendingContextTokens ?? 0),
+						this.#model.contextWindow ?? 0,
+						compactionSettings,
+					)) &&
 				!this.#compactionReducesContext(
 					preparation,
 					pathEntriesForCompaction,
@@ -8198,7 +8486,7 @@ export class SessionMaintenance {
 				tokensBefore = liveTriggerTokensBefore;
 			}
 
-			return await this.#commitAutoCompactionResult({
+			const committed = await this.#commitAutoCompactionResult({
 				summary,
 				shortSummary,
 				firstKeptEntryId,
@@ -8226,6 +8514,16 @@ export class SessionMaintenance {
 					compactionCommitted = true;
 				},
 			});
+			if (
+				countPass &&
+				!autoCompactionSignal.aborted &&
+				laterMethodUsable(methodIndex) &&
+				countPass.count() > countPass.maximum
+			) {
+				const next = await tryNextMethod();
+				return { ...next, historyRewritten: true };
+			}
+			return committed;
 		} catch (error) {
 			if (autoCompactionSignal.aborted) {
 				await emitAuto(
@@ -8573,6 +8871,7 @@ export class SessionMaintenance {
 		laterUsable = false,
 		/** A result handed back earlier in this pass, to commit now. */
 		held?: CompactionResult,
+		countPass?: CodexCountPass,
 	): Promise<CompactionCheckResult | "fallback" | { held: CompactionResult }> {
 		const action = "smolscan";
 		const emitAuto = this.#autoCompactionEmitter(action, idleTrigger);
@@ -8607,9 +8906,16 @@ export class SessionMaintenance {
 				return "fallback";
 			}
 			// A summarizer cannot follow a fresh compaction entry, so later methods get the original history.
-			if (laterUsable && reason !== "idle") {
+			if (countPass || (laterUsable && reason !== "idle")) {
 				const settings = this.#compactionSettings;
+				let projectedItems = 0;
 				const projected = this.#projectCompactedContextTokens({
+					onProjected: countPass
+						? messages => {
+								projectedItems = countPass.count(messages);
+							}
+						: undefined,
+					followingMessage: countPass ? this.#host.evalStateContextMessage() : undefined,
 					summary: result.summary,
 					shortSummary: result.shortSummary,
 					firstKeptEntryId: result.firstKeptEntryId,
@@ -8624,7 +8930,8 @@ export class SessionMaintenance {
 							projected + this.#archiveTextPendingTokens(pendingContextTokens),
 							settings,
 						);
-				if (tooLarge) {
+				const overLimit = countPass && projectedItems > countPass.limit;
+				if (overLimit || (laterUsable && (tooLarge || (countPass && projectedItems > countPass.maximum)))) {
 					await emitAuto(
 						{
 							type: "auto_compaction_end",
@@ -8637,7 +8944,7 @@ export class SessionMaintenance {
 						},
 						detachPostCommit,
 					);
-					return { held: result };
+					return overLimit ? "fallback" : { held: result };
 				}
 			}
 			return await this.#commitAutoCompactionResult({
@@ -8706,6 +9013,7 @@ export class SessionMaintenance {
 		followupQuery?: string,
 		idleTrigger?: IdleCompactionTrigger,
 		fallbackFromMethod?: CompactionMethod,
+		countPass?: CodexCountPass,
 	): Promise<CompactionCheckResult | { tokensFreed: number }> {
 		this.#autoCompactionAbortController?.abort();
 		const controller = new AbortController();
@@ -8788,6 +9096,7 @@ export class SessionMaintenance {
 					stillOverThreshold = shouldCompact(postShakeTokens, contextWindow, compactionSettings);
 				}
 			}
+			if (countPass && countPass.count() > countPass.maximum) stillOverThreshold = true;
 			const spotlightFailed = action === "spotlight" && result.usedSpotlight === false;
 			const spotlightUnavailable = spotlightFailed && !this.#isSpotlightAvailable();
 			const shouldFallBack =

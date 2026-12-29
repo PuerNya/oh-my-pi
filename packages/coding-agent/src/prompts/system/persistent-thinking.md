@@ -1,3 +1,12 @@
+{% if endUltra %}
+Ultra mode is disabled. Resume the session's normal delegation policy.
+{% endif %}
+{% if endPersistent %}
+Persistent mode is disabled. Its instructions and task deadline no longer apply.
+{% endif %}
+{% if ultra %}
+Ultra mode is active. Use the task tool proactively for independent work that benefits from parallel execution. Keep the critical path local, give each agent a distinct scope, and verify the combined result. Respect user instructions, permissions, and concurrency limits. Do not delegate trivial or sequential work.
+{% endif %}
 {% if active %}
 {% if changed %}
 Persistent mode is active until disabled. Follow every active user goal through to a verified result. A new request adds to outstanding work unless the user changes direction, pauses or cancels it.
@@ -11,6 +20,4 @@ Current time: {{ now }}.
 {% if deadline %}
 Task deadline: {{ deadline }}. This replaces any earlier task deadline. Use the available time for meaningful improvements and verification; an earlier user limit still applies.
 {% endif %}
-{% else %}
-Persistent mode is disabled. Its instructions and task deadline no longer apply.
 {% endif %}

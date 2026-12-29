@@ -22,6 +22,7 @@ import type {
 } from "@oh-my-pi/pi-ai";
 import type { postmortem } from "@oh-my-pi/pi-utils";
 import type { AdvisorConfig } from "../advisor/advisor-config-types";
+import type { InitialMessageResult } from "../cli/initial-message";
 import type { AsyncJob, AsyncJobDeliveryState, AsyncJobManager, AsyncJobManagerApi } from "../async";
 import type { EffectiveExtensionRoots } from "../capability/types";
 import type { AgentDefinition } from "../task/types";
@@ -572,6 +573,7 @@ export interface AgentSessionConfig {
 
 /** Options for AgentSession.prompt(). */
 export interface PromptOptions {
+	codexInput?: InitialMessageResult["codexInput"];
 	/** The submitted document. The string input is only its routing projection. */
 	richText?: readonly RichTextPart[];
 	/** Original submission time when the host has already displayed the prompt. */

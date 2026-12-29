@@ -2,10 +2,12 @@ import { asGlobalFetch } from "./helpers/fetch-mock";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from "bun:test";
 import { Agent, type AgentMessage } from "@oh-my-pi/pi-agent-core";
 import * as compactionModule from "@oh-my-pi/pi-agent-core/compaction";
+import * as smolscan from "@oh-my-pi/pi-coding-agent/session/compaction/smolscan";
 import type { AssistantMessage, Context, Model, ToolResultMessage, UserMessage } from "@oh-my-pi/pi-ai";
 import * as AIError from "@oh-my-pi/pi-ai/error";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
+import { cfgModelRoles } from "@oh-my-pi/pi-coding-agent/config/model-settings";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import {
@@ -24,6 +26,7 @@ import * as snapcompactModule from "@oh-my-pi/snapcompact";
 import {
 	cfgCompaction,
 	cfgCompactionAsyncEnabled,
+	cfgCompactionEnabled,
 	cfgCompactionKeepRecentTokens,
 	cfgCompactionMethodOrder,
 	cfgCompactionRemoteEndpoint,
@@ -99,6 +102,10 @@ describe("async speculative compaction", () => {
 			| "obfuscatePreparationForProvider"
 			| "convertToLlmForSideRequest"
 			| "persistTurnMessagesForMidRunCompaction"
+			| "codexRotationDue"
+			| "prepareCodexRotation"
+			| "shake"
+			| "emitNotice"
 			| "generateHandoffDocument"
 			| "extensionRunner"
 		>
@@ -132,6 +139,7 @@ describe("async speculative compaction", () => {
 			},
 			providerSessionState: new Map(),
 			model: () => model,
+			conversationReasoningPolicy: () => ({ forceReasoningOff: false, omitDemotedReasoning: false }),
 			promptGeneration: () => 0,
 			hasExperimentalContextRolloverTools: () => recoveryTools,
 			queueExperimentalContextNotesReminder: () => events.push("notes-reminder"),
@@ -586,6 +594,165 @@ describe("async speculative compaction", () => {
 		sessionManager.appendMessage(last);
 		return last;
 	}
+
+	describe("Codex session item limits", () => {
+		beforeEach(() => {
+			model = {
+				...defaultModel,
+				api: "codex-compatible-responses",
+				maxMessages: 5,
+				maxRetainedRatio: 1,
+				compactionNotice: true,
+				remoteCompaction: { enabled: true },
+			};
+			appendShortConversation(assistantMessage("answer", model));
+		});
+
+		it("includes pending input and advances past token-only shake, stopping at equality", async () => {
+			const shake = vi.fn<SessionMaintenanceHost["shake"]>(async mode => ({
+				mode,
+				toolResultsDropped: 0,
+				blocksDropped: 1,
+				tokensFreed: 100,
+			}));
+			const emitNotice = vi.fn<SessionMaintenanceHost["emitNotice"]>();
+			maintenance = createMaintenance({ methodOrder: ["remote", "shake", "soft"], shake, emitNotice });
+			cfgCompactionKeepRecentTokens.override(maintenanceSettings, 20_000);
+			cfgCompactionRemoteEndpoint.override(maintenanceSettings, "https://gateway.invalid/compact");
+			agent.replaceMessages(sessionManager.buildSessionContext().messages);
+			const summarize = stubCompact();
+			await maintenance.runPrePromptCompactionIfNeeded([]);
+			expect(shake).not.toHaveBeenCalled();
+			const pending = [userMessage("pending")];
+			await maintenance.runPrePromptCompactionIfNeeded(pending);
+			await maintenance.runPrePromptCompactionIfNeeded(pending);
+			expect(shake).toHaveBeenCalledTimes(1);
+			expect(summarize).toHaveBeenCalledTimes(1);
+			expect(lastCompaction()?.method).toBe("soft");
+			expect(emitNotice).toHaveBeenCalledWith("info", "Compacted input: 6 → 5 items.", "compaction");
+			expect(agent.state.messages.map(m => m.role)).toEqual(["compactionSummary", "user", "assistant"]);
+		});
+
+		it.each([true, false])(
+			"rejects an over-limit smolscan before changing history (soft available: %s)",
+			async soft => {
+				maintenance = createMaintenance({ methodOrder: soft ? ["smolscan", "soft"] : ["smolscan"] });
+				agent.replaceMessages(sessionManager.buildSessionContext().messages);
+				const original = [...agent.state.messages];
+				vi.spyOn(modelRegistry, "getAvailable").mockReturnValue([defaultModel]);
+				cfgModelRoles.override(maintenanceSettings, { smol: `${defaultModel.provider}/${defaultModel.id}` });
+				const scan = vi.spyOn(smolscan, "runSmolscanCompaction").mockResolvedValue({
+					summary: "keeps too much history",
+					firstKeptEntryId: sessionManager.getModelBranch()[0].id,
+					tokensBefore: 1000,
+				});
+				const summarize = stubCompact();
+				await maintenance.runPrePromptCompactionIfNeeded([userMessage("pending")]);
+				expect(scan).toHaveBeenCalledTimes(1);
+				expect(summarize).toHaveBeenCalledTimes(soft ? 1 : 0);
+				expect(compactions().map(entry => entry.method)).toEqual(soft ? ["soft"] : []);
+				if (!soft) expect(agent.state.messages).toEqual(original);
+			},
+		);
+
+		it("reports an impossible item cap once without rewriting the live request", async () => {
+			model = { ...model, maxMessages: 1 };
+			sessionManager = SessionManager.inMemory();
+			const emitNotice = vi.fn<SessionMaintenanceHost["emitNotice"]>();
+			maintenance = createMaintenance({ emitNotice });
+			const summarize = stubCompact();
+			await maintenance.runPrePromptCompactionIfNeeded([userMessage("pending")]);
+			expect(summarize).not.toHaveBeenCalled();
+			expect(emitNotice).toHaveBeenCalledTimes(1);
+			expect(emitNotice).toHaveBeenCalledWith("error", expect.stringContaining("maxMessages: 1"), "compaction");
+			expect(compactions()).toHaveLength(0);
+		});
+
+		it("leaves an over-limit pending prompt alone with automatic compaction disabled", async () => {
+			maintenance = createMaintenance();
+			cfgCompactionEnabled.override(maintenanceSettings, false);
+			agent.replaceMessages(sessionManager.buildSessionContext().messages);
+			const summarize = stubCompact();
+			await maintenance.runPrePromptCompactionIfNeeded([userMessage("pending")]);
+			expect(summarize).not.toHaveBeenCalled();
+			expect(compactions()).toHaveLength(0);
+		});
+
+		it("checks the count after an unsuccessful mid-run rotation, after journaling the boundary", async () => {
+			model = { ...model, maxRequests: 1, maxMessages: 4 };
+			const steps: string[] = [];
+			maintenance = createMaintenance({
+				codexRotationDue: () => true,
+				persistTurnMessagesForMidRunCompaction: async () => {
+					steps.push("persist");
+					return true;
+				},
+				prepareCodexRotation: async () => {
+					steps.push("rotate");
+					return false;
+				},
+			});
+			agent.replaceMessages(sessionManager.buildSessionContext().messages);
+			const live = agent.state.messages;
+			stubCompact(() => {
+				steps.push("compact");
+				return {};
+			});
+			await maintenance.maintainContextMidRun(live, undefined, {
+				message: live[live.length - 1],
+				toolResults: [],
+				willContinue: true,
+			});
+			expect(steps).toEqual(["persist", "rotate", "compact"]);
+			expect(live.map(m => m.role)).toEqual(["compactionSummary", "user", "assistant"]);
+		});
+
+		it("rechecks the restored history after rotation instead of summarizing the old input twice", async () => {
+			model = { ...model, maxRequests: 1 };
+			const branch = sessionManager.getModelBranch();
+			const kept = branch[branch.length - 2];
+			maintenance = createMaintenance({
+				codexRotationDue: () => true,
+				prepareCodexRotation: async () => maintenance.commitCodexRotation("handoff", kept.id, 100),
+			});
+			agent.replaceMessages(sessionManager.buildSessionContext().messages);
+			const summarize = stubCompact();
+			await maintenance.runPrePromptCompactionIfNeeded([userMessage("pending")]);
+			expect(summarize).not.toHaveBeenCalled();
+			expect(lastCompaction()?.details).toMatchObject({ kind: "codex-rotation" });
+			expect(agent.state.messages.map(m => m.role)).toEqual(["compactionSummary", "user", "assistant"]);
+		});
+
+		it("suppresses repeated failed item summaries mid-turn and retries at the turn boundary", async () => {
+			model = { ...model, maxMessages: 4 };
+			const reply = appendShortConversation(assistantMessage("answer", model));
+			maintenance = createMaintenance({ persistTurnMessagesForMidRunCompaction: async () => true });
+			agent.replaceMessages(sessionManager.buildSessionContext().messages);
+			const summarize = stubCompact(call =>
+				call === 1 ? { firstKeptEntryId: sessionManager.getModelBranch()[0].id } : {},
+			);
+			const context = { message: reply, toolResults: [], willContinue: true };
+			await maintenance.maintainContextMidRun(agent.state.messages, undefined, context);
+			await maintenance.maintainContextMidRun(agent.state.messages, undefined, context);
+			expect(summarize).toHaveBeenCalledTimes(1);
+			expect(compactions()).toHaveLength(0);
+			await maintenance.checkCompaction(reply);
+			expect(summarize).toHaveBeenCalledTimes(2);
+			expect(lastCompaction()?.method).toBe("soft");
+		});
+
+		it("applies a count-only post-turn cut without a token threshold crossing", async () => {
+			model = { ...model, maxMessages: 4 };
+			const reply = appendShortConversation(assistantMessage("answer", model));
+			maintenance = createMaintenance();
+			agent.replaceMessages(sessionManager.buildSessionContext().messages);
+			const summarize = stubCompact();
+			await maintenance.checkCompaction(reply);
+			await maintenance.checkCompaction(reply);
+			expect(summarize).toHaveBeenCalledTimes(1);
+			expect(compactions()).toHaveLength(1);
+		});
+	});
 
 	it("neither speculates nor compacts again once compaction could not get under the ceiling", async () => {
 		const boundary = assistantMessage("tool boundary", model);

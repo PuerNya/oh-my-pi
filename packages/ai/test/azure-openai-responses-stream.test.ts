@@ -241,7 +241,11 @@ describe("azure openai responses streaming", () => {
 			supportedModel,
 			{
 				toolChoice: { type: "function", name: "computer" },
-				include: ["computer_call_output.output.image_url", "reasoning.encrypted_content"],
+				include: [
+					"computer_call_output.output.image_url",
+					"reasoning.encrypted_content",
+					"output.encrypted_content",
+				],
 			},
 		);
 		expect(payload.tools).toEqual([{ type: "computer" }]);

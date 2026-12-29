@@ -41,7 +41,7 @@ import { getBundledAgent } from "../task/agents";
 import { isCompletionProbeEnabled } from "../task/completion-probe";
 import { type ExecutorOptions, runSubagentFollowUpTurn, runSubprocess } from "../task/executor";
 import { AgentOutputManager } from "../task/output-manager";
-import { spawnRootSessionId } from "../task/root-session";
+import { codexSpawnParent, spawnRootSessionId } from "../task/root-session";
 import { type AgentDefinition } from "../task/types";
 import { type AgentProgress, oneLineLabel, type SingleResult } from "../task/task-details";
 import type { ToolSession } from "../tools";
@@ -1405,6 +1405,7 @@ export class VibeSessionRegistry {
 			parentTelemetry: session.getTelemetry?.(),
 			parentAgentId: session.getAgentId?.() ?? MAIN_AGENT_ID,
 			rootSessionId: spawnRootSessionId(session),
+			codexParent: codexSpawnParent(session.getAgentSession?.()),
 			parentPromptCacheKey: session.getPromptCacheKey?.(),
 			parentServiceTier: session.getServiceTierByFamily ? (session.getServiceTierByFamily() ?? null) : undefined,
 			oauthAccountPools: Object.hasOwn(agentAccountPools, record.agent.name)

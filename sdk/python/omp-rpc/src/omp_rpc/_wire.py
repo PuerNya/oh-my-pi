@@ -45,20 +45,20 @@ _STOP_REASON_VALUES: Final[frozenset[str]] = frozenset({"stop", "length", "toolU
 _decode_stop_reason = cast("Decoder[StopReason]", literal(_STOP_REASON_VALUES))
 
 
-Effort: TypeAlias = Literal["minimal", "low", "medium", "high", "xhigh", "max", "persistent"]
-_EFFORT_VALUES: Final[frozenset[str]] = frozenset({"minimal", "low", "medium", "high", "xhigh", "max", "persistent"})
+Effort: TypeAlias = Literal["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
+_EFFORT_VALUES: Final[frozenset[str]] = frozenset({"minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"})
 _decode_effort = cast("Decoder[Effort]", literal(_EFFORT_VALUES))
 
 
-ThinkingLevel: TypeAlias = Literal["inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent"]
+ThinkingLevel: TypeAlias = Literal["inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
 """Thinking selector; `inherit` defers to a higher-level selector."""
-_THINKING_LEVEL_VALUES: Final[frozenset[str]] = frozenset({"inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent"})
+_THINKING_LEVEL_VALUES: Final[frozenset[str]] = frozenset({"inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"})
 _decode_thinking_level = cast("Decoder[ThinkingLevel]", literal(_THINKING_LEVEL_VALUES))
 
 
-ConfiguredThinkingLevel: TypeAlias = Literal["auto", "inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent"]
+ConfiguredThinkingLevel: TypeAlias = Literal["auto", "inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
 """User-configured thinking selector, including automatic selection."""
-_CONFIGURED_THINKING_LEVEL_VALUES: Final[frozenset[str]] = frozenset({"auto", "inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent"})
+_CONFIGURED_THINKING_LEVEL_VALUES: Final[frozenset[str]] = frozenset({"auto", "inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"})
 _decode_configured_thinking_level = cast("Decoder[ConfiguredThinkingLevel]", literal(_CONFIGURED_THINKING_LEVEL_VALUES))
 
 
@@ -241,6 +241,7 @@ class ImageContent(TypedDict):
     detail: NotRequired[Literal["auto", "low", "high", "original"]]
     url: NotRequired[str]
     providerFile: NotRequired[JsonObject]
+    codexLocalImage: NotRequired[bool]
 
 
 class AudioContent(TypedDict):
@@ -253,6 +254,7 @@ class AudioContent(TypedDict):
     sampleRate: NotRequired[float]
     durationSeconds: NotRequired[float]
     sourcePath: NotRequired[str]
+    codexLocalAudio: NotRequired[bool]
 
 
 class ToolCall(TypedDict):
@@ -579,6 +581,7 @@ class ModelInfo:
     headers: dict[str, str] | None = None
     premium_multiplier: float | None = None
     prefer_websockets: bool | None = None
+    strict_mode: bool | None = None
     context_promotion_target: str | None = None
     priority: int | None = None
     thinking: ThinkingConfig | None = None
@@ -2226,6 +2229,7 @@ def parse_model_info(value: object, path: str = "ModelInfo") -> ModelInfo:
         headers=optional(payload, "headers", record(decode_str), path),
         premium_multiplier=optional(payload, "premiumMultiplier", decode_float, path),
         prefer_websockets=optional(payload, "preferWebsockets", decode_bool, path),
+        strict_mode=optional(payload, "strictMode", decode_bool, path),
         context_promotion_target=optional(payload, "contextPromotionTarget", decode_str, path),
         priority=optional(payload, "priority", decode_int, path),
         thinking=optional(payload, "thinking", parse_thinking_config, path),

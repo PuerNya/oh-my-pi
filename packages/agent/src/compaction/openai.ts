@@ -17,11 +17,37 @@
 
 import { attach, create, Flag, ProviderHttpError } from "@oh-my-pi/pi-ai/error";
 import { isUnresolvedBlobRef, UNRESOLVED_BLOB_IMAGE_PLACEHOLDER } from "@oh-my-pi/pi-ai/utils/blob-ref";
+import { codexAdapter } from "@oh-my-pi/pi-ai/providers/codex-adapters";
+import { codexEffortHistory, replayCodexRejectedAudio } from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
 import { getCodexAttestationHeader } from "@oh-my-pi/pi-ai/providers/openai-codex-attestation";
 import { createOpenAICodexCompactionRequestContext } from "@oh-my-pi/pi-ai/providers/openai-codex-compaction";
 import {
+	applyCodexGatewayBody,
+	applyCodexGatewayHeaders,
+	codexBackendAccount,
+} from "@oh-my-pi/pi-ai/providers/codex-compatible-headers";
+import { resolveCodexResponsesUrl } from "@oh-my-pi/pi-ai/providers/codex-compatible-url";
+import {
+	type CodexInputContext,
+	CodexResultKinds,
+	assignCodexResultId,
+	codexCallItemId,
+	codexSdkCallId,
+	codexHistoryMessage,
+	normalizeCodexUpdates,
+	stampCodexResult,
+	reserveCodexHistoryPosition,
+	usesCodexOpenAIProvider,
+	projectCodexReplayItem,
+} from "@oh-my-pi/pi-ai/providers/codex-compatible-input";
+import { CodexItemTurns, stampCodexAssistantItems } from "@oh-my-pi/pi-ai/providers/codex-compatible-items";
+import {
 	applyCodexResponsesLiteShape,
+	type CodexRequestOptions,
 	moveCodexInstructionsToInput,
+	normalizeForeignCodexToolCallId,
+	type RequestBody,
+	repairCodexToolPairs,
 	withCodexRoutingFieldsFirst,
 } from "@oh-my-pi/pi-ai/providers/openai-codex/request-transformer";
 import {
@@ -31,6 +57,7 @@ import {
 } from "@oh-my-pi/pi-ai/providers/inference-headers";
 import {
 	convertResponsesInputAudio,
+	convertResponsesInputContent,
 	convertResponsesInputVideoReference,
 	encodeResponsesToolResultOutput,
 	getOpenAIPromptCacheKey,
@@ -38,11 +65,13 @@ import {
 	modelSupportsVideoRead,
 	parseAzureDeploymentNameMap,
 	parseTextSignature,
+	pickUnrecordedResponsesToolCalls,
 } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import { transformMessages } from "@oh-my-pi/pi-ai/providers/transform-messages";
 import type {
 	AssistantMessage,
 	CodexCompactionContext,
+	Context,
 	FetchImpl,
 	Message,
 	Model,
@@ -61,13 +90,21 @@ import {
 import { captureOpenAIHttpError } from "@oh-my-pi/pi-ai/utils/openai-http";
 import { withResolvedHeaders } from "@oh-my-pi/pi-ai/utils/model-headers";
 import { isBedrockOpenAIUrl } from "@oh-my-pi/pi-catalog/hosts";
-import { applyCodexRequestHeaders, CODEX_BASE_URL, getCodexAccountId } from "@oh-my-pi/pi-catalog/wire/codex";
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
+import {
+	applyCodexRequestHeaders,
+	CODEX_BASE_URL,
+	getCodexAccountId,
+	OPENAI_HEADERS,
+} from "@oh-my-pi/pi-catalog/wire/codex";
 import { $env, isRecord, logger, prompt, ptree, stringifyJson, structuredCloneJSON } from "@oh-my-pi/pi-utils";
 import { dataUrlImageSize } from "../image-tokens";
 import { Tokenizer } from "../tokenizer";
 import { appendAzureApiVersion, resolveAzureOpenAiBaseUrl } from "./azure-openai-endpoint";
 import { prepareBedrockCompactionRequest } from "./bedrock";
 import {
+	allowsRemoteCompaction,
+	codexCompactionTarget,
 	compactionUsesResponsesLite,
 	isOpenAiRemoteCompactionApi,
 	parseResponsesCompactionUsage,
@@ -382,6 +419,7 @@ export interface OpenAiRemoteCompactionRequest {
 	 * `getOpenAIPromptCacheKey`; absent when it resolves to nothing.
 	 */
 	prompt_cache_key?: string;
+	text?: RequestBody["text"];
 	reasoning?: {
 		context?: string;
 		[key: string]: unknown;
@@ -410,7 +448,7 @@ export interface RemoteCompactionResponse {
 // ============================================================================
 
 export function shouldUseOpenAiRemoteCompaction(model: Model): boolean {
-	if (model.remoteCompaction?.enabled === false) return false;
+	if (!allowsRemoteCompaction(model) || model.remoteCompaction?.enabled === false) return false;
 	const compactionApi = model.remoteCompaction?.api ?? model.api;
 	// ChatGPT's Codex backend exposes V2 compaction on /codex/responses, but
 	// does not expose the OpenAI V1 /responses/compact endpoint. Only use the
@@ -432,6 +470,7 @@ function resolveOpenAiCompactEndpoint(model: Model): string {
 		return resolveAzureOpenAiCompactEndpoint(model, configuredEndpoint);
 	}
 	if (configuredEndpoint && configuredEndpoint.length > 0) return configuredEndpoint;
+	if (compactionApi === "codex-compatible-responses") return `${resolveCodexResponsesUrl(model.baseUrl)}/compact`;
 	if (model.provider === "openai-codex" || compactionApi === "openai-codex-responses") {
 		return resolveOpenAiCodexCompactEndpoint(model.baseUrl);
 	}
@@ -536,6 +575,7 @@ function shouldKeepOpenAiCompactOutputItem(item: Record<string, unknown>): boole
 // contexts (frozen spinner until the next forced render).
 function addOpenAiCallIds(
 	items: Array<Record<string, unknown>>,
+	codexCompatiblePairs: boolean,
 	knownCallIds: Set<string>,
 	customCallIds: Set<string>,
 	computerCallIds: Set<string>,
@@ -544,7 +584,7 @@ function addOpenAiCallIds(
 ): void {
 	for (const item of items) {
 		if (typeof item.call_id !== "string") continue;
-		if (item.type === "function_call") {
+		if (item.type === "function_call" || (codexCompatiblePairs && item.type === "local_shell_call")) {
 			knownCallIds.add(item.call_id);
 		} else if (item.type === "custom_tool_call") {
 			knownCallIds.add(item.call_id);
@@ -691,6 +731,8 @@ export function buildOpenAiNativeHistory(
 	model: Model,
 	previousReplacementHistory?: Array<Record<string, unknown>>,
 	supportsImageDetailOriginal = false,
+	compatible?: CodexInputContext,
+	providerSessionState?: Map<string, ProviderSessionState>,
 ): Array<Record<string, unknown>> {
 	const supportsAudio = model.input.includes("audio");
 	const supportsVideoRead = modelSupportsVideoRead(model);
@@ -701,7 +743,19 @@ export function buildOpenAiNativeHistory(
 				supportsVideoRead,
 			)
 		: [];
-	const transformedMessages = transformMessages(messages, model, id => normalizeOpenAiCompactionToolCallId(id));
+	const codexCompatiblePairs =
+		!!compatible || (model.remoteCompaction?.api ?? model.api) === "codex-compatible-responses";
+	const resultKinds = codexCompatiblePairs ? new CodexResultKinds() : undefined;
+	const transformedMessages = transformMessages(
+		messages,
+		model,
+		codexCompatiblePairs ? normalizeForeignCodexToolCallId : normalizeOpenAiCompactionToolCallId,
+		{ codexCompatiblePairs },
+	);
+	if (compatible?.internal) {
+		compatible.turns = new CodexItemTurns();
+		compatible.responsesLite = compactionUsesResponsesLite(model);
+	}
 
 	let msgIndex = 0;
 	const knownCallIds = new Set<string>();
@@ -710,12 +764,27 @@ export function buildOpenAiNativeHistory(
 	const videoMetadataCallIds = new Set<string>();
 	const videoReadCallIds = new Set<string>();
 	const demotedComputerCallIds = new Set<string>();
-	addOpenAiCallIds(input, knownCallIds, customCallIds, computerCallIds, videoMetadataCallIds, videoReadCallIds);
+	addOpenAiCallIds(
+		input,
+		codexCompatiblePairs,
+		knownCallIds,
+		customCallIds,
+		computerCallIds,
+		videoMetadataCallIds,
+		videoReadCallIds,
+	);
+	const target = compatible?.internal ? codexCompactionTarget(model) : undefined;
+	const effort =
+		compatible && target?.compat.supportsConfigurationUpdate && target.reasoningMode !== "pro"
+			? codexEffortHistory(model, messages, compatible.threadId, providerSessionState, "snapshot")
+			: undefined;
 	for (const message of transformedMessages) {
+		effort?.replay(message, model, input);
 		if (message.role === "user" || message.role === "developer") {
 			const providerPayload = (message as { providerPayload?: AssistantMessage["providerPayload"] }).providerPayload;
 			const rawHistoryItems = getOpenAIResponsesHistoryItems(providerPayload, model.provider);
 			if (rawHistoryItems) {
+				if (compatible) reserveCodexHistoryPosition(compatible, message);
 				if (model.supportsComputerUse !== true) {
 					for (const item of rawHistoryItems) {
 						if (item.type === "computer_call" && typeof item.call_id === "string") {
@@ -731,6 +800,7 @@ export function buildOpenAiNativeHistory(
 				input.push(...historyItems);
 				addOpenAiCallIds(
 					historyItems,
+					codexCompatiblePairs,
 					knownCallIds,
 					customCallIds,
 					computerCallIds,
@@ -741,6 +811,21 @@ export function buildOpenAiNativeHistory(
 				continue;
 			}
 
+			if (compatible) {
+				const content = convertResponsesInputContent(
+					message.content,
+					model.input.includes("image"),
+					supportsImageDetailOriginal,
+					false,
+					supportsAudio,
+					supportsVideoRead,
+					true,
+					true,
+				);
+				if (content) input.push(codexHistoryMessage(compatible, message, content));
+				msgIndex++;
+				continue;
+			}
 			const contentBlocks: Array<Record<string, unknown>> = [];
 			if (typeof message.content === "string") {
 				if (message.content.trim().length > 0) {
@@ -798,6 +883,8 @@ export function buildOpenAiNativeHistory(
 
 		if (message.role === "assistant") {
 			const assistant = message as AssistantMessage;
+			compatible?.turns?.finish(assistant.codexTurnId);
+			let blocks = assistant.content;
 			const providerPayload = getOpenAIResponsesHistoryPayload(
 				assistant.providerPayload,
 				model.provider,
@@ -818,9 +905,14 @@ export function buildOpenAiNativeHistory(
 					supportsVideoRead,
 				);
 				if (providerPayload.dt) {
-					input.push(...historyItems);
+					if (compatible?.internal && assistant.codexTurnId) {
+						const items = historyItems.slice();
+						stampCodexAssistantItems(items, assistant);
+						input.push(...items);
+					} else input.push(...historyItems);
 					addOpenAiCallIds(
 						historyItems,
+						codexCompatiblePairs,
 						knownCallIds,
 						customCallIds,
 						computerCallIds,
@@ -829,6 +921,7 @@ export function buildOpenAiNativeHistory(
 					);
 				} else {
 					input.splice(0, input.length, ...historyItems);
+					resultKinds?.reset();
 					knownCallIds.clear();
 					customCallIds.clear();
 					computerCallIds.clear();
@@ -836,6 +929,7 @@ export function buildOpenAiNativeHistory(
 					videoReadCallIds.clear();
 					addOpenAiCallIds(
 						input,
+						codexCompatiblePairs,
 						knownCallIds,
 						customCallIds,
 						computerCallIds,
@@ -843,13 +937,16 @@ export function buildOpenAiNativeHistory(
 						videoReadCallIds,
 					);
 				}
-				msgIndex++;
-				continue;
+				if (!codexCompatiblePairs) {
+					msgIndex++;
+					continue;
+				}
+				blocks = pickUnrecordedResponsesToolCalls(assistant, providerPayload.items, true);
 			}
 			const isDifferentModel =
 				assistant.model !== model.id && assistant.provider === model.provider && assistant.api === model.api;
 
-			for (const block of assistant.content) {
+			for (const block of blocks) {
 				if (block.type === "thinking" && assistant.stopReason !== "error" && block.thinkingSignature) {
 					try {
 						const reasoningItem = JSON.parse(block.thinkingSignature) as Record<string, unknown>;
@@ -886,7 +983,9 @@ export function buildOpenAiNativeHistory(
 				}
 
 				if (block.type === "toolCall") {
-					const normalized = normalizeResponsesToolCallId(block.id, block.customWireName ? "ctc" : "fc");
+					const normalized = codexCompatiblePairs
+						? { callId: codexSdkCallId(block.id), itemId: codexCallItemId(block.id) }
+						: normalizeResponsesToolCallId(block.id, block.customWireName ? "ctc" : "fc");
 					if (block.providerMetadata?.type === "computer") {
 						const computerCall = {
 							type: "computer_call",
@@ -958,6 +1057,7 @@ export function buildOpenAiNativeHistory(
 					}
 					let itemId: string | undefined = normalized.itemId;
 					if (
+						!codexCompatiblePairs &&
 						isDifferentModel &&
 						(itemId?.startsWith("fc_") || itemId?.startsWith("fcr_") || itemId?.startsWith("ctc_"))
 					) {
@@ -991,8 +1091,16 @@ export function buildOpenAiNativeHistory(
 		}
 
 		if (message.role === "toolResult") {
-			const normalized = normalizeResponsesToolCallId(message.toolCallId);
-			const { output, outputText } = encodeResponsesToolResultOutput(message, model, supportsImageDetailOriginal);
+			const normalized = codexCompatiblePairs
+				? { callId: codexSdkCallId(message.toolCallId, knownCallIds) }
+				: normalizeResponsesToolCallId(message.toolCallId);
+			const { output, outputText } = encodeResponsesToolResultOutput(
+				message,
+				model,
+				supportsImageDetailOriginal,
+				undefined,
+				compatible !== undefined,
+			);
 			if (demotedComputerCallIds.has(normalized.callId)) {
 				const resultItem =
 					message.providerMetadata?.type === "computer"
@@ -1010,7 +1118,7 @@ export function buildOpenAiNativeHistory(
 				msgIndex++;
 				continue;
 			}
-			if (!knownCallIds.has(normalized.callId)) {
+			if (!codexCompatiblePairs && !knownCallIds.has(normalized.callId)) {
 				msgIndex++;
 				continue;
 			}
@@ -1068,16 +1176,24 @@ export function buildOpenAiNativeHistory(
 				continue;
 			}
 
-			input.push({
-				type: customCallIds.has(normalized.callId) ? "custom_tool_call_output" : "function_call_output",
+			const custom =
+				customCallIds.has(normalized.callId) &&
+				(!resultKinds || resultKinds.isCustom(input, message, normalized.callId));
+			const item = {
+				type: custom ? "custom_tool_call_output" : "function_call_output",
 				call_id: normalized.callId,
 				output,
-			});
+			};
+			if (compatible) stampCodexResult(compatible, item, message);
+			else if (codexCompatiblePairs) assignCodexResultId(item, message);
+			input.push(item);
 		}
 
 		msgIndex++;
 	}
 
+	effort?.finish(input);
+	if (codexCompatiblePairs) return repairCodexToolPairs(hoistInterleavedResponsesToolBatchMessages(input));
 	for (let index = 0; index < input.length; index++) {
 		input[index] = stripOpenAIResponsesInternalMetadataForReplay(input[index]!);
 	}
@@ -1108,10 +1224,18 @@ export async function requestOpenAiRemoteCompaction(
 		cacheAffinitySessionId?: string;
 		providerSessionState?: Map<string, ProviderSessionState>;
 		codexCompaction?: CodexCompactionContext;
+		oauthIdentity?: SimpleStreamOptions["oauthIdentity"];
+		reasoning?: CodexRequestOptions["reasoningEffort"];
+		forceReasoningOff?: boolean;
+		textVerbosity?: CodexRequestOptions["textVerbosity"];
+		outputSchema?: Context["outputSchema"];
+		outputSchemaStrict?: boolean;
 		/** Forwarded to {@link trimRemoteCompactionInputToContextWindow}. */
 		rewriteOutputs?: boolean;
 	},
 ): Promise<OpenAiRemoteCompactionResponse> {
+	if (!allowsRemoteCompaction(model))
+		throw new Error("Codex gateway remote compaction requires remoteCompaction.enabled: true");
 	model = await withResolvedHeaders(model, signal);
 	let fetchImpl: FetchImpl = opts?.fetch ?? fetch;
 	if (isBedrockOpenAIUrl(model.baseUrl)) {
@@ -1119,8 +1243,16 @@ export async function requestOpenAiRemoteCompaction(
 	}
 	const endpoint = resolveOpenAiCompactEndpoint(model);
 	const requestModel = resolveOpenAiCompactModel(model);
+	const compactionApi = model.remoteCompaction?.api ?? model.api;
 	const trimmed = trimRemoteCompactionInputToContextWindow(
-		compactInput,
+		compactionApi === "codex-compatible-responses"
+			? replayCodexRejectedAudio(
+					opts?.providerSessionState,
+					opts?.sessionId ?? "",
+					model.provider,
+					repairCodexToolPairs(compactInput),
+				)
+			: compactInput,
 		new Tokenizer(model),
 		model.contextWindow,
 		instructions,
@@ -1153,9 +1285,8 @@ export async function requestOpenAiRemoteCompaction(
 		instructions,
 		...(promptCacheSessionId ? { prompt_cache_key: promptCacheSessionId } : {}),
 	};
-	const isAzureOpenAiResponses = (model.remoteCompaction?.api ?? model.api) === "azure-openai-responses";
-	const isCodexResponses =
-		model.provider === "openai-codex" || (model.remoteCompaction?.api ?? model.api) === "openai-codex-responses";
+	const isAzureOpenAiResponses = compactionApi === "azure-openai-responses";
+	const isCodexResponses = isCodexResponsesApi(compactionApi) || model.provider === "openai-codex";
 	const headers: Record<string, string> = isAzureOpenAiResponses
 		? {
 				"content-type": "application/json",
@@ -1188,13 +1319,18 @@ export async function requestOpenAiRemoteCompaction(
 
 	// Codex endpoints require additional auth headers
 	if (isCodexResponses) {
-		// Keep transport loading on the actual Codex request path, not compaction policy inspection.
-		const { createOpenAICodexCompatibilityMetadata } =
-			await import("@oh-my-pi/pi-ai/providers/openai-codex-responses");
+		const { createOpenAICodexCompatibilityMetadata } = codexAdapter(
+			isCodexResponsesApi(compactionApi) ? compactionApi : "openai-codex-responses",
+		);
 		const responsesLite = compactionUsesResponsesLite(model);
-		const attestation = await getCodexAttestationHeader(getCodexAccountId(apiKey));
+		const accountId =
+			compactionApi === "codex-compatible-responses"
+				? codexBackendAccount(model, apiKey, opts?.oauthIdentity?.accountId)
+				: getCodexAccountId(apiKey);
+		const attestation = await getCodexAttestationHeader(accountId);
 		applyCodexRequestHeaders(headers, {
-			accessToken: apiKey,
+			accessToken: compactionApi === "codex-compatible-responses" && !accountId ? "" : apiKey,
+			accountId,
 			attestation,
 			routing: { model: request.model },
 			responsesLite,
@@ -1202,6 +1338,7 @@ export async function requestOpenAiRemoteCompaction(
 		Object.assign(
 			headers,
 			createOpenAICodexCompatibilityMetadata({
+				strictMode: model.strictMode,
 				sessionId: opts?.sessionId,
 				cacheAffinitySessionId: opts?.cacheAffinitySessionId,
 				providerSessionState: opts?.providerSessionState,
@@ -1216,20 +1353,58 @@ export async function requestOpenAiRemoteCompaction(
 		// codex-rs routes `/responses/compact` through `build_responses_request`:
 		// instructions always ride as a leading input item, and a Responses Lite
 		// session additionally takes the Lite rewrite and marker header.
-		moveCodexInstructionsToInput(request);
+		const compatible =
+			compactionApi === "codex-compatible-responses"
+				? {
+						threadId: headers[OPENAI_HEADERS.THREAD_ID],
+						internal: usesCodexOpenAIProvider(model),
+						responsesLite,
+					}
+				: undefined;
+		if (compatible) {
+			request.input = request.input.map(item =>
+				projectCodexReplayItem(item, compatible.internal, responsesLite, model.input),
+			);
+			const target = codexCompactionTarget(model);
+			normalizeCodexUpdates(
+				request.input,
+				compatible.internal && target.compat.supportsConfigurationUpdate && target.reasoningMode !== "pro",
+			);
+			// Reuse the live pin and model defaults, not the chat-only fields of a streaming request.
+			const { reasoning, include, text } = await codexAdapter(target.api).buildTransformedCodexRequestBody(
+				target,
+				{ messages: [], outputSchema: opts?.outputSchema, outputSchemaStrict: opts?.outputSchemaStrict },
+				{
+					sessionId: opts?.sessionId,
+					providerSessionState: opts?.providerSessionState,
+					forkEffortControls: true,
+					reasoning: opts?.reasoning,
+					forceReasoningOff: opts?.forceReasoningOff,
+					textVerbosity: opts?.textVerbosity,
+					responsesLite,
+				},
+			);
+			request.reasoning = reasoning;
+			request.include = include;
+			request.text = text;
+		}
+		moveCodexInstructionsToInput(request, compatible);
 		if (responsesLite) {
-			applyCodexResponsesLiteShape(request);
+			applyCodexResponsesLiteShape(request, compatible);
 			request.reasoning = {
 				...request.reasoning,
 				context: "all_turns",
 			};
 			request.include = Array.from(new Set([...(request.include ?? []), "reasoning.encrypted_content"]));
 		}
+		applyCodexGatewayHeaders(headers, model, endpoint, apiKey);
+		applyCodexGatewayBody(request, model, endpoint);
 	}
 
 	const response = await fetchImpl(endpoint, {
 		method: "POST",
 		headers,
+		...(compactionApi === "codex-compatible-responses" && { keepalive: false }),
 		body: stringifyJson(isCodexResponses ? withCodexRoutingFieldsFirst(request) : request),
 		signal: ptree.combineSignals(signal, opts?.timeoutMs ?? REMOTE_COMPACTION_TIMEOUT_MS),
 	});
@@ -1310,6 +1485,8 @@ export async function requestRemoteCompaction(
 		onPayload?: SimpleStreamOptions["onPayload"];
 	},
 ): Promise<RemoteCompactionResponse> {
+	if (opts?.model && !allowsRemoteCompaction(opts.model))
+		throw new Error("Codex gateway remote compaction requires remoteCompaction.enabled: true");
 	let endpointPath = endpoint;
 	try {
 		endpointPath = new URL(endpoint).pathname;

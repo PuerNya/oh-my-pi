@@ -2,7 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- Codex gateways send Ultra at a supported reasoning depth independently of the selected speed and encode Persistent separately from reasoning off.
+
+- `codex-compatible-responses` appends `/responses` to the configured base URL and supports Codex 0.180.0 defaults, WebSocket continuations, per-turn effort updates, native agent messages and path-free local image and audio labels.
+- Codex gateways retry interrupted streams before output and distinguish unavailable cache-read counts from explicit misses.
+- Codex gateway sessions can rotate their upstream ID without reusing stale WebSocket continuations and enforce a limit on full input items.
+- Codex gateways match results by tool kind and call ID, omit orphan results and report interrupted calls as `aborted`. Unsupported images and audio are replaced in place.
+- Codex gateways accept native JSON Schema output, preserve exact native call IDs and can retry explicit audio rejections with a smaller request.
+- Codex gateway requests preserve item turns and times, include content sources in Lite mode, and keep sampling IDs across credential retries. Anonymous requests omit the direct installation header.
+- Codex gateways honor explicit SSE-only requests even when WebSockets are preferred globally, and can use a one-shot WebSocket without a session pool.
+
 ### Changed
+
+- Codex gateway requests use OMP’s identity and the original system prompt by default. Set `strictMode: true` to keep Codex client headers and the instruction prefix.
 
 - Set `maxHttpAttempts: 1` to handle transient failures and empty completions in the caller without an extra provider replay.
 - Google AI Ultra waits for new permissions to propagate without rotating accounts on that temporary 403.

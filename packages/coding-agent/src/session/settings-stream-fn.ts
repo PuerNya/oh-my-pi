@@ -16,6 +16,7 @@ import { fitOutputTokensToContextWindow, type StreamFn, Tokenizer } from "@oh-my
 import { type Model, providerHasInFlightLimit, type SimpleStreamOptions, streamSimple } from "@oh-my-pi/pi-ai";
 import { openAIResponsesReplaysNativeHistory } from "@oh-my-pi/pi-ai/providers/openai-responses-state";
 import { serverSideFallbackModels } from "@oh-my-pi/pi-catalog/compat/server-side-fallback";
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { cfgOffline } from "../config/auxiliary-model-policy";
 import type { Settings } from "../config/settings";
 import { type AnthropicSlowModeLanes, anthropicSlowModeLanes } from "./anthropic-slow-mode";
@@ -51,11 +52,11 @@ import {
 	cfgProvidersStreamFirstEventTimeoutSeconds,
 	cfgProvidersStreamIdleTimeoutSeconds,
 	cfgRetryMaxDelayMs,
-	cfgTextVerbosity,
+	configuredTextVerbosity,
 	validateProviderMaxInFlightRequests,
 } from "./settings";
 
-/** Apply each API's setting once; standard Responses preferences can only narrow it. */
+/** An explicit opt-out wins for standard Responses and Codex gateways. */
 export function resolveWebsocketPreference(
 	settings: Settings,
 	model: Model | undefined,
@@ -68,8 +69,12 @@ export function resolveWebsocketPreference(
 			requestPreference !== false
 		);
 	}
-	if (model?.api !== "openai-codex-responses") return requestPreference;
+	if (!isCodexResponsesApi(model?.api)) return requestPreference;
 	const setting = cfgProvidersOpenaiWebsockets.get(settings);
+	if (model?.api === "codex-compatible-responses") {
+		if (setting === "off" || model.preferWebsockets === false || requestPreference === false) return false;
+		return requestPreference ?? model.preferWebsockets ?? (setting === "on" ? true : undefined);
+	}
 	return requestPreference ?? (setting === "on" ? true : setting === "off" ? false : undefined);
 }
 
@@ -147,10 +152,16 @@ export function createSettingsAwareStreamFn(
 		// leaves the option unset so live model metadata keeps choosing the format.
 		const configuredKimiApiFormat = cfgProvidersKimiApiFormat.get(settings);
 		const kimiApiFormat = configuredKimiApiFormat === "auto" ? undefined : configuredKimiApiFormat;
+		// A prepared conversation can pin omission for the entire cache epoch.
+		const pinnedOmission =
+			model.api === "codex-compatible-responses" &&
+			streamOptions?.cursorRole &&
+			Object.hasOwn(streamOptions, "textVerbosity");
 		const textVerbosity =
-			model.api === "openai-codex-responses" || model.api === "openai-responses"
-				? cfgTextVerbosity.get(settings)
-				: undefined;
+			streamOptions?.textVerbosity ??
+			(!pinnedOmission && (isCodexResponsesApi(model.api) || model.api === "openai-responses")
+				? configuredTextVerbosity(settings, model.api)
+				: undefined);
 		// An explicit per-request retention (long restores 1h Anthropic TTLs and
 		// implicitly disables the short-entry keep-alive refresh loop).
 		const cacheRetention = configuredCacheRetention(settings);
@@ -224,7 +235,7 @@ export function createSettingsAwareStreamFn(
 			preferWebsockets: resolveWebsocketPreference(settings, model, streamOptions?.preferWebsockets),
 			deltaTunnel: streamOptions?.deltaTunnel ?? cfgProvidersDeltaTunnel.get(settings),
 			openrouterVariant: streamOptions?.openrouterVariant ?? openrouterVariant,
-			textVerbosity: streamOptions?.textVerbosity ?? textVerbosity,
+			textVerbosity,
 			cacheRetention: streamOptions?.cacheRetention ?? cacheRetention,
 			streamFirstEventTimeoutMs: streamOptions?.streamFirstEventTimeoutMs ?? streamFirstEventTimeoutMs,
 			streamIdleTimeoutMs: streamOptions?.streamIdleTimeoutMs ?? streamIdleTimeoutMs,

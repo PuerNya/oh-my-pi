@@ -223,7 +223,14 @@ describe("parseModelPattern", () => {
 	});
 
 	test("accepts every thinking level suffix", () => {
-		const levels: ConfiguredThinkingLevel[] = ["off", ...MIN_HIGH, Effort.XHigh, Effort.Max, Effort.Persistent];
+		const levels: ConfiguredThinkingLevel[] = [
+			"off",
+			...MIN_HIGH,
+			Effort.XHigh,
+			Effort.Max,
+			Effort.Ultra,
+			Effort.Persistent,
+		];
 		for (const level of levels) {
 			expect(parseModelPattern(`sonnet:${level}`, allModels)).toMatchObject({
 				model: sonnet,
@@ -617,6 +624,17 @@ describe("resolveModelFromString", () => {
 describe("resolveModelOverride", () => {
 	const registry = lookup(allModels);
 	const exact = (pattern: string) => resolveModelOverride([pattern], registry, undefined, { exactOnly: true });
+
+	test("keeps :ultra on gateway roles without carrying it to unsupported scoped models", async () => {
+		const gateway = mk("gateway", "multi", {
+			api: "codex-compatible-responses",
+			...think("effort", [Effort.High, Effort.Ultra], { effortMap: { ultra: "high" } }),
+		});
+		const supported = "gateway/multi:ultra";
+		expect(resolveModelRoleValue(supported, [gateway]).thinkingLevel).toBe(Effort.Ultra);
+		const scope = await resolveModelScope([supported, `${SONNET}:ultra`], lookup([gateway, sonnet]));
+		expect(scope.map(row => row.thinkingLevel)).toEqual([Effort.Ultra, undefined]);
+	});
 
 	test("resolves :persistent per model for roles, per-call grants and scopes", async () => {
 		const astra = getBundledModel("openai-codex", "gpt-6.3-astra")!;

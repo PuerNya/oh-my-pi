@@ -64,6 +64,7 @@ const LEVEL_LABELS: Readonly<Record<string, string>> = {
 	high: "High",
 	xhigh: "XHigh",
 	max: "Max",
+	ultra: "Ultra",
 	persistent: "Persistent",
 };
 /** What each selector does, for the thinking menu. */
@@ -76,7 +77,8 @@ const LEVEL_DESCRIPTIONS: Readonly<Record<string, string>> = {
 	high: "Deep reasoning",
 	xhigh: "Extended reasoning",
 	max: "Maximum reasoning the model supports",
-	persistent: "Sustained reasoning for long-running tasks",
+	ultra: "Delegate work proactively",
+	persistent: "Sustain long-running tasks",
 };
 /** Only ordinary depths can be carried to another model by rank. */
 const STANDARD_EFFORTS: readonly string[] = ["minimal", "low", "medium", "high", "xhigh", "max"];

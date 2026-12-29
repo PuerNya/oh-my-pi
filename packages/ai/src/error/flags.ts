@@ -1,4 +1,5 @@
 import { STANDARD_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { isTransientErrnoCode, isUnexpectedSocketCloseMessage } from "@oh-my-pi/pi-utils/fetch-retry";
 import type { Api, AssistantMessage, Usage } from "../types";
 import { AwsCredentialsError } from "./aws";
@@ -236,7 +237,7 @@ export const CODEX_NATIVE_LANE_STEER_REJECTED_CODE = "unsupported_native_infligh
  */
 export function isCodexSteerRejection(message: { api?: Api; errorMessage?: string }): boolean {
 	return (
-		message.api === "openai-codex-responses" &&
+		isCodexResponsesApi(message.api) &&
 		message.errorMessage?.includes(`code=${CODEX_NATIVE_LANE_STEER_REJECTED_CODE}`) === true
 	);
 }
@@ -844,7 +845,7 @@ function classifyText(
 		// not match TRANSIENT_TRANSPORT_PATTERN, so flag it explicitly to keep
 		// AIError.retriable from treating the temporary cap as terminal.
 		if (reason === "CONCURRENT_LIMIT") kinds |= Flag.Transient;
-		if ((api === "openai-responses" || api === "openai-codex-responses") && isStaleResponsesText(errorMessage)) {
+		if ((api === "openai-responses" || isCodexResponsesApi(api)) && isStaleResponsesText(errorMessage)) {
 			kinds |= Flag.StaleResponsesItem;
 		}
 		// Retryable like the provider's own classification of the code, so a

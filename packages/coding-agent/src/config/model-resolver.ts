@@ -1673,7 +1673,7 @@ export interface ResolvedModelRoleValue {
 /** Keep unresolved selectors for models awaiting discovery, but never invent support for an opt-in mode. */
 function resolveExplicitThinkingLevel(model: Model<Api>, level: ThinkingLevel | undefined): ThinkingLevel | undefined {
 	const resolved = resolveThinkingLevelForModel(model, level);
-	return level === ThinkingLevel.Persistent ? resolved : (resolved ?? level);
+	return level === ThinkingLevel.Ultra || level === ThinkingLevel.Persistent ? resolved : (resolved ?? level);
 }
 
 function toResolvedRoleValue(

@@ -15,6 +15,7 @@ import { rejectsRemoteImageUrls } from "@oh-my-pi/pi-catalog/compat/remote-image
 const URL_CAPABLE_OPENAI_APIS: Record<string, true> = {
 	"openai-responses": true,
 	"openai-codex-responses": true,
+	"codex-compatible-responses": true,
 	"azure-openai-responses": true,
 	"openai-completions": true,
 	openrouter: true,

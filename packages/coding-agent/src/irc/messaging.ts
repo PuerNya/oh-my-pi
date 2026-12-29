@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@oh-my-pi/pi-agent-core";
 import type { CoordinationDetails } from "../tools/details/wait";
 import type { Settings } from "../config/settings";
 import { IrcBus } from "./bus";
+import type { IrcMessage } from "./irc-types";
 import { type AgentRegistryApi, agentTranscriptStorage } from "../registry/agent-registry";
 import type { ToolSession } from "../tools/registry";
 import { ensurePersistedRoster } from "../registry/persisted-agents";
@@ -37,7 +38,12 @@ export function isSessionIrcEnabled(session: SessionIdentity & Pick<ToolSession,
 
 /** Send a direct message or, from a top-level agent only, a broadcast; delivery never waits for a reply. */
 export async function executeSend(
-	deps: { registry: AgentRegistryApi; senderId: string; sessionFileHint?: string | null },
+	deps: {
+		registry: AgentRegistryApi;
+		senderId: string;
+		sessionFileHint?: string | null;
+		codexSource?: IrcMessage["codexSource"];
+	},
 	params: { to: string; message: string; progress?: boolean; remote?: boolean },
 ): Promise<AgentToolResult<CoordinationDetails>> {
 	const { registry, senderId, sessionFileHint } = deps;
@@ -74,6 +80,7 @@ export async function executeSend(
 				to: target,
 				body: message,
 				localOnly: !params.remote,
+				...(deps.codexSource && !params.remote ? { codexSource: deps.codexSource } : {}),
 				...(isBroadcast ? { broadcast: true } : {}),
 				...(params.progress ? { progress: true } : {}),
 			}),

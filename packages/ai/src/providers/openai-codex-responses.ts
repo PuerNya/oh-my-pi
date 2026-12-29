@@ -1,5 +1,4 @@
 import { scheduler } from "node:timers/promises";
-import { type } from "@oh-my-pi/omptype";
 import { minimumSupportedEffort } from "@oh-my-pi/pi-catalog/model-thinking";
 import { calculateCost } from "@oh-my-pi/pi-catalog/models";
 import {
@@ -79,7 +78,6 @@ import {
 import { getProxyForUrl } from "../utils/proxy";
 import { notifyProviderResponse } from "../utils/provider-response";
 import { wrapFetchForRequestCompression } from "../utils/request-compression";
-import { getHeadersFromError, getRetryAfterMsFromHeaders, type HeadersLike } from "../utils/retry-after";
 import { adaptSchemaForStrict, NO_STRICT, sanitizeSchemaForOpenAIResponses, toolWireSchema } from "../utils/schema";
 import { toWebSocketHeaders, toWebSocketUrl } from "../utils/websocket";
 import { notifyProviderRetry } from "../utils/retry-wait";
@@ -110,6 +108,7 @@ import { getCodexAttestationHeader } from "./openai-codex-attestation";
 import { applyFinalizeResult, stampStreamTiming } from "./assistant-stream";
 export { createOpenAICodexCompactionRequestContext } from "./openai-codex-compaction";
 import { getOpenAICodexWebSocketEnvValue } from "./openai-codex-transport";
+import { CodexProviderStreamError, createCodexProviderStreamError } from "./openai-codex/stream-error";
 import { extractOpenAIWireCacheRoot, type OpenAICursorRole } from "./openai-wire-prefix";
 import {
 	createCodexProviderSessionState,
@@ -119,6 +118,7 @@ import {
 } from "./openai-codex-state";
 export { setCodexAttestationProvider } from "./openai-codex-attestation";
 export type { CodexAttestationProvider } from "./openai-codex-attestation";
+export { createCodexProviderStreamError, isRetryableCodexFailureEvent } from "./openai-codex/stream-error";
 import {
 	type OpenAIEffortControlState,
 	planStableOpenAIEffort,
@@ -328,26 +328,13 @@ const CODEX_WEBSOCKET_FIRST_EVENT_TIMEOUT_MS = Number($env.PI_CODEX_WEBSOCKET_FI
 const CODEX_WEBSOCKET_RETRY_BUDGET = Number($env.PI_CODEX_WEBSOCKET_RETRY_BUDGET || CODEX_MAX_RETRIES);
 const CODEX_WEBSOCKET_RETRY_DELAY_MS = Number($env.PI_CODEX_WEBSOCKET_RETRY_DELAY_MS || CODEX_RETRY_DELAY_MS);
 const CODEX_WEBSOCKET_TRANSPORT_ERROR_PREFIX = "Codex websocket transport error";
-// The native-lane steering rejection is replayable: the session stops steering
-// first, so the replay cannot trip it again. `upstream_stream_truncated` and
-// `upstream_stream_break` are gateways' in-band stand-ins for a cut upstream
-// stream — the same failure as an EOF before the terminal event, which already retries.
-const CODEX_RETRYABLE_EVENT_CODES = new Set([
-	"model_error",
-	"server_error",
-	"internal_error",
-	"upstream_stream_break",
-	"upstream_stream_truncated",
-	AIError.CODEX_NATIVE_LANE_STEER_REJECTED_CODE,
-]);
+
 /**
  * Turn lanes (see `#steeringLaneKey`) that refused a steer, shared across sessions so each new
  * session queues follow-ups instead of losing a response to the same refusal. Entries expire so
  * server-side support is picked up once it ships.
  */
 const unsupportedSteeringLanes = new LRUCache<string, true>({ max: 256, ttl: 4 * 60 * 60 * 1000 });
-const CODEX_RETRYABLE_EVENT_MESSAGE =
-	/processing your request|retry your request|temporar(?:y|ily)|overloaded|service.?unavailable|internal error|server error/i;
 
 const X_CODEX_TURN_STATE_HEADER = "x-codex-turn-state";
 const X_MODELS_ETAG_HEADER = "x-models-etag";
@@ -2848,13 +2835,7 @@ class CodexStreamProcessor {
 		const endTurn = response && "end_turn" in response ? response.end_turn : undefined;
 
 		populateResponsesUsageFromResponse(output, usage);
-		if (
-			usage?.input_tokens &&
-			usage.input_tokens_details?.cached_tokens === undefined &&
-			usage.prompt_cache_hit_tokens === undefined
-		) {
-			output.usage.cacheReadMissing = true;
-		}
+
 		if (response && "input_transformations" in response) {
 			recordResponsesInputTransformations(output, response.input_transformations);
 		}
@@ -4937,190 +4918,5 @@ class CodexDegenerateToolCallError extends Error {
 	constructor(message: string) {
 		super(message);
 		this.name = "CodexDegenerateToolCallError";
-	}
-}
-
-class CodexProviderStreamError extends Error {
-	readonly retryable: boolean;
-	/** The most specific failure identifier: the error's `code`, else its `type`. */
-	readonly code?: string;
-	/** The error's category (`invalid_request_error`), kept apart from its specific `code`. */
-	readonly errorType?: string;
-	/** The request field the error names (`input[3].tools[0]`). */
-	readonly param?: string;
-	readonly headers?: HeadersLike;
-
-	constructor(
-		message: string,
-		retryable: boolean,
-		code?: string,
-		headers?: HeadersLike,
-		detail?: { errorType?: string; param?: string },
-	) {
-		super(message);
-		this.name = "CodexProviderStreamError";
-		this.retryable = retryable;
-		this.code = code;
-		this.errorType = detail?.errorType;
-		this.param = detail?.param;
-		this.headers = headers;
-	}
-}
-
-const optionalCodexString = type("unknown").pipe(raw => {
-	const out = type("string")(raw);
-	return out instanceof type.errors ? undefined : out;
-});
-
-const innerErrorDetailSchema = type({
-	"code?": optionalCodexString,
-	"type?": optionalCodexString,
-	"message?": optionalCodexString,
-	"param?": optionalCodexString,
-	"resets_at?": "unknown",
-});
-
-const codexErrorDetailSchema = type("unknown").pipe(raw => {
-	const out = innerErrorDetailSchema(raw);
-	return out instanceof type.errors ? undefined : out;
-});
-
-const innerFailureEventSchema = type({
-	"type?": optionalCodexString,
-	"code?": optionalCodexString,
-	"message?": optionalCodexString,
-	"status?": optionalCodexString,
-	"error?": codexErrorDetailSchema,
-	"response?": type("unknown").pipe(raw => {
-		const out = type({
-			"error?": codexErrorDetailSchema,
-			"message?": optionalCodexString,
-			"status?": optionalCodexString,
-		})(raw);
-		return out instanceof type.errors ? undefined : out;
-	}),
-});
-
-const codexFailureEventSchema = type("unknown").pipe(raw => {
-	const out = innerFailureEventSchema(raw);
-	return out instanceof type.errors
-		? {
-				type: undefined,
-				code: undefined,
-				message: undefined,
-				status: undefined,
-				error: undefined,
-				response: undefined,
-			}
-		: out;
-});
-
-export function isRetryableCodexFailureEvent(rawEvent: Record<string, unknown>): boolean {
-	const event = codexFailureEventSchema(rawEvent);
-	if (event instanceof type.errors) {
-		return false;
-	}
-	const error = event.error ?? event.response?.error;
-	const code = error?.code ?? error?.type ?? event.code;
-	if (code && CODEX_RETRYABLE_EVENT_CODES.has(code.toLowerCase())) {
-		return true;
-	}
-	const message = error?.message ?? event.message ?? event.response?.message;
-	return (
-		!!message &&
-		(CODEX_RETRYABLE_EVENT_MESSAGE.test(message) ||
-			AIError.PYTHON_HTTP2_STREAM_RESET_PATTERN.test(message) ||
-			AIError.PYTHON_HTTP_INCOMPLETE_CHUNK_PATTERN.test(message))
-	);
-}
-
-export function createCodexProviderStreamError(rawEvent: Record<string, unknown>): CodexProviderStreamError {
-	const event = codexFailureEventSchema(rawEvent);
-	if (event instanceof type.errors) {
-		return new CodexProviderStreamError("Codex response failed", false);
-	}
-	const nestedError = event.error ?? event.response?.error;
-	const code = nestedError?.code ?? nestedError?.type ?? event.code ?? "";
-	const message = event.message ?? "";
-	let formattedMessage =
-		event.type === "error"
-			? formatCodexErrorEvent(rawEvent, code, message)
-			: (formatCodexFailure(rawEvent) ?? "Codex response failed");
-	const resetsAt = nestedError?.resets_at;
-	if (code === "usage_limit_reached" && typeof resetsAt === "number" && resetsAt * 1000 > Date.now()) {
-		// Recovery compares all retry-after values, even when the message already names a reset.
-		// Keep the absolute deadline so stream cleanup doesn't extend the wait.
-		const deadline = new Date(resetsAt * 1000).toJSON();
-		if (deadline) formattedMessage += ` retry-after=${deadline}`;
-	}
-	// The nested error's headers are the specific source; the event's own apply when they carry no retry hint.
-	const nestedHeaders = getHeadersFromError(nestedError);
-	const headers =
-		getRetryAfterMsFromHeaders(nestedHeaders) === undefined ? getHeadersFromError(rawEvent) : nestedHeaders;
-	return new CodexProviderStreamError(
-		formattedMessage,
-		isRetryableCodexFailureEvent(rawEvent),
-		code || undefined,
-		headers,
-		{
-			errorType: nestedError?.type,
-			param: nestedError?.param,
-		},
-	);
-}
-
-function formatCodexFailure(rawEvent: Record<string, unknown>): string | null {
-	const event = codexFailureEventSchema(rawEvent);
-	if (event instanceof type.errors) {
-		return null;
-	}
-	const error = event.error ?? event.response?.error;
-	const message = error?.message ?? event.message ?? event.response?.message;
-	const code = error?.code ?? error?.type ?? event.code;
-	const status = event.response?.status ?? event.status;
-
-	const meta: string[] = [];
-	if (code) meta.push(`code=${code}`);
-	if (status) meta.push(`status=${status}`);
-
-	if (message) {
-		const metaText = meta.length ? ` (${meta.join(", ")})` : "";
-		return `Codex response failed: ${message}${metaText}`;
-	}
-	if (meta.length) {
-		return `Codex response failed (${meta.join(", ")})`;
-	}
-	try {
-		const rawEventJson = JSON.stringify(rawEvent);
-		const truncatedRawEventJson =
-			rawEventJson.length <= 800
-				? rawEventJson
-				: `${rawEventJson.slice(0, 800)}…[truncated ${rawEventJson.length - 800}]`;
-		return `Codex response failed: ${truncatedRawEventJson}`;
-	} catch {
-		return "Codex response failed";
-	}
-}
-
-function formatCodexErrorEvent(rawEvent: Record<string, unknown>, code: string, message: string): string {
-	const detail = formatCodexFailure(rawEvent);
-	if (detail) {
-		return detail.replace("response failed", "error event");
-	}
-	const meta: string[] = [];
-	if (code) meta.push(`code=${code}`);
-	if (message) meta.push(`message=${message}`);
-	if (meta.length > 0) {
-		return `Codex error event (${meta.join(", ")})`;
-	}
-	try {
-		const rawEventJson = JSON.stringify(rawEvent);
-		const truncatedRawEventJson =
-			rawEventJson.length <= 800
-				? rawEventJson
-				: `${rawEventJson.slice(0, 800)}…[truncated ${rawEventJson.length - 800}]`;
-		return `Codex error event: ${truncatedRawEventJson}`;
-	} catch {
-		return "Codex error event";
 	}
 }

@@ -283,6 +283,7 @@ pub struct ImageContent {
 	pub detail: Option<ImageContentDetail>,
 	pub url: Option<String>,
 	pub provider_file: Option<Map<String, Value>>,
+	pub codex_local_image: Option<bool>,
 	/// Every key not decoded into a declared field.
 	pub extra: Map<String, Value>,
 }
@@ -308,6 +309,9 @@ impl Serialize for ImageContent {
 		if let Some(value) = &self.provider_file {
 			map.serialize_entry("providerFile", value)?;
 		}
+		if let Some(value) = &self.codex_local_image {
+			map.serialize_entry("codexLocalImage", value)?;
+		}
 		for (key, value) in &self.extra {
 			match key.as_str() {
 				"type" if self.r#type.is_some() => continue,
@@ -316,6 +320,7 @@ impl Serialize for ImageContent {
 				"detail" if self.detail.is_some() => continue,
 				"url" if self.url.is_some() => continue,
 				"providerFile" if self.provider_file.is_some() => continue,
+				"codexLocalImage" if self.codex_local_image.is_some() => continue,
 				_ => {}
 			}
 			map.serialize_entry(key, value)?;
@@ -334,6 +339,7 @@ impl<'de> Deserialize<'de> for ImageContent {
 			detail: take(&mut extra, "detail"),
 			url: take(&mut extra, "url"),
 			provider_file: take(&mut extra, "providerFile"),
+			codex_local_image: take(&mut extra, "codexLocalImage"),
 			extra,
 		})
 	}
@@ -353,6 +359,7 @@ pub struct AudioContent {
 	pub sample_rate: Option<f64>,
 	pub duration_seconds: Option<f64>,
 	pub source_path: Option<String>,
+	pub codex_local_audio: Option<bool>,
 	/// Every key not decoded into a declared field.
 	pub extra: Map<String, Value>,
 }
@@ -381,6 +388,9 @@ impl Serialize for AudioContent {
 		if let Some(value) = &self.source_path {
 			map.serialize_entry("sourcePath", value)?;
 		}
+		if let Some(value) = &self.codex_local_audio {
+			map.serialize_entry("codexLocalAudio", value)?;
+		}
 		for (key, value) in &self.extra {
 			match key.as_str() {
 				"type" if self.r#type.is_some() => continue,
@@ -390,6 +400,7 @@ impl Serialize for AudioContent {
 				"sampleRate" if self.sample_rate.is_some() => continue,
 				"durationSeconds" if self.duration_seconds.is_some() => continue,
 				"sourcePath" if self.source_path.is_some() => continue,
+				"codexLocalAudio" if self.codex_local_audio.is_some() => continue,
 				_ => {}
 			}
 			map.serialize_entry(key, value)?;
@@ -409,6 +420,7 @@ impl<'de> Deserialize<'de> for AudioContent {
 			sample_rate: take(&mut extra, "sampleRate"),
 			duration_seconds: take(&mut extra, "durationSeconds"),
 			source_path: take(&mut extra, "sourcePath"),
+			codex_local_audio: take(&mut extra, "codexLocalAudio"),
 			extra,
 		})
 	}
@@ -2596,6 +2608,8 @@ pub enum Effort {
 	Xhigh,
 	#[serde(rename = "max")]
 	Max,
+	#[serde(rename = "ultra")]
+	Ultra,
 	#[serde(rename = "persistent")]
 	Persistent,
 }
@@ -2610,6 +2624,7 @@ impl Effort {
 			Self::High => "high",
 			Self::Xhigh => "xhigh",
 			Self::Max => "max",
+			Self::Ultra => "ultra",
 			Self::Persistent => "persistent",
 		}
 	}
@@ -2634,6 +2649,8 @@ pub enum ThinkingLevel {
 	Xhigh,
 	#[serde(rename = "max")]
 	Max,
+	#[serde(rename = "ultra")]
+	Ultra,
 	#[serde(rename = "persistent")]
 	Persistent,
 }
@@ -2650,6 +2667,7 @@ impl ThinkingLevel {
 			Self::High => "high",
 			Self::Xhigh => "xhigh",
 			Self::Max => "max",
+			Self::Ultra => "ultra",
 			Self::Persistent => "persistent",
 		}
 	}
@@ -2676,6 +2694,8 @@ pub enum ConfiguredThinkingLevel {
 	Xhigh,
 	#[serde(rename = "max")]
 	Max,
+	#[serde(rename = "ultra")]
+	Ultra,
 	#[serde(rename = "persistent")]
 	Persistent,
 }
@@ -2693,6 +2713,7 @@ impl ConfiguredThinkingLevel {
 			Self::High => "high",
 			Self::Xhigh => "xhigh",
 			Self::Max => "max",
+			Self::Ultra => "ultra",
 			Self::Persistent => "persistent",
 		}
 	}
@@ -2756,6 +2777,8 @@ pub struct ModelInfo {
 	pub premium_multiplier: Option<f64>,
 	#[serde(rename = "preferWebsockets", default, skip_serializing_if = "Option::is_none")]
 	pub prefer_websockets: Option<bool>,
+	#[serde(rename = "strictMode", default, skip_serializing_if = "Option::is_none")]
+	pub strict_mode: Option<bool>,
 	#[serde(rename = "contextPromotionTarget", default, skip_serializing_if = "Option::is_none")]
 	pub context_promotion_target: Option<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]

@@ -307,6 +307,18 @@ describe("auto thinking classifier helpers", () => {
 		expect(modelSupportsEffortCeiling(ladder([Effort.High]), Effort.Medium)).toBe(false);
 	});
 
+	it("keeps ultra out of automatic and capped task efforts", () => {
+		const gateway: Model = {
+			...sonnet,
+			api: "codex-compatible-responses",
+			thinking: { mode: "effort", efforts: [Effort.Low, Effort.High, Effort.Ultra], effortMap: { ultra: "high" } },
+		};
+		expect(resolveTaskEffortLevel(gateway, "hi")).toBe(Effort.High);
+		expect(clampAutoThinkingEffort(gateway, Effort.Max)).toBe(Effort.High);
+		expect(clampThinkingLevelToCeiling(gateway, Effort.Ultra, Effort.Max)).toBe(Effort.High);
+		expect(clampThinkingLevelToCeiling(gateway, Effort.Ultra, Effort.Low)).toBe(Effort.Low);
+	});
+
 	it("keeps persistent out of automatic and capped task efforts, even above max on the selector", () => {
 		const astra = getBundledModel("openai-codex", "gpt-6.3-astra")!;
 		expect(resolveTaskEffortLevel(astra, "hi")).toBe(Effort.Max);

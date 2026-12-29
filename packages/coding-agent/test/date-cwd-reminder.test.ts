@@ -77,6 +77,45 @@ describe("DateCwdReminderInjector", () => {
 		expect(context.messages).toBe(messages);
 	});
 
+	it("keeps native mail verbatim across reminder changes, journal replay and provider switches", () => {
+		const manager = SessionManager.inMemory();
+		const create = () => new DateCwdReminderInjector(createSessionDateCwdReminderJournal(manager));
+		const mail = (id: string, timestamp: number): Message => ({
+			role: "user",
+			attribution: "agent",
+			codexMail: { id, native: { id, author: "/root/worker", recipient: "/root" } },
+			content: id,
+			timestamp,
+		});
+		const first = mail("first", 1);
+		const second = mail("second", 3);
+		const injector = create();
+		const api = "codex-compatible-responses";
+		const systemPrompt = ["system"];
+		const start = injector.transform({ systemPrompt, messages: [first] }, D14, "/work", api).messages;
+		expect(wire(start)).toEqual([control(D14), ...wire([first])]);
+		expect(isDateCwdReminderControl(start[0])).toBe(true);
+		const messages = [first, ai("answer"), second];
+		const next = injector.transform({ systemPrompt, messages }, D15, "/other", api).messages;
+		expect(wire(next)).toEqual([...wire(start), ...wire([messages[1]]), control(D15, "/other"), ...wire([second])]);
+		expect(create().transform({ systemPrompt, messages }, D15, "/other", api).messages).toEqual(next);
+		expect(send(injector, [first], D14).messages[0].content).toEqual(prefixed(D14, "first"));
+	});
+	it("separates an injected reminder from a string prompt only in the Codex gateway projection", () => {
+		const injector = new DateCwdReminderInjector();
+		const context = { systemPrompt: ["system"], messages: [user("hello", 1)] };
+		const gateway = injector.transform(context, D14, "/work", "codex-compatible-responses");
+		expect(gateway.messages[0]).toMatchObject({
+			codexHarnessPrefix: true,
+			content: [
+				{ type: "text", text: renderDateCwdReminder(D14, "/work") },
+				{ type: "text", text: "hello" },
+			],
+		});
+		const original = injector.transform(context, D14, "/work", "openai-codex-responses");
+		expect(original.messages[0]).toEqual(user(prefixed(D14, "hello"), 1));
+	});
+
 	it("prepends a text part before image parts", () => {
 		const image = { type: "image" as const, data: "img", mimeType: "image/png" };
 		const out = send(new DateCwdReminderInjector(), [{ role: "user", content: [image], timestamp: 1 }], D14);

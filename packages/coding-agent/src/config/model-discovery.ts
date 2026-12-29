@@ -41,7 +41,7 @@ import {
 	type OpenAICompat,
 	runnerApiKind,
 } from "@oh-my-pi/pi-catalog/types";
-import { Effort, STANDARD_EFFORTS, type StandardEffort } from "@oh-my-pi/pi-catalog/effort";
+import { Effort, isStandardEffort, STANDARD_EFFORTS, type StandardEffort } from "@oh-my-pi/pi-catalog/effort";
 import { ollamaJudgeSpec } from "@oh-my-pi/pi-catalog/provider-models/ollama";
 import { parseServiceTierIds } from "@oh-my-pi/pi-catalog/utils";
 import { isRecord, logger } from "@oh-my-pi/pi-utils";
@@ -1135,33 +1135,32 @@ function advertisedReasoningEnabled(providerConfig: DiscoveryProviderConfig): bo
  * `reasoning_required`. OpenRouter-style rows carry the ladder as an object,
  * `reasoning: { supported_efforts, default_effort, mandatory }`. A row sending
  * both shapes keeps the flat ladder and ignores the object, and each default
- * applies only to the ladder of its own shape. Returns undefined when the row
- * says nothing usable about reasoning.
+ * applies only to the ladder of its own shape. A silent row keeps its reference.
  *
- * An explicit non-reasoning declaration is reported as `{ kind: "none" }`
- * rather than `undefined`: the caller must be able to tell "this endpoint says
- * the model does not reason" (which outranks a reasoning-enabled bundled
- * reference) from "the endpoint is silent" (which leaves the reference in
- * charge). A stray ladder beside `reasoning: false` is ignored.
+ * An explicit `reasoning: false` overrides both a reasoning-enabled reference
+ * and any stray ladder. On Codex gateways an explicit list also decides which
+ * modes are available, even if a multi-agent depth is present.
  */
-function extractAdvertisedReasoning(
+function applyAdvertisedReasoning(
 	spec: ModelSpec<Api>,
 	item: {
 		metadata?: unknown;
 		pricing?: unknown;
 		supported_reasoning_levels?: unknown;
+		multi_agent_reasoning_effort?: unknown;
 		default_reasoning_level?: unknown;
 		reasoning?: unknown;
 		reasoning_effort_map?: unknown;
 		reasoning_required?: unknown;
 	},
-): AdvertisedReasoning | undefined {
+): ModelSpec<Api> {
+	const isAnthropic = spec.api === "anthropic-messages";
 	const metadata = isRecord(item.metadata) ? item.metadata : undefined;
 	// codex-lb nests every reasoning field under `metadata`; read the denial from
 	// the same place the ladder below comes from, or a nested `reasoning: false`
 	// would keep the reference dial alive.
 	const reasoning = metadata?.reasoning ?? item.reasoning;
-	if (reasoning === false) return { kind: "none" };
+	if (reasoning === false) return withAdvertisedEfforts(spec, { kind: "none" }, isAnthropic);
 	const flatLevels = metadata?.supported_reasoning_levels ?? item.supported_reasoning_levels;
 	const reasoningObject = flatLevels == null && isRecord(reasoning) ? reasoning : undefined;
 	const raw = reasoningObject ? reasoningObject.supported_efforts : flatLevels;
@@ -1173,20 +1172,65 @@ function extractAdvertisedReasoning(
 		(reasoningObject?.mandatory === true ? true : undefined);
 	const entries = advisoryEffortEntries(raw);
 	const efforts = extractReasoningLevels(entries, spec);
+	const gateway = spec.api === "codex-compatible-responses";
+	const multiAgent = gateway
+		? advertisedReasoningEffort(
+				metadata?.multi_agent_reasoning_effort ?? item.multi_agent_reasoning_effort,
+				STANDARD_EFFORTS,
+			)
+		: undefined;
+	const listed = Array.isArray(raw);
+	const ultra = gateway && (listed ? entries.includes(Effort.Ultra) : multiAgent !== undefined);
+	const persistent = gateway && entries.includes(Effort.Persistent);
 	if (efforts.length === 0) {
-		if (reasoning === true) return { kind: "native" };
-		return reasoningObject?.mandatory === true && typeof requiresEffort === "boolean"
-			? { kind: "native", requiresEffort }
-			: undefined;
+		// A mode-only list replaces the inherited modes, not the ordinary depths.
+		if (gateway && (listed || ultra)) {
+			const enabled = ultra || persistent || reasoning === true;
+			const base = resolveModelPolicy(enabled ? { ...spec, reasoning: true } : spec).thinking;
+			if (base) {
+				const levels: Effort[] = base.efforts.filter(isStandardEffort);
+				const effortMap = { ...base.effortMap };
+				delete effortMap.ultra;
+				delete effortMap.persistent;
+				if (ultra) {
+					levels.push(Effort.Ultra);
+					if (multiAgent) effortMap.ultra = multiAgent;
+				}
+				if (listed ? persistent : base.efforts.includes(Effort.Persistent)) levels.push(Effort.Persistent);
+				return {
+					...spec,
+					reasoning: enabled || spec.reasoning,
+					thinking: {
+						...base,
+						efforts: levels,
+						effortMap,
+						...(typeof requiresEffort === "boolean" ? { requiresEffort } : {}),
+					},
+				};
+			}
+		}
+		const native: AdvertisedReasoning | undefined =
+			reasoning === true
+				? { kind: "native" }
+				: reasoningObject?.mandatory === true && typeof requiresEffort === "boolean"
+					? { kind: "native", requiresEffort }
+					: undefined;
+		return withAdvertisedEfforts(spec, native, isAnthropic);
 	}
 	const rawDefault = reasoningObject
 		? reasoningObject.default_effort
 		: (metadata?.default_reasoning_level ?? item.default_reasoning_level);
 	const defaultLevel = advertisedReasoningEffort(rawDefault, efforts);
-	const effortMap = extractReasoningEffortMap(metadata?.reasoning_effort_map ?? item.reasoning_effort_map, efforts);
-	return {
+	let effortMap = extractReasoningEffortMap(metadata?.reasoning_effort_map ?? item.reasoning_effort_map, efforts);
+	const levels: Effort[] = efforts;
+	if (ultra) {
+		levels.push(Effort.Ultra);
+		if (multiAgent) (effortMap ??= {}).ultra = multiAgent;
+	}
+	if (persistent) levels.push(Effort.Persistent);
+	const advertised: AdvertisedReasoning = {
 		kind: "ladder",
-		efforts,
+		efforts: levels,
 		// `none` is the wire off-switch rather than a tier, so it never enters
 		// `efforts`; remembering that the endpoint listed it is what lets a
 		// thinking-off request send `reasoning_effort: "none"` instead of being
@@ -1197,6 +1241,7 @@ function extractAdvertisedReasoning(
 		// An explicit `false` is kept so it outranks an identity default that locks reasoning on.
 		...(typeof requiresEffort === "boolean" ? { requiresEffort } : {}),
 	};
+	return withAdvertisedEfforts(spec, advertised, isAnthropic);
 }
 
 /** Raw effort strings a row lists, before the `Effort` vocabulary filters them. */
@@ -1286,6 +1331,7 @@ export async function discoverOpenAIModelsList(
 						metadata?: unknown;
 						pricing?: unknown;
 						supported_reasoning_levels?: unknown;
+						multi_agent_reasoning_effort?: unknown;
 						default_reasoning_level?: unknown;
 						reasoning?: unknown;
 						reasoning_effort_map?: unknown;
@@ -1430,12 +1476,9 @@ export async function discoverOpenAIModelsList(
 					: {}),
 			},
 		} as ModelSpec<Api>;
-		const prepared = skipAmbiguousModel(providerConfig.provider, id, () => {
-			const advertised = advertisedReasoningEnabled(providerConfig)
-				? extractAdvertisedReasoning(spec, item)
-				: undefined;
-			return withAdvertisedEfforts(spec, advertised, api === "anthropic-messages");
-		});
+		const prepared = skipAmbiguousModel(providerConfig.provider, id, () =>
+			advertisedReasoningEnabled(providerConfig) ? applyAdvertisedReasoning(spec, item) : spec,
+		);
 		if (prepared) specs.push(prepared);
 	}
 	const built: Model<Api>[] = [];
@@ -1570,6 +1613,7 @@ export async function discoverProxyModels(
 					architecture?: unknown;
 					metadata?: unknown;
 					supported_reasoning_levels?: unknown;
+					multi_agent_reasoning_effort?: unknown;
 					default_reasoning_level?: unknown;
 					reasoning?: unknown;
 					reasoning_effort_map?: unknown;
@@ -1659,10 +1703,8 @@ export async function discoverProxyModels(
 					},
 		} as ModelSpec<Api>;
 		const model = skipAmbiguousModel(providerConfig.provider, id, () => {
-			const advertised = advertisedReasoningEnabled(providerConfig)
-				? extractAdvertisedReasoning(spec, item)
-				: undefined;
-			return buildProviderModel(providerConfig, withAdvertisedEfforts(spec, advertised, isAnthropic));
+			const prepared = advertisedReasoningEnabled(providerConfig) ? applyAdvertisedReasoning(spec, item) : spec;
+			return buildProviderModel(providerConfig, prepared);
 		});
 		if (model) discovered.push(model);
 	}

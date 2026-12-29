@@ -14,6 +14,8 @@ export interface IrcMessage {
 	to: string;
 	body: string;
 	ts: number;
+	/** Local dispatch metadata, never part of the mesh protocol. */
+	codexSource?: { responseId: string; provider: string };
 	/** Message id being answered. */
 	replyTo?: string;
 	/**

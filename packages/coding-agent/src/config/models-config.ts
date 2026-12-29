@@ -5,7 +5,12 @@
 import type { FluentType } from "@oh-my-pi/omptype";
 import type { Api, ModelSpec } from "@oh-my-pi/pi-ai/types";
 import { AXES } from "@oh-my-pi/pi-catalog/compat/axes";
-import { type ModelKind, servedKinds } from "@oh-my-pi/pi-catalog/types";
+import {
+	type CodexSessionPolicy,
+	DEFAULT_CODEX_SESSION_POLICY,
+	type ModelKind,
+	servedKinds,
+} from "@oh-my-pi/pi-catalog/types";
 import { isRecord, once } from "@oh-my-pi/pi-utils";
 import { ConfigFile } from "./config-file";
 import type { ModelsConfig, ProviderAuthMode, ProviderDiscovery } from "./models-config-schema";
@@ -25,7 +30,7 @@ import {
 
 export type ProviderValidationMode = "models-config" | "runtime-register";
 
-export interface ProviderValidationModel {
+export interface ProviderValidationModel extends CodexSessionPolicy {
 	id: string;
 	api?: Api;
 	kind?: ModelKind;
@@ -34,7 +39,7 @@ export interface ProviderValidationModel {
 	maxTokens?: number;
 }
 
-export interface ProviderValidationConfig {
+export interface ProviderValidationConfig extends CodexSessionPolicy {
 	baseUrl?: string;
 	headers?: Record<string, string>;
 	apiKey?: string;
@@ -45,14 +50,75 @@ export interface ProviderValidationConfig {
 	discovery?: ProviderDiscovery;
 	compat?: ModelSpec<Api>["compat"];
 	remoteCompaction?: unknown;
+	preferWebsockets?: boolean;
+	strictMode?: boolean;
 	disableStrictTools?: boolean;
 	guardrailIdentifier?: string;
 	requestMetadata?: Record<string, string>;
-	modelOverrides?: Record<string, { api?: Api; kind?: ModelKind }>;
+	modelOverrides?: Record<string, CodexSessionPolicy & { api?: Api; kind?: ModelKind }>;
 	models: ProviderValidationModel[];
 }
 
 const KIND_LIST = new Intl.ListFormat("en", { type: "disjunction" });
+
+const sessionKeys = Object.keys(DEFAULT_CODEX_SESSION_POLICY) as (keyof CodexSessionPolicy)[];
+
+/** Copy only local session fields, preserving explicit zero and false without retaining provider credentials. */
+export function codexSessionPatch(
+	source: CodexSessionPolicy,
+	base?: CodexSessionPolicy,
+): CodexSessionPolicy | undefined {
+	let patch: CodexSessionPolicy | undefined;
+	function copy<K extends keyof CodexSessionPolicy>(key: K) {
+		const value = source[key];
+		if (value !== undefined) (patch ??= { ...base })[key] = value;
+	}
+	for (const key of sessionKeys) copy(key);
+	return patch ?? base;
+}
+
+export function validateCodexSessionRatios(owner: string, policy: CodexSessionPolicy): void {
+	const target = policy.compactionTargetRatio ?? DEFAULT_CODEX_SESSION_POLICY.compactionTargetRatio;
+	const retained = policy.maxRetainedRatio ?? DEFAULT_CODEX_SESSION_POLICY.maxRetainedRatio;
+	if (target > retained) {
+		throw new Error(`${owner}: compactionTargetRatio (${target}) must not exceed maxRetainedRatio (${retained})`);
+	}
+}
+
+function hasSessionRatio(policy: CodexSessionPolicy | undefined): boolean {
+	return policy?.compactionTargetRatio !== undefined || policy?.maxRetainedRatio !== undefined;
+}
+
+function validateSessionLayers(
+	providerName: string,
+	config: ProviderValidationConfig,
+	id: string,
+	model?: ProviderValidationModel,
+): void {
+	let api = model?.api ?? resolveProviderApi(config);
+	let target = model?.compactionTargetRatio ?? config.compactionTargetRatio;
+	let retained = model?.maxRetainedRatio ?? config.maxRetainedRatio;
+	const overrides = config.modelOverrides;
+	if (overrides) {
+		for (const key in overrides) {
+			if (!key.includes("*") || !matchesModelOverrideKey(key, id)) continue;
+			const layer = overrides[key];
+			target = layer.compactionTargetRatio ?? target;
+			retained = layer.maxRetainedRatio ?? retained;
+			api = layer.api ?? api;
+		}
+		const exact = overrides[id];
+		target = exact?.compactionTargetRatio ?? target;
+		retained = exact?.maxRetainedRatio ?? retained;
+		api = exact?.api ?? api;
+	}
+	if ((target !== undefined || retained !== undefined) && (!api || api === "codex-compatible-responses")) {
+		validateCodexSessionRatios(`Provider ${providerName}, model ${id}`, {
+			compactionTargetRatio: target,
+			maxRetainedRatio: retained,
+		});
+	}
+}
 
 /**
  * Drop the input modalities the catalog cannot honour and report each one.
@@ -225,16 +291,26 @@ function validateProviderHasSettings(
 		!config.guardrailIdentifier &&
 		!config.requestMetadata &&
 		!config.remoteCompaction &&
+		!codexSessionPatch(config) &&
+		config.preferWebsockets === undefined &&
+		config.strictMode === undefined &&
 		!hasModelOverrides &&
 		!config.discovery
 	) {
 		throw new Error(
-			`Provider ${providerName}: must specify "baseUrl", "headers", "apiKey", "auth: none", "compat", "disableStrictTools", "guardrailIdentifier", "requestMetadata", "remoteCompaction", "modelOverrides", "discovery", or "models"`,
+			`Provider ${providerName}: must specify "baseUrl", "headers", "apiKey", "auth: none", "compat", "disableStrictTools", "guardrailIdentifier", "requestMetadata", "remoteCompaction", "preferWebsockets", "strictMode", Codex session settings, "modelOverrides", "discovery", or "models"`,
 		);
 	}
 }
 
 function validateDiscoveryApi(providerName: string, config: ProviderValidationConfig, mode: ProviderValidationMode) {
+	if (
+		hasSessionRatio(config) &&
+		(config.discovery || !config.models.length) &&
+		resolveProviderApi(config) === "codex-compatible-responses"
+	) {
+		validateCodexSessionRatios(`Provider ${providerName}`, config);
+	}
 	if (mode !== "models-config" || !config.discovery || config.discovery.type === "proxy") return;
 	if (resolveProviderApi(config)) return;
 	throw new Error(
@@ -296,6 +372,9 @@ function validateDeclaredModel(
 		checkKind(providerName, `model ${modelDef.id}`, modelDef.kind, api);
 	}
 	if (mode === "models-config") {
+		if (!hasSessionRatio(config.modelOverrides?.[modelDef.id])) {
+			validateSessionLayers(providerName, config, modelDef.id, modelDef);
+		}
 		if (modelDef.contextWindow !== undefined && modelDef.contextWindow <= 0) {
 			throw new Error(`Provider ${providerName}, model ${modelDef.id}: invalid contextWindow`);
 		}
@@ -329,8 +408,16 @@ function validateModelOverride(
 	providerName: string,
 	config: ProviderValidationConfig,
 	modelId: string,
-	override: { api?: Api; kind?: ModelKind },
+	override: CodexSessionPolicy & { api?: Api; kind?: ModelKind },
 ) {
+	if (hasSessionRatio(override) && (!modelId.includes("*") || config.discovery || !config.models.length)) {
+		validateSessionLayers(
+			providerName,
+			config,
+			modelId,
+			config.models.find(model => model.id === modelId),
+		);
+	}
 	if (override.kind === undefined) return;
 	let api = override.api;
 	if (api === undefined && !modelId.includes("*")) {
@@ -349,6 +436,7 @@ type ModelsConfigProvider = NonNullable<ModelsConfig["providers"]>[string];
 
 function providerValidationConfig(providerConfig: ModelsConfigProvider): ProviderValidationConfig {
 	return {
+		...codexSessionPatch(providerConfig),
 		baseUrl: providerConfig.baseUrl,
 		headers: providerConfig.headers,
 		apiKey: providerConfig.apiKey,
@@ -358,6 +446,8 @@ function providerValidationConfig(providerConfig: ModelsConfigProvider): Provide
 		discovery: providerConfig.discovery as ProviderDiscovery | undefined,
 		compat: providerConfig.compat,
 		remoteCompaction: providerConfig.remoteCompaction,
+		preferWebsockets: providerConfig.preferWebsockets,
+		strictMode: providerConfig.strictMode,
 		disableStrictTools: providerConfig.disableStrictTools,
 		guardrailIdentifier: providerConfig.guardrailIdentifier,
 		requestMetadata: providerConfig.requestMetadata,

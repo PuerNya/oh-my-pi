@@ -1,7 +1,7 @@
 import type { ResolvedThinkingLevel } from "@oh-my-pi/pi-agent-core/thinking";
 import type { ConfiguredThinkingLevel } from "../utils/render-utils";
 import { ThinkingLevel } from "@oh-my-pi/pi-agent-core/thinking";
-import { Effort, STANDARD_EFFORTS, THINKING_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
+import { Effort, isStandardEffort, STANDARD_EFFORTS, THINKING_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
 import {
 	clampThinkingLevelForModel,
 	getSupportedEfforts,
@@ -50,6 +50,11 @@ const THINKING_LEVEL_METADATA: Record<ThinkingLevel, ThinkingLevelMetadata> = {
 		label: "max",
 		description: "Maximum reasoning the model supports",
 	},
+	[ThinkingLevel.Ultra]: {
+		value: ThinkingLevel.Ultra,
+		label: "ultra",
+		description: "Proactively delegate work to multiple agents",
+	},
 	[ThinkingLevel.Persistent]: {
 		value: ThinkingLevel.Persistent,
 		label: "persistent",
@@ -64,6 +69,7 @@ const EFFORT_BY_SELECTOR: Readonly<Record<string, Effort>> = {
 	[Effort.High]: Effort.High,
 	[Effort.XHigh]: Effort.XHigh,
 	[Effort.Max]: Effort.Max,
+	[Effort.Ultra]: Effort.Ultra,
 	[Effort.Persistent]: Effort.Persistent,
 };
 
@@ -76,6 +82,7 @@ const THINKING_LEVEL_BY_SELECTOR: Readonly<Record<string, ThinkingLevel>> = {
 	[ThinkingLevel.High]: ThinkingLevel.High,
 	[ThinkingLevel.XHigh]: ThinkingLevel.XHigh,
 	[ThinkingLevel.Max]: ThinkingLevel.Max,
+	[ThinkingLevel.Ultra]: ThinkingLevel.Ultra,
 	[ThinkingLevel.Persistent]: ThinkingLevel.Persistent,
 };
 
@@ -163,7 +170,7 @@ export function resolveThinkingLevelForModel(
 	}
 	if (level === ThinkingLevel.Off) {
 		if (!model || canTurnThinkingOff(model)) return ThinkingLevel.Off;
-		return getSupportedEfforts(model)[0] ?? ThinkingLevel.Off;
+		return minimumSupportedEffort(model) ?? ThinkingLevel.Off;
 	}
 	return clampThinkingLevelForModel(model, level);
 }
@@ -176,7 +183,9 @@ export function automaticThinkingLevel<T extends ConfiguredThinkingLevel | undef
 	model: Model | undefined,
 	fallback: T,
 ): T | Effort | undefined {
-	return fallback === Effort.Persistent ? clampThinkingLevelForModel(model, fallback) : fallback;
+	return fallback === Effort.Ultra || fallback === Effort.Persistent
+		? clampThinkingLevelForModel(model, fallback)
+		: fallback;
 }
 
 /**
@@ -195,7 +204,7 @@ export function concreteThinkingLevel(level: ConfiguredThinkingLevel | undefined
 /**
  * Selector a new session on `model` starts with when neither the launch nor a
  * restored session pins one: the default role's explicit selector, then the
- * model's own default level (unless the user opted into `auto` or `persistent`), then the
+ * model's own default level (unless the user opted into auto, ultra or persistent), then the
  * configured default. Shared by session startup and the next launch's prepaint.
  */
 export function newSessionThinkingLevel(
@@ -204,7 +213,11 @@ export function newSessionThinkingLevel(
 	configuredDefault: ConfiguredThinkingLevel | undefined,
 ): ConfiguredThinkingLevel | undefined {
 	if (roleLevel !== undefined) return roleLevel;
-	if (configuredDefault === AUTO_THINKING || configuredDefault === Effort.Persistent) {
+	if (
+		configuredDefault === AUTO_THINKING ||
+		configuredDefault === Effort.Ultra ||
+		configuredDefault === Effort.Persistent
+	) {
 		return automaticThinkingLevel(model, configuredDefault);
 	}
 	return model?.thinking?.defaultLevel ?? configuredDefault;
@@ -291,7 +304,7 @@ export function getConfiguredThinkingLevelMetadata(level: ConfiguredThinkingLeve
 
 /**
  * Parses a `--thinking` CLI value. Accepts every {@link parseConfiguredThinkingLevel}
- * selector (`off`, `auto`, `minimal`..`max`, `persistent`) but rejects
+ * selector (`off`, `auto`, `minimal`..`max`, `ultra`, `persistent`) but rejects
  * `inherit`: an explicit `inherit` on the command line would suppress the
  * settings/scoped-model fallback during startup resolution only to resolve back
  * to the provider default, which is never what the user means.
@@ -353,7 +366,7 @@ export type TaskEffort = (typeof TASK_EFFORTS)[number];
 /**
  * Maps a coarse task effort onto the model's supported thinking range:
  * `lo` = lowest supported depth, `hi` = highest (high, xhigh, or max, never
- * the opt-in persistent mode), `med` = the middle (lower of the two middles for
+ * an opt-in mode), `med` = the middle (lower of the two middles for
  * an even-sized range). Without a model, maps over the full canonical range.
  * Returns `undefined` when the model has no controllable effort surface, so
  * callers fall back to their default selector (e.g. `auto`). Throws when the
@@ -451,7 +464,7 @@ export function clampThinkingLevelToCeiling(
 	if (ceiling === undefined || level === undefined || level === ThinkingLevel.Off || level === ThinkingLevel.Inherit) {
 		return level;
 	}
-	if (level === Effort.Persistent) {
+	if (!isStandardEffort(level)) {
 		level = clampThinkingLevelForModel(model, level);
 		if (level === undefined) return undefined;
 	}
@@ -460,7 +473,7 @@ export function clampThinkingLevelToCeiling(
 	const effectiveCeiling = model ? resolveEffortCeilingForModel(model, ceiling) : ceiling;
 	const maxIndex = THINKING_EFFORTS.indexOf(effectiveCeiling ?? ceiling);
 	if (THINKING_EFFORTS.indexOf(mappedLevel) <= maxIndex) return mappedLevel;
-	const supported = model ? getSupportedEfforts(model) : THINKING_EFFORTS;
+	const supported = model ? getSupportedStandardEfforts(model) : STANDARD_EFFORTS;
 	return supported.findLast(candidate => THINKING_EFFORTS.indexOf(candidate) <= maxIndex) ?? mappedLevel;
 }
 

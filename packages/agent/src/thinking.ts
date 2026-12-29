@@ -14,6 +14,7 @@ export const ThinkingLevel = {
 	High: Effort.High,
 	XHigh: Effort.XHigh,
 	Max: Effort.Max,
+	Ultra: Effort.Ultra,
 	Persistent: Effort.Persistent,
 } as const;
 

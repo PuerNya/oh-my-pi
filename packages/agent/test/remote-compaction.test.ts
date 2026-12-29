@@ -30,10 +30,9 @@ import * as ai from "@oh-my-pi/pi-ai";
 import { NO_AUTH_SENTINEL } from "@oh-my-pi/pi-ai/auth-retry";
 import * as AIError from "@oh-my-pi/pi-ai/error";
 import { clearAwsCredentialCache } from "@oh-my-pi/pi-ai/providers/aws-credentials";
-import {
-	buildTransformedCodexRequestBody,
-	type OpenAICodexCompactionBody,
-} from "@oh-my-pi/pi-ai/providers/openai-codex-responses";
+import { codexAdapter } from "@oh-my-pi/pi-ai/providers/codex-adapters";
+import { bindCodexCompatibleHistory } from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
+import type { OpenAICodexCompactionBody } from "@oh-my-pi/pi-ai/providers/openai-codex-responses";
 import { buildParams, getOpenAIResponsesProviderSessionState } from "@oh-my-pi/pi-ai/providers/openai-responses";
 import { extractOpenAIWireCacheRoot, freezeOpenAIWirePrefix } from "@oh-my-pi/pi-ai/providers/openai-wire-prefix";
 import { getOpenAIPromptCacheKey } from "@oh-my-pi/pi-ai/providers/openai-shared";
@@ -237,10 +236,17 @@ function recordFetch(respond: Responder = nativeResponder): { fetch: FetchImpl; 
 	const requests: WireRequest[] = [];
 	const fetch: FetchImpl = async (input, init) => {
 		const url = String(input);
+		const headers = new Headers(init?.headers);
+		let body = init?.body;
+		if (body instanceof Uint8Array) {
+			body = new TextDecoder().decode(
+				headers.get("content-encoding") === "zstd" ? Bun.zstdDecompressSync(body) : body,
+			);
+		}
 		requests.push({
 			url,
-			headers: new Headers(init?.headers),
-			body: typeof init?.body === "string" ? (JSON.parse(init.body) as WireBody) : {},
+			headers,
+			body: typeof body === "string" ? JSON.parse(body) : {},
 			proxy: (init as { proxy?: unknown } | undefined)?.proxy,
 		});
 		return respond(url, requests.length);
@@ -525,6 +531,159 @@ function callIdPairs(items: Array<Record<string, unknown>>): unknown[][] {
 }
 
 describe("buildOpenAiNativeHistory", () => {
+	test("Codex-compatible V1 keeps local recordings labeled and custom tool audio inside its output", () => {
+		const model = makeOpenAiModel({ inputConfig: ["text", "audio"] });
+		const audio = { type: "audio" as const, mimeType: "audio/wav", data: "AAAA", sourcePath: "private.wav" };
+		const wire = { type: "input_audio", audio_url: "data:audio/wav;base64,AAAA" };
+		const id = "call_a|ctc_a";
+		const items = buildOpenAiNativeHistory(
+			[
+				{ role: "user", timestamp: 1, content: [audio] },
+				assistantMsg([
+					{ type: "toolCall", id, name: "edit", customWireName: "apply_patch", arguments: { input: "patch" } },
+				]),
+				toolResultMsg(id, [audio, { type: "text", text: "end" }], { toolName: "edit" }),
+			],
+			model,
+			undefined,
+			false,
+			{ threadId: "thread", internal: true },
+		);
+		expect(items[0]).toMatchObject({
+			content: [{ type: "input_text", text: "<audio>" }, wire, { type: "input_text", text: "</audio>" }],
+			internal_chat_message_metadata_passthrough: {
+				content_item_kinds: ["audio.wrapper", "user.audio", "audio.wrapper"],
+			},
+		});
+		expect(items.at(-1)).toMatchObject({
+			type: "custom_tool_call_output",
+			output: [wire, { type: "input_text", text: "end" }],
+		});
+		expect(JSON.stringify(items)).not.toContain("private.wav");
+	});
+
+	test("Codex-compatible V1 and V2 replace unsupported native tool media in place", async () => {
+		const model = makeModel("codex-compatible-responses", {
+			provider: "gateway",
+			baseUrl: "https://gateway.example/v1",
+			preferWebsockets: false,
+			remoteCompaction: V2_ON,
+			inputConfig: ["text"],
+		});
+		const audio = { type: "input_audio", audio_url: "data:audio/wav;base64,AAAA" };
+		const image = { type: "input_image", image_url: "data:image/png;base64,AAAA" };
+		const input = [
+			userInput(),
+			{ type: "function_call", name: "read", arguments: "{}", call_id: "call_a" },
+			{ type: "function_call_output", call_id: "call_a", output: [audio, image, audio] },
+		];
+		const before = structuredClone(input);
+		const { fetch, requests } = recordFetch();
+		const options = { fetch, sessionId: "media", codexCompaction: TEST_CODEX_COMPACTION };
+		await requestOpenAiRemoteCompaction(model, "test", input, "compact", undefined, options);
+		await requestCompactionV2Streaming(
+			model,
+			"test",
+			buildCompactionV2Request(model, turnBody(model, input, "compact"), options),
+			undefined,
+			options,
+		);
+		const sound = { type: "input_text", text: "audio content omitted because you do not support audio input" };
+		expect(requests).toHaveLength(2);
+		for (const { body } of requests) {
+			expect(body.input?.find(item => isRecord(item) && item.type === "function_call_output")).toMatchObject({
+				output: [
+					sound,
+					{ type: "input_text", text: "image content omitted because you do not support image input" },
+					sound,
+				],
+			});
+		}
+		expect(input).toEqual(before);
+	});
+	test("compatible V1 and V2 repair raw calls before stripping opaque source ids", async () => {
+		const model = makeModel("codex-compatible-responses", {
+			provider: "gateway",
+			baseUrl: "https://gateway.example/v1",
+			preferWebsockets: false,
+			remoteCompaction: V2_ON,
+		});
+		const raw = `shared|part\n${"x".repeat(70)}:_`;
+		const previous = [
+			{ type: "function_call", name: "read", arguments: "{}", call_id: "shared", id: "opaque" },
+			{ type: "function_call", name: "read", arguments: "{}", call_id: raw, id: "fc_real" },
+		];
+		const original = structuredClone(previous);
+		const history = buildOpenAiNativeHistory(
+			[toolResultMsg(`${raw}|fc_real`, [{ type: "text", text: "done" }])],
+			model,
+			previous,
+		);
+		expect(history).toMatchObject([
+			previous[0],
+			{ type: "function_call_output", call_id: "shared", output: "aborted" },
+			previous[1],
+			{ type: "function_call_output", call_id: raw, output: "done" },
+		]);
+		const input = [userInput(), ...previous, history[3]!];
+		const { fetch, requests } = recordFetch();
+		const options = { fetch, sessionId: "raw", codexCompaction: TEST_CODEX_COMPACTION };
+		await requestOpenAiRemoteCompaction(model, "test", input, "compact", undefined, options);
+		await requestCompactionV2Streaming(
+			model,
+			"test",
+			buildCompactionV2Request(model, turnBody(model, input, "compact"), options),
+			undefined,
+			options,
+		);
+		expect(requests).toHaveLength(2);
+		for (const { body } of requests) {
+			const tools = body.input?.filter(item => isRecord(item) && typeof item.call_id === "string");
+			expect(tools).toMatchObject([
+				{ type: "function_call", call_id: "shared" },
+				{ type: "function_call_output", call_id: "shared", id: "fco_4f5f4a6a-ad90-5dc9-bcad-4d5fa45f5962" },
+				previous[1],
+				{ type: "function_call_output", call_id: raw, output: "done" },
+			]);
+			expect(tools?.[0]).not.toHaveProperty("id");
+		}
+		expect(previous).toEqual(original);
+	});
+	test("pairs compatible V1 replacement history with SDK outputs before repairing missing families", () => {
+		const model = makeModel("codex-compatible-responses", { id: "gpt-6.3-astra" });
+		const previous = [
+			{ type: "local_shell_call", call_id: "shared" },
+			{ type: "tool_search_call", call_id: "shared" },
+			{ type: "custom_tool_call_output", call_id: "absent", output: "orphan" },
+		];
+		const original = structuredClone(previous);
+		const items = buildOpenAiNativeHistory(
+			[
+				assistantMsg([
+					{ type: "toolCall", id: "shared|ctc_existing", name: "edit", customWireName: "edit", arguments: {} },
+				]),
+				toolResultMsg("shared", [{ type: "text", text: "shell output" }], { toolName: "shell" }),
+			],
+			model,
+			previous,
+		);
+		expect(items).toMatchObject([
+			previous[0],
+			previous[1],
+			{ type: "tool_search_output", call_id: "shared", tools: [], execution: "client", status: "completed" },
+			{ type: "custom_tool_call", call_id: "shared", id: "ctc_existing" },
+			{
+				type: "custom_tool_call_output",
+				call_id: "shared",
+				id: "ctco_8f7250b9-0572-5ae2-b78e-be6f950756dd",
+				output: "aborted",
+			},
+			{ type: "function_call_output", call_id: "shared", output: "shell output" },
+		]);
+		expect(items[2]).not.toHaveProperty("id");
+		expect(previous).toEqual(original);
+	});
+
 	test("serializes customWireName tool calls as custom_tool_call + custom_tool_call_output", () => {
 		const patch = "*** Begin Patch\n*** End Patch\n";
 		const id = "call_apply_1|ctc_apply_1";
@@ -2667,6 +2826,81 @@ describe("requestCompactionV2Streaming", () => {
 		expect(result.compactionItem).toEqual({ type: "compaction", encrypted_content: "enc_123" });
 	});
 
+	test.each([undefined, false])(
+		"a gateway without remote opt-in skips native and configured summary endpoints (enabled=%s)",
+		async enabled => {
+			const model = makeModel("codex-compatible-responses", {
+				id: "gpt-6.3-astra",
+				provider: "openai",
+				baseUrl: "https://gateway.example/v1",
+				remoteCompaction: {
+					enabled,
+					v2StreamingEnabled: true,
+					endpoint: "https://gateway.example/v1/responses/compact",
+				},
+			});
+			const { fetch, requests } = recordFetch();
+			const local = mockLocalSummary("portable summary");
+			const result = await runCompact(
+				makePreparation({}, { remoteStreamingV2Enabled: true, remoteEndpoint: "https://gateway.example/summary" }),
+				model,
+				{ fetch },
+			);
+			expect(result.summary).toContain("portable summary");
+			expect(local).toHaveBeenCalled();
+			await expect(
+				requestOpenAiRemoteCompaction(model, "test", INPUT, "compact", undefined, { fetch }),
+			).rejects.toThrow("remoteCompaction.enabled");
+			await expect(
+				requestCompactionV2Streaming(model, "test", v2Request(model), undefined, { fetch }),
+			).rejects.toThrow("does not support V2");
+			expect(requests).toHaveLength(0);
+		},
+	);
+
+	test.each([{ maxMessages: 8 }, { maxRequests: 3 }])(
+		"gateway session limits override explicit V2, V1 and custom endpoint configuration: %j",
+		async limits => {
+			const model = makeModel("codex-compatible-responses", { ...limits, remoteCompaction: V2_ON });
+			const { fetch, requests } = recordFetch();
+			const local = mockLocalSummary("portable summary");
+			const result = await runCompact(
+				makePreparation({}, { remoteStreamingV2Enabled: true, remoteEndpoint: "https://gateway.example/summary" }),
+				model,
+				{ fetch },
+			);
+			expect(result.summary).toContain("portable summary");
+			expect(local).toHaveBeenCalled();
+			await expect(
+				requestOpenAiRemoteCompaction(model, "test", INPUT, "compact", undefined, { fetch }),
+			).rejects.toThrow();
+			await expect(
+				requestCompactionV2Streaming(model, "test", v2Request(model), undefined, { fetch }),
+			).rejects.toThrow();
+			expect(requests).toHaveLength(0);
+		},
+	);
+
+	test("a single gateway opt-in selects V2 and still honors a V1-only endpoint", async () => {
+		const model = makeModel("codex-compatible-responses", {
+			id: "gpt-6.3-astra",
+			provider: "gateway",
+			baseUrl: "https://gateway.example/v1",
+			preferWebsockets: false,
+			remoteCompaction: { enabled: true },
+		});
+		const { fetch, requests } = recordFetch();
+		await runCompact(v2Preparation(), model, { fetch, thinkingLevel: ThinkingLevel.Low });
+		await runCompact(
+			v2Preparation(),
+			{ ...model, remoteCompaction: { enabled: true, endpoint: "https://gateway.example/v1/responses/compact" } },
+			{ fetch },
+		);
+		expect(pathnames(requests)).toEqual(["/v1/responses", "/v1/responses/compact"]);
+		expect(requests[0].body.input?.at(-1)).toEqual({ type: "compaction_trigger" });
+		expect(requests[1].body.input?.some(entry => entry.type === "compaction_trigger")).toBe(false);
+	});
+
 	test("does not select Codex's unsupported V1 compact endpoint by default or without explicit opt-in", () => {
 		expect(shouldUseOpenAiRemoteCompaction(v2Model({ provider: "openai-codex" }))).toBe(false);
 		const customCodex = makeModel("openai-codex-responses", {
@@ -2871,6 +3105,346 @@ describe("Responses Lite remote compaction", () => {
 		expect(v2.body.input?.at(-1)).toEqual({ type: "compaction_trigger" });
 	});
 
+	test("both compaction protocols use the configured adapter's provider prefix", async () => {
+		const { fetch, requests } = recordFetch();
+		const config = { provider: "gateway", baseUrl: "https://gateway.example/team/v1///", preferWebsockets: false };
+		const gateway = makeModel("codex-compatible-responses", { ...config, remoteCompaction: V2_ON });
+		const native = makeModel("openai-codex-responses", { ...config, baseUrl: "https://gateway.example/team/v1" });
+		await compactBothProtocols(gateway, "test-key", fetch);
+		await compactBothProtocols(native, "test-key", fetch);
+		await compactBothProtocols({ ...native, remoteCompaction: { ...V2_ON, api: gateway.api } }, "test-key", fetch);
+		await compactBothProtocols(
+			{ ...gateway, baseUrl: native.baseUrl, remoteCompaction: { ...V2_ON, api: native.api } },
+			"test-key",
+			fetch,
+		);
+		const compatiblePaths = ["/team/v1/responses/compact", "/team/v1/responses"];
+		const nativePaths = ["/team/v1/codex/responses/compact", "/team/v1/codex/responses"];
+		expect(pathnames(requests)).toEqual([...compatiblePaths, ...nativePaths, ...compatiblePaths, ...nativePaths]);
+	});
+
+	test("Codex OAuth compresses both V2 HTTP paths but not unary V1", async () => {
+		await withEnv({ PI_REQUEST_COMPRESSION: "1" }, async () => {
+			for (const v2Endpoint of [undefined, "http://127.0.0.1:2455/custom/responses"]) {
+				const model = makeModel("codex-compatible-responses", {
+					provider: "openai-codex",
+					baseUrl: "http://127.0.0.1:2455/v1",
+					preferWebsockets: false,
+					remoteCompaction: { ...V2_ON, v2Endpoint },
+				});
+				const { fetch, requests } = recordFetch();
+				await compactBothProtocols(model, CODEX_RESIDENCY_TOKEN, fetch);
+				expect(requests.map(request => request.headers.get("content-encoding"))).toEqual([null, "zstd"]);
+				expect(requests[1].body.input?.at(-1)).toEqual({ type: "compaction_trigger" });
+			}
+		});
+	});
+
+	for (const v2Endpoint of [undefined, "https://gateway.example/custom/responses"]) {
+		const transport = v2Endpoint ? "explicit" : "native";
+		const model = makeModel("codex-compatible-responses", {
+			id: "gpt-6.3-astra",
+			provider: "openai-codex",
+			baseUrl: "https://gateway.example/v1",
+			preferWebsockets: false,
+			remoteCompaction: { ...V2_ON, v2Endpoint },
+		});
+
+		test(`${transport} V2 binds opaque OAuth headers and compression to each accepted credential`, async () => {
+			await withEnv({ PI_REQUEST_COMPRESSION: "1" }, async () => {
+				const { fetch, requests } = recordFetch((_url, attempt) =>
+					attempt < 3 ? new Response("Unauthorized", { status: 401 }) : compactionSse(),
+				);
+				await compact(
+					v2Preparation(),
+					model,
+					({ error, lastChance }) => {
+						if (lastChance) return "plain-key";
+						const accountId = error ? "second" : "first";
+						return { apiKey: `opaque-${accountId}`, oauthIdentity: { accountId } };
+					},
+					undefined,
+					undefined,
+					{ fetch, preferWebsockets: false, codexCompaction: TEST_CODEX_COMPACTION },
+				);
+				expect(pathnames(requests)).toEqual(Array(3).fill(v2Endpoint ? "/custom/responses" : "/v1/responses"));
+				expect(
+					requests.map(({ headers }) => [
+						headers.get("authorization"),
+						headers.get("chatgpt-account-id"),
+						headers.get("content-encoding"),
+					]),
+				).toEqual([
+					["Bearer opaque-first", "first", "zstd"],
+					["Bearer opaque-second", "second", "zstd"],
+					["Bearer plain-key", null, null],
+				]);
+				for (const { body } of requests) expect(body.input?.at(-1)).toEqual({ type: "compaction_trigger" });
+			});
+		});
+
+		test(`${transport} V2 rejects double encoding before sending an opaque OAuth request`, async () => {
+			await withEnv({ PI_REQUEST_COMPRESSION: "1" }, async () => {
+				const { fetch, requests } = recordFetch();
+				await expect(
+					requestCompactionV2Streaming(
+						{ ...model, headers: { "Content-Encoding": "gzip" } },
+						"opaque",
+						v2Request(model),
+						undefined,
+						{ fetch, oauthIdentity: { accountId: "selected" }, codexCompaction: TEST_CODEX_COMPACTION },
+					),
+				).rejects.toThrow("content-encoding is already set");
+				expect(requests).toEqual([]);
+			});
+		});
+	}
+
+	test("V1 selects each credential's own OAuth account without carrying it over to a plain key", async () => {
+		const model = makeModel("codex-compatible-responses", {
+			id: "gpt-6.3-astra",
+			provider: "openai-codex",
+			baseUrl: "https://gateway.example/v1",
+			remoteCompaction: { enabled: true, endpoint: "https://gateway.example/v1/responses/compact" },
+		});
+		const { fetch, requests } = recordFetch((_url, attempt) =>
+			attempt < 3 ? new Response("Unauthorized", { status: 401 }) : v1Response(),
+		);
+		await compact(
+			makePreparation(),
+			model,
+			({ error, lastChance }) => {
+				if (lastChance) return "plain-key";
+				const accountId = error ? "second" : "first";
+				return { apiKey: `opaque-${accountId}`, oauthIdentity: { accountId } };
+			},
+			undefined,
+			undefined,
+			{ fetch, thinkingLevel: ThinkingLevel.Low },
+		);
+		expect(pathnames(requests)).toEqual(Array(3).fill("/v1/responses/compact"));
+		expect(requests.map(({ headers }) => headers.get("chatgpt-account-id"))).toEqual(["first", "second", null]);
+		expect(requests.map(({ headers }) => headers.get("content-encoding"))).toEqual([null, null, null]);
+	});
+
+	test.each([false, true])(
+		"a compaction snapshot replays the interrupted input's update without a reply or a new pin (v2=%s)",
+		async streaming => {
+			const model = makeModel("codex-compatible-responses", {
+				id: "gpt-6.3-astra",
+				provider: "openai",
+				baseUrl: "https://gateway.example/v1",
+				preferWebsockets: false,
+				remoteCompaction: { enabled: true, v2StreamingEnabled: streaming },
+			});
+			const sessionId = "interrupted";
+			const providerSessionState = new Map<string, ProviderSessionState>();
+			const anchor = `msg_${Bun.randomUUIDv7()}`;
+			const turnId = Bun.randomUUIDv7();
+			const input: UserMessage = {
+				role: "user",
+				timestamp: 2,
+				content: "pending",
+				codexMessageId: anchor,
+				codexTurnId: turnId,
+			};
+			const saved = new Map([
+				[anchor, { anchor, threadId: sessionId, turnId, provider: model.provider, update: "high" as const }],
+			]);
+			const commit = vi.fn(async () => {});
+			bindCodexCompatibleHistory(
+				providerSessionState,
+				() => sessionId,
+				() => ({ windowNumber: 0, contextWindowId: "initial" }),
+				undefined,
+				{ read: () => saved, commit },
+			);
+			const turn = codexAdapter(model.api).buildTransformedCodexRequestBody;
+			const live = { providerSessionState, sessionId };
+			await turn(model, { messages: [] }, { ...live, reasoning: "low" });
+			const { fetch, requests } = recordFetch();
+			const outputSchema = {
+				type: "object",
+				properties: { ok: { type: "boolean" } },
+				required: ["ok"],
+				additionalProperties: false,
+			};
+			await runCompact(
+				makePreparation(
+					{ messagesToSummarize: [input], recentMessages: [] },
+					{ remoteStreamingV2Enabled: streaming },
+				),
+				model,
+				{
+					...live,
+					fetch,
+					outputSchema,
+					outputSchemaStrict: false,
+					thinkingLevel: ThinkingLevel.Medium,
+					codexCompaction: TEST_CODEX_COMPACTION,
+				},
+			);
+			expect(pathnames(requests)).toEqual([streaming ? "/v1/responses" : "/v1/responses/compact"]);
+			const body = requests[0].body;
+			expect(body.reasoning).toMatchObject({ effort: "low", context: "all_turns" });
+			expect(body.text).toEqual({
+				verbosity: "low",
+				format: { type: "json_schema", strict: false, name: "codex_output_schema", schema: outputSchema },
+			});
+			const update = { type: "configuration_update", reasoning: { effort: "high" } };
+			expect(body.input?.filter(item => item.type === "configuration_update")).toEqual([update]);
+			expect(body.input?.at(streaming ? -2 : -1)).toEqual(update);
+			expect(commit).not.toHaveBeenCalled();
+			const resumed = await turn(model, { messages: [input] }, { ...live, reasoning: "high" });
+			expect(resumed.reasoning?.effort).toBe("low");
+			expect(resumed.input?.filter(item => item.type === "configuration_update")).toEqual([update]);
+			const truncated = await turn(
+				model,
+				{ messages: [{ role: "user", content: "other", timestamp: 3 }] },
+				{ ...live, reasoning: "medium", forkEffortControls: true },
+			);
+			expect(truncated.input?.some(item => item.type === "configuration_update")).toBe(false);
+			closeSessions(providerSessionState);
+		},
+	);
+
+	test.each([false, true])(
+		"an explicit compactor keeps the format but not Astra-only controls (v2=%s)",
+		async streaming => {
+			delete Bun.env.PI_CODEX_RESPONSES_LITE;
+			const model = makeModel("codex-compatible-responses", {
+				id: "gpt-6.3-astra",
+				provider: "openai",
+				baseUrl: "https://gateway.example/v1",
+				preferWebsockets: false,
+				remoteCompaction: { enabled: true, v2StreamingEnabled: streaming, model: "gpt-5.4-mini" },
+			});
+			const outputSchema = { type: "object" };
+			const { fetch, requests } = recordFetch();
+			await runCompact(makePreparation({}, { remoteStreamingV2Enabled: streaming }), model, {
+				fetch,
+				outputSchema,
+				thinkingLevel: ThinkingLevel.Low,
+			});
+			expect(requests).toHaveLength(1);
+			expect(requests[0].body.model).toBe("gpt-5.4-mini");
+			expect(requests[0].body.text).toEqual({
+				format: { type: "json_schema", strict: true, name: "codex_output_schema", schema: outputSchema },
+			});
+			expect(requests[0].body.reasoning).not.toHaveProperty("context");
+		},
+	);
+
+	test("Astra compaction inherits Lite and collapses adjacent V1 and V2 updates", async () => {
+		delete Bun.env.PI_CODEX_RESPONSES_LITE;
+		const model = makeModel("codex-compatible-responses", {
+			id: "gpt-6.3-astra",
+			provider: "openai-codex",
+			reasoning: true,
+			preferWebsockets: false,
+			baseUrl: "https://gateway.example/v1",
+			remoteCompaction: V2_ON,
+		});
+		const update = (effort: string) => ({ type: "configuration_update", reasoning: { effort } });
+		const input = [userInput(), update("high"), update("low")];
+		const { fetch, requests } = recordFetch();
+		const options = {
+			fetch,
+			sessionId: "astra",
+			providerSessionState: new Map(),
+			codexCompaction: TEST_CODEX_COMPACTION,
+		};
+		await requestOpenAiRemoteCompaction(model, "test", input, "compact", undefined, options);
+		await requestCompactionV2Streaming(
+			model,
+			"test",
+			buildCompactionV2Request(model, turnBody(model, input, "compact"), options),
+			undefined,
+			options,
+		);
+		for (const { headers, body } of requests) {
+			expect(headers.get("x-openai-internal-codex-responses-lite")).toBe("true");
+			expect(body.reasoning?.context).toBe("all_turns");
+		}
+		expect(requests[0].body).not.toHaveProperty("store");
+		expect(requests[0].body).not.toHaveProperty("stream");
+		expect(requests[0].body).toMatchObject({
+			reasoning: { effort: "low" },
+			text: { verbosity: "low" },
+			include: ["reasoning.encrypted_content"],
+		});
+		for (const { body } of requests) {
+			expect(body.input?.filter(item => item.type === "configuration_update")).toEqual([update("low")]);
+		}
+		expect(input).toEqual([userInput(), update("high"), update("low")]);
+	});
+
+	test.each([undefined, false, true])(
+		"Codex gateway identity on V1, native and explicit V2 (strictMode: %s)",
+		async strictMode => {
+			const originator = strictMode ? "codex_cli_rs" : "omp";
+			const sessionId = "gateway-session";
+			const { fetch, requests } = recordFetch();
+			const options = { fetch, providerSessionState: new Map(), codexCompaction: TEST_CODEX_COMPACTION };
+			const endpoint = "https://gateway.example/responses/compact";
+			const v2Endpoint = "https://gateway.example/custom/responses";
+			const official = "https://chatgpt.com/backend-api/codex/responses";
+			const gatewayModel = (override?: string) =>
+				makeModel("codex-compatible-responses", {
+					id: "gateway-model",
+					provider: "gateway",
+					baseUrl: "https://chatgpt.example/backend-api",
+					strictMode,
+					preferWebsockets: false,
+					headers: { "User-Agent": "gateway-client", originator: "gateway", version: "1.2.3" },
+					compat: { extraBody: { gateway_flag: true } },
+					remoteCompaction: { ...V2_ON, endpoint, v2Endpoint: override },
+				});
+			const model = gatewayModel();
+			const history = [...INPUT, { type: "configuration_update", reasoning: { effort: "high" } }];
+			await requestOpenAiRemoteCompaction(model, CODEX_RESIDENCY_TOKEN, history, "compact", undefined, {
+				...options,
+				oauthIdentity: { accountId: "not-for-gateway" },
+				sessionId,
+			});
+			expect(requests[0].body.input?.some(item => item.type === "configuration_update")).toBe(false);
+			for (const target of [model, gatewayModel(v2Endpoint), gatewayModel(official)]) {
+				const request = liteRequest(target, sessionId);
+				await requestCompactionV2Streaming(target, CODEX_RESIDENCY_TOKEN, request, undefined, {
+					...options,
+					oauthIdentity: { accountId: "not-for-gateway" },
+				});
+				expect(request.prefix.root).not.toHaveProperty("gateway_flag");
+			}
+			expect(requests.map(request => request.url)).toEqual([
+				endpoint,
+				"https://chatgpt.example/backend-api/responses",
+				v2Endpoint,
+				official,
+			]);
+			for (const { url, headers, body } of requests) {
+				expect(headers.get("authorization")).toBe(`Bearer ${CODEX_RESIDENCY_TOKEN}`);
+				expect(headers.get("session-id")).toBe(sessionId);
+				if (url !== endpoint) {
+					expect(headers.has("content-encoding")).toBe(false);
+					expect(body.client_metadata).toMatchObject({ session_id: sessionId, originator });
+					expect(body.input?.at(-1)).toEqual({ type: "compaction_trigger" });
+				}
+				expect(body.model).toBe("gateway-model");
+				expect(headers.get("originator")).toBe(originator);
+				const turn = JSON.parse(headers.get("x-codex-turn-metadata")!);
+				expect(turn.thread_source).toBe(strictMode ? undefined : "user");
+				expect(headers.get("version")).toBe("1.2.3");
+				for (const field of ["chatgpt-account-id", "x-codex-routing-hint", "x-openai-internal-codex-residency"]) {
+					expect(headers.has(field)).toBe(false);
+				}
+				expect(headers.get("user-agent")).toMatch(strictMode ? /^codex_cli_rs\/0\.180\.0/ : /^omp\//);
+				if (url === official) expect(body).not.toHaveProperty("gateway_flag");
+				else expect(body.gateway_flag).toBe(true);
+			}
+		},
+	);
+
 	test("V1 and V2 compaction of a fork route to the inherited cache session but keep the fork's identity", async () => {
 		const model = makeCodexLiteModel();
 		const sessionId = "fork-session";
@@ -2890,42 +3464,54 @@ describe("Responses Lite remote compaction", () => {
 		expect(requests[1].body.client_metadata).toMatchObject({ session_id: sessionId });
 	});
 
-	test.each([false, true])(
-		"V2 compaction matches the normal turn's shape on a Lite-flagged model (Lite session: %s)",
-		async responsesLite => {
-			Bun.env.PI_CODEX_RESPONSES_LITE = responsesLite ? "1" : "0";
-			const model = makeCodexLiteModel();
-			const systemPrompt = ["base instructions", "workspace instructions"];
-			const sessionId = "codex-cache-session";
-			const messages: UserMessage[] = [
-				{ role: "user", content: "first user request", timestamp: 1 },
-				{ role: "user", content: "second user request", timestamp: 2 },
-			];
-			const normalBody = await buildTransformedCodexRequestBody(
-				model,
-				{ systemPrompt, messages },
-				{ sessionId, forceReasoningOff: true },
-			);
-			const { fetch, requests } = recordFetch();
+	test.each([
+		["openai-codex-responses", false],
+		["openai-codex-responses", true],
+		["codex-compatible-responses", false],
+		["codex-compatible-responses", true],
+	] as const)("V2 compaction matches the normal turn's shape on %s (Lite session: %s)", async (api, responsesLite) => {
+		Bun.env.PI_CODEX_RESPONSES_LITE = responsesLite ? "1" : "0";
+		const model =
+			api === "openai-codex-responses"
+				? makeCodexLiteModel()
+				: makeModel(api, {
+						provider: "gateway",
+						baseUrl: "https://gateway.example/backend-api",
+						preferWebsockets: false,
+						useResponsesLite: true,
+						remoteCompaction: V2_ON,
+					});
+		const systemPrompt = ["base instructions", "workspace instructions"];
+		const sessionId = "codex-cache-session";
+		const messages: UserMessage[] = [
+			{ role: "user", content: "first user request", timestamp: 1 },
+			{ role: "user", content: "second user request", timestamp: 2 },
+		];
+		const providerSessionState = new Map();
+		const normalBody = await codexAdapter(model.api).buildTransformedCodexRequestBody(
+			model,
+			{ systemPrompt, messages },
+			{ sessionId, providerSessionState, forceReasoningOff: true },
+		);
+		const { fetch, requests } = recordFetch();
 
-			await compact(
-				v2Preparation({ messagesToSummarize: [messages[0]], recentMessages: [messages[1]] }),
-				model,
-				CODEX_RESIDENCY_TOKEN,
-				undefined,
-				undefined,
-				{ fetch, remoteSystemPrompt: systemPrompt, sessionId, thinkingLevel: ThinkingLevel.Off },
-			);
+		await compact(
+			v2Preparation({ messagesToSummarize: [messages[0]], recentMessages: [messages[1]] }),
+			model,
+			CODEX_RESIDENCY_TOKEN,
+			undefined,
+			undefined,
+			{ fetch, remoteSystemPrompt: systemPrompt, sessionId, providerSessionState, thinkingLevel: ThinkingLevel.Off },
+		);
 
-			const { body, headers } = requests[0]!;
-			expect(headers.get("x-openai-internal-codex-responses-lite")).toBe(responsesLite ? "true" : null);
-			expect(JSON.stringify(body.input?.slice(0, -1))).toBe(JSON.stringify(normalBody.input));
-			expect(body.tools).toEqual(normalBody.tools);
-			expect(body.instructions).toEqual(normalBody.instructions);
-			expect(body.reasoning).toEqual(normalBody.reasoning);
-			expect(body.reasoning?.effort).toBe("none");
-		},
-	);
+		const { body, headers } = requests[0]!;
+		expect(headers.get("x-openai-internal-codex-responses-lite")).toBe(responsesLite ? "true" : null);
+		expect(JSON.stringify(body.input?.slice(0, -1))).toBe(JSON.stringify(normalBody.input));
+		expect(body.tools).toEqual(normalBody.tools);
+		expect(body.instructions).toEqual(normalBody.instructions);
+		expect(body.reasoning).toEqual(normalBody.reasoning);
+		expect(body.reasoning?.effort).toBe("none");
+	});
 
 	test("V2 compaction replays native Codex calls with a normal turn's statuses", async () => {
 		Bun.env.PI_CODEX_RESPONSES_LITE = "0";
@@ -2956,7 +3542,7 @@ describe("Responses Lite remote compaction", () => {
 			toolResultMsg(callId, [{ type: "text", text: "result" }]),
 			{ role: "user", content: "second user request", timestamp: 2 },
 		];
-		const normalBody = await buildTransformedCodexRequestBody(
+		const normalBody = await codexAdapter(model.api).buildTransformedCodexRequestBody(
 			model,
 			{ systemPrompt, messages },
 			{ sessionId, forceReasoningOff: true },
@@ -2983,7 +3569,7 @@ describe("Responses Lite remote compaction", () => {
 		const systemPrompt = ["base instructions"];
 		const sessionId = "codex-verbosity-session";
 		const messages: UserMessage[] = [{ role: "user", content: "first user request", timestamp: 1 }];
-		const normalBody = await buildTransformedCodexRequestBody(
+		const normalBody = await codexAdapter(model.api).buildTransformedCodexRequestBody(
 			model,
 			{ systemPrompt, messages },
 			{ sessionId, forceReasoningOff: true, textVerbosity: "low" },
@@ -3015,7 +3601,11 @@ describe("Responses Lite remote compaction", () => {
 		const systemPrompt = ["base instructions"];
 		const live = { sessionId: "codex-effort-session", providerSessionState: new Map<string, ProviderSessionState>() };
 		const turn = (messages: UserMessage[], reasoning: "low" | "high") =>
-			buildTransformedCodexRequestBody(model, { systemPrompt, messages }, { ...live, reasoning });
+			codexAdapter(model.api).buildTransformedCodexRequestBody(
+				model,
+				{ systemPrompt, messages },
+				{ ...live, reasoning },
+			);
 		const users = ["one", "two", "three"].map((content, i): UserMessage => ({
 			role: "user",
 			content,

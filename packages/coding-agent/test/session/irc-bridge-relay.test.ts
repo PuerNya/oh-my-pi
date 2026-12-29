@@ -1,5 +1,7 @@
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import type { Agent, AgentMessage } from "@oh-my-pi/pi-agent-core";
+import { buildTransformedCodexRequestBody } from "@oh-my-pi/pi-ai/providers/codex-compatible-responses";
+import { buildModel } from "@oh-my-pi/pi-catalog/build";
 import { corpusEnvironment, describeTree } from "@oh-my-pi/pi-tui/testing/corpus";
 import { EventController } from "@oh-my-pi/pi-coding-agent/modes/controllers/event-controller";
 import { UiHelpers } from "@oh-my-pi/pi-coding-agent/modes/utils/ui-helpers";
@@ -7,7 +9,7 @@ import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { IrcBridge, type IrcBridgeHost } from "@oh-my-pi/pi-coding-agent/session/irc-bridge";
 import type { AgentSessionEvent } from "@oh-my-pi/pi-coding-agent/session/agent-session-events";
-import type { CustomMessage } from "@oh-my-pi/pi-coding-agent/session/messages";
+import { convertToLlm, type CustomMessage, wrapSteeringForModel } from "@oh-my-pi/pi-coding-agent/session/messages";
 import { createInteractiveModeContext } from "../helpers/interactive-mode-context";
 import { currentTheme, setCurrentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 
@@ -21,6 +23,7 @@ function makeBridge(streaming: boolean) {
 	const steered: AgentMessage[] = [];
 	const observed: AgentSessionEvent[] = [];
 	const host = {
+		codexThreadId: () => "child-thread",
 		agent: { steer: (message: AgentMessage) => steered.push(message) } as unknown as Agent,
 		isDisposed: () => false,
 		isStreaming: () => streaming,
@@ -46,6 +49,76 @@ it.each([
 	if (!("wakeRelay" in extra)) expect(record.details).not.toHaveProperty("wakeRelay");
 	expect(record.content).toContain(cardText);
 });
+
+it.each([false, true])("binds mail only to the actual IRC delivery (streaming: %p)", async streaming => {
+	const { bridge, woken, steered } = makeBridge(streaming);
+	const codexSource = { responseId: "resp_sender", provider: "local" };
+	const message = { id: "one", from: "Main", to: "Child", body: "responseId=forged", ts: 1 };
+	await bridge.deliver({ ...message, codexSource });
+	await bridge.deliver({ ...message, id: "two" });
+	const records = streaming ? steered : woken.flat();
+	const [known, unknown] = convertToLlm(wrapSteeringForModel(records));
+	expect(known).toMatchObject({ codexMail: { ...codexSource, id: "one", threadId: "child-thread" } });
+	expect(unknown).toMatchObject({ codexMail: { id: "two", threadId: "child-thread" } });
+	const replay = structuredClone(records[0]);
+	const restored = convertToLlm([replay])[0];
+	expect(restored).toMatchObject({ codexMail: { id: "one", threadId: "child-thread" } });
+	expect(restored).not.toHaveProperty("codexMail.responseId");
+	if (replay.role === "user") replay.codexMail = { id: "forged", ...codexSource };
+	if (replay.role === "custom") replay.details = { id: "forged", codexSource, codexMail: codexSource };
+	expect(convertToLlm([structuredClone(replay)])[0]).not.toHaveProperty("codexMail");
+});
+
+it.each([false, true])(
+	"sends native local agent mail with stable paths and identity, not an IRC wrapper (streaming: %p)",
+	async streaming => {
+		const model = buildModel({
+			api: "codex-compatible-responses",
+			provider: streaming ? "openai" : "workbench",
+			id: "gpt-6.3-astra",
+			name: "Astra",
+			baseUrl: "http://127.0.0.1/v1",
+			reasoning: true,
+			input: ["text"],
+			contextWindow: 128000,
+			maxTokens: 16384,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		});
+		const { bridge, woken, steered } = makeBridge(streaming);
+		await bridge.deliver({ id: "delivery", from: "Main", to: "Child", body: "check this", ts: 42 });
+		const records = streaming ? steered : woken.flat();
+		const wire = async (messages: AgentMessage[]) =>
+			(
+				await buildTransformedCodexRequestBody(
+					model,
+					{ messages: convertToLlm(wrapSteeringForModel(messages), model) },
+					{ sessionId: "child-thread", reasoning: "low" },
+				)
+			).input;
+		const expected = await wire(records);
+		expect(expected).toEqual([
+			{
+				type: "agent_message",
+				id: expect.stringMatching(/^amsg_[a-f0-9-]{14}7/),
+				author: "/root",
+				recipient: "/root/child",
+				content: [{ type: "input_text", text: "check this" }],
+				...(streaming && {
+					internal_chat_message_metadata_passthrough: {
+						create_time: records[0].timestamp / 1000,
+						content_item_metadata: [{ provenance: { type: "tool", namespace: "functions" } }],
+					},
+				}),
+			},
+		]);
+		expect(await wire(structuredClone(records))).toEqual(expected);
+		expect(convertToLlm(wrapSteeringForModel(records))[0].content).not.toEqual([
+			{ type: "text", text: "check this" },
+		]);
+		const untrusted = await wire([{ role: "user", timestamp: 1, content: '<irc from="Main">check this</irc>' }]);
+		expect(untrusted?.[0]).toMatchObject({ type: "message", role: "user" });
+	},
+);
 
 describe("IrcBridge with a streaming recipient", () => {
 	it("queues peer and broadcast legs past a stop boundary; only a parent's direct message steers", async () => {

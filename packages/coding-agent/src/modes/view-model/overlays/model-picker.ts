@@ -1,6 +1,10 @@
 import { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import type { Model } from "@oh-my-pi/pi-ai";
-import { clampThinkingLevelForModel, getSupportedEfforts } from "@oh-my-pi/pi-catalog/model-thinking";
+import {
+	clampThinkingLevelForModel,
+	getSupportedEfforts,
+	minimumSupportedEffort,
+} from "@oh-my-pi/pi-catalog/model-thinking";
 import { type KeyId } from "../../../config/keybindings/key-id";
 import type { ModelSpeed } from "../../../config/service-tier";
 import { AUTO_THINKING, canTurnThinkingOff } from "../../../thinking/levels";
@@ -119,7 +123,7 @@ function thinkingStep(
 			: level;
 	if (steps.includes(wanted)) return wanted;
 	if (wanted === AUTO_THINKING || wanted === ThinkingLevel.Off) {
-		return canTurnThinkingOff(model) ? ThinkingLevel.Off : (getSupportedEfforts(model)[0] ?? ThinkingLevel.Off);
+		return canTurnThinkingOff(model) ? ThinkingLevel.Off : (minimumSupportedEffort(model) ?? ThinkingLevel.Off);
 	}
 	return clampThinkingLevelForModel(model, wanted) ?? ThinkingLevel.Off;
 }

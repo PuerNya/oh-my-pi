@@ -2,10 +2,11 @@ import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import type { AudioContent, ImageContent, TextContent } from "@oh-my-pi/pi-ai";
 import { flattenRichText, type RichTextPart } from "@oh-my-pi/pi-wire";
 import { richTextToPlainCopy } from "../atoms/format";
+import { cliInputRichText } from "../cli/initial-message";
 import { type BuiltSkillPromptMessage, getSkillSlashCommandName, parseSkillInvocation } from "../extensibility/skills";
 import { type CustomMessage, SKILL_PROMPT_MESSAGE_TYPE, type SkillPromptDetails } from "../session/messages";
 import type { AgentSession } from "../session/agent-session";
-import type { DroppedPrompt } from "../session/agent-session-types";
+import type { DroppedPrompt, PromptOptions } from "../session/agent-session-types";
 import type { InteractiveModeContext } from "./types";
 
 type SkillCommandHost = Pick<
@@ -146,7 +147,8 @@ export async function buildSkillCommandPrompt(
  */
 export async function submitCliPrompt(
 	ctx: Pick<SkillCommandHost, "skillCommands"> & {
-		session: Pick<AgentSession, "buildUserSkillPrompt" | "prompt" | "promptCustomMessage">;
+		session: Pick<AgentSession, "buildUserSkillPrompt" | "prompt" | "promptCustomMessage"> &
+			Partial<Pick<AgentSession, "obfuscator">>;
 	},
 	text: string,
 	options: {
@@ -154,18 +156,56 @@ export async function submitCliPrompt(
 		audios?: AudioContent[];
 		streamingBehavior?: "steer" | "followUp";
 		commandStart?: number;
+		codexInput?: PromptOptions["codexInput"];
 	} = {},
 ): Promise<void> {
-	const { commandStart = 0, ...promptOptions } = options;
+	const { commandStart = 0, codexInput, ...promptOptions } = options;
+	const positional = text.slice(commandStart);
 	const built = await buildSkillCommandPrompt(
 		ctx,
-		text.slice(commandStart),
+		positional,
 		options.streamingBehavior ?? "steer",
-		options.images,
-		text.slice(0, commandStart),
+		codexInput ? undefined : options.images,
+		codexInput ? undefined : text.slice(0, commandStart),
 	);
-	if (built) await ctx.session.promptCustomMessage(built.message, built.options);
-	else await ctx.session.prompt(text, promptOptions);
+	const obfuscator = ctx.session.obfuscator;
+	const prefix =
+		codexInput && obfuscator?.obfuscates()
+			? codexInput.map(part => (part.type === "text" ? { ...part, text: obfuscator.obfuscate(part.text) } : part))
+			: codexInput;
+	if (built) {
+		if (prefix) {
+			const prompt = built.message.details.richText ?? [positional];
+			const details = {
+				...built.message.details,
+				richText: [...prompt, "\n", ...cliInputRichText(prefix)],
+				codexSkillInput: prefix.map((part): TextContent | AudioContent | "image" => {
+					if (part.type === "image") return "image";
+					if (part.type === "text") return part;
+					const { sourcePath: _path, ...audio } = part;
+					return audio;
+				}),
+			};
+			if (options.images?.length) {
+				const content = built.message.content;
+				built.message.content =
+					typeof content === "string"
+						? [{ type: "text", text: content }, ...options.images]
+						: [...content, ...options.images];
+			}
+			built.message.details = details;
+		}
+		await ctx.session.promptCustomMessage(built.message, built.options);
+	} else if (prefix) {
+		await ctx.session.prompt(positional, {
+			...promptOptions,
+			codexInput: prefix,
+			typedText: text,
+			expandPromptTemplates: false,
+		});
+	} else {
+		await ctx.session.prompt(text, promptOptions);
+	}
 }
 
 /** Invoke a registered `/skill:<name>` command as a user-attributed custom message. */

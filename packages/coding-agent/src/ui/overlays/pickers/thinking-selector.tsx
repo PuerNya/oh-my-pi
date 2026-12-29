@@ -21,7 +21,7 @@ export function ThinkingSelector(props: ThinkingSelectorProps): JSXNode {
 	const items: TspPickerItem[] = props.levels.map(level => {
 		const meta = getConfiguredThinkingLevelMetadata(level);
 		const item: TspPickerItem = { id: meta.value, label: meta.label, detail: meta.description };
-		if (level === AUTO_THINKING || level === Effort.Persistent) return item;
+		if (level === AUTO_THINKING || level === Effort.Ultra || level === Effort.Persistent) return item;
 		const depth =
 			level === "off" || level === "inherit" ? 0 : (STANDARD_EFFORTS.indexOf(level) + 1) / STANDARD_EFFORTS.length;
 		return { ...item, facts: { depth } };

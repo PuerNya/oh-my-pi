@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import type { CacheRetention } from "@oh-my-pi/pi-ai";
+import type { Api, CacheRetention } from "@oh-my-pi/pi-ai";
 import { isRecord } from "@oh-my-pi/pi-utils";
 import { CACHE_RETENTION_SETTING_VALUES } from "../config/cache-retention";
 import { combine, effect, register, type ScopeLike, type Setting, type SettingValueOf } from "../config/registry";
@@ -762,6 +762,12 @@ export const cfgTextVerbosity = register({
 		],
 	},
 });
+
+/** Leave the gateway's verbosity to Codex unless the user explicitly selected a level. */
+export function configuredTextVerbosity(scope: ScopeLike, api: Api): "low" | "medium" | "high" | undefined {
+	if (api === "codex-compatible-responses" && !cfgTextVerbosity.isConfigured(scope)) return undefined;
+	return cfgTextVerbosity.get(scope);
+}
 
 export const cfgTierOpenai = register({
 	id: "tier.openai",

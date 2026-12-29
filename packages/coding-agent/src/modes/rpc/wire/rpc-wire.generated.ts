@@ -34,6 +34,7 @@ export interface ImageContent {
 	detail?: "auto" | "low" | "high" | "original";
 	url?: string;
 	providerFile?: Record<string, unknown>;
+	codexLocalImage?: boolean;
 }
 
 /** Inline audio attachment carried in user or tool-result messages. */
@@ -46,6 +47,7 @@ export interface AudioContent {
 	sampleRate?: number;
 	durationSeconds?: number;
 	sourcePath?: string;
+	codexLocalAudio?: boolean;
 }
 
 export interface ToolCall {
@@ -345,13 +347,13 @@ export interface AssistantErrorEvent {
 /** Streaming update for one assistant message, discriminated by `type`. */
 export type AssistantMessageEvent = AssistantStartEvent | AssistantTextStartEvent | AssistantTextDeltaEvent | AssistantTextEndEvent | AssistantThinkingStartEvent | AssistantThinkingDeltaEvent | AssistantThinkingEndEvent | AssistantImageEndEvent | AssistantToolCallStartEvent | AssistantToolCallDeltaEvent | AssistantToolCallEndEvent | AssistantDoneEvent | AssistantErrorEvent;
 
-export type Effort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent";
+export type Effort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
 
 /** Thinking selector; `inherit` defers to a higher-level selector. */
-export type ThinkingLevel = "inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent";
+export type ThinkingLevel = "inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
 
 /** User-configured thinking selector, including automatic selection. */
-export type ConfiguredThinkingLevel = "auto" | "inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent";
+export type ConfiguredThinkingLevel = "auto" | "inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
 
 /** Per-million-token USD rates. */
 export interface ModelCost {
@@ -392,6 +394,7 @@ export interface ModelInfo {
 	headers?: Record<string, string>;
 	premiumMultiplier?: number;
 	preferWebsockets?: boolean;
+	strictMode?: boolean;
 	contextPromotionTarget?: string;
 	priority?: number;
 	thinking?: ThinkingConfig;

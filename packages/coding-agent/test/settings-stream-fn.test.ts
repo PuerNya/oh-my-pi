@@ -46,6 +46,7 @@ function captureBase(): { fn: StreamFn; calls: Array<{ options?: SimpleStreamOpt
 
 const stubModel = {} as unknown as Model;
 const stubCodexModel = { api: "openai-codex-responses" } as unknown as Model;
+const stubCompatibleModel: Model = { ...stubCodexModel, api: "codex-compatible-responses" };
 const stubResponsesModel = { api: "openai-responses" } as unknown as Model;
 const stubContext = { messages: [], tools: [], systemPrompt: [] } as unknown as Context;
 
@@ -188,15 +189,29 @@ describe("createSettingsAwareStreamFn", () => {
 	it("keeps the WebSocket setting exclusive to Codex", () => {
 		for (const setting of ["auto", "on", "off"] as const) {
 			const settings = Settings.isolated({ "providers.openaiWebsockets": setting });
-			expect(resolveWebsocketPreference(settings, stubCodexModel)).toBe(
-				setting === "on" ? true : setting === "off" ? false : undefined,
-			);
+			for (const model of [stubCodexModel, stubCompatibleModel]) {
+				expect(resolveWebsocketPreference(settings, model)).toBe(
+					setting === "on" ? true : setting === "off" ? false : undefined,
+				);
+			}
 			for (const api of ["openrouter", "anthropic-messages"] as const) {
 				expect(resolveWebsocketPreference(settings, { api } as Model)).toBeUndefined();
 			}
 			expect(resolveWebsocketPreference(settings, stubResponsesModel)).toBe(false);
 			expect(resolveWebsocketPreference(settings, undefined)).toBeUndefined();
 		}
+	});
+
+	it("uses the gateway preference in auto and never lets a forced request bypass an opt-out", () => {
+		const enabled = { ...stubCompatibleModel, preferWebsockets: true };
+		const disabled = { ...stubCompatibleModel, preferWebsockets: false };
+		const off = Settings.isolated({ "providers.openaiWebsockets": "off" });
+		const on = Settings.isolated({ "providers.openaiWebsockets": "on" });
+		expect(resolveWebsocketPreference(Settings.isolated(), enabled)).toBe(true);
+		expect(resolveWebsocketPreference(off, enabled, true)).toBe(false);
+		expect(resolveWebsocketPreference(on, disabled, true)).toBe(false);
+		expect(resolveWebsocketPreference(on, enabled, false)).toBe(false);
+		expect(resolveWebsocketPreference(off, stubCodexModel, true)).toBe(true);
 	});
 
 	it("treats standard Responses settings, model and request false as independent vetoes", () => {
@@ -256,10 +271,16 @@ describe("createSettingsAwareStreamFn", () => {
 		expect(options?.cacheRetention).toBeUndefined();
 	});
 
-	it.each([stubCodexModel, stubResponsesModel])(
+	it.each([stubCodexModel, stubCompatibleModel, stubResponsesModel])(
 		"sets text verbosity for $api with caller and session precedence",
 		model => {
-			expect(captureOptions()(undefined, model)?.textVerbosity).toBe("low");
+			const unset = captureOptions()(undefined, model)?.textVerbosity;
+			if (model.api === "codex-compatible-responses") {
+				expect(unset).toBeUndefined();
+				const configured = captureOptions({ textVerbosity: "low" });
+				expect(configured(undefined, model)?.textVerbosity).toBe("low");
+				expect(configured({ cursorRole: "main", textVerbosity: undefined }, model)?.textVerbosity).toBeUndefined();
+			} else expect(unset).toBe("low");
 			const send = captureOptions({ textVerbosity: "medium" });
 			expect(send(undefined, model)?.textVerbosity).toBe("medium");
 			expect(send({ textVerbosity: "high" }, model)?.textVerbosity).toBe("high");

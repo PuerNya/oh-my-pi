@@ -33,11 +33,13 @@ import type {
 	ToolCall,
 } from "@oh-my-pi/pi-ai";
 import { getCustomApi } from "@oh-my-pi/pi-ai/api-registry";
-import { resolveApiKeyOnce, withRequestServiceTier } from "@oh-my-pi/pi-ai/auth-retry";
+import { resolveApiKeyOnce, type ResolvedApiKey, withRequestServiceTier } from "@oh-my-pi/pi-ai/auth-retry";
 import type { Dialect } from "@oh-my-pi/pi-ai/dialect";
 import { isJudgmentApi } from "@oh-my-pi/pi-ai/judgment";
 import { getProviderHooks } from "@oh-my-pi/pi-ai/provider-hooks";
 import { anthropicHostRunsTool } from "@oh-my-pi/pi-ai/providers/anthropic";
+import { codexAdapter } from "@oh-my-pi/pi-ai/providers/codex-adapters";
+import { setCodexCompatibleSessionOrigin } from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
 import { prewarmModelConnection } from "@oh-my-pi/pi-ai/providers/connection-prewarm";
 import { isOpenAICodexWebSocketPreferred } from "@oh-my-pi/pi-ai/providers/openai-codex-transport";
 import { withCredentialRedaction } from "@oh-my-pi/pi-ai/providers/transform-messages";
@@ -51,6 +53,7 @@ import {
 	writesToolCallsAsText,
 } from "@oh-my-pi/pi-ai/utils/stream-markup-healing";
 import { FALLBACK_DIALECT, preferredDialect } from "@oh-my-pi/pi-catalog/identity";
+import { type CodexResponsesApi, isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { $env, isBunTestRuntime, isInteractiveHost } from "@oh-my-pi/pi-utils/env";
 import { getAgentDir, getHistoryDbPath, getModelDbPath, getProjectDir } from "@oh-my-pi/pi-utils/dirs";
 import * as logger from "@oh-my-pi/pi-utils/logger";
@@ -226,6 +229,7 @@ import mcpToolCommandGuidanceTemplate from "./prompts/system/mcp-tool-command-gu
 import lateDiagnosticTemplate from "./prompts/tools/lsp-late-diagnostic.md" with { type: "text" };
 import { AgentIdOwnedError, AgentLifecycleManager, freeAgentIdForSpawn } from "./registry/agent-lifecycle";
 import { IrcBus } from "./irc/bus";
+import { codexAgentPath } from "./irc/codex-mail";
 import {
 	type AgentKind,
 	type AgentRef,
@@ -301,6 +305,7 @@ import { describeUsageFallback, earliestUsageReset } from "./session/retry-fallb
 import { kUsageLimitRequestProvider } from "./session/turn-recovery";
 import { getReadableCompactionEntry, getRestorableSessionModels } from "./session/session-context";
 import { completionRecord, journalCompletion } from "./session/model-usage-journal";
+import { parseSessionFileName } from "./session/session-listing";
 import { extractSessionInit, SessionManager } from "./session/session-manager";
 import { customSessionStorage } from "./session/session-storage";
 import { cfgOffline } from "./config/auxiliary-model-policy";
@@ -357,10 +362,11 @@ import { AgentOutputManager } from "./task/output-manager";
 import { PromptCacheFanout, type PromptCacheFanoutMember, sendWithPromptCacheHead } from "./task/prompt-cache-fanout";
 import { wrapStreamFnWithProviderConcurrency } from "./task/provider-concurrency";
 import { sessionDelegationBias } from "./task/prompt-policy";
-import { spawnRootSessionId } from "./task/root-session";
+import { codexSpawnParent, spawnRootSessionId } from "./task/root-session";
 import { isScoutSpawnable } from "./task/spawn-policy";
 import { isMainThread } from "./thread/identity";
 import type { StructuredSubagentSchemaMode } from "./task/task-details";
+import { withCodexOutputSchema } from "./tools/output-schema-validator";
 import {
 	AUTO_THINKING,
 	concreteThinkingLevel,
@@ -1168,6 +1174,7 @@ export interface CreateAgentSessionOptions {
 	parentAgentId?: string;
 	/** Identity of the live spawning session, recorded alongside its registry id. */
 	parentSessionKey?: string;
+	codexParent?: { parentThreadId: string; parentTurnId?: string; rootTurnId?: string };
 	/**
 	 * Id of the main session whose subagent tree this session joins, which its own spawns join too
 	 * (`ToolSession.getRootSessionId`). Undefined for a main session, and for a subagent spawned under none.
@@ -5514,6 +5521,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				return replaceLlmImagesWithText(converted, "Image reading is disabled.");
 			}
 			const activeModel = agent?.state.model ?? model;
+			const compatible = activeModel?.api === "codex-compatible-responses";
 			// Leave images in place when `images.describeForTextModels` will replace them in
 			// `transformProviderContext`. Stripping first leaves only the omitted placeholder,
 			// so this turn (and later ones) never see the vision description.
@@ -5525,6 +5533,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				return replaceLlmImagesWithText(
 					converted,
 					"[image omitted: the active model does not support image input]",
+					compatible,
 				);
 			}
 			return converted;
@@ -5667,6 +5676,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					transformed,
 					formatLocalCalendarDate(),
 					normalizePromptPath(sessionManager.getCwd()),
+					transformModel.api,
 				);
 			};
 		};
@@ -6543,6 +6553,39 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			showsTitle: options.showsTitle === true && !isSubagentSession,
 		});
 		hasSession = true;
+		if (session.model?.api === "codex-compatible-responses") {
+			const header = sessionManager.getHeader();
+			const source = header?.continuationOf ? undefined : header?.parentSession;
+			const parentId = source?.endsWith(".jsonl") ? parseSessionFileName(source)?.id : source;
+			const fork = header?.forkTrigger === "fork" || header?.forkTrigger === "tan";
+			const historyInitialization =
+				fork && source
+					? "cold_fork"
+					: existingSession.messages.length === 0
+						? "new"
+						: sessionManager.getSessionFile()
+							? "cold_resume"
+							: "supplied_history";
+			let parent = options.codexParent;
+			if (!parent && isSubagentSession && options.parentSessionKey && options.parentAgentId) {
+				const candidate = agentRegistry.get(options.parentAgentId)?.session;
+				if (candidate?.instanceKey === options.parentSessionKey) parent = codexSpawnParent(candidate);
+			}
+			const spawned = isSubagentSession && (parent !== undefined || header?.forkTrigger === "task");
+			if (spawned || historyInitialization !== "new") {
+				const recordedId = parentId && !/[\\/:]/.test(parentId) ? parentId : undefined;
+				setCodexCompatibleSessionOrigin(session.providerSessionState, session.sessionId, {
+					historyInitialization,
+					forkedFromThreadId: fork ? (parent?.parentThreadId ?? recordedId) : undefined,
+					...(spawned && {
+						parentThreadId: recordedId,
+						...parent,
+						agentName: codexAgentPath(resolvedAgentId),
+						subagentKind: "thread_spawn",
+					}),
+				});
+			}
+		}
 		session.seedHeadSignature();
 		// The session now owns its cost gate; the interactive TUI starts compression after its first frame.
 		if (options.deferHintCompression !== true) session.startHintCompression();
@@ -7208,15 +7251,15 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		}
 
 		const prewarmModel = session.model;
-		if (prewarmModel?.api === "openai-codex-responses") {
-			// `.api` equality doesn't narrow the generic; the guard makes this cast sound.
-			const codexModel = prewarmModel as Model<"openai-codex-responses">;
+		if (prewarmModel && isCodexResponsesApi(prewarmModel.api)) {
+			const codexModel = prewarmModel as Model<CodexResponsesApi>;
 			if (isOpenAICodexWebSocketPreferred(codexModel, { preferWebsockets: session.preferWebsockets })) {
 				void (async () => {
 					try {
 						// Resolve as the first request will, tier included, so the
 						// prewarmed socket belongs to the account that request lands on.
 						const serviceTier = session.effectiveServiceTier(codexModel);
+						let credential: ResolvedApiKey | undefined;
 						const codexPrewarmApiKey = await resolveApiKeyOnce(
 							withRequestServiceTier(
 								// `getApiKey` returns a value-or-promise union; unwrap it first.
@@ -7225,12 +7268,51 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 									: modelRegistry.resolver(codexModel, providerSessionId),
 								serviceTier,
 							),
+							undefined,
+							resolved => {
+								if (codexModel.api === "codex-compatible-responses" && typeof resolved === "object") {
+									credential = resolved;
+								}
+							},
 						);
 						if (!codexPrewarmApiKey) return;
-						// Load the transport only for an actual Codex prewarm, not unrelated session setup.
-						const { prewarmOpenAICodexResponses } =
-							await import("@oh-my-pi/pi-ai/providers/openai-codex-responses");
+						let prefix: Context | undefined;
+						if (codexModel.api === "codex-compatible-responses") {
+							// A speculative prefix must not bypass a request hook, send history,
+							// or race a user turn that already owns the session.
+							if (
+								session.isDisposed ||
+								session.isStreaming ||
+								session.isCollabReplica ||
+								currentCostGate()?.check() ||
+								extensionRunner.hasHandlers("before_provider_request") ||
+								getProviderHooks(codexModel.provider)?.stream ||
+								getCustomApi(codexModel.api) ||
+								codexModel.transport === "pi-native"
+							)
+								return;
+							options.assertDispatchModel?.(codexModel);
+							prefix = await session.agent.buildSideRequestContext([], undefined, undefined, codexModel);
+							prefix = withCodexOutputSchema(prefix, codexModel, toolSession);
+							if (session.isDisposed || session.isStreaming || session.model !== prewarmModel) return;
+							if (secrets.obfuscator?.obfuscates() && !codexModel.requiresGlyphTokenization) {
+								prefix = new SecretWireRequest(secrets.obfuscator, secretWireNumbers, prefix).projectContext(
+									prefix,
+								);
+							}
+						}
+						const { prewarmOpenAICodexResponses } = codexAdapter(codexModel.api);
 						await logger.time("prewarmOpenAICodexResponses", prewarmOpenAICodexResponses, codexModel, {
+							...(prefix && {
+								prefix,
+								oauthIdentity: credential?.oauthIdentity,
+								promptCacheKey: session.getPromptCacheKeyForModel(codexModel),
+								reasoning: session.agent.state.thinkingLevel,
+								disableReasoning: session.agent.state.disableReasoning,
+								forceReasoningOff: session.conversationReasoningPolicy(codexModel).forceReasoningOff,
+								reasoningSummary: session.agent.hideThinkingSummary ? null : undefined,
+								textVerbosity: session.conversationTextVerbosity(codexModel),
+							}),
 							apiKey: codexPrewarmApiKey,
 							sessionId: providerSessionId,
 							cacheAffinitySessionId: session.forkCacheAffinitySessionId(codexModel),
@@ -7238,7 +7320,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 							preferWebsockets: session.preferWebsockets,
 							providerSessionState: session.providerSessionState,
 							captureResponseHeaders: extensionRunner.hasHandlers("after_provider_response"),
-							serviceTier,
+							serviceTier: credential?.serviceTierUnavailable ? undefined : serviceTier,
 						});
 					} catch (error) {
 						const errorMessage = error instanceof Error ? error.message : String(error);

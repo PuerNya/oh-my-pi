@@ -4,6 +4,7 @@ import {
 	type OpenAICursorRole,
 	type OpenAIWireApi,
 } from "@oh-my-pi/pi-ai/providers/openai-wire-prefix";
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { logger } from "@oh-my-pi/pi-utils";
 
 export type GuardedWireApi = OpenAIWireApi | "anthropic-messages";
@@ -41,7 +42,7 @@ export function isGuardedWireApi(api: string): api is GuardedWireApi {
 	return (
 		api === "openai-responses" ||
 		api === "azure-openai-responses" ||
-		api === "openai-codex-responses" ||
+		isCodexResponsesApi(api) ||
 		api === "anthropic-messages"
 	);
 }

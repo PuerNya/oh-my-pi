@@ -4,6 +4,7 @@
  */
 
 import {
+	allowsRemoteCompaction,
 	type CompactionSettings as EngineCompactionSettings,
 	shouldUseProviderNativeCompaction,
 } from "@oh-my-pi/pi-agent-core/compaction";
@@ -177,6 +178,7 @@ export function resolveMethodSettings(
 
 /** Whether server compaction has either a configured endpoint or an active native route. */
 export function canUseRemoteCompaction(model: Model | null | undefined, settings: EngineCompactionSettings): boolean {
+	if (model && !allowsRemoteCompaction(model)) return false;
 	return (
 		(typeof settings.remoteEndpoint === "string" && settings.remoteEndpoint.length > 0) ||
 		(model !== null && model !== undefined && shouldUseProviderNativeCompaction(model, settings))

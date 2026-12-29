@@ -151,11 +151,12 @@ func (v RedactedThinkingContent) MarshalJSON() ([]byte, error) {
 // Inline image; also the shape hosts send with prompts.
 type ImageContent struct {
 	// Base64-encoded image bytes.
-	Data         string                     `json:"data"`
-	MimeType     string                     `json:"mimeType"`
-	Detail       *ImageContentDetail        `json:"detail,omitempty"`
-	URL          *string                    `json:"url,omitempty"`
-	ProviderFile map[string]json.RawMessage `json:"providerFile,omitempty"`
+	Data            string                     `json:"data"`
+	MimeType        string                     `json:"mimeType"`
+	Detail          *ImageContentDetail        `json:"detail,omitempty"`
+	URL             *string                    `json:"url,omitempty"`
+	ProviderFile    map[string]json.RawMessage `json:"providerFile,omitempty"`
+	CodexLocalImage *bool                      `json:"codexLocalImage,omitempty"`
 	// Extra holds undeclared keys and declared keys whose value did not decode (that field stays zero).
 	// Encoding writes them back, over a declared field with the same key.
 	Extra map[string]json.RawMessage `json:"-"`
@@ -174,6 +175,7 @@ func (v *ImageContent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("detail", &out.Detail)
 	d.optional("url", &out.URL)
 	d.optional("providerFile", &out.ProviderFile)
+	d.optional("codexLocalImage", &out.CodexLocalImage)
 	out.Extra = d.rest()
 	if d.err != nil {
 		return d.err
@@ -218,6 +220,7 @@ type AudioContent struct {
 	SampleRate      *float64 `json:"sampleRate,omitempty"`
 	DurationSeconds *float64 `json:"durationSeconds,omitempty"`
 	SourcePath      *string  `json:"sourcePath,omitempty"`
+	CodexLocalAudio *bool    `json:"codexLocalAudio,omitempty"`
 	// Extra holds undeclared keys and declared keys whose value did not decode (that field stays zero).
 	// Encoding writes them back, over a declared field with the same key.
 	Extra map[string]json.RawMessage `json:"-"`
@@ -237,6 +240,7 @@ func (v *AudioContent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("sampleRate", &out.SampleRate)
 	d.optional("durationSeconds", &out.DurationSeconds)
 	d.optional("sourcePath", &out.SourcePath)
+	d.optional("codexLocalAudio", &out.CodexLocalAudio)
 	out.Extra = d.rest()
 	if d.err != nil {
 		return d.err
@@ -1757,6 +1761,7 @@ const (
 	EffortHigh       Effort = "high"
 	EffortXhigh      Effort = "xhigh"
 	EffortMax        Effort = "max"
+	EffortUltra      Effort = "ultra"
 	EffortPersistent Effort = "persistent"
 )
 
@@ -1766,7 +1771,7 @@ func (v *Effort) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch value := Effort(s); value {
-	case EffortMinimal, EffortLow, EffortMedium, EffortHigh, EffortXhigh, EffortMax, EffortPersistent:
+	case EffortMinimal, EffortLow, EffortMedium, EffortHigh, EffortXhigh, EffortMax, EffortUltra, EffortPersistent:
 		*v = value
 		return nil
 	}
@@ -1785,6 +1790,7 @@ const (
 	ThinkingLevelHigh       ThinkingLevel = "high"
 	ThinkingLevelXhigh      ThinkingLevel = "xhigh"
 	ThinkingLevelMax        ThinkingLevel = "max"
+	ThinkingLevelUltra      ThinkingLevel = "ultra"
 	ThinkingLevelPersistent ThinkingLevel = "persistent"
 )
 
@@ -1794,7 +1800,7 @@ func (v *ThinkingLevel) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch value := ThinkingLevel(s); value {
-	case ThinkingLevelInherit, ThinkingLevelOff, ThinkingLevelMinimal, ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh, ThinkingLevelXhigh, ThinkingLevelMax, ThinkingLevelPersistent:
+	case ThinkingLevelInherit, ThinkingLevelOff, ThinkingLevelMinimal, ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh, ThinkingLevelXhigh, ThinkingLevelMax, ThinkingLevelUltra, ThinkingLevelPersistent:
 		*v = value
 		return nil
 	}
@@ -1814,6 +1820,7 @@ const (
 	ConfiguredThinkingLevelHigh       ConfiguredThinkingLevel = "high"
 	ConfiguredThinkingLevelXhigh      ConfiguredThinkingLevel = "xhigh"
 	ConfiguredThinkingLevelMax        ConfiguredThinkingLevel = "max"
+	ConfiguredThinkingLevelUltra      ConfiguredThinkingLevel = "ultra"
 	ConfiguredThinkingLevelPersistent ConfiguredThinkingLevel = "persistent"
 )
 
@@ -1823,7 +1830,7 @@ func (v *ConfiguredThinkingLevel) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch value := ConfiguredThinkingLevel(s); value {
-	case ConfiguredThinkingLevelAuto, ConfiguredThinkingLevelInherit, ConfiguredThinkingLevelOff, ConfiguredThinkingLevelMinimal, ConfiguredThinkingLevelLow, ConfiguredThinkingLevelMedium, ConfiguredThinkingLevelHigh, ConfiguredThinkingLevelXhigh, ConfiguredThinkingLevelMax, ConfiguredThinkingLevelPersistent:
+	case ConfiguredThinkingLevelAuto, ConfiguredThinkingLevelInherit, ConfiguredThinkingLevelOff, ConfiguredThinkingLevelMinimal, ConfiguredThinkingLevelLow, ConfiguredThinkingLevelMedium, ConfiguredThinkingLevelHigh, ConfiguredThinkingLevelXhigh, ConfiguredThinkingLevelMax, ConfiguredThinkingLevelUltra, ConfiguredThinkingLevelPersistent:
 		*v = value
 		return nil
 	}
@@ -1911,6 +1918,7 @@ type ModelInfo struct {
 	Headers                map[string]string          `json:"headers,omitempty"`
 	PremiumMultiplier      *float64                   `json:"premiumMultiplier,omitempty"`
 	PreferWebsockets       *bool                      `json:"preferWebsockets,omitempty"`
+	StrictMode             *bool                      `json:"strictMode,omitempty"`
 	ContextPromotionTarget *string                    `json:"contextPromotionTarget,omitempty"`
 	Priority               *int64                     `json:"priority,omitempty"`
 	Thinking               *ThinkingConfig            `json:"thinking,omitempty"`
@@ -1937,6 +1945,7 @@ func (v *ModelInfo) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("headers", &out.Headers)
 	d.optional("premiumMultiplier", &out.PremiumMultiplier)
 	d.optional("preferWebsockets", &out.PreferWebsockets)
+	d.optional("strictMode", &out.StrictMode)
 	d.optional("contextPromotionTarget", &out.ContextPromotionTarget)
 	d.optional("priority", &out.Priority)
 	d.optional("thinking", &out.Thinking)

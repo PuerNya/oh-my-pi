@@ -15,12 +15,14 @@
  * cascade thinking axes drive the ladder/mode/wire facts, and identity-generic
  * fallbacks cover unmatched targets.
  */
-import { Effort, STANDARD_EFFORTS, THINKING_EFFORTS } from "../effort";
+import { Effort, isStandardEffort, resolveUltraEffort, STANDARD_EFFORTS, THINKING_EFFORTS } from "../effort";
 import { classifyEndpointHosts, hasLocalLoopbackBaseUrl, type KnownHost, modelMatchesHost } from "../hosts";
 import {
 	type Api,
 	type CatalogPolicyInputs,
+	type CodexResponsesApi,
 	type CompatOf,
+	isCodexResponsesApi,
 	type Model,
 	type ModelSpec,
 	type OpenAICompat,
@@ -720,7 +722,7 @@ function resolveOpenAICompletionsPolicy(
 
 /** Detected Responses-API baseline (ported from `buildOpenAIResponsesCompat`). */
 function resolveOpenAIResponsesPolicy(
-	spec: ModelSpec<"openai-responses" | "azure-openai-responses" | "openai-codex-responses" | "openrouter">,
+	spec: ModelSpec<"openai-responses" | "azure-openai-responses" | CodexResponsesApi | "openrouter">,
 	facts: IdentityFacts,
 	axes: ResolvedAxes,
 	api: Api,
@@ -835,6 +837,7 @@ function resolveOpenAIResponsesPolicy(
 		emptyLengthFinishIsContextError: false,
 		usesOpenAIToolCallIdLimit: false,
 		// Present as keys so models.yml `compat` can set them; unset unless a rule assigns them.
+		...(api === "codex-compatible-responses" && { extraBody: undefined }),
 		promptCacheSessionHeader: undefined,
 		sessionHeader: undefined,
 		streamFirstEventTimeoutMs: undefined,
@@ -845,6 +848,13 @@ function resolveOpenAIResponsesPolicy(
 	applyWireAxes(compat, axes.wire, api);
 	applyCompatOverrides(compat, spec.compat);
 	overlayEffortMapAxis(compat, axes, spec.compat);
+	if (api === "codex-compatible-responses") {
+		compat.supportsConfigurationUpdate =
+			axes.catalog.codexOpenAIProvider === true &&
+			axes.catalog.codexEffortUpdates === true &&
+			spec.compat?.supportsConfigurationUpdate !== false &&
+			spec.reasoningMode !== "pro";
+	}
 	if (isXaiHost && "reasoningEffortMap" in axes.wire) {
 		// The rules carry the canonical first-party xAI effort map; re-assert it
 		// over stale spec/cache overrides and drop clamp keys the canonical map
@@ -1074,7 +1084,7 @@ const DEFAULT_REASONING_EFFORTS: readonly Effort[] = [Effort.Minimal, Effort.Low
 const DEFAULT_REASONING_EFFORTS_WITH_XHIGH: readonly Effort[] = [...DEFAULT_REASONING_EFFORTS, Effort.XHigh];
 
 function omitsWireReasoningEffort(api: Api, compat: CompatOf<Api>): boolean {
-	if (api !== "openai-responses" && api !== "openai-codex-responses" && api !== "azure-openai-responses") {
+	if (api !== "openai-responses" && !isCodexResponsesApi(api) && api !== "azure-openai-responses") {
 		return false;
 	}
 	return compat !== undefined && "supportsReasoningEffort" in compat && compat.supportsReasoningEffort === false;
@@ -1139,11 +1149,7 @@ function fallbackEfforts<TApi extends Api>(spec: ModelSpec<TApi>, compat: Compat
 		}
 		return DEFAULT_REASONING_EFFORTS;
 	}
-	if (
-		spec.api === "openai-responses" ||
-		spec.api === "openai-codex-responses" ||
-		spec.api === "azure-openai-responses"
-	) {
+	if (spec.api === "openai-responses" || isCodexResponsesApi(spec.api) || spec.api === "azure-openai-responses") {
 		return DEFAULT_REASONING_EFFORTS_WITH_XHIGH;
 	}
 	return DEFAULT_REASONING_EFFORTS;
@@ -1210,6 +1216,12 @@ function readRuleThinking(axes: ResolvedAxes): RuleThinking {
  */
 function compatReasoning<TApi extends Api>(spec: ModelSpec<TApi>, axes: ResolvedAxes): boolean {
 	if (spec.reasoning === true) return true;
+	if (
+		spec.api === "codex-compatible-responses" &&
+		spec.reasoning === undefined &&
+		axes.catalog.codexDefaultEffort !== undefined
+	)
+		return true;
 	return axes.reasoning && readRuleThinking(axes).upgradeNeutral === true;
 }
 
@@ -1236,6 +1248,10 @@ function resolveThinkingPolicy<TApi extends Api>(
 	compat: CompatOf<TApi>,
 ): ThinkingConfig | undefined {
 	const rule = readRuleThinking(axes);
+	if (spec.api === "codex-compatible-responses") {
+		const effort = effortValue(axes.catalog.codexDefaultEffort);
+		if (effort && (spec.thinking?.efforts ?? rule.efforts)?.includes(effort) !== false) rule.defaultLevel = effort;
+	}
 	const explicitThinking =
 		spec.thinking !== undefined && Array.isArray(spec.thinking.efforts) && spec.thinking.efforts.length > 0
 			? spec.thinking
@@ -1270,7 +1286,7 @@ function resolveThinkingPolicy<TApi extends Api>(
 	if (omitsWireReasoningEffort(spec.api, compat)) return undefined;
 	if (explicitThinking !== undefined) {
 		const filled = fillExplicitThinking(spec, facts, compat, explicitThinking, rule);
-		return resolvePersistentThinking(spec, rule, markThinkingDialect(spec, axes, filled));
+		return resolveThinkingModes(spec, axes, rule, markThinkingDialect(spec, axes, filled));
 	}
 	if (compat !== undefined && "trustExplicitThinkingOnly" in compat && compat.trustExplicitThinkingOnly === true) {
 		return undefined;
@@ -1294,36 +1310,49 @@ function resolveThinkingPolicy<TApi extends Api>(
 		rule.requiresEffort ?? (impliesMandatoryReasoning(facts, spec.id) || isQwenTemplateReasoningEffortCompat(compat));
 	if (requiresEffort) config.requiresEffort = true;
 	if (rule.suppressWhenOff) config.suppressWhenOff = true;
-	return resolvePersistentThinking(spec, rule, markThinkingDialect(spec, axes, config));
+	return resolveThinkingModes(spec, axes, rule, markThinkingDialect(spec, axes, config));
 }
 
-/**
- * Codex lists may add or withdraw persistent without changing the generation's
- * ordinary depths. Never carry the opt-in mode across a copied model reference
- * to a transport without a matching wire contract.
- */
-function resolvePersistentThinking(
+/** Explicit gateway lists replace bundled modes. Never carry a mode to an incompatible transport. */
+function resolveThinkingModes(
 	spec: ModelSpec<Api>,
+	axes: ResolvedAxes,
 	rule: RuleThinking,
 	thinking: ThinkingConfig,
 ): ThinkingConfig | undefined {
-	const offered = thinking.efforts.includes(Effort.Persistent);
-	if (!offered && !spec.supportsPersistentThinking) return thinking;
-	const wire = spec.api === "openai-codex-responses" ? rule.effortMap?.[Effort.Persistent] : undefined;
-	if (wire !== undefined && spec.supportsPersistentThinking !== false) {
-		if (offered && thinking.effortMap?.[Effort.Persistent] === wire) return thinking;
-		return {
-			...thinking,
-			efforts: offered ? thinking.efforts : [...thinking.efforts, Effort.Persistent],
-			effortMap: { ...thinking.effortMap, [Effort.Persistent]: wire },
-		};
-	}
-	if (!offered) return thinking;
-	const efforts = thinking.efforts.filter(effort => effort !== Effort.Persistent);
-	if (efforts.length === 0) return undefined;
-	const { effortMap, ...rest } = thinking;
-	const ordinary = effortMap && filterEffortMap(effortMap, STANDARD_EFFORTS);
-	return { ...rest, efforts, ...(ordinary && { effortMap: ordinary }) };
+	const gateway = spec.api === "codex-compatible-responses";
+	const defaults = gateway && !spec.thinking?.efforts.length;
+	const preferred = gateway ? effortValue(axes.catalog.codexUltraEffort) : undefined;
+	const { efforts, effortMap } = thinking;
+	const hasUltra = efforts.includes(Effort.Ultra);
+	const hasPersistent = efforts.includes(Effort.Persistent);
+	const ultra = gateway && (hasUltra || (defaults && preferred !== undefined));
+	const persistent =
+		spec.supportsPersistentThinking ?? (hasPersistent || (defaults && axes.catalog.codexPersistent === true));
+	const wire = !persistent
+		? undefined
+		: gateway
+			? "disabled"
+			: isCodexResponsesApi(spec.api)
+				? rule.effortMap?.persistent
+				: undefined;
+	if (!ultra && !hasUltra && !hasPersistent && !wire) return thinking;
+	const depth = ultra ? resolveUltraEffort(efforts, effortMap?.ultra ?? preferred) : undefined;
+	if (hasUltra === ultra && hasPersistent === !!wire && effortMap?.ultra === depth && effortMap?.persistent === wire)
+		return thinking;
+	const levels: Effort[] = efforts.filter(isStandardEffort);
+	if (ultra) levels.push(Effort.Ultra);
+	if (wire) levels.push(Effort.Persistent);
+	if (!levels.length) return undefined;
+	const { effortMap: _, ...rest } = thinking;
+	const map = effortMap && filterEffortMap(effortMap, STANDARD_EFFORTS);
+	return {
+		...rest,
+		efforts: levels,
+		...(map || depth || wire
+			? { effortMap: { ...map, ...(depth && { ultra: depth }), ...(wire && { persistent: wire }) } }
+			: {}),
+	};
 }
 
 /**
@@ -1565,7 +1594,8 @@ export function resolveModelPolicy(input: ModelSpec<Api>): ResolvedModelPolicy<A
 	} else if (
 		specUsesApi(spec, "openai-responses") ||
 		specUsesApi(spec, "azure-openai-responses") ||
-		specUsesApi(spec, "openai-codex-responses")
+		specUsesApi(spec, "openai-codex-responses") ||
+		specUsesApi(spec, "codex-compatible-responses")
 	) {
 		compat = resolveOpenAIResponsesPolicy(spec, facts, axes, spec.api);
 	} else if (specUsesApi(spec, "anthropic-messages")) {

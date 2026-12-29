@@ -23,8 +23,9 @@ export function resolveRemoteCompactionProvider(
 	settings: Parameters<typeof resolveMethodSettings>[0],
 ): RemoteCompactionProviderKind {
 	const engine = resolveMethodSettings(settings, "remote");
+	if (!canUseRemoteCompaction(model, engine)) return "none";
 	if (hasConfiguredRemoteEndpoint(engine)) return "endpoint";
 	if (isAnthropicRemoteCompactionModel(model, engine)) return "anthropic";
 	if (isOpenAiRemoteCompactionModel(model, engine)) return "openai";
-	return canUseRemoteCompaction(model, engine) ? "other" : "none";
+	return "other";
 }

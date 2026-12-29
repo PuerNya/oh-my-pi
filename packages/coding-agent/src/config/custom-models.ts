@@ -80,6 +80,7 @@ export function buildCustomModelOverlay(
 	providerRemoteCompaction: RemoteCompactionConfig<Api> | undefined,
 	modelDef: CustomModelDefinitionLike,
 	providerType: string | undefined,
+	providerPreferWebsockets?: boolean,
 ): CustomModelOverlay | undefined {
 	const api = modelDef.api ?? providerApi;
 	if (!api) return undefined;
@@ -105,7 +106,9 @@ export function buildCustomModelOverlay(
 		maxTokens: modelDef.maxTokens,
 		omitMaxOutputTokens: modelDef.omitMaxOutputTokens,
 		sideTurnCache: modelDef.sideTurnCache,
-		preferWebsockets: modelDef.preferWebsockets,
+		strictMode: modelDef.strictMode,
+		preferWebsockets:
+			modelDef.preferWebsockets ?? (api === "codex-compatible-responses" ? providerPreferWebsockets : undefined),
 		resolveHeaders: mergeCustomModelHeaders(providerHeaders, modelDef.headers, authHeader, providerApiKey),
 		compat: mergeCompat(providerCompat, authoredPatchCompat(modelDef)),
 		contextPromotionTarget: modelDef.contextPromotionTarget,
@@ -184,6 +187,7 @@ export function finalizeCustomModel(resolvedModel: CustomModelOverlay, options: 
 		// The host decides fork caching, not the model id: never lent by a reference.
 		sideTurnCache: resolvedModel.sideTurnCache,
 		preferWebsockets: resolvedModel.preferWebsockets,
+		strictMode: resolvedModel.api === "codex-compatible-responses" ? resolvedModel.strictMode : undefined,
 		compat: mergeCompat(
 			referenceCompatForProvider(reference, resolvedModel.providerType ?? resolvedModel.provider),
 			resolvedModel.compat,

@@ -1,3 +1,4 @@
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { $env } from "@oh-my-pi/pi-utils";
 import type {
 	Api,
@@ -133,7 +134,7 @@ export function sendsAudioInputOnWire(model: Model<Api>): boolean {
 
 /** Whether `api` is an OpenAI Responses API, which takes M4A, Ogg and WebM audio besides MP3 and WAV. */
 export function takesResponsesAudio(api: Api): boolean {
-	return api === "openai-responses" || api === "openai-codex-responses" || api === "azure-openai-responses";
+	return api === "openai-responses" || isCodexResponsesApi(api) || api === "azure-openai-responses";
 }
 
 /** Whether the transport carrying `model` sends inline video. */

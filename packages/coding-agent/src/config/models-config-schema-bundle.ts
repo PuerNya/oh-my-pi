@@ -168,7 +168,7 @@ export const getModelsConfigSchemaBundle = once(() => {
 	const ApiCompatSchema = OpenAICompatSchema.and(BedrockCompatSchema);
 
 	const ApiSchema = type(
-		'"openai-completions" | "openai-responses" | "openai-codex-responses" | "azure-openai-responses" | "anthropic-messages" | "bedrock-converse-stream" | "google-generative-ai" | "google-vertex" | "openrouter-decisions" | "openai-decisions" | "google-decisions" | "workers-ai-systemone" | "liquid-systemone" | "nace-systemone" | "ollama-systemone" | "subq-systemone" | "stencil-systemone" | "typesafe"',
+		'"openai-completions" | "openai-responses" | "openai-codex-responses" | "codex-compatible-responses" | "azure-openai-responses" | "anthropic-messages" | "bedrock-converse-stream" | "google-generative-ai" | "google-vertex" | "openrouter-decisions" | "openai-decisions" | "google-decisions" | "workers-ai-systemone" | "liquid-systemone" | "nace-systemone" | "ollama-systemone" | "subq-systemone" | "stencil-systemone" | "typesafe"',
 	);
 
 	// Models may also name a runner API (web search is built in). `validateProviderConfiguration`
@@ -199,7 +199,7 @@ export const getModelsConfigSchemaBundle = once(() => {
 		mode: ThinkingControlModeSchema,
 		"efforts?": EffortSchema.array(),
 		"defaultLevel?": StandardEffortSchema,
-		"effortMap?": ReasoningEffortMapSchema,
+		"effortMap?": ReasoningEffortMapSchema.and(type({ "ultra?": StandardEffortSchema })),
 		"supportsDisplay?": "boolean",
 		"requiresEffort?": "boolean",
 		// Legacy range vocabulary (pre-efforts configs).
@@ -273,6 +273,22 @@ export const getModelsConfigSchemaBundle = once(() => {
 		return true;
 	});
 
+	const countLimit = type("number").narrow(
+		(value, ctx) => (Number.isSafeInteger(value) && value >= 0) || ctx.mustBe("a nonnegative safe integer"),
+	);
+	const ratio = type("number").narrow(
+		(value, ctx) => (value > 0 && value <= 1) || ctx.mustBe("a ratio greater than 0 and at most 1"),
+	);
+	const codexSessionFields = {
+		"maxRequests?": countLimit,
+		"maxMessages?": countLimit,
+		"compactionTargetRatio?": ratio,
+		"maxRetainedRatio?": ratio,
+		"sessionRotationFormat?": '"off" | "dialogue" | "newSession"',
+		"sessionRotationNotice?": "boolean",
+		"compactionNotice?": "boolean",
+	} as const;
+
 	const ModelDefinitionSchema = type({
 		id: "string",
 		"name?": "string",
@@ -306,11 +322,13 @@ export const getModelsConfigSchemaBundle = once(() => {
 		"omitMaxOutputTokens?": "boolean",
 		"sideTurnCache?": "'always' | 'turn-end' | 'never'",
 		"preferWebsockets?": "boolean",
+		"strictMode?": "boolean",
 		"headers?": { "[string]": "string" },
 		"compat?": ApiCompatSchema,
 		"contextPromotionTarget?": "string",
 		"compactionModel?": "string",
 		"remoteCompaction?": RemoteCompactionSchema,
+		...codexSessionFields,
 	}).narrow((value, ctx) => {
 		// Enforce id non-empty
 		if (typeof value.id === "string" && value.id.length === 0) {
@@ -370,11 +388,13 @@ export const getModelsConfigSchemaBundle = once(() => {
 		"omitMaxOutputTokens?": "boolean",
 		"sideTurnCache?": "'always' | 'turn-end' | 'never'",
 		"preferWebsockets?": "boolean",
+		"strictMode?": "boolean",
 		"headers?": { "[string]": "string" },
 		"compat?": ApiCompatSchema,
 		"contextPromotionTarget?": "string",
 		"compactionModel?": "string",
 		"remoteCompaction?": RemoteCompactionSchema,
+		...codexSessionFields,
 	}).narrow((value, ctx) => {
 		if (value.name !== undefined && typeof value.name === "string" && value.name.length === 0) {
 			return ctx.mustBe("name a non-empty string");
@@ -456,6 +476,9 @@ export const getModelsConfigSchemaBundle = once(() => {
 		"headers?": { "[string]": "string" },
 		"compat?": ApiCompatSchema,
 		"remoteCompaction?": RemoteCompactionSchema,
+		...codexSessionFields,
+		"preferWebsockets?": "boolean",
+		"strictMode?": "boolean",
 		"authHeader?": "boolean",
 		"auth?": ProviderAuthSchema,
 		"discovery?": ProviderDiscoverySchema,

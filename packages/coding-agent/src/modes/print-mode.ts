@@ -18,6 +18,7 @@ import { type AgentSession, type AgentSessionEvent, SHUTDOWN_CONSOLIDATE_BUDGET_
 import { toWireEvent } from "../session/loop-end-wire";
 import { COST_GATE_NOTICE_SOURCE } from "../session/cost-gate";
 import { CREDENTIAL_DISABLED_NOTICE_SOURCE } from "../session/credential-disabled-notice";
+import type { InitialMessageResult } from "../cli/initial-message";
 import { OUTPUT_SCHEMA_NO_RESULT_EXIT_CODE } from "../cli/output-schema";
 import { isSilentAbort, USER_INTERRUPT_LABEL } from "../session/messages";
 import { flushTelemetryExport } from "../telemetry-export";
@@ -34,6 +35,7 @@ import {
 	toolResultText,
 } from "../task/yield-driver";
 import { endsRunOnYield, yieldItem } from "../task/yield-sections";
+import { codexFinalOutput } from "../tools/output-schema-validator";
 import { resetYieldTurnState } from "../tools/yield";
 import { reconnectMcpManagerServer } from "../mcp/oauth-reauth";
 import {
@@ -62,6 +64,7 @@ export interface PrintModeOptions {
 	initialImages?: ImageContent[];
 	/** Audio recordings to attach to the initial message */
 	initialAudios?: AudioContent[];
+	codexInput?: InitialMessageResult["codexInput"];
 	/** Offset in `initialMessage` where the positional prompt starts, after stdin and `@file` text. */
 	initialCommandStart?: number;
 	/** If true, include thinking blocks in text output */
@@ -418,14 +421,15 @@ async function runPrintModeCore(
 		writeStderrLine(`Warning: ${formatPersistenceNotice(notice)}`);
 	});
 
-	// An --output-schema run's result is the yield that ended its last prompt.
 	const schemaRun = options.outputSchema !== undefined;
+	let nativeResult: { data: unknown } | undefined;
 	const yieldItems: YieldItem[] = [];
 	let yielded = false;
 	/** A terminal yield is recorded but a newer loop started after it: the result is owed again. */
 	let yieldOutdated = false;
 	/** Forget the recorded result, sections included: a fresh one must replace it. */
 	const forgetYield = (): void => {
+		nativeResult = undefined;
 		yieldItems.length = 0;
 		yielded = false;
 		yieldOutdated = false;
@@ -452,6 +456,15 @@ async function runPrintModeCore(
 	 * neither trips this. A loop that starts after the reminder ladder has finished leaves no reminder to ask.
 	 */
 	const trackYield = (event: AgentSessionEvent): void => {
+		if (
+			nativeResult &&
+			(event.type === "agent_start" ||
+				(event.type === "message_start" && (event.message.role === "assistant" || supersedesYield(event.message))))
+		)
+			nativeResult = undefined;
+		if (event.type === "message_end" && event.message.role === "assistant" && !yielded) {
+			nativeResult = codexFinalOutput(event.message, options.outputSchema);
+		}
 		if (event.type === "message_start" && (yielded || yieldOutdated) && supersedesYield(event.message)) {
 			forgetYield();
 		} else if (event.type === "agent_start" && yielded && !yieldedForced) {
@@ -610,6 +623,7 @@ async function runPrintModeCore(
 		images?: PrintModeOptions["initialImages"],
 		commandStart?: number,
 		audios?: PrintModeOptions["initialAudios"],
+		codexInput?: PrintModeOptions["codexInput"],
 	): Promise<void> => {
 		if (!(await prepareAgentTurn())) return;
 		admittedAgentTurn = true;
@@ -619,13 +633,15 @@ async function runPrintModeCore(
 			forgetYield();
 			consecutiveYieldErrors = 0;
 		}
-		await logger.time("print:prompt", () => submitCliPrompt(cliPromptHost, text, { images, audios, commandStart }));
+		await logger.time("print:prompt", () =>
+			submitCliPrompt(cliPromptHost, text, { images, audios, commandStart, codexInput }),
+		);
 	};
 
 	// Inputs run in order. The merged stdin/@file message is never dispatched
 	// (see dispatchCliMessage): it always prompts the model with its text.
 	if (initialMessage !== undefined) {
-		await promptTurn(initialMessage, initialImages, initialCommandStart, initialAudios);
+		await promptTurn(initialMessage, initialImages, initialCommandStart, initialAudios, options.codexInput);
 	}
 	// Remaining messages are CLI-authored: dispatch the recovery command as
 	// reached, prompt everything else.
@@ -702,7 +718,7 @@ async function runPrintModeCore(
 		await remindUntilYield({
 			session,
 			structured: true,
-			yielded: () => yielded,
+			yielded: () => yielded || nativeResult !== undefined,
 			stopped: () =>
 				signalTeardownActive() ||
 				invalidYieldLoop !== undefined ||
@@ -749,7 +765,7 @@ async function runPrintModeCore(
 		!signalTeardownActive();
 	const answered = !terminalFailure && !strictMCPFailure && !asyncWaitExpired && !costCapped;
 
-	// An --output-schema run reports its yield, never the assistant's prose.
+	// Only a validated native answer or a finalized yield may reach structured stdout.
 	let schemaResult: string | undefined;
 	let schemaFailed = false;
 	if (schemaRun && answered && !signalTeardownActive()) {
@@ -778,6 +794,8 @@ async function runPrintModeCore(
 			writeStderrLine(
 				"Error: the run still has background work (jobs, subagents or pending results) and async.printWake is off; pass --wait-async to wait for it.",
 			);
+		} else if (!finalized && nativeResult) {
+			schemaResult = JSON.stringify(nativeResult.data);
 		} else if (!finalized) {
 			schemaFailed = true;
 			writeStderrLine("Error: the run ended without a yield result.");

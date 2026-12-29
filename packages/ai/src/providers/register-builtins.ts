@@ -15,6 +15,7 @@ import {
 	iterateWithIdleTimeout,
 } from "../utils/idle-iterator";
 import type * as BedrockProvider from "./amazon-bedrock";
+import type * as CodexCompatible from "./codex-compatible-responses";
 import type * as CursorProvider from "./cursor";
 
 type ProviderStream<TApi extends Api> = (
@@ -295,6 +296,13 @@ export const streamKiro = createLazyProviderStream(
 export const streamOpenAICodexResponses = createLazyProviderStream(
 	() => import("./openai-codex-responses"),
 	mod => mod.streamOpenAICodexResponses,
+	PROVIDER_HANDLED_STREAM_TIMEOUTS,
+);
+
+/** Keep the independent gateway transport off the startup graph. */
+export const streamCodexCompatibleResponses = createLazyProviderStream(
+	async (): Promise<typeof CodexCompatible> => require("./codex-compatible-responses"),
+	mod => mod.streamCodexCompatibleResponses,
 	PROVIDER_HANDLED_STREAM_TIMEOUTS,
 );
 

@@ -6,6 +6,7 @@ import {
 	clampThinkingLevelForModel,
 	defaultSupportedEffort,
 	getSupportedEfforts,
+	getSupportedStandardEfforts,
 	mapEffortToAnthropicAdaptiveEffort,
 	mapEffortToGoogleThinkingLevel,
 	minimumSupportedEffort,
@@ -654,9 +655,35 @@ describe("model thinking runtime helpers", () => {
 			expect(clampThinkingLevelForModel(model, requested)).toBe(expected));
 	}
 
+	it("offers gateway modes separately from automatic depths and native Codex capabilities", () => {
+		const model = mk("gpt-6.3-astra", "codex-compatible-responses", "relay");
+		expect(model.thinking?.effortMap).toMatchObject({ ultra: "xhigh", persistent: "disabled" });
+		expect(getSupportedEfforts(model)).toContain(Effort.Ultra);
+		expect(getSupportedEfforts(model)).toContain(Effort.Persistent);
+		expect(getSupportedStandardEfforts(model)).toEqual([
+			Effort.Low,
+			Effort.Medium,
+			Effort.High,
+			Effort.XHigh,
+			Effort.Max,
+		]);
+		expect(getSupportedEfforts(mk("gpt-6.3-astra", "openai-codex-responses", "openai-codex"))).not.toContain(
+			Effort.Ultra,
+		);
+	});
+
+	it("respects a gateway's explicit ladder and resolves Ultra only to an available depth", () => {
+		const model = mk("gpt-6.3-astra", "codex-compatible-responses", "relay", {
+			thinking: th("effort", "low high ultra", { effortMap: { ultra: "xhigh" } }),
+		});
+		expect(model.thinking?.effortMap).toEqual({ ultra: "high" });
+		expect(getSupportedEfforts(model)).not.toContain(Effort.Persistent);
+		expect(clampThinkingLevelForModel(model, Effort.Max)).toBe(Effort.High);
+	});
+
 	it("does not copy Codex persistent mode to another Responses provider", () => {
 		const model = mk("gpt-6.3-astra", "openai-responses", "openai", {
-			thinking: th("effort", "low high persistent", { effortMap: { persistent: "disabled" } }),
+			thinking: th("effort", "low high ultra persistent", { effortMap: { ultra: "high", persistent: "disabled" } }),
 		});
 		expect(getSupportedEfforts(model)).toEqual([Effort.Low, Effort.High]);
 		expect(model.thinking?.effortMap).toBeUndefined();

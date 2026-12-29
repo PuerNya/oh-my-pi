@@ -30,6 +30,8 @@ export interface ProviderOverride {
 	authHeader?: boolean;
 	compat?: ModelSpec<Api>["compat"];
 	remoteCompaction?: RemoteCompactionConfig<Api>;
+	preferWebsockets?: boolean;
+	strictMode?: boolean;
 	transport?: Model<Api>["transport"];
 	guardrailIdentifier?: Model<Api>["guardrailIdentifier"];
 	guardrailVersion?: Model<Api>["guardrailVersion"];
@@ -101,7 +103,7 @@ export function mergeDiscoveredModel<TApi extends Api>(
 	existing: Model<TApi> | undefined,
 	providerOverride?: Pick<
 		ProviderOverride,
-		"baseUrl" | "baseUrlApis" | "headers" | "transport" | "authHeader" | "apiKey"
+		"baseUrl" | "baseUrlApis" | "headers" | "transport" | "authHeader" | "apiKey" | "preferWebsockets"
 	> &
 		Pick<ModelSpec<TApi>, "compat" | "remoteCompaction">,
 ): Model<TApi> {
@@ -117,8 +119,13 @@ export function mergeDiscoveredModel<TApi extends Api>(
 	if (existing || providerOverride?.transport !== undefined) {
 		spec.transport = providerOverride?.transport ?? existing?.transport ?? model.transport;
 	}
+	const gateway = model.api === "codex-compatible-responses";
+	if (gateway) spec.preferWebsockets ??= providerOverride?.preferWebsockets;
 	spec.remoteCompaction = mergeProviderRemoteCompactionConfig(
-		mergeRemoteCompactionConfig(existing?.remoteCompaction, model.remoteCompaction),
+		mergeRemoteCompactionConfig(
+			gateway && existing?.api !== model.api ? undefined : existing?.remoteCompaction,
+			model.remoteCompaction,
+		),
 		providerOverride?.remoteCompaction,
 	);
 	const supportsTools = model.supportsTools ?? existing?.supportsTools;
@@ -271,6 +278,7 @@ export interface ModelPatch {
 	sideTurnCache?: Model<Api>["sideTurnCache"];
 	/** WebSocket preference within catalog policy; explicit false disables transport selection. */
 	preferWebsockets?: boolean;
+	strictMode?: boolean;
 	headers?: Record<string, string>;
 	resolveHeaders?: Model<Api>["resolveHeaders"];
 	compat?: ModelSpec<Api>["compat"];
@@ -322,6 +330,11 @@ export function applyModelPatch(base: Model<Api>, patch: ModelPatch, transport: 
 	if (patch.omitMaxOutputTokens !== undefined) result.omitMaxOutputTokens = patch.omitMaxOutputTokens;
 	if (patch.sideTurnCache !== undefined) result.sideTurnCache = patch.sideTurnCache;
 	if (patch.preferWebsockets !== undefined) result.preferWebsockets = patch.preferWebsockets;
+	if (result.api === "codex-compatible-responses") {
+		if (patch.strictMode !== undefined) result.strictMode = patch.strictMode;
+	} else if (result.strictMode !== undefined) {
+		delete result.strictMode;
+	}
 	if (patch.contextPromotionTarget !== undefined) result.contextPromotionTarget = patch.contextPromotionTarget;
 	if (patch.compactionModel !== undefined) result.compactionModel = patch.compactionModel;
 	if (patch.remoteCompaction !== undefined) {
@@ -371,12 +384,13 @@ export function applyModelPatch(base: Model<Api>, patch: ModelPatch, transport: 
 		}
 	}
 	const built = buildModel({ ...toModelSpec(result), compat } as ModelSpec<Api>);
-	// A patch offering persistent must keep the catalog's result: it supplies
-	// the Codex wire mapping and removes the mode on unsupported transports.
+	// Keep the catalog's mode mappings and transport restrictions.
 	if (
 		patch.thinking !== undefined &&
 		built.thinking !== undefined &&
-		!patch.thinking.efforts.includes(Effort.Persistent)
+		!patch.thinking.efforts.includes(Effort.Persistent) &&
+		!patch.thinking.efforts.includes(Effort.Ultra) &&
+		patch.thinking.effortMap?.ultra === undefined
 	) {
 		// Config-authored capability metadata owns the explicit surface; build
 		// first so non-reasoning and wire-disabled models still suppress it.

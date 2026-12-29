@@ -29,10 +29,8 @@ import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
  * - `assistant` — timestamp + provider + model + responseId + stopReason
  *   (responseId is the canonical provider-side id when available; the rest
  *   disambiguate when it is not, e.g. local/dev models).
- * - `toolResult` — timestamp + toolCallId + toolName (toolCallId is unique
- *   per execution; toolName guards against synthetic reuse).
- * - `user` / `developer` — timestamp + attribution (attribution distinguishes
- *   user-typed vs hook-injected at the same wall-clock millisecond).
+ * - `toolResult` — saved Codex result ID when present; otherwise timestamp + toolCallId + toolName.
+ * - `user` / `developer` — saved Codex input ID when present; otherwise timestamp + attribution.
  * - `fileMention` — timestamp.
  *
  * Returns `undefined` for message roles that are not persisted through this
@@ -51,9 +49,11 @@ export function sessionMessagePersistenceKey(message: AgentMessage): string | un
 				message.stopReason,
 			].join(":");
 		case "toolResult":
+			if (message.codexResultId) return `toolResult:${message.codexResultId}`;
 			return `toolResult:${message.timestamp}:${message.toolCallId}:${message.toolName}`;
 		case "user":
 		case "developer":
+			if (message.codexMessageId) return `${message.role}:${message.codexMessageId}`;
 			return `${message.role}:${message.timestamp}:${message.attribution ?? ""}`;
 		case "fileMention":
 			return `fileMention:${message.timestamp}`;

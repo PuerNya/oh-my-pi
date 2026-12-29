@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Codex gateway models accept `strictMode` to opt into Codex client identity.
+
+- Codex gateways recognize Ultra and Persistent as opt-in modes, separate from automatic depth selection.
+
+- `codex-compatible-responses` models follow Codex 0.180.0 defaults for reasoning, verbosity and Responses Lite, including GPT-6.3 Astra, and accept custom gateway fields in `compat.extraBody`.
+- Codex gateway models accept request and message limits, retention ratios and rotation preferences.
+
 ## [19.8.16] - 2026-12-29
 
 ### Added

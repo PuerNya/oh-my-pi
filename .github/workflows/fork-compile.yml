@@ -270,6 +270,8 @@ jobs:
                 binaries/omp-* LICENSE SHA256SUMS.txt --notes-file - <<NOTES
               Independent fork of [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) with per-model retries and fallback rounds, **Open with OMP** in Windows File Explorer, and optional local AOT conversion. The fork installer preserves detected AOT mode.
 
+              **Codex gateways:** configure the [gateway adapter](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/models.md#codex-gateways) for session rotation, input limits, Ultra delegation or Persistent reasoning. Gateways use OMP identity by default; set \`strictMode: true\` to keep Codex headers and the instruction prefix. Use \`:ultrafast\` for speed; \`:ultra\` selects reasoning.
+
               **Downloads:** standalone bytecode for Linux (glibc and musl), macOS and Windows, each on x64 and ARM64. Linux glibc x64 and Windows x64 also exercise AOT conversion in CI. Windows ARM64 and both macOS builds are cross-compiled, not runtime-tested. The macOS binaries are ad hoc signed. These are not upstream-signed or Apple-notarized builds.
 
               See the [README](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#install) or [中文说明](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.zh-CN.md#安装) for installation, updates and AOT trade-offs. For a manual download, verify the manifest and check your file against its SHA-256 entry:

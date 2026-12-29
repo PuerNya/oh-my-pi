@@ -64,6 +64,7 @@ async function runSse(
 	const stream = streamOpenAICodexResponses(model, context, {
 		apiKey: createCodexTestToken(),
 		fetch: fetchImpl,
+		preferWebsockets: false,
 		...options,
 	});
 	const emitted: AssistantMessageEvent[] = [];

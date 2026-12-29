@@ -21,8 +21,10 @@ import {
 	type SkillPromptDetails,
 	BTW_INJECT_MESSAGE_TYPE,
 } from "./transcript/messages";
+import { ircMail, projectCodexMail } from "../irc/codex-mail";
 import { modelSupportsVideoRead } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import { sendsVideoInputOnWire } from "@oh-my-pi/pi-ai/providers/vision-guard";
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 export {
 	SKILL_PROMPT_MESSAGE_TYPE,
 	LSP_LATE_DIAGNOSTIC_MESSAGE_TYPE,
@@ -73,6 +75,7 @@ import {
 import { convertMessageToLlm } from "@oh-my-pi/pi-agent-core/compaction/messages";
 import type {
 	AssistantMessage,
+	AudioContent,
 	ImageContent,
 	Message,
 	Model,
@@ -102,6 +105,7 @@ export {
 
 import { formatExitCodeNotice } from "../tools/details/bash";
 import { formatOutputNotice } from "../tools/output-meta-format";
+import { isAudioPath } from "../utils/audio-preview";
 import { titleTextFromSkillPrompt } from "./transcript/skill-title-input";
 
 /**
@@ -391,8 +395,7 @@ function normalizeSessionMessageForProviderReplay(message: AgentMessage): unknow
 				providerPayload: message.providerPayload,
 			};
 		case "assistant": {
-			const isResponsesFamilyMessage =
-				message.api === "openai-responses" || message.api === "openai-codex-responses";
+			const isResponsesFamilyMessage = message.api === "openai-responses" || isCodexResponsesApi(message.api);
 			return {
 				role: message.role,
 				content:
@@ -862,6 +865,8 @@ export function wrapSteeringForModel(messages: AgentMessage[]): AgentMessage[] {
 		let wrappedMessage = steeringWrapperCache.get(message);
 		if (wrappedMessage === undefined) {
 			wrappedMessage = wrapSteeringUserMessage(message);
+			const mail = ircMail.get(message);
+			if (mail) ircMail.set(wrappedMessage, mail);
 			steeringWrapperCache.set(message, wrappedMessage);
 		}
 		if (wrappedMessage === message) continue;
@@ -989,10 +994,9 @@ function stripImagesFromMessageContent(message: AgentMessage): number {
  * model has no vision support (or `images.blockImages` is set) — e.g. after
  * switching from a vision model to a text-only one mid-session (#5400).
  *
- * Consecutive placeholder texts collapse into one so a message that was nothing
- * but images does not balloon into a run of identical notes.
+ * Consecutive placeholders collapse unless Codex needs one origin per image.
  */
-export function replaceLlmImagesWithText(messages: Message[], placeholder: string): Message[] {
+export function replaceLlmImagesWithText(messages: Message[], placeholder: string, codexCompatible = false): Message[] {
 	let out: Message[] | undefined;
 	for (let i = 0; i < messages.length; i++) {
 		const msg = messages[i];
@@ -1007,6 +1011,14 @@ export function replaceLlmImagesWithText(messages: Message[], placeholder: strin
 			}
 			if (part.type !== "image") {
 				replaced.push(part);
+				continue;
+			}
+			if (codexCompatible) {
+				replaced.push({
+					type: "text",
+					text: placeholder,
+					codexUnsupportedImage: part.codexLocalImage ? "local" : "inline",
+				});
 				continue;
 			}
 			const prev = replaced[replaced.length - 1];
@@ -1170,6 +1182,7 @@ function convertImageBearingCustomMessage(message: CustomMessage | HookMessage):
  */
 interface ConvertMemoEntry {
 	interruptedNext: boolean;
+	compatible: boolean;
 	projection?: object;
 	fragment: Message[];
 }
@@ -1195,6 +1208,7 @@ interface ConvertArrayMemo {
 	projection?: object;
 	includeInterruptedThinking: boolean;
 	takesVideo: boolean;
+	compatible: boolean;
 	length: number;
 	output: Message[];
 	tail: AgentMessage | undefined;
@@ -1241,16 +1255,41 @@ function liveDelegationConversation(details: unknown): LiveDelegationDetails["co
 
 /** Convert one message to its LLM fragment. `interruptedNext` is true only for an
  *  assistant turn immediately followed by its interrupted-thinking marker. */
-function convertOne(m: AgentMessage, interruptedNext: boolean, obfuscator?: SecretObfuscator): Message[] {
-	const fragment = convertOneContent(m, interruptedNext, obfuscator);
+function convertOne(
+	m: AgentMessage,
+	interruptedNext: boolean,
+	compatible: boolean,
+	obfuscator?: SecretObfuscator,
+): Message[] {
+	const fragment = convertOneContent(m, interruptedNext, compatible, obfuscator);
+	if (compatible && (m.role === "hookMessage" || m.role === "custom" || m.role === "fileMention")) {
+		for (const part of fragment) {
+			if (part.role !== "developer" && part.role !== "user") continue;
+			if (m.role === "hookMessage") part.codexSource = "hook";
+			else if (m.role === "fileMention" && part.role === "developer") part.codexSource = "user";
+			else if (m.role === "custom" && isUserInvokedSkillPrompt(m)) part.codexSource = "skills";
+			else if (m.role === "custom" && part.role === "developer") part.codexSource = "harness";
+		}
+	}
 	const first = fragment[0];
+	if (
+		first?.role === "user" &&
+		(first.parentIrc || first.codexMail || (m.role === "custom" && m.customType === "irc:incoming"))
+	) {
+		projectCodexMail(m, first, compatible);
+	}
 	if (first && m.shakeRewriteAt !== undefined && first.shakeRewriteAt === undefined) {
 		fragment[0] = { ...first, shakeRewriteAt: m.shakeRewriteAt };
 	}
 	return fragment;
 }
 
-function convertOneContent(m: AgentMessage, interruptedNext: boolean, obfuscator?: SecretObfuscator): Message[] {
+function convertOneContent(
+	m: AgentMessage,
+	interruptedNext: boolean,
+	compatible: boolean,
+	obfuscator?: SecretObfuscator,
+): Message[] {
 	switch (m.role) {
 		case "bashExecution":
 			if (m.excludeFromContext) {
@@ -1288,8 +1327,20 @@ function convertOneContent(m: AgentMessage, interruptedNext: boolean, obfuscator
 				const inner = file.content ? `\n${file.content}\n` : "\n";
 				return `<file path="${file.path}">${inner}</file>`;
 			};
-			const textFiles = m.files.filter(file => !file.image && !file.audio && !file.video);
-			const mediaFiles = m.files.filter(file => file.image || file.audio || file.video);
+			const textFiles: FileMentionMessage["files"] = [];
+			const mediaFiles: FileMentionMessage["files"] = [];
+			for (const file of m.files) {
+				if (
+					file.image ||
+					file.audio ||
+					file.video ||
+					(compatible &&
+						file.skippedReason &&
+						(isAudioPath(file.path) || /\.(?:png|jpe?g|webp|gif|bmp|avif|heic)$/i.test(file.path)))
+				)
+					mediaFiles.push(file);
+				else textFiles.push(file);
+			}
 			const out: Message[] = [];
 			if (textFiles.length > 0) {
 				out.push({
@@ -1300,11 +1351,21 @@ function convertOneContent(m: AgentMessage, interruptedNext: boolean, obfuscator
 				});
 			}
 			if (mediaFiles.length > 0) {
-				const content: UserContentBlock[] = [{ type: "text" as const, text: mediaFiles.map(wrap).join("\n") }];
+				const labels = compatible ? mediaFiles.filter(file => file.video) : mediaFiles;
+				const content: UserContentBlock[] = [];
+				if (labels.length) content.push({ type: "text", text: labels.map(wrap).join("\n") });
 				for (const file of mediaFiles) {
 					if (file.video) content.push(file.video);
-					else if (file.image) content.push(file.image);
-					if (file.audio) content.push(file.audio);
+					else if (file.image) content.push(compatible ? { ...file.image, codexLocalImage: true } : file.image);
+					if (file.audio) {
+						if (compatible) {
+							const { sourcePath: _path, ...audio } = file.audio;
+							content.push({ ...audio, codexLocalAudio: true });
+						} else content.push(file.audio);
+					} else if (!file.image && !file.video) {
+						const media = isAudioPath(file.path) ? "audio" : "image";
+						content.push({ type: "text", text: `Codex cannot attach local ${media}.`, codexMediaError: media });
+					}
 				}
 				out.push({
 					role: "user",
@@ -1317,6 +1378,12 @@ function convertOneContent(m: AgentMessage, interruptedNext: boolean, obfuscator
 		}
 		case "custom": {
 			if (m.excludeFromContext || !isCustomMessageContent(m.content)) return [];
+			if (
+				compatible &&
+				m.display === false &&
+				(m.customType === "audio-attachment" || m.customType === "image-attachment")
+			)
+				return [];
 			if (isSteeringUserMessage(m)) {
 				const converted = convertMessageToLlm(wrapSteeringUserMessage(m));
 				return converted ? [converted] : [];
@@ -1325,17 +1392,38 @@ function convertOneContent(m: AgentMessage, interruptedNext: boolean, obfuscator
 			// authored by that agent: never tool output, never developer or system authority.
 			const ircIncoming = m.customType === "irc:incoming";
 			if (ircIncoming || isUserInvokedSkillPrompt(m)) {
-				const details = ircIncoming ? undefined : (m as CustomMessage<SkillPromptDetails>).details;
-				let content: (TextContent | ImageContent)[];
+				const details = ircIncoming
+					? undefined
+					: (
+							m as CustomMessage<
+								SkillPromptDetails & {
+									codexSkillInput?: (TextContent | AudioContent | "image")[];
+								}
+							>
+						).details;
+				let content: UserContentBlock[];
 				if (
 					details &&
-					(details.argsRichText !== undefined || details.bodyRichText !== undefined || details.steering)
+					(details.argsRichText !== undefined ||
+						details.bodyRichText !== undefined ||
+						details.steering ||
+						details.codexSkillInput)
 				) {
 					const projected = projectSkillPromptText(m.content, details, obfuscator);
 					// Queue identity and original draft stay intact until after atom projection.
 					const text = details.steering && projected ? renderSteeringEnvelope(projected) : projected;
-					content = [{ type: "text", text }];
-					if (typeof m.content !== "string") content.push(...getArrayContentImages(m.content));
+					const images = typeof m.content === "string" ? [] : getArrayContentImages(m.content);
+					if (details.codexSkillInput) {
+						content = [];
+						let index = 0;
+						for (const part of details.codexSkillInput) {
+							if (part === "image") {
+								const image = images[index++];
+								if (image) content.push(image);
+							} else content.push(part);
+						}
+						content.push({ type: "text", text });
+					} else content = [{ type: "text", text }, ...images];
 				} else {
 					content = customMessageContentToLlmContent(m.content);
 				}
@@ -1343,6 +1431,7 @@ function convertOneContent(m: AgentMessage, interruptedNext: boolean, obfuscator
 					{
 						role: "user",
 						content,
+						...(compatible && details?.codexSkillInput && { codexFilePrefixLength: content.length - 1 }),
 						attribution: ircIncoming ? "agent" : "user",
 						timestamp: m.timestamp,
 					},
@@ -1392,18 +1481,19 @@ function convertOneContent(m: AgentMessage, interruptedNext: boolean, obfuscator
 				const converted = convertMessageToLlm(m);
 				return converted ? [converted] : [];
 			}
-			const { richText, steering: _steering, ...user } = m;
-			const projected = richTextToLlmText(richText, { obfuscator });
+			const { richText, steering: _steering, codexFilePrefixLength, ...user } = m;
+			const prompt = codexFilePrefixLength === undefined ? richText : richText.slice(codexFilePrefixLength);
+			const projected = richTextToLlmText(prompt, { obfuscator });
 			const text = richSteeringEnvelopes.has(m) && projected ? renderSteeringEnvelope(projected) : projected;
-			const content: string | UserContentBlock[] =
-				typeof user.content === "string"
-					? text
-					: [
-							{ type: "text" as const, text },
-							...user.content.filter(
-								block => block.type === "image" || block.type === "audio" || block.type === "video",
-							),
-						];
+			let content: string | UserContentBlock[];
+			if (typeof user.content === "string") content = text;
+			else if (codexFilePrefixLength !== undefined) {
+				content = user.content.slice(0, codexFilePrefixLength);
+				if (text) content.push({ type: "text", text });
+			} else {
+				content = [{ type: "text", text }];
+				for (const part of user.content) if (part.type !== "text") content.push(part);
+			}
 			const converted = convertMessageToLlm({ ...user, content });
 			return converted ? [converted] : [];
 		}
@@ -1548,6 +1638,44 @@ function projectUserVideoReferences(
 	});
 }
 
+function projectLocalAttachments(messages: AgentMessage[], index: number, fragment: Message[]): Message[] {
+	let imageNotices: Set<number> | undefined;
+	let audioNotices: Set<number> | undefined;
+	for (let k = index - 1; k >= 0; k--) {
+		const notice = messages[k];
+		if (notice.role !== "custom" || notice.display !== false) break;
+		if (!isRecord(notice.details) || typeof notice.details.index !== "number") continue;
+		if (notice.customType === "image-attachment") (imageNotices ??= new Set()).add(notice.details.index);
+		if (notice.customType === "audio-attachment") (audioNotices ??= new Set()).add(notice.details.index);
+	}
+	let result: Message[] | undefined;
+	for (let i = 0; i < fragment.length; i++) {
+		const message = fragment[i];
+		if (message.role !== "user" || !Array.isArray(message.content)) continue;
+		let images = 0;
+		let recordings = 0;
+		let content: UserContentBlock[] | undefined;
+		for (let j = 0; j < message.content.length; j++) {
+			const block = message.content[j];
+			if (block.type === "video") images++;
+			if (block.type !== "image" && block.type !== "audio") continue;
+			const local =
+				block.type === "image" ? imageNotices?.has(++images) : audioNotices?.has(++recordings) || block.sourcePath;
+			if (!local) continue;
+			content ??= message.content.slice();
+			if (block.type === "image") content[j] = { ...block, codexLocalImage: true };
+			else {
+				const { sourcePath: _path, ...audio } = block;
+				content[j] = { ...audio, codexLocalAudio: true };
+			}
+		}
+		if (!content) continue;
+		result ??= fragment.slice();
+		result[i] = { ...message, content };
+	}
+	return result ?? fragment;
+}
+
 function convertMessageAt(
 	messages: AgentMessage[],
 	index: number,
@@ -1555,6 +1683,7 @@ function convertMessageAt(
 	voice: VoiceScope,
 	convert: (m: AgentMessage, interruptedNext: boolean) => Message[],
 	takesVideo = false,
+	compatible = false,
 ): readonly Message[] {
 	const m = messages[index];
 	// Check the assistant's original neighbor even when the reader cannot see
@@ -1573,11 +1702,16 @@ function convertMessageAt(
 		}
 		return fragment;
 	}
+	let media: Message[] | undefined;
 	if (takesVideo && m.role === "user") {
 		const attachments = precedingVideoAttachments(messages, index);
-		if (attachments && attachments.size > 0) {
-			return projectUserVideoReferences(convert(m, false), attachments);
+		if (attachments) {
+			media = projectUserVideoReferences(convert(m, false), attachments);
+			if (!compatible) return media;
 		}
+	}
+	if (compatible && m.role === "user" && Array.isArray(m.content)) {
+		media = projectLocalAttachments(messages, index, media ?? convert(m, false));
 	}
 	if (!includeInterruptedThinking && m.role === "custom" && m.customType === INTERRUPTED_THINKING_MESSAGE_TYPE) {
 		return NO_LLM_MESSAGES;
@@ -1591,10 +1725,10 @@ function convertMessageAt(
 			if (!wasOpen) return NO_LLM_MESSAGES;
 		} else if (wasOpen && !change) {
 			const notice = liveEndedNotice(m);
-			if (notice) return [notice, ...convert(m, false)];
+			if (notice) return [notice, ...(media ?? convert(m, false))];
 		}
 	}
-	return convert(m, false);
+	return media ?? convert(m, false);
 }
 
 /** A converted viewer message and its position in the source and converted histories. */
@@ -1623,6 +1757,8 @@ export function convertMessagesForContextView(messages: AgentMessage[], model?: 
 	const includeInterruptedThinking = model !== undefined && readerIncludesThinking(model);
 	const takesVideo = model !== undefined && takesVideoReferences(model);
 	const result: ContextViewMessage[] = [];
+	const compatible = model?.api === "codex-compatible-responses";
+	const convert = (message: AgentMessage, interrupted: boolean) => convertOne(message, interrupted, compatible);
 	const voice: VoiceScope = { open: false };
 	for (let sourceIndex = 0; sourceIndex < modelMessages.length; sourceIndex++) {
 		for (const message of convertMessageAt(
@@ -1630,8 +1766,9 @@ export function convertMessagesForContextView(messages: AgentMessage[], model?: 
 			sourceIndex,
 			includeInterruptedThinking,
 			voice,
-			convertOne,
+			convert,
 			takesVideo,
+			compatible,
 		)) {
 			const replay = toProviderReplayMessage(message);
 			if (replay) result.push({ message: replay, sourceIndex, convertedIndex: result.length });
@@ -1647,6 +1784,7 @@ function convertOneCached(
 	interruptedNext: boolean,
 	obfuscator: SecretObfuscator | undefined,
 	projection: object | undefined,
+	compatible: boolean,
 ): Message[] {
 	let key: object | undefined;
 	if (projection) {
@@ -1658,15 +1796,20 @@ function convertOneCached(
 		}
 	}
 	const cached = convertCache.get(m);
-	if (cached !== undefined && cached.interruptedNext === interruptedNext && cached.projection === key) {
+	if (
+		cached !== undefined &&
+		cached.interruptedNext === interruptedNext &&
+		cached.compatible === compatible &&
+		cached.projection === key
+	) {
 		return cached.fragment;
 	}
-	const fragment = convertOne(m, interruptedNext, obfuscator);
+	const fragment = convertOne(m, interruptedNext, compatible, obfuscator);
 	for (const message of fragment) {
 		copyPerCallContextMessage(message, m);
 		copySideRequestStart(message, m);
 	}
-	convertCache.set(m, { interruptedNext, projection: key, fragment });
+	convertCache.set(m, { interruptedNext, compatible, projection: key, fragment });
 	return fragment;
 }
 
@@ -1699,12 +1842,14 @@ export function convertToLlm(messages: AgentMessage[], model?: Model, obfuscator
 	const len = messages.length;
 	const includeInterruptedThinking = model !== undefined && readerIncludesThinking(model);
 	const takesVideo = model !== undefined && takesVideoReferences(model);
+	const compatible = model?.api === "codex-compatible-responses";
 	const memo = convertArrayCache.get(messages);
 	const reusable =
 		memo !== undefined &&
 		memo.generation === convertGeneration &&
 		memo.projection === projection &&
 		memo.includeInterruptedThinking === includeInterruptedThinking &&
+		memo.compatible === compatible &&
 		memo.takesVideo === takesVideo;
 	const tail = len > 0 ? messages[len - 1] : undefined;
 
@@ -1746,13 +1891,21 @@ export function convertToLlm(messages: AgentMessage[], model?: Model, obfuscator
 	let prefixOutputLen = 0;
 	let prefixVoiceOpen = false;
 	const convert = (m: AgentMessage, interruptedNext: boolean) =>
-		convertOneCached(m, interruptedNext, obfuscator, projection);
+		convertOneCached(m, interruptedNext, obfuscator, projection, compatible);
 	for (let i = start; i < len; i++) {
 		if (i === len - 1) {
 			prefixOutputLen = out.length;
 			prefixVoiceOpen = voice.open;
 		}
-		const fragment = convertMessageAt(messages, i, includeInterruptedThinking, voice, convert, takesVideo);
+		const fragment = convertMessageAt(
+			messages,
+			i,
+			includeInterruptedThinking,
+			voice,
+			convert,
+			takesVideo,
+			compatible,
+		);
 		for (const msg of fragment) out.push(msg);
 	}
 	if (len === 0) prefixOutputLen = 0;
@@ -1764,6 +1917,7 @@ export function convertToLlm(messages: AgentMessage[], model?: Model, obfuscator
 		projection,
 		includeInterruptedThinking,
 		takesVideo,
+		compatible,
 		length: len,
 		output: out,
 		tail,

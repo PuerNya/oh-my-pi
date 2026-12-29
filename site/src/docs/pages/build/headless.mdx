@@ -126,6 +126,12 @@ jq -rs '[.[] | select(.type == "message_end" and .message.role == "assistant")]
 jq -r 'select(.type == "tool_execution_start") | "\(.toolName) \(.args | tojson)"' run.jsonl
 ```
 
+### Require structured output
+
+Pass `--output-schema schema.json` to check a print result against a JSON Schema or JTD schema. In text mode, read the JSON result from stdout only on exit code `0`. `--output-schema-mode strict` is the default.
+
+A [Codex gateway](/docs/custom-models#codex-gateways) can return a completed, tool-free JSON answer that passes local validation instead of calling `yield`. The result includes any top-level `data` field. With `--mode json`, read that answer from the final assistant `message_end`; no synthetic tool event is emitted.
+
 ## Check the exit code
 
 The exit code is the same in text and JSON mode.
@@ -136,6 +142,7 @@ The exit code is the same in text and JSON mode.
 | `1` | The run failed: the model request ended in an error, the run was aborted, `--max-time` ran out, no model or credential was available, or the session could not be saved. |
 | `2` | Usage error: an unknown flag, an invalid flag value, or no prompt and no terminal. |
 | `3` | The run stopped at the `--max-cost` limit. |
+| `4` | A run with `--output-schema` ended without a valid result. |
 | `129`, `130`, `143` | The process received SIGHUP, SIGINT, or SIGTERM. |
 
 ## Decide what omp may do unattended

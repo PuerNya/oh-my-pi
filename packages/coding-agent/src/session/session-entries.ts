@@ -15,6 +15,7 @@ import type {
 	TextContent,
 	Usage,
 } from "@oh-my-pi/pi-ai";
+import type { CodexWindow } from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
 import type { CacheRetentionSettingValue } from "../config/cache-retention";
 import type { SessionModelPreset } from "../config/model-settings";
 import type { AiuTotals } from "./aiu-billing";
@@ -42,6 +43,10 @@ export const COMMITTED_HEAD_CUSTOM_TYPE = "committed-head";
 
 /** Marks the end of a `/tan` session's inherited history; data is the fork's session ID. */
 export const TAN_FORK_BOUNDARY_CUSTOM_TYPE = "tan-fork-boundary";
+export const CODEX_FRESH_WINDOW_CUSTOM_TYPE = "codex-compatible-fresh-window";
+export const CODEX_GENERATION_CUSTOM_TYPE = "codex-compatible-generation";
+export const CODEX_EFFORT_CUSTOM_TYPE = "codex-compatible-effort";
+export const CODEX_REJECTED_AUDIO_CUSTOM_TYPE = "codex-compatible-rejected-audio";
 
 export type SessionTitleSource = "auto" | "user";
 
@@ -376,6 +381,8 @@ export interface ModelPresetEntry extends SessionEntryBase, Partial<Omit<Session
 
 export interface CompactionEntry<T = unknown> extends CoreCompactionEntry<T>, SessionEntryBase {
 	type: "compaction";
+	/** Window installed by this committed rewrite, independent of transport and cache affinity. */
+	codexWindow?: CodexWindow;
 	/** Estimated context tokens after the rewrite (display metadata). */
 	tokensAfter?: number;
 	/** Method that produced this entry; absent on legacy sessions and extension-provided compactions. */

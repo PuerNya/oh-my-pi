@@ -1,4 +1,8 @@
 import type { Context, Message, Model, TextContent } from "@oh-my-pi/pi-ai";
+import {
+	type CodexRejectedAudio,
+	projectCodexRejectedAudio,
+} from "@oh-my-pi/pi-ai/providers/codex-compatible-rejected-audio";
 import { decodeDataUri } from "@oh-my-pi/pi-ai/providers/openai-data-uri";
 import { modelSupportsVideoRead } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import { getOpenAIResponsesHistoryItems } from "@oh-my-pi/pi-ai/utils";
@@ -12,13 +16,16 @@ import { DEFAULT_EVICTION_STEP_PERCENT, steppedExcess } from "./provider-image-b
 const DEFAULT_PCM_SAMPLE_RATE = 16_000;
 /** 3 KiB of decoded header bytes — past leading `LIST`/`bext` chunks in WAV or `ftyp`+`moov/mvhd` in faststart M4A. */
 const HEADER_BASE64_CHARS = 4096;
+const CODEX_AUDIO_BUDGET = 64 * 1024 * 1024;
+const CODEX_SAMPLE_RATE = 24_000;
+const CODEX_EMPTY_OUTPUT = "[Audio omitted to fit the combined audio limit.]";
 
 type AudioOmissionReason = "limit" | "oversize";
 
 type RecordingSite =
 	| { kind: "block"; blockIndex: number }
 	| { kind: "soundtrack" }
-	| { kind: "replay"; itemIndex: number; partIndex: number }
+	| { kind: "replay"; itemIndex: number; partIndex: number; key: "content" | "output" }
 	| { kind: "replaySoundtrack"; itemIndex: number };
 
 interface Recording {
@@ -54,8 +61,10 @@ function payloadSeconds(
 	base64: string,
 	mimeType: string,
 	pcmSampleRate: number | undefined,
+	exactBytes: boolean,
 ): { seconds: number; estimated: boolean } {
-	const bytes = Math.floor((base64.length * 3) / 4);
+	const padding = exactBytes && base64.endsWith("=") ? (base64.endsWith("==") ? 2 : 1) : 0;
+	const bytes = Math.floor((base64.length * 3) / 4) - padding;
 	if (mimeType.split(";")[0]!.trim().toLowerCase() === "audio/pcm") {
 		return { seconds: bytes / (2 * (pcmSampleRate ?? DEFAULT_PCM_SAMPLE_RATE)), estimated: false };
 	}
@@ -94,6 +103,7 @@ function collectRecordings(
 	bytesPerSecond: number,
 ): { recordings: Recording[]; total: number } {
 	const recordings: Recording[] = [];
+	const compatible = model.api === "codex-compatible-responses";
 	let total = 0;
 	const add = (
 		messageIndex: number,
@@ -102,7 +112,9 @@ function collectRecordings(
 		durationSeconds: number | undefined,
 		sourcePath?: string,
 	) => {
-		const bytes = Math.ceil(length.seconds * bytesPerSecond);
+		const bytes = compatible
+			? 2 * Math.ceil((length.seconds > 0 ? length.seconds : MAX_AUDIO_DURATION_SEC) * (bytesPerSecond / 2))
+			: Math.ceil(length.seconds * bytesPerSecond);
 		total += bytes;
 		recordings.push({ messageIndex, site, bytes, estimated: length.estimated, durationSeconds, sourcePath });
 	};
@@ -112,7 +124,7 @@ function collectRecordings(
 		const audio = sendsSoundtracks && typeof audioUrl === "string" ? decodeDataUri(audioUrl) : undefined;
 		if (!audio) return;
 		const call = typeof callId === "string" ? videoReads.get(callId) : undefined;
-		const raw = payloadSeconds(audio.data, audio.mimeType, undefined);
+		const raw = payloadSeconds(audio.data, audio.mimeType, undefined, compatible);
 		const length = raw.estimated && call?.seconds !== undefined ? { seconds: call.seconds, estimated: true } : raw;
 		const durationSeconds = length.estimated || length.seconds === call?.seconds ? undefined : length.seconds;
 		add(messageIndex, site, length, durationSeconds, call?.source);
@@ -150,20 +162,34 @@ function collectRecordings(
 						isRecord(item.output.audio) ? item.output.audio.audio_url : undefined,
 						item.call_id,
 					);
-				} else if (Array.isArray(item.content)) {
-					for (let partIndex = 0; partIndex < item.content.length; partIndex++) {
-						const part: unknown = item.content[partIndex];
-						if (!isRecord(part) || part.type !== "input_audio" || typeof part.audio_url !== "string") continue;
-						const audio = decodeDataUri(part.audio_url);
-						if (!audio) continue;
+				} else {
+					const key =
+						model.api === "codex-compatible-responses" &&
+						(item.type === "function_call_output" || item.type === "custom_tool_call_output")
+							? "output"
+							: "content";
+					const parts = item[key];
+					if (!Array.isArray(parts)) continue;
+					for (let partIndex = 0; partIndex < parts.length; partIndex++) {
+						const part: unknown = parts[partIndex];
+						if (!isRecord(part)) continue;
+						if (
+							part.type !== "input_audio" &&
+							!(compatible && (part.type === "input_audio_file" || part.type === "input_audio_url"))
+						)
+							continue;
+						const audio = typeof part.audio_url === "string" ? decodeDataUri(part.audio_url) : undefined;
+						if (!audio && !compatible) continue;
 						const rate =
 							isRecord(part.format) && typeof part.format.sample_rate === "number"
 								? part.format.sample_rate
 								: undefined;
-						const length = payloadSeconds(audio.data, audio.mimeType, rate);
+						const length = audio
+							? payloadSeconds(audio.data, audio.mimeType, rate, compatible)
+							: { seconds: MAX_AUDIO_DURATION_SEC, estimated: true };
 						add(
 							messageIndex,
-							{ kind: "replay", itemIndex, partIndex },
+							{ kind: "replay", itemIndex, partIndex, key },
 							length,
 							length.estimated ? undefined : length.seconds,
 						);
@@ -180,7 +206,7 @@ function collectRecordings(
 				const length =
 					probed !== undefined && Number.isFinite(probed) && probed > 0
 						? { seconds: probed, estimated: false }
-						: payloadSeconds(block.data, block.mimeType, block.format?.sampleRate);
+						: payloadSeconds(block.data, block.mimeType, block.format?.sampleRate, compatible);
 				add(
 					messageIndex,
 					{ kind: "block", blockIndex },
@@ -266,7 +292,10 @@ function rewriteMessage(message: Message, notes: ReadonlyArray<[RecordingSite, s
 				items.push(item);
 				continue;
 			}
-			const content = Array.isArray(item.content) ? [...item.content] : undefined;
+			const first = itemNotes[0]![0];
+			const key = first.kind === "replay" ? first.key : "content";
+			const parts = item[key];
+			const content = Array.isArray(parts) ? [...parts] : undefined;
 			for (const [site, text] of itemNotes) {
 				if (site.kind === "replay" && content) {
 					content[site.partIndex] = { type: "input_text", text };
@@ -280,7 +309,7 @@ function rewriteMessage(message: Message, notes: ReadonlyArray<[RecordingSite, s
 					}
 				}
 			}
-			if (content) items.push({ ...item, content });
+			if (content) items.push({ ...item, [key]: content });
 		}
 		flushPendingNotes();
 		return { ...message, providerPayload: { ...message.providerPayload, items } };
@@ -312,16 +341,166 @@ function rewriteMessage(message: Message, notes: ReadonlyArray<[RecordingSite, s
 	return { ...message, content: message.content.map((block, index) => noted(index) ?? block) };
 }
 
-/**
- * Drops the oldest recordings so the request's decoded audio fits the model's `decoded-audio-byte-budget`,
- * replacing each with a note naming its source. Request-time only: session history stays intact.
- */
+function codexAudioBoundaries(messages: readonly Message[]): { start: number; sampled: number } {
+	let start = 0;
+	let sampled = -1;
+	let turnId: string | undefined;
+	let firstTaggedInput: number | undefined;
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const message = messages[i]!;
+		if (message.codexTurnId && turnId && message.codexTurnId !== turnId) {
+			start = i + 1;
+			break;
+		}
+		turnId ??= message.codexTurnId;
+		if (message.role === "assistant") {
+			if ((message.stopReason === "error" || message.stopReason === "aborted") && !message.codexPartialOutput)
+				continue;
+			if (sampled < 0) sampled = i;
+			if (message.stopReason === "stop" || message.stopReason === "length") {
+				start = i + 1;
+				break;
+			}
+		} else if (message.role === "user") {
+			if (message.historyRewriteAt !== undefined || message.providerPayload?.type === "openaiResponsesHistory") {
+				start = i + 1;
+				break;
+			}
+			if (message.steering || message.synthetic || message.parentIrc || message.codexMail) continue;
+			if (message.codexTurnId) firstTaggedInput = i;
+			else {
+				start = i;
+				break;
+			}
+		}
+	}
+	return { start: firstTaggedInput ?? start, sampled };
+}
+
+function trimCodexReplayItem(
+	item: Record<string, unknown>,
+	sites: RecordingSite[],
+): Record<string, unknown> | undefined {
+	const first = sites[0]!;
+	if (first.kind === "replaySoundtrack" && isRecord(item.output)) {
+		const frames = item.output.frames;
+		return { ...item, output: Array.isArray(frames) && frames.length ? { frames } : CODEX_EMPTY_OUTPUT };
+	}
+	const edits: CodexRejectedAudio[] = [];
+	for (const site of sites) {
+		if (site.kind === "replay") edits.push({ itemIndex: 0, partIndex: site.partIndex, reason: "combined" });
+	}
+	return projectCodexRejectedAudio([item], edits)[0];
+}
+
+function trimCodexAudio(context: Context, recordings: readonly Recording[]): Context {
+	const { start, sampled } = codexAudioBoundaries(context.messages);
+	let remaining = CODEX_AUDIO_BUDGET;
+	const edits = new Map<number, RecordingSite[]>();
+	for (const reserve of [true, false]) {
+		for (let i = recordings.length - 1; i >= 0; i--) {
+			const { messageIndex, site, bytes } = recordings[i]!;
+			const required =
+				messageIndex >= start &&
+				(site.kind === "block" || site.kind === "soundtrack") &&
+				(context.messages[messageIndex]!.role !== "toolResult" || messageIndex > sampled);
+			if (required !== reserve) continue;
+			if (reserve || remaining === CODEX_AUDIO_BUDGET || bytes <= remaining) {
+				remaining = Math.max(0, remaining - bytes);
+				continue;
+			}
+			const list = edits.get(messageIndex);
+			if (list) list.push(site);
+			else edits.set(messageIndex, [site]);
+		}
+	}
+	if (!edits.size) return context;
+	const messages: Message[] = [];
+	let changed = false;
+	for (let index = 0; index < context.messages.length; index++) {
+		const message = context.messages[index]!;
+		const sites = edits.get(index);
+		if (!sites && !changed) {
+			messages.push(message);
+			continue;
+		}
+		let projected = message;
+		const replay = sites?.[0] && "itemIndex" in sites[0];
+		if (
+			message.role !== "toolResult" &&
+			message.providerPayload?.type === "openaiResponsesHistory" &&
+			(replay || (changed && message.providerPayload.items.some(item => item.type === "reasoning")))
+		) {
+			const items: Record<string, unknown>[] = [];
+			let cursor = sites?.length ?? 0;
+			for (const [itemIndex, item] of message.providerPayload.items.entries()) {
+				if (changed && item.type === "reasoning") continue;
+				const end = cursor;
+				while (sites && cursor > 0) {
+					const site = sites[cursor - 1]!;
+					if (!("itemIndex" in site) || site.itemIndex !== itemIndex) break;
+					cursor--;
+				}
+				if (!sites || end === cursor) items.push(item);
+				else {
+					changed = true;
+					const trimmed = trimCodexReplayItem(item, sites.slice(cursor, end));
+					if (trimmed) items.push(trimmed);
+				}
+			}
+			if (!items.length && replay) continue;
+			projected = { ...message, providerPayload: { ...message.providerPayload, items } };
+		}
+		if (projected.role === "assistant") {
+			const content = projected.content.filter(
+				block => block.type !== "thinking" && block.type !== "redactedThinking",
+			);
+			if (content.length !== projected.content.length) projected = { ...projected, content };
+		} else if (sites && !replay && Array.isArray(projected.content)) {
+			changed = true;
+			const removed = new Set<number>();
+			for (const site of sites) if (site.kind === "block") removed.add(site.blockIndex);
+			const content = projected.content.filter((_, i) => !removed.has(i));
+			if (projected.role === "toolResult") {
+				if (!content.length) content.push({ type: "text", text: CODEX_EMPTY_OUTPUT });
+				projected = { ...projected, content };
+				if (projected.providerMetadata?.type === "video_read" && sites.some(site => site.kind === "soundtrack")) {
+					const { output } = projected.providerMetadata;
+					const frames = typeof output === "object" ? output.frames : undefined;
+					projected = {
+						...projected,
+						providerMetadata: {
+							...projected.providerMetadata,
+							output: frames?.length ? { frames } : CODEX_EMPTY_OUTPUT,
+						},
+					};
+				}
+			} else {
+				if (!content.length) continue;
+				projected = { ...projected, content };
+				if (projected.role === "user" && projected.codexFilePrefixLength) {
+					const start = projected.codexHarnessPrefix ? 1 : 0;
+					const end = start + projected.codexFilePrefixLength;
+					for (const index of removed) if (index >= start && index < end) projected.codexFilePrefixLength--;
+				}
+			}
+		}
+		messages.push(projected);
+	}
+	return { ...context, messages };
+}
+
+/** Clamp decoded audio on the request copy. Codex reserves current uploads and unsampled results before history. */
 export function clampProviderContextAudio(
 	context: Context,
 	model: Model,
 	evictionStepPercent = DEFAULT_EVICTION_STEP_PERCENT,
 ): Context {
 	if (!model.input.includes("audio")) return context;
+	if (model.api === "codex-compatible-responses") {
+		const { recordings, total } = collectRecordings(context, model, CODEX_SAMPLE_RATE * 2);
+		return total <= CODEX_AUDIO_BUDGET ? context : trimCodexAudio(context, recordings);
+	}
 	const budget = resolveDecodedAudioBudget(model);
 	if (!budget) return context;
 	const { recordings, total } = collectRecordings(context, model, budget.bytesPerSecond);

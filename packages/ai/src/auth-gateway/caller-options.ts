@@ -115,6 +115,7 @@ const OPTION_TIERS = {
 	cursorOnToolResult: "server",
 	cursorExternalToolExecutor: "server",
 	codexCompaction: "server",
+	codexSamplingAttempt: "server",
 	codexSseMaxAttempts: "server",
 	fallbackCreditRedemption: "server",
 	anthropicSlowMode: "server",

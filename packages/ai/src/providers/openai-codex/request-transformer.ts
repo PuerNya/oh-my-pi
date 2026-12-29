@@ -1,8 +1,26 @@
-import { Effort } from "@oh-my-pi/pi-catalog/effort";
-import { minimumSupportedEffort, requireSupportedEffort } from "@oh-my-pi/pi-catalog/model-thinking";
+import { Effort, resolveUltraEffort } from "@oh-my-pi/pi-catalog/effort";
+import type { Api, CodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
+import {
+	getSupportedEfforts,
+	minimumSupportedEffort,
+	requireSupportedEffort,
+} from "@oh-my-pi/pi-catalog/model-thinking";
+
 import { $env } from "@oh-my-pi/pi-utils";
 import type { Model, ReasoningSummary } from "../../types";
+import type { ResponseFormatTextJSONSchemaConfig } from "../openai-responses-wire";
 import { stripOpenAIResponsesInternalMetadataForReplay } from "../../utils";
+import { codexContentSource, CodexItemMetadata } from "../codex-compatible-items";
+import {
+	type CodexInputContext,
+	codexInputMessage,
+	codexPrefixId,
+	codexRequestPolicy,
+	projectCodexItemId,
+	projectCodexReplayItem,
+	syntheticCodexResultId,
+	usesCodexOpenAIProvider,
+} from "../codex-compatible-input";
 import {
 	mapOpenAIReasoningEffort,
 	type ResponsesToolCallKind,
@@ -25,6 +43,7 @@ const EFFORT_BY_NAME: Record<CodexCallerEffort, Effort> = {
 	xhigh: Effort.XHigh,
 	max: Effort.Max,
 	persistent: Effort.Persistent,
+	ultra: Effort.Ultra,
 };
 
 export interface ReasoningConfig {
@@ -56,6 +75,8 @@ export interface InputItem {
 	id?: string | null;
 	type?: string | null;
 	role?: string;
+	author?: string;
+	recipient?: string;
 	content?: unknown;
 	internal_chat_message_metadata_passthrough?: unknown;
 	call_id?: string | null;
@@ -89,6 +110,7 @@ export interface RequestBody {
 	reasoning?: Partial<ReasoningConfig>;
 	text?: {
 		verbosity?: "low" | "medium" | "high";
+		format?: ResponseFormatTextJSONSchemaConfig;
 	};
 	include?: string[];
 	prompt_cache_key?: string;
@@ -103,38 +125,32 @@ export interface RequestBody {
 }
 
 /**
- * Resolve whether a Codex request explicitly opts into Responses Lite.
- *
- * Normal inference defaults to the full Responses contract unless
- * `PI_CODEX_RESPONSES_LITE` opts in; provider-native compaction resolves the
- * same way so its request shares the normal turn's cached prefix.
+ * Explicit request and environment choices precede the compatible adapter's model defaults.
+ * Calls without a compatible model retain the original adapter's opt-in behavior.
  */
-export function resolveCodexResponsesLite(requested?: boolean): boolean {
+export function resolveCodexResponsesLite(requested?: boolean, compatibleModel?: Model): boolean {
 	if (requested !== undefined) return requested;
 	const env = $env.PI_CODEX_RESPONSES_LITE?.trim().toLowerCase();
 	if (env === "1" || env === "true") return true;
 	if (env === "0" || env === "false") return false;
-	return false;
+	return compatibleModel
+		? (compatibleModel.useResponsesLite ?? codexRequestPolicy(compatibleModel).codexResponsesLite === true)
+		: false;
 }
 
 /**
- * Whether to request `stream_options.reasoning_summary_delivery =
- * "sequential_cutoff"` (codex-rs `concurrent_reasoning_summaries`), enabled by
- * `PI_CODEX_CONCURRENT_SUMMARIES=1`.
- *
- * Off by default because the mode cancels summary sections still in flight when
- * the reasoning item closes: measured over 12 interleaved turns it halved
- * visible thinking (0.83 vs 1.67 summary parts, 37 vs 69 chars per turn) and
- * produced no summary at all on 3 of 12 turns. codex-rs ships it disabled too
- * (`Stage::UnderDevelopment`, `default_enabled: false`).
+ * Codex enables sequential cutoff only for OpenAI. The original OMP adapter
+ * retains its opt-in behavior.
  */
-function concurrentSummariesEnabled(): boolean {
+function concurrentSummariesEnabled(model: Model<CodexResponsesApi>): boolean {
+	if (model.api === "codex-compatible-responses" && !usesCodexOpenAIProvider(model)) return false;
 	const env = $env.PI_CODEX_CONCURRENT_SUMMARIES?.trim().toLowerCase();
+	if (!env) return model.api === "codex-compatible-responses";
 	return env === "1" || env === "true";
 }
 
 /** Wire tier of the model's lowest effort, which a `minimizeEffort` request runs at. */
-export function lowestCodexWireEffort(model: Model<"openai-codex-responses">): ReasoningConfig["effort"] | undefined {
+export function lowestCodexWireEffort(model: Model<CodexResponsesApi>): ReasoningConfig["effort"] | undefined {
 	const lowest = minimumSupportedEffort(model);
 	return lowest === undefined ? undefined : codexWireEffort(model, lowest);
 }
@@ -145,13 +161,18 @@ export function lowestCodexWireEffort(model: Model<"openai-codex-responses">): R
  * vocabulary is a broken compat/model effort map — fail loudly rather than
  * silently sending a different tier.
  */
-function codexWireEffort(model: Model<"openai-codex-responses">, effort: Effort): ReasoningConfig["effort"] {
+export function codexWireEffort(model: Model<CodexResponsesApi>, effort: Effort): ReasoningConfig["effort"] {
 	if (effort === Effort.Persistent) {
 		const mapped = model.thinking?.effortMap?.[effort];
 		if (mapped !== "disabled") {
 			throw new Error(`Missing persistent reasoning mapping for ${model.provider}/${model.id}`);
 		}
 		return mapped;
+	}
+	if (effort === Effort.Ultra) {
+		if (model.api !== "codex-compatible-responses") throw new Error("Ultra reasoning requires a Codex gateway");
+		const selected = resolveUltraEffort(getSupportedEfforts(model), model.thinking?.effortMap?.[Effort.Ultra]);
+		return codexWireEffort(model, selected);
 	}
 	const mapped = mapOpenAIReasoningEffort(model, model.compat, effort);
 	switch (mapped) {
@@ -170,15 +191,21 @@ function codexWireEffort(model: Model<"openai-codex-responses">, effort: Effort)
 	}
 }
 
+/** Resolve the requested tier before session pinning, including the model's supported ladder. */
+export function requestedCodexWireEffort(
+	model: Model<CodexResponsesApi>,
+	effort: NonNullable<CodexRequestOptions["reasoningEffort"]>,
+): ReasoningConfig["effort"] {
+	return effort === "none" ? "none" : codexWireEffort(model, requireSupportedEffort(model, EFFORT_BY_NAME[effort]));
+}
+
 function getReasoningConfig(
-	model: Model<"openai-codex-responses">,
+	model: Model<CodexResponsesApi>,
 	effort: NonNullable<CodexRequestOptions["reasoningEffort"]>,
 	options: CodexRequestOptions,
 ): ReasoningConfig {
 	const config: ReasoningConfig = {
-		// Clamp the caller's effort to the model's ladder before remapping it.
-		effort:
-			effort === "none" ? "none" : codexWireEffort(model, requireSupportedEffort(model, EFFORT_BY_NAME[effort])),
+		effort: requestedCodexWireEffort(model, effort),
 	};
 	// The backend only emits reasoning summaries when `reasoning.summary` is
 	// present: omitting it yields zero `response.reasoning_summary_text.*`
@@ -191,13 +218,22 @@ function getReasoningConfig(
 	}
 	return config;
 }
-function filterInput(input: InputItem[] | undefined): InputItem[] | undefined {
+function filterInput(
+	input: InputItem[] | undefined,
+	modalities: readonly string[],
+	compatible?: CodexInputContext,
+): InputItem[] | undefined {
 	if (!Array.isArray(input)) return input;
 
 	return input
 		.filter(item => item.type !== "item_reference")
-		.map(item =>
-			stripOpenAIResponsesInternalMetadataForReplay(
+		.map(item => {
+			if (compatible) {
+				if (compatible.internal && item.internal_chat_message_metadata_passthrough instanceof CodexItemMetadata)
+					return projectCodexItemId(item);
+				return projectCodexReplayItem(item, compatible.internal, compatible.responsesLite, modalities);
+			}
+			return stripOpenAIResponsesInternalMetadataForReplay(
 				item,
 				item.type !== "computer_call" &&
 					item.type !== "video_metadata_call" &&
@@ -205,8 +241,8 @@ function filterInput(input: InputItem[] | undefined): InputItem[] | undefined {
 					item.id != null
 					? "drop-id"
 					: "preserve",
-			),
-		);
+			);
+		});
 }
 
 const CODEX_ORPHAN_OUTPUT_LIMIT = 16_000;
@@ -270,41 +306,85 @@ export function sanitizeCodexCallId(rawCallId: string): string {
 	return `${effectiveBase.slice(0, prefixLen)}_${hash}`.slice(0, 64);
 }
 
+export function normalizeForeignCodexToolCallId(id: string): string {
+	const sep = id.search(/[\n|]/);
+	const normalizedCallId = sanitizeCodexCallId(id);
+	return sep > 0 ? normalizedCallId + id.slice(sep) : normalizedCallId;
+}
+
 /**
  * In-place mutates the `call_id` property on every input item in the array to conform
  * to the OpenAI Responses/Codex 64-character limit and valid charset constraints.
  */
-export function sanitizeInputCallIds(input: InputItem[]): void {
-	for (const item of input) {
-		if (typeof item.call_id === "string") {
-			item.call_id = sanitizeCodexCallId(item.call_id);
-		}
+export function sanitizeInputCallIds(input: InputItem[], copyOnChange = false): void {
+	for (let index = 0; index < input.length; index++) {
+		const item = input[index];
+		if (typeof item.call_id !== "string") continue;
+		const callId = sanitizeCodexCallId(item.call_id);
+		if (callId === item.call_id) continue;
+		if (copyOnChange) input[index] = { ...item, call_id: callId };
+		else item.call_id = callId;
 	}
 }
 
-function repairToolCallPairs(input: InputItem[]): InputItem[] {
-	const callKinds = new Map<string, ResponsesToolCallKind>();
-	const outputKinds = new Map<string, ResponsesToolCallKind>();
+type PairKind = ResponsesToolCallKind | "search";
+
+function pairCallKind(item: InputItem, compatible: boolean): PairKind | undefined {
+	if (compatible && item.type === "local_shell_call") return "function";
+	if (compatible && item.type === "tool_search_call") return "search";
+	return responsesToolCallKind(item.type);
+}
+
+function pairOutputKind(item: InputItem, compatible: boolean): PairKind | undefined {
+	if (compatible && item.type === "tool_search_output") return "search";
+	return responsesToolOutputKind(item.type);
+}
+
+/** Normalize a compatible compaction transcript without modifying stored items. */
+export function repairCodexToolPairs(input: Record<string, unknown>[]): Record<string, unknown>[];
+export function repairCodexToolPairs(input: InputItem[]): InputItem[];
+export function repairCodexToolPairs(input: InputItem[]): InputItem[] {
+	return repairToolCallPairs(input, true);
+}
+
+function repairToolCallPairs(input: InputItem[], compatible: boolean): InputItem[] {
+	const callKinds = new Map<string, PairKind>();
+	const outputKinds = new Map<string, PairKind>();
+	const key = (kind: PairKind, id: string) => (compatible ? `${kind}:${id}` : id);
 	for (const item of input) {
-		const callId = typeof item.call_id === "string" ? item.call_id : undefined;
-		if (callId === undefined) continue;
-		const callKind = responsesToolCallKind(item.type);
-		const outputKind = responsesToolOutputKind(item.type);
-		if (callKind) callKinds.set(callId, callKind);
-		if (outputKind) outputKinds.set(callId, outputKind);
+		const callId = item.call_id;
+		if (typeof callId !== "string") continue;
+		const callKind = pairCallKind(item, compatible);
+		const outputKind = pairOutputKind(item, compatible);
+		if (callKind) callKinds.set(key(callKind, callId), callKind);
+		if (outputKind) outputKinds.set(key(outputKind, callId), outputKind);
 	}
 
 	const repaired: InputItem[] = [];
 	for (const item of input) {
 		const callId = typeof item.call_id === "string" ? item.call_id : undefined;
-		const callKind = responsesToolCallKind(item.type);
-		const outputKind = responsesToolOutputKind(item.type);
-
-		if (outputKind && callId !== undefined && callKinds.get(callId) !== outputKind) {
-			repaired.push(orphanFunctionOutputToMessage(item, callId));
+		const callKind = pairCallKind(item, compatible);
+		const outputKind = pairOutputKind(item, compatible);
+		if (outputKind && callId !== undefined && callKinds.get(key(outputKind, callId)) !== outputKind) {
+			if (compatible && (outputKind === "function" || outputKind === "custom" || outputKind === "search")) {
+				if (outputKind === "search" && item.execution === "server") repaired.push(item);
+			} else {
+				repaired.push(orphanFunctionOutputToMessage(item, callId));
+			}
 			continue;
 		}
-		if (callKind && callId !== undefined && outputKinds.get(callId) !== callKind) {
+		if (callKind && callId !== undefined && outputKinds.get(key(callKind, callId)) !== callKind) {
+			if (callKind === "search") {
+				repaired.push(item, {
+					type: "tool_search_output",
+					...(item.id && { id: syntheticCodexResultId("tso", item.id) }),
+					call_id: callId,
+					status: "completed",
+					execution: "client",
+					tools: [],
+				});
+				continue;
+			}
 			if (callKind === "computer") {
 				repaired.push({
 					type: "message",
@@ -334,8 +414,12 @@ function repairToolCallPairs(input: InputItem[]): InputItem[] {
 			}
 			repaired.push(item, {
 				type: callKind === "custom" ? "custom_tool_call_output" : "function_call_output",
+				...(compatible &&
+					item.id && {
+						id: syntheticCodexResultId(callKind === "custom" ? "ctco" : "fco", item.id),
+					}),
 				call_id: callId,
-				output: CODEX_INTERRUPTED_TOOL_OUTPUT,
+				output: compatible ? "aborted" : CODEX_INTERRUPTED_TOOL_OUTPUT,
 			});
 			continue;
 		}
@@ -349,18 +433,24 @@ function repairToolCallPairs(input: InputItem[]): InputItem[] {
  * `detail` from every input image (message content and tool outputs) before
  * sending, letting the server choose.
  */
-function stripImageDetails(input: unknown[]): void {
-	for (const item of input) {
+function stripImageDetails(input: InputItem[], copyOnChange: boolean): void {
+	for (let i = 0; i < input.length; i++) {
+		const item = input[i];
 		if (!item || typeof item !== "object") continue;
-		const content = "content" in item ? item.content : undefined;
-		const output = "output" in item ? item.output : undefined;
-		for (const collection of [content, output]) {
+		for (const key of ["content", "output"] as const) {
+			const collection = item[key];
 			if (!Array.isArray(collection)) continue;
-			for (const part of collection) {
-				if (!part || typeof part !== "object") continue;
-				if (!("type" in part) || part.type !== "input_image") continue;
-				if ("detail" in part) part.detail = undefined;
+			let copy: unknown[] | undefined;
+			for (let j = 0; j < collection.length; j++) {
+				const part = collection[j];
+				if (part?.type !== "input_image" || part.detail === undefined) continue;
+				if (!copyOnChange) part.detail = undefined;
+				else {
+					copy ??= collection.slice();
+					copy[j] = { ...part, detail: undefined };
+				}
 			}
+			if (copy) input[i] = { ...input[i], [key]: copy };
 		}
 	}
 }
@@ -381,17 +471,35 @@ export interface CodexLiteShapedBody {
 
 /** Request fields codex-rs serializes ahead of `input` (`ResponsesApiRequest`, `ResponseCreateWsRequest`). */
 const CODEX_ROUTING_FIELDS = ["type", "model", "stream", "service_tier", "previous_response_id"] as const;
+const CODEX_COMPATIBLE_FIELDS = [
+	...CODEX_ROUTING_FIELDS,
+	"input",
+	"tools",
+	"tool_choice",
+	"parallel_tool_calls",
+	"reasoning",
+	"store",
+	"stream_options",
+	"include",
+	"prompt_cache_key",
+	"prompt_cache_options",
+	"text",
+	"generate",
+	"client_metadata",
+	"access_programs",
+	"request_country",
+] as const;
 
 /**
- * Returns a shallow copy whose routing fields lead in codex-rs order; every
- * other field keeps its position. Since 0.161 (openai/codex#49675) codex-rs
+ * Order routing fields first, then the remaining Codex wire fields for the
+ * compatible adapter. Since 0.161 (openai/codex#49675) codex-rs
  * serializes `model`, `stream` and `service_tier` before a potentially
  * multi-megabyte `input`, so gateways can route on the leading bytes.
  * WebSocket frames keep `type` first, as serde's tagged enum does.
  */
-export function withCodexRoutingFieldsFirst<T extends object>(body: T): T {
+export function withCodexRoutingFieldsFirst<T extends object>(body: T, api?: Api): T {
 	const ordered: Record<string, unknown> = {};
-	for (const key of CODEX_ROUTING_FIELDS) {
+	for (const key of api === "codex-compatible-responses" ? CODEX_COMPATIBLE_FIELDS : CODEX_ROUTING_FIELDS) {
 		if (Object.hasOwn(body, key)) ordered[key] = (body as Record<string, unknown>)[key];
 	}
 	for (const [key, value] of Object.entries(body)) {
@@ -408,22 +516,28 @@ const CODEX_BASE_INSTRUCTIONS_KIND = "model.base_instructions";
  * codex-rs has done for every Responses and `/responses/compact` request since
  * 0.162 (openai/codex#51156): `BaseInstructionsFragment`, tagged
  * `model.base_instructions`, with id `msg_<uuidv5(uuidv5(OID, thread), text)>`.
- * The thread is the prompt cache key, so the id stays stable across retries and
- * resumed sessions; without one the id is omitted. Empty instructions are
- * dropped, matching codex-rs.
+ * The compatible adapter uses the thread independently of cache policy;
+ * the original adapter derives it from the prompt cache key.
  */
-export function moveCodexInstructionsToInput(body: CodexLiteShapedBody): void {
+export function moveCodexInstructionsToInput(body: CodexLiteShapedBody, compatible?: CodexInputContext): void {
 	const text = body.instructions;
 	delete body.instructions;
 	if (typeof text !== "string" || text.length === 0) return;
-	const thread = typeof body.prompt_cache_key === "string" ? body.prompt_cache_key : "";
+	const thread = compatible?.threadId ?? (typeof body.prompt_cache_key === "string" ? body.prompt_cache_key : "");
+	const id = thread ? codexPrefixId("msg", thread, text) : undefined;
 	const item: InputItem = {
-		...(thread ? { id: `msg_${Bun.randomUUIDv5(text, Bun.randomUUIDv5(thread, "oid"))}` } : {}),
-		type: "message",
+		...(compatible ? { type: "message", id } : { ...(id ? { id } : {}), type: "message" }),
 		role: "developer",
 		content: [{ type: "input_text", text }],
-		internal_chat_message_metadata_passthrough: { content_item_kinds: [CODEX_BASE_INSTRUCTIONS_KIND] },
 	};
+	if (compatible?.internal !== false) {
+		item.internal_chat_message_metadata_passthrough = {
+			content_item_kinds: [CODEX_BASE_INSTRUCTIONS_KIND],
+			...(compatible?.responsesLite && {
+				content_item_metadata: [codexContentSource(CODEX_BASE_INSTRUCTIONS_KIND)],
+			}),
+		};
+	}
 	body.input = [item, ...(Array.isArray(body.input) ? body.input : [])];
 }
 
@@ -442,11 +556,11 @@ export function moveCodexInstructionsToInput(body: CodexLiteShapedBody): void {
  * and `"required"` remain valid. Shared by normal turns and both remote-compaction
  * paths — codex-rs routes `/responses/compact` through the same builder.
  */
-export function applyCodexResponsesLiteShape(body: CodexLiteShapedBody): void {
-	moveCodexInstructionsToInput(body);
+export function applyCodexResponsesLiteShape(body: CodexLiteShapedBody, compatible?: CodexInputContext): void {
+	moveCodexInstructionsToInput(body, compatible);
 	const input = Array.isArray(body.input) ? body.input : [];
-	stripImageDetails(input);
-	sanitizeInputCallIds(input as InputItem[]);
+	stripImageDetails(input, !!compatible);
+	if (!compatible) sanitizeInputCallIds(input);
 	body.parallel_tool_calls = false;
 	const declaredTools = Array.isArray(body.tools) ? body.tools : [];
 	let additionalTools = declaredTools;
@@ -469,7 +583,15 @@ export function applyCodexResponsesLiteShape(body: CodexLiteShapedBody): void {
 			body.tool_choice = "required";
 		}
 	}
-	body.input = [{ type: "additional_tools", role: "developer", tools: additionalTools }, ...input];
+	if (!compatible || additionalTools.length > 0) {
+		const declaration = {
+			type: "additional_tools",
+			...(compatible && { id: codexPrefixId("at", compatible.threadId, JSON.stringify(additionalTools)) }),
+			role: "developer",
+			tools: additionalTools,
+		};
+		body.input = [declaration, ...input];
+	}
 	if (body.tool_choice !== "none" && body.tool_choice !== "required") {
 		body.tool_choice = "auto";
 	}
@@ -478,83 +600,89 @@ export function applyCodexResponsesLiteShape(body: CodexLiteShapedBody): void {
 
 export async function transformRequestBody(
 	body: RequestBody,
-	model: Model<"openai-codex-responses">,
+	model: Model<CodexResponsesApi>,
 	options: CodexRequestOptions = {},
-	prompt?: { developerMessages: string[] },
+	prompt?: { developerMessages: string[]; compatible?: CodexInputContext },
 ): Promise<RequestBody> {
 	body.store = false;
 	body.stream = true;
+	const responsesLite = resolveCodexResponsesLite(options.responsesLite, prompt?.compatible ? model : undefined);
+	if (prompt?.compatible) prompt.compatible.responsesLite = responsesLite;
 
 	if (body.input && Array.isArray(body.input)) {
-		body.input = filterInput(body.input);
-		if (body.input) {
+		const input = prompt?.compatible ? repairToolCallPairs(body.input, true) : body.input;
+		body.input = filterInput(input, model.input, prompt?.compatible);
+		if (body.input && !prompt?.compatible) {
 			sanitizeInputCallIds(body.input);
-			body.input = repairToolCallPairs(body.input);
+			body.input = repairToolCallPairs(body.input, false);
 		}
 	}
 
 	if (prompt?.developerMessages && prompt.developerMessages.length > 0) {
-		const developerMessages: InputItem[] = prompt.developerMessages.map(text => ({
-			type: "message",
-			role: "developer",
-			content: [{ type: "input_text", text }],
-		}));
+		const developerMessages: InputItem[] = prompt.developerMessages.map((text, index) => {
+			const content = [{ type: "input_text", text }];
+			return prompt.compatible
+				? codexInputMessage(prompt.compatible, "developer", content, `developer:${index}:${Bun.hash(text)}`)
+				: { type: "message", role: "developer", content };
+		});
 		const input = Array.isArray(body.input) ? body.input : [];
 		body.input = [...developerMessages, ...input];
 	}
 
-	let finalInstruction = prompt?.developerMessages.findLast(text => text.trim().length > 0);
-	if (finalInstruction === undefined && Array.isArray(body.input)) {
-		for (let itemIndex = body.input.length - 1; itemIndex >= 0; itemIndex -= 1) {
-			const item = body.input[itemIndex];
-			if (item.role !== "developer" || !Array.isArray(item.content)) continue;
-			for (let partIndex = item.content.length - 1; partIndex >= 0; partIndex -= 1) {
-				const part = item.content[partIndex];
-				if (
-					part &&
-					typeof part === "object" &&
-					"type" in part &&
-					part.type === "input_text" &&
-					"text" in part &&
-					typeof part.text === "string" &&
-					part.text.trim().length > 0
-				) {
-					finalInstruction = part.text;
+	if (!prompt?.compatible) {
+		let finalInstruction = prompt?.developerMessages.findLast(text => text.trim().length > 0);
+		if (finalInstruction === undefined && Array.isArray(body.input)) {
+			for (let itemIndex = body.input.length - 1; itemIndex >= 0; itemIndex -= 1) {
+				const item = body.input[itemIndex];
+				if (item.role !== "developer" || !Array.isArray(item.content)) continue;
+				for (let partIndex = item.content.length - 1; partIndex >= 0; partIndex -= 1) {
+					const part = item.content[partIndex];
+					if (
+						part &&
+						typeof part === "object" &&
+						"type" in part &&
+						part.type === "input_text" &&
+						"text" in part &&
+						typeof part.text === "string" &&
+						part.text.trim().length > 0
+					) {
+						finalInstruction = part.text;
+						break;
+					}
+				}
+				if (finalInstruction !== undefined) break;
+			}
+		}
+		if (
+			finalInstruction === undefined &&
+			typeof body.instructions === "string" &&
+			body.instructions.trim().length > 0
+		) {
+			finalInstruction = body.instructions;
+		}
+		if (finalInstruction !== undefined) {
+			const input = Array.isArray(body.input) ? body.input : [];
+			let hasVisibleInput = false;
+			for (const item of input) {
+				if (item.role !== "developer") {
+					hasVisibleInput = true;
 					break;
 				}
 			}
-			if (finalInstruction !== undefined) break;
-		}
-	}
-	if (finalInstruction === undefined && typeof body.instructions === "string" && body.instructions.trim().length > 0) {
-		finalInstruction = body.instructions;
-	}
-	if (finalInstruction !== undefined) {
-		const input = Array.isArray(body.input) ? body.input : [];
-		let hasVisibleInput = false;
-		for (const item of input) {
-			if (item.role !== "developer") {
-				hasVisibleInput = true;
-				break;
+			if (!hasVisibleInput) {
+				body.input = [
+					...input,
+					{
+						type: "message",
+						role: "user",
+						content: [{ type: "input_text", text: finalInstruction }],
+					},
+				];
 			}
 		}
-		if (!hasVisibleInput) {
-			body.input = [
-				...input,
-				{
-					type: "message",
-					role: "user",
-					content: [{ type: "input_text", text: finalInstruction }],
-				},
-			];
-		}
 	}
-
-	moveCodexInstructionsToInput(body);
-	const responsesLite = resolveCodexResponsesLite(options.responsesLite);
-	if (responsesLite) {
-		applyCodexResponsesLiteShape(body);
-	}
+	if (responsesLite) applyCodexResponsesLiteShape(body, prompt?.compatible);
+	else moveCodexInstructionsToInput(body, prompt?.compatible);
 
 	const summary = model.compat.supportsReasoningSummary ? options.reasoningSummary : undefined;
 	if (options.reasoningOff || options.reasoningEffort !== undefined || summary || responsesLite) {
@@ -573,7 +701,7 @@ export async function transformRequestBody(
 		// full-transport overrides are gated by the known model wire generation.
 		if (responsesLite) {
 			body.reasoning.context = "all_turns";
-		} else if (options.reasoningContext !== undefined) {
+		} else if (!prompt?.compatible && options.reasoningContext !== undefined) {
 			if (options.reasoningContext === "all_turns" && !model.compat.supportsAllTurnsReasoningContext) {
 				delete body.reasoning.context;
 			} else {
@@ -593,13 +721,8 @@ export async function transformRequestBody(
 		body.reasoning = { ...body.reasoning, mode: model.reasoningMode };
 	}
 
-	// Concurrent reasoning summaries (codex-rs `concurrent_reasoning_summaries`):
-	// `sequential_cutoff` lets the server stream output without blocking on
-	// summary generation, delivering each completed section as an atomic
-	// `response.reasoning_summary_text.done`. Opt-in only — see
-	// {@link concurrentSummariesEnabled} for why. Requires a requested summary;
-	// codex-rs additionally gates on its OpenAI provider check, inherent here.
-	if (body.reasoning?.summary !== undefined && concurrentSummariesEnabled()) {
+	// Sequential cutoff delivers complete summary sections without blocking output.
+	if (body.reasoning?.summary !== undefined && concurrentSummariesEnabled(model)) {
 		body.stream_options = { reasoning_summary_delivery: "sequential_cutoff" };
 	} else {
 		delete body.stream_options;
@@ -612,9 +735,16 @@ export async function transformRequestBody(
 		};
 	}
 
-	const include = Array.isArray(options.include) ? [...options.include] : [];
-	include.push("reasoning.encrypted_content");
-	body.include = Array.from(new Set(include));
+	if (prompt?.compatible) {
+		body.include = ["reasoning.encrypted_content"];
+		if (prompt.compatible.internal && options.include?.includes("output.encrypted_content")) {
+			body.include.push("output.encrypted_content");
+		}
+	} else {
+		const include = new Set(Array.isArray(options.include) ? options.include : []);
+		include.add("reasoning.encrypted_content");
+		body.include = Array.from(include);
+	}
 
 	delete body.max_output_tokens;
 	delete body.max_completion_tokens;

@@ -2567,6 +2567,62 @@ describe("ModelRegistry runtime discovery", () => {
 		},
 	);
 
+	test.each(["openai-models-list", "proxy"] as const)(
+		"%s reads Codex gateway modes without turning them into depths or defaults",
+		async type => {
+			const registry = await discoverGateway(
+				type,
+				[
+					{
+						id: "nested",
+						metadata: {
+							supported_reasoning_levels: ["persistent", "high", { effort: "ultra" }, "low"],
+							default_reasoning_level: "high",
+							multi_agent_reasoning_effort: "low",
+							reasoning_effort_map: { medium: "high" },
+						},
+					},
+					{
+						id: "flat",
+						supported_reasoning_levels: ["ultra", "medium", "max"],
+						default_reasoning_level: "ultra",
+						multi_agent_reasoning_effort: "low",
+					},
+					{ id: "implicit", multi_agent_reasoning_effort: "medium" },
+					{
+						id: "mode-only",
+						reasoning: { supported_efforts: ["persistent"] },
+						multi_agent_reasoning_effort: "high",
+					},
+					{ id: "gpt-6.3-astra", supported_reasoning_levels: [], multi_agent_reasoning_effort: "high" },
+					{ id: "plain", reasoning: false, supported_reasoning_levels: ["low", "ultra"] },
+				],
+				{ api: "codex-compatible-responses" },
+			);
+			const thinking = (id: string) => registry.find("gw", id)?.thinking;
+			expect(thinking("nested")).toMatchObject({
+				efforts: [Effort.Low, Effort.High, Effort.Ultra, Effort.Persistent],
+				defaultLevel: Effort.High,
+				effortMap: { medium: "high", ultra: "low", persistent: "disabled" },
+			});
+			expect(thinking("flat")).toMatchObject({
+				efforts: [Effort.Medium, Effort.Max, Effort.Ultra],
+				effortMap: { ultra: "max" },
+			});
+			expect(thinking("flat")?.defaultLevel).not.toBe(Effort.Ultra);
+			expect(thinking("implicit")?.efforts).toContain(Effort.Ultra);
+			expect(thinking("implicit")?.effortMap?.ultra).toBe(Effort.Medium);
+			expect(thinking("mode-only")?.efforts).toContain(Effort.Medium);
+			expect(thinking("mode-only")?.efforts).toContain(Effort.Persistent);
+			expect(thinking("mode-only")?.efforts).not.toContain(Effort.Ultra);
+			const withdrawn = thinking("gpt-6.3-astra")?.efforts;
+			expect(withdrawn).toContain(Effort.High);
+			expect(withdrawn).not.toContain(Effort.Ultra);
+			expect(withdrawn).not.toContain(Effort.Persistent);
+			expect(registry.find("gw", "plain")?.reasoning).toBe(false);
+		},
+	);
+
 	test("discovery respects model-specific minimal support across GPT generations", async () => {
 		const [classic, ...restricted] = await discoverRows(
 			["gpt-5.1", "gpt-5.2", "gpt-5.4", "gpt-5.6", "openai/gpt-6.1-sol"].map(id => ({

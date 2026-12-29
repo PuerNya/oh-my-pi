@@ -18,6 +18,7 @@ it.each([
 	[["--thinking=off"], ThinkingLevel.Off],
 	[["--thinking", "auto"], AUTO_THINKING],
 	[["--thinking", "max"], ThinkingLevel.Max],
+	[["--thinking", "ultra"], ThinkingLevel.Ultra],
 	[["--thinking", "persistent"], ThinkingLevel.Persistent],
 ])("accepts %j as a reasoning selector", (argv, thinking) => expect(parseArgs(argv).thinking).toBe(thinking));
 
