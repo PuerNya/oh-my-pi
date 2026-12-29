@@ -137,6 +137,10 @@ jobs:
            if: runner.os == 'Windows'
            shell: pwsh
            run: ./scripts/install-tests/installer.ps1
+         - name: Check Explorer integration with isolated registry keys
+           if: runner.os == 'Windows'
+           shell: pwsh
+           run: ./scripts/install-tests/explorer-menu.ps1
          - name: Install the matching published native addon
            if: matrix.smoke != 'alpine'
            run: |
@@ -264,7 +268,7 @@ jobs:
               gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
                 --target "$GITHUB_SHA" --title "omp $GITHUB_REF_NAME — PuerNya fork" \
                 binaries/omp-* LICENSE SHA256SUMS.txt --notes-file - <<NOTES
-              Independent fork of [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) with per-model retries and fallback rounds and optional local AOT conversion. The fork installer preserves detected AOT mode.
+              Independent fork of [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) with per-model retries and fallback rounds, **Open with OMP** in Windows File Explorer, and optional local AOT conversion. The fork installer preserves detected AOT mode.
 
               **Downloads:** standalone bytecode for Linux (glibc and musl), macOS and Windows, each on x64 and ARM64. Linux glibc x64 and Windows x64 also exercise AOT conversion in CI. Windows ARM64 and both macOS builds are cross-compiled, not runtime-tested. The macOS binaries are ad hoc signed. These are not upstream-signed or Apple-notarized builds.
 

@@ -33,6 +33,8 @@ On Windows (PowerShell):
 
 The installer places `omp` in `~/.local/bin/omp` on macOS and Linux (or `%LOCALAPPDATA%\omp\omp.exe` on Windows and adds it to your user `PATH`). Set `PI_INSTALL_DIR` to install into a different directory.
 
+On Windows, both binary and source installs through PowerShell add **Open with OMP** for your account. Right-click a folder or the background inside it in File Explorer to launch omp there. On Windows 11, choose **Show more options** first. `-Uninstall` removes only the menu entries owned by this installer.
+
 The installer verifies the GitHub attestation for `SHA256SUMS.txt` against the fork's release workflow and the tagged commit, then checks the downloaded binary's SHA-256.
 
 The installer preserves AOT mode when the existing `omp` at the destination reports it. Otherwise it installs bytecode by default. To request AOT without probing the old installation, even on a fresh install:
