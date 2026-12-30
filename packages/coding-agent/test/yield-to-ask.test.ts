@@ -371,6 +371,48 @@ describe("AgentSession yield-to-ask lifecycle", () => {
 		expect(userTexts).toContain("Apply the fix and run tests? → Apply fix and test");
 	});
 
+	it("does not send an approval from a dialog opened on a previous model", async () => {
+		const opened = Promise.withResolvers<void>();
+		const answer = Promise.withResolvers<ExtensionFormDialogResult>();
+		const extracted = renderExtractedAskHtml({
+			kind: "form",
+			fields: [
+				{
+					name: "commit",
+					legend: "Commit the fix?",
+					multi: false,
+					options: [
+						{ value: "commit", label: "Commit it" },
+						{ value: "hold", label: "Leave uncommitted" },
+					],
+				},
+			],
+		})!;
+		vi.spyOn(yieldToAsk, "classifyYieldToAsk").mockResolvedValueOnce({
+			shouldExtract: true,
+			scores: POSITIVE_SCORES,
+		});
+		vi.spyOn(yieldToAsk, "extractYieldAskForm").mockResolvedValueOnce(extracted);
+		const { session, mock } = await createYieldAskHarness(
+			[{ content: ['Say "commit" and I will commit it.'], stopReason: "stop" }],
+			{
+				formDialog: async () => {
+					opened.resolve();
+					return answer.promise;
+				},
+			},
+		);
+		const run = session.prompt("fix the bug");
+		await opened.promise;
+		session.agent.setModel(mock);
+		answer.resolve({ data: { commit: "commit" } });
+		await run;
+		await session.waitForRunEnd();
+		expect(mock.calls).toHaveLength(1);
+		expect(session.agent.hasQueuedMessages()).toBe(false);
+		expect(session.messages.filter(message => message.role === "user")).toHaveLength(1);
+	});
+
 	it("lets the turn settle cleanly with no extra turn when the user cancels the extracted ask", async () => {
 		const extracted = renderExtractedAskHtml({
 			kind: "form",

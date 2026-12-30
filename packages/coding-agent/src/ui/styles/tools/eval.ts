@@ -25,7 +25,7 @@ import { FEED_MODEL_BADGE_WIDTH, isFeedModelBadgeEnabled } from "../../../utils/
 import { expandKeyLabel } from "../../keys/hints";
 import { feedModel } from "../../tools/agent-common";
 import { type EvalTerm, type EvalTermCell, highlightLanguage } from "../../tools/eval";
-import { type StatusInk, statusFace } from "../../tools/eval-status";
+import { evalRetryText, type StatusInk, statusFace } from "../../tools/eval-status";
 import { styledModelBadge } from "./agent-common";
 import { resultPictures, withoutDrawnPlaceholders } from "./file-common";
 import { codeCellRows } from "./code-cell";
@@ -221,8 +221,9 @@ function agentRows(cx: PaintContext, events: readonly EvalStatusEvent[], width: 
 				)
 			: "";
 		let line = `${lead}${modelBadge ? `${modelBadge} ` : ""}${theme.fg("accent", `\x1b[1m${id}\x1b[22m`)}${badge}`;
-		const tool = text("currentTool");
-		const intent = text("lastIntent");
+		const retry = status === "running" && event.retryPhase ? evalRetryText(event, cx.now()) : undefined;
+		const tool = retry ? undefined : text("currentTool");
+		const intent = retry ?? text("lastIntent");
 		const preview = status === "running" && !tool && !intent ? text("taskPreview") : undefined;
 		if (preview) line += ` ${theme.fg("muted", truncate(replaceTabs(preview), AGENT_DETAIL_WIDTH))}`;
 		const dot = symbol("sep.dot");

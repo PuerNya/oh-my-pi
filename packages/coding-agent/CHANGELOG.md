@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Retry now with F5, Alt+R or `/retry`, or select another model to continue a failed request safely. Expand a single result per model to inspect the errors and waits.
+- Use `retry.retriesBeforeFallback` to retry each model before switching. With retries enabled, a positive value and `retry.maxRetries: 0` repeat rounds on transient failures until success or cancellation, which can incur ongoing charges.
+- Set `retry.maxBackoffDelayMs` to cap local retry backoff independently of provider-requested waits. The default remains 8 seconds.
+- Retry rounds stop revisiting models that refused the turn. Advisors do not replay failed reviews after a potentially mutating tool call.
+- Retry rounds and model fallback stop when a media job may still be billed. Manual retry keeps the failed Eval result instead of repeating the submission.
+
 ## [19.9.0] - 2026-12-29
 
 ### Breaking Changes

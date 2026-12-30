@@ -6,7 +6,7 @@ import {
 	OutputSink,
 	type OutputSummary,
 } from "../tools/streaming-output";
-import { statusEventKey } from "../tools/details/eval";
+import { EVAL_MEDIA_DISPATCH_OP, statusEventKey } from "../tools/details/eval";
 import type { ToolSession } from "../tools";
 import { ToolAbortError } from "../tools/tool-errors";
 import {
@@ -56,6 +56,7 @@ export class DisplayOutputCollector {
 	readonly #snapshotIndex = new Map<string, number>();
 
 	push(output: EvalDisplayOutput): void {
+		if (output.type === "status" && output.event.op === EVAL_MEDIA_DISPATCH_OP) return;
 		const key = output.type === "status" ? statusEventKey(output.event) : undefined;
 		if (key !== undefined) {
 			const index = this.#snapshotIndex.get(key);

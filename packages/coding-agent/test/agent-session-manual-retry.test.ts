@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, describe, expect, it, vi } from "bun:test";
 import { type } from "@oh-my-pi/omptype";
 import { Agent, type AgentMessage, type AgentOptions, type AgentTool } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
@@ -9,6 +9,16 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { convertToLlm, USER_INTERRUPT_LABEL } from "@oh-my-pi/pi-coding-agent/session/messages";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
+import { disposeVmContextsByOwner } from "@oh-my-pi/pi-coding-agent/eval/js/context-manager";
+import { EvalTool } from "@oh-my-pi/pi-coding-agent/tools/eval";
+import * as mediaJob from "@oh-my-pi/pi-coding-agent/tools/media/job";
+import { createMediaPrelude } from "@oh-my-pi/pi-coding-agent/tools/media/prelude-definition";
+import { toolSession } from "./helpers/ucodingagen7";
+import {
+	MAX_STATUS_EVENTS,
+	recordStatusEvent,
+	type StatusEventLog,
+} from "@oh-my-pi/pi-coding-agent/tools/details/eval";
 import { createAssistantMessage, createInMemoryAuthStorage } from "./helpers/agent-session-setup";
 
 const model = getBundledModel("anthropic", "claude-sonnet-4-5");
@@ -247,6 +257,90 @@ describe("AgentSession manual retry", () => {
 		const session = startSession(createMockModel(), { messages: [user("run the tool"), ...messages] });
 		expect(session.hasAbortedToolCallTail).toBe(expected);
 	});
+
+	it.each(["submit", "models"] as const)("interrupts media.job.%s before the provider replies", async action => {
+		const owner = crypto.randomUUID();
+		const controller = new AbortController();
+		const reply = Promise.withResolvers<void>();
+		const dispatched = vi.spyOn(mediaJob, "runMediaJobAction").mockImplementation(async () => {
+			controller.abort();
+			await reply.promise;
+			return { content: [{ type: "text", text: "late reply" }] };
+		});
+		const settings = Settings.isolated({ "eval.py": false });
+		const sessionManager = SessionManager.inMemory();
+		const media = createMediaPrelude({
+			available: () => ({
+				image: undefined,
+				speechTts: [],
+				speechStt: [],
+				openrouterVideo: false,
+				kinds: ["video"],
+			}),
+			context: () => ({ modelRegistry, settings, sessionManager, model }),
+		});
+		const tool = new EvalTool(
+			toolSession(process.cwd(), {
+				settings,
+				getEvalSessionId: () => owner,
+				getEvalKernelOwnerId: () => owner,
+				getEvalPreludes: () => [media],
+			}),
+		);
+		try {
+			const code =
+				action === "submit" ? 'await media.job.submit("test", {prompt:"clip"})' : 'await media.job.models("video")';
+			const failed = await tool.execute("call_1", { language: "js", code }, controller.signal);
+			expect(dispatched).toHaveBeenCalledTimes(1);
+			expect(failed.isError).toBe(true);
+			const turn = interruptedToolTurn("eval", { value: code }, "Execution interrupted");
+			const result = turn[1];
+			if (result.role !== "toolResult") throw new Error("Expected a failed cell");
+			const replayed: string[] = [];
+			const mock = createMockModel({ responses: [{ content: ["recovered"] }] });
+			const session = startSession(mock, {
+				tools: [recordingTool("eval", replayed)],
+				messages: [user("video"), turn[0], { ...result, details: failed.details }, turn[2]],
+			});
+			expect(await session.retry()).toBe(true);
+			await session.waitForIdle();
+			expect(replayed).toEqual(action === "submit" ? [] : [code]);
+			expect(lastAgentMessage(session).content).toContainEqual({ type: "text", text: "recovered" });
+		} finally {
+			reply.resolve();
+			dispatched.mockRestore();
+			await disposeVmContextsByOwner(owner);
+			await sessionManager.close();
+		}
+	});
+
+	it.each(["current", "legacy", "logs only"] as const)(
+		"only replays a failed eval batch without a prior media submission (%s)",
+		async mode => {
+			const log: StatusEventLog = {};
+			if (mode !== "logs only") recordStatusEvent(log, { op: "media", error: "timeout" });
+			for (let i = 0; i <= MAX_STATUS_EVENTS; i++) recordStatusEvent(log, { op: "log", message: String(i) });
+			const details = mode === "legacy" ? log : { cells: [log] };
+			const executed: string[] = [];
+			const mock = createMockModel({ responses: [{ content: ["checking the job"], stopReason: "stop" }] });
+			const turn = interruptedToolTurn("eval", { value: "generate" }, "Execution interrupted");
+			const result = turn[1];
+			if (result.role !== "toolResult") throw new Error("Expected a failed cell");
+			const session = startSession(mock, {
+				tools: [recordingTool("eval", executed)],
+				messages: [user("generate"), turn[0], { ...result, details }, turn[2]],
+			});
+			await expect(session.retry()).resolves.toBe(true);
+			await session.waitForIdle();
+			if (mode === "logs only") {
+				expect(executed).toEqual(["generate"]);
+			} else {
+				expect(executed).toEqual([]);
+				expect(session.agent.state.messages[2]).toMatchObject({ role: "toolResult", isError: true, details });
+			}
+			expect(lastAgentMessage(session).content).toContainEqual({ type: "text", text: "checking the job" });
+		},
+	);
 
 	it("re-executes the aborted tool call instead of re-issuing it via the model", async () => {
 		const executed: string[] = [];

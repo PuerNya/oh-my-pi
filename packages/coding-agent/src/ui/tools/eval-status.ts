@@ -17,6 +17,8 @@ import {
 } from "@oh-my-pi/pi-utils";
 import { replaceTabs, truncate } from "@oh-my-pi/pi-tui/text/width";
 import type { EvalStatusEvent } from "../../tools/details/eval";
+import { retryStatusText } from "../../session/retry-display";
+import { taskRetrySource } from "../../task/task-details";
 import { shortenPath } from "../../utils/render-utils";
 
 /**
@@ -140,6 +142,17 @@ export function eventText(event: Readonly<Record<string, unknown>>, key: string)
 export function eventNumber(event: Readonly<Record<string, unknown>>, key: string): number | undefined {
 	const value = event[key];
 	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+export function evalRetryText(event: EvalStatusEvent, now?: number): string | undefined {
+	const phase = event.retryPhase;
+	const completed = eventNumber(event, "retryCompleted");
+	if (completed === undefined || (phase !== "waiting" && phase !== "preparing" && phase !== "running"))
+		return undefined;
+	return retryStatusText(
+		{ phase, completed, deadline: eventNumber(event, "retryDeadline"), source: taskRetrySource(event.retrySource) },
+		now,
+	);
 }
 
 function names(event: EvalStatusEvent, key: string): string[] {

@@ -1,6 +1,6 @@
 import { type OutputMeta } from "../output-meta-format";
 import { type ConfiguredThinkingLevel } from "../../utils/render-utils";
-import type { StructuredSubagentOutput } from "../../task/task-details";
+import type { StructuredSubagentOutput, TaskRetryProgress } from "../../task/task-details";
 import { type JobWidgetView } from "./job-widget";
 import type { IrcDeliveryReceipt } from "../../irc/irc-types";
 
@@ -71,7 +71,14 @@ export interface JobSnapshot {
 	 * Running task only: the automatic retry the agent is waiting on, with the
 	 * wait left when the snapshot was taken; see `AgentProgress.retryState`.
 	 */
-	retry?: { attempt: number; maxAttempts: number; remainingMs: number };
+	retry?: {
+		attempt: number;
+		maxAttempts: number;
+		remainingMs: number;
+		completed?: number;
+		phase?: TaskRetryProgress["phase"];
+		source?: TaskRetryProgress["source"];
+	};
 	/** The job's live widget, while one is being drawn; frozen at its last state once the job settles. */
 	widget?: JobWidgetView;
 	resultText?: string;

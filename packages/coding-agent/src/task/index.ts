@@ -1703,6 +1703,7 @@ export class TaskTool implements AgentTool<TaskToolSchemaInstance, TaskToolDetai
 						progress.recentTools = nextProgress.recentTools.slice();
 						progress.recentOutput = nextProgress.recentOutput.slice();
 						progress.retryState = nextProgress.retryState;
+						progress.retrySummary = nextProgress.retrySummary;
 						progress.retryFailure = nextProgress.retryFailure;
 					}
 					const updateText =
@@ -1781,6 +1782,7 @@ export class TaskTool implements AgentTool<TaskToolSchemaInstance, TaskToolDetai
 					progress.cost = singleResult?.usage?.cost.total ?? 0;
 					progress.extractedToolData = singleResult?.extractedToolData;
 					progress.retryFailure = singleResult?.retryFailure;
+					progress.retrySummary = singleResult?.retrySummary;
 					progress.retryState = undefined;
 					progress.description = singleResult?.description ?? progress.description;
 					progress.modelRole = singleResult?.modelRole ?? progress.modelRole;

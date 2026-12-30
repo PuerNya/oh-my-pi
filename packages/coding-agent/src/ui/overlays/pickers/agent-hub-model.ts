@@ -14,6 +14,7 @@ import type { AgentMetrics } from "../../../modes/view-model/overlays/agent-hub-
 import { formatCost } from "../../../modes/view-model/overlays/agent-hub-renderer";
 import { type AgentRecordLike, type AgentStatus, MAIN_AGENT_ID } from "../../../registry/agent-hub-types";
 import type { ObservableSession } from "../../../task/session-observer-registry";
+import { retryStatusText } from "../../../session/retry-display";
 import { parseThinkingLevel } from "../../../thinking/levels";
 
 /** The roster's lifecycle order: live first, killed last. */
@@ -60,8 +61,11 @@ export function agentCurrent(
 	ref: AgentRecordLike,
 	observed: ObservableSession | undefined,
 	sep: string,
+	now?: number,
 ): string | undefined {
 	const progress = observed?.progress;
+	if (observed?.status === "active" && progress?.retryState?.progress)
+		return retryStatusText(progress.retryState.progress, now);
 	if (progress?.currentTool) {
 		return `${progress.currentTool}${progress.currentToolArgs ? `${sep}${progress.currentToolArgs}` : ""}`;
 	}

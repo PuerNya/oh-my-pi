@@ -139,6 +139,7 @@ function focusHarness(): FocusHarness {
 			},
 			resetTranscriptAnchors() {},
 			watchRequests() {},
+			restoreAdvisorWait() {},
 			restorePendingReply() {},
 			restorePendingToolResults() {},
 			runSerialized: (run: () => Promise<void>) => run(),
@@ -353,6 +354,63 @@ describe("focused view of a worker-homed agent session", () => {
 		await probe.endRequest("W1");
 		await waitFor(() => remote.requests.live === undefined);
 		expect(remote.requests.last?.endedAt).toBeDefined();
+	});
+
+	it("rejects retry and restart from a mirror still showing the previous request", async () => {
+		const probe = await startWorker();
+		await probe.open("W1", await mainRegistry(), {});
+		const remote = mirrorOf("W1");
+		await probe.beginRequest("W1");
+		await waitFor(() => remote.requests.live?.frames === 1);
+		const stale = remote.requests.live!;
+		const paused = vi.spyOn(remote, "applyRequest").mockImplementation(() => {});
+		try {
+			await probe.beginRequest("W1");
+			expect(await remote.retry()).toBe(false);
+			expect(stale.restart()).toBe(true);
+			expect(await probe.restarting("W1")).toBe(false);
+		} finally {
+			paused.mockRestore();
+		}
+		await probe.endRequest("W1");
+	});
+
+	it("keeps the original retry deadline across refocus and expires the wait action on dispatch", async () => {
+		const probe = await startWorker();
+		await probe.open("W1", await mainRegistry(), {
+			"retry.enabled": true,
+			"retry.maxRetries": 2,
+			"retry.modelFallback": false,
+			"retry.maxDelayMs": 60000,
+		});
+		const remote = mirrorOf("W1");
+		const phases: Array<string | undefined> = [];
+		const stop = remote.subscribeRetryProgress(progress => phases.push(progress?.phase));
+		const running = probe.prompt("W1", "[retry] [hold]");
+		await waitFor(() => remote.retryProgress?.phase === "waiting");
+		const wait = remote.retryProgress!;
+		expect(wait.deadline ?? 0).toBeGreaterThan(Date.now());
+		const view = focusHarness();
+		await view.controller.focusAgent("W1");
+		await view.controller.unfocus();
+		await view.controller.focusAgent("W1");
+		expect(remote.retryProgress).toEqual(wait);
+		expect((await remote.getRetryDetails(wait.id))?.summary.id).toBe(wait.id);
+		const retry = remote.retry(wait.target);
+		await waitFor(() => textOf(remote.agent.state.streamMessage) === "Hel");
+		await waitFor(() => remote.retryProgress?.phase === "running");
+		expect(remote.retryProgress?.target).not.toBe(wait.target);
+		expect(await remote.retry(wait.target)).toBe(false);
+		await probe.release();
+		await running;
+		expect(await retry).toBe(true);
+		await waitFor(() => remote.retryProgress === undefined);
+		stop();
+		expect(phases).toContain("waiting");
+		expect(phases).toContain("running");
+		expect(phases.at(-1)).toBeUndefined();
+		expect(await remote.getRetryDetails(wait.id)).toBeUndefined();
+		expect(textOf(remote.messages.at(-1))).toBe("Hello");
 	});
 
 	it("mirrors the worker's raw SSE capture into the viewer's source only while subscribed", async () => {

@@ -74,6 +74,8 @@ export function splitAssistantMessageToolTimeline(message: AssistantAgentMessage
 		stopReason: "stop",
 		errorMessage: undefined,
 		retryRecovery: undefined,
+		retryVisit: undefined,
+		retryDetails: undefined,
 	});
 
 	const flushPendingAfterTool = () => {
@@ -104,7 +106,7 @@ export function splitAssistantMessageToolTimeline(message: AssistantAgentMessage
 	}
 
 	return {
-		beforeTools: displaySegment(beforeTools),
+		beforeTools: message.retryDetails ? { ...message, content: beforeTools } : displaySegment(beforeTools),
 		afterToolCalls,
 		contentOffsets,
 		hasToolCalls: true,
@@ -135,6 +137,7 @@ export function resolveAssistantErrorPresentation(
 	message: AssistantAgentMessage,
 	retryAttempt = 0,
 ): AssistantErrorPresentation {
+	if (message.retryDetails) return { kind: "none" };
 	if (message.retryRecovery?.status === "superseded") return { kind: "none" };
 	if (message.retryRecovery?.status === "recovered") {
 		const { note, recovery, supersededBy } = message.retryRecovery;
@@ -173,14 +176,11 @@ export function resolveAssistantErrorPresentation(
 	return { kind: "none" };
 }
 
-/**
- * Whether the reply's view shows its full error presentation ({@link resolveAssistantErrorPresentation}):
- * a reply that made tool calls shows none.
- */
+/** A grouped failure owns its actions even when tool calls split the reply into segments. */
 export function assistantShowsError(message: AssistantAgentMessage): boolean {
+	if (message.retryDetails) return message.retryDetails.summary.outcome === "failed";
 	return !message.content.some(content => content.type === "toolCall");
 }
-
 /**
  * Whether an assistant turn's `usage` reflects work the operator was billed
  * for. Empty automated turns from providers that emit `usage: 0` collapse to

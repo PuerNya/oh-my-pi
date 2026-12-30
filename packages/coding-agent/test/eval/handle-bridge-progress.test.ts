@@ -71,6 +71,53 @@ test("each awaited batch job reports its own agent's progress (issue #18393)", a
 	]);
 });
 
+test("eval wait exposes the retry phase but not the worker's controls or diagnostics", async () => {
+	const manager = new AsyncJobManager({});
+	managers.push(manager);
+	const reported = Promise.withResolvers<void>();
+	const done = Promise.withResolvers<string>();
+	const id = manager.register(
+		"task",
+		"Scout",
+		async ({ reportProgress }) => {
+			await reportProgress("running", {
+				progress: [
+					{
+						id: "Scout",
+						status: "running",
+						retryState: {
+							progress: { phase: "preparing", completed: 4, target: "private-control" },
+							errorMessage: "private-diagnostic",
+						},
+					},
+				],
+			});
+			reported.resolve();
+			return done.promise;
+		},
+		{ id: "Scout", ownerId: "Main", agentId: "Scout" },
+	);
+	await reported.promise;
+	const events: Array<Record<string, unknown>> = [];
+	try {
+		await runEvalWait(
+			{ items: [{ kind: "agent", id }], timeoutMs: 1000 },
+			{
+				session: fileToolSession(process.cwd(), { asyncJobManager: manager, getAgentId: () => "Main" }),
+				emitStatus: event => {
+					if (event.op !== "agent") return;
+					events.push(event);
+					done.resolve("finished");
+				},
+			},
+		);
+	} finally {
+		done.resolve("finished");
+	}
+	expect(events[0]).toMatchObject({ retryPhase: "preparing", retryCompleted: 4 });
+	expect(JSON.stringify(events)).not.toContain("private-");
+});
+
 test("agent progress events keep scalar fields and cut long text", async () => {
 	const assignment = `Review the parser\n${"x".repeat(20_000)}`;
 	const { manager, ids } = await settledJobs(

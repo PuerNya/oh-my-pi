@@ -57,6 +57,7 @@ import { announceSessionMove, isEmptySession } from "../../session/session-move-
 import { sessionModeRows } from "../../slash-commands/helpers/session-modes";
 import { buildToolsMarkdown } from "../../slash-commands/helpers/tools-markdown";
 import type { AgentSession, AsyncJobSnapshotItem } from "../../session/agent-session";
+import { retryStatusText } from "../../session/retry-display";
 import { buildJobTree, jobTreeGuide, jobTreeIndent } from "../view-model/overlays/job-tree";
 import type { AuthStorage, OAuthAccountIdentity } from "../../session/auth-storage";
 import {
@@ -2513,10 +2514,11 @@ const COLUMN_WIDTH_MIN = 4;
 
 function renderJobLine(job: AsyncJobSnapshotItem, now: number): string {
 	const duration = formatDuration(Math.max(0, (job.endTime ?? now) - job.startTime));
-	const status = formatJobStatus(job.status);
+	const status = job.retry
+		? currentTheme().fg("warning", retryStatusText(job.retry, now))
+		: formatJobStatus(job.status);
 	return `${currentTheme().fg("dim", job.id)} ${currentTheme().fg("dim", `[${job.type}]`)} ${status} ${currentTheme().fg("dim", `(${duration})`)}`;
 }
-
 function formatJobStatus(status: AsyncJobSnapshotItem["status"]): string {
 	if (status === "running") return currentTheme().fg("warning", "running");
 	if (status === "completed") return currentTheme().fg("success", "completed");

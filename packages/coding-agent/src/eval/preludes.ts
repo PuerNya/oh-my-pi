@@ -34,6 +34,8 @@ export interface EvalPreludeContext {
 	 * times out or loses its kernel keeps it. Absent when the call comes from no cell.
 	 */
 	print?: (text: string) => void;
+	/** Report whether a media method can change state before it starts, even if cancellation wins the reply. */
+	onMediaDispatch?: (mutating: boolean) => void;
 	/** Show a saved file on the cell's card without adding its bytes to the model's context. */
 	onMedia?: (path: string) => void;
 	/**

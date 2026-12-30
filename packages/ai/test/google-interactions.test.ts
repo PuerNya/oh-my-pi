@@ -789,6 +789,19 @@ describe("Gemini Interactions errors", () => {
 		expect(AIError.isAccountPolicyError(message)).toBe(false);
 	});
 
+	it("leaves a single-dispatch 503 retryable by the session", async () => {
+		const { fetch, captured } = scripted([() => jsonError(503, "The model is overloaded.", "unavailable")]);
+		const message = await streamGoogleInteractions(hydrogen, userTurn, {
+			apiKey: "k",
+			fetch,
+			maxHttpAttempts: 1,
+			...noWait,
+		}).result();
+		expect(captured.bodies).toHaveLength(1);
+		expect(message.errorStatus).toBe(503);
+		expect(AIError.retriable(AIError.classifyMessage(message))).toBe(true);
+	});
+
 	it("spends exactly the transport's two retries on a persistent 503 and forbids any later replay", async () => {
 		const { fetch, captured } = scripted([() => jsonError(503, "The model is overloaded.", "unavailable")]);
 
@@ -803,6 +816,29 @@ describe("Gemini Interactions errors", () => {
 		expect(message.errorStatus).toBe(503);
 		expect(AIError.is(AIError.classifyMessage(message), AIError.Flag.RetriesExhausted)).toBe(true);
 		expect(AIError.retriable(AIError.classifyMessage(message))).toBe(false);
+	});
+
+	it("hands a single-dispatch permission propagation delay to the caller without rotating", async () => {
+		const { fetch, captured } = scripted([
+			() =>
+				jsonError(403, "Propagation of the new permission may take a few minutes.", "permission_denied", {
+					"retry-after": "5",
+				}),
+			() => sse(SUMMARY_TURN),
+		]);
+		const message = await streamSimple(hydrogen, userTurn, {
+			apiKey: ({ error }) => (error ? "sibling" : "first"),
+			fetch,
+			maxHttpAttempts: 1,
+			...noWait,
+		}).result();
+
+		expect(captured.bodies).toHaveLength(1);
+		expect(message.errorStatus).toBe(403);
+		expect(message.errorMessage).toContain("retry-after-ms=5000");
+		expect(AIError.isAuthRetryableError(message)).toBe(false);
+		expect(AIError.is(message.errorId, AIError.Flag.AuthFailed)).toBe(false);
+		expect(AIError.retriable(AIError.classifyMessage(message))).toBe(true);
 	});
 
 	it("waits out the first-use permission propagation 403 on the same credential", async () => {

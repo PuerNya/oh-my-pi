@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Assistant errors can carry optional retry visit metadata for clients that group attempts by model.
+
+### Changed
+
+- Set `maxHttpAttempts: 1` to handle transient failures and empty completions in the caller without an extra provider replay.
+- Google AI Ultra waits for new permissions to propagate without rotating accounts on that temporary 403.
+
 ## [19.9.0] - 2026-12-29
 
 ### Added

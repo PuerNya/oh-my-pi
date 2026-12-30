@@ -225,6 +225,8 @@ import { type JudgmentUsage, journalJudgmentUsage, type NativeJudgmentDeps } fro
 import { cfgDisabledProviders } from "../config/model-settings";
 import { cfgOffline } from "../config/auxiliary-model-policy";
 import { getRetryFallbackRole, installRetryFallbackRole } from "../session/retry-fallback-chains";
+import { retrySummaryText } from "../session/retry-display";
+import type { RetryProgress } from "../session/retry-state";
 import { cfgSpotlightExperimentEnabled } from "../spotlight/settings";
 import {
 	cfgCompactionModelThresholdsEnabled,
@@ -2902,31 +2904,52 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 			progress.contextWindow = contextWindow;
 			scheduleProgress(true);
 		};
-		return session.subscribe(event => {
+		const publishRetry = (
+			state: RetryProgress | undefined,
+			start?: Extract<AgentSessionEvent, { type: "auto_retry_start" }>,
+		) => {
+			const previous = progress.retryState;
+			if (!state && !start) {
+				if (!previous) return;
+				progress.retryState = undefined;
+			} else {
+				const now = Date.now();
+				progress.retryState = {
+					attempt: start?.attempt ?? (state?.completed ?? 0) + 1,
+					maxAttempts: start?.maxAttempts ?? previous?.maxAttempts ?? 0,
+					startedAtMs: now,
+					delayMs: start?.delayMs ?? Math.max(0, (state?.deadline ?? now) - now),
+					progress: state && {
+						completed: state.completed,
+						phase: state.phase,
+						deadline: state.deadline,
+						source: state.source,
+						...(state.groups === 0 && { groups: 0, model: state.model }),
+					},
+				};
+				progress.retryFailure = undefined;
+				if (progress.retrySummary?.outcome !== "fallback") progress.retrySummary = undefined;
+			}
+			scheduleProgress(true);
+		};
+		if (session.retryProgress) publishRetry(session.retryProgress);
+		const stopRetry = session.subscribeRetryProgress?.(state => publishRetry(state));
+		const stopEvents = session.subscribe(event => {
 			emitSubagentEvent(event);
 			publishAdvisorState(session);
 			publishServingModel();
 			if (event.type === "auto_retry_start") {
-				progress.retryState = {
-					attempt: event.attempt,
-					maxAttempts: event.maxAttempts,
-					delayMs: event.delayMs,
-					errorMessage: event.errorMessage,
-					startedAtMs: Date.now(),
-				};
-				progress.retryFailure = undefined;
-				scheduleProgress(true);
+				publishRetry(session.retryProgress, event);
 				return;
 			}
-			if (event.type === "auto_retry_end") {
-				const attempt = progress.retryState?.attempt ?? event.attempt;
+			if (event.type === "auto_retry_end" || event.type === "retry_fallback_applied") {
 				progress.retryState = undefined;
-				if (!event.success) {
-					progress.retryFailure = {
-						attempt,
-						errorMessage: event.finalError ?? "Auto-retry failed",
-					};
-				}
+				const summary = session.retrySummary;
+				if (summary) progress.retrySummary = summary;
+				progress.retryFailure =
+					summary?.outcome === "failed"
+						? { attempt: summary.completed, errorMessage: retrySummaryText(summary) }
+						: undefined;
 				scheduleProgress(true);
 				return;
 			}
@@ -2946,6 +2969,11 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 				}
 			}
 		});
+		return () => {
+			stopEvents();
+			stopRetry?.();
+			progress.retryState = undefined;
+		};
 	};
 
 	const captureSalvage = (session: AgentSession): void => {
@@ -3888,6 +3916,7 @@ async function finalizeRunResult(args: FinalizeRunArgs): Promise<SingleResult> {
 		outputPath,
 		extractedToolData: progress.extractedToolData,
 		retryFailure: progress.retryFailure,
+		retrySummary: progress.retrySummary,
 		outputMeta,
 		handedOffJobs: done.handedOffJobs,
 	};

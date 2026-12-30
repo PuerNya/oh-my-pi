@@ -7,6 +7,7 @@ import { createMockModel, type MockResponse } from "@oh-my-pi/pi-ai/providers/mo
 import * as envApiKey from "@oh-my-pi/pi-ai/env-api-key";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { resolveAssistantErrorPresentation } from "@oh-my-pi/pi-coding-agent/session/transcript/transcript-render-helpers";
+import { retryProjections } from "../src/session/retry-state";
 import type { AgentSessionEvent } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { SILENT_ABORT_MARKER, USER_INTERRUPT_LABEL } from "@oh-my-pi/pi-coding-agent/session/messages";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
@@ -118,6 +119,152 @@ describe("AgentSession retry recovery", () => {
 		};
 		return { ...created, sessionManager, retryEndEvents, prompt, schedulerWait, holdRetryContinuation };
 	}
+
+	it("keeps distinct causes apart even when the HTTP status and error flags match", () => {
+		const errors = [
+			"Rate limit exceeded",
+			"Too many concurrent requests",
+			"Usage limit reached",
+			"Model capacity exhausted",
+			"Service unavailable",
+			"Connection timed out",
+			"Socket closed",
+			"Unexpected shape A",
+			"Unexpected shape B",
+		];
+		const failures = errors.map((errorMessage, i) =>
+			assistantMessage(sonnet(), [], {
+				stopReason: "error",
+				errorMessage,
+				errorStatus: i < 4 ? 429 : i === 4 ? 503 : i > 6 ? 400 : undefined,
+				retryVisit: { id: "types", ordinal: i },
+			}),
+		);
+		const last = failures.at(-1)!;
+		last.retryVisit!.summary = { id: "types", model: last.model, completed: 8, groups: 9, outcome: "failed" };
+		const groups = retryProjections(failures).get(last)!.retryDetails!.groups;
+		expect(groups.map(g => g.kind)).toEqual([
+			"rate",
+			"concurrency",
+			"quota",
+			"capacity",
+			"http",
+			"timeout",
+			"connection",
+			"http",
+			"http",
+		]);
+		expect(groups.flatMap(g => g.entries.map(e => e.error))).toEqual(errors);
+	});
+
+	it("only groups legacy failures on a branch containing their exact successful reply", () => {
+		const reply = assistantMessage(sonnet(), [{ type: "text", text: "done" }], {
+			responseId: "response-17",
+			timestamp: 500,
+		});
+		const failures = [1, 2].map(attempt =>
+			assistantMessage(sonnet(), [], {
+				stopReason: "error",
+				errorMessage: "503",
+				timestamp: 100 * attempt,
+				retryRecovery: {
+					kind: "auto-retry",
+					status: "recovered",
+					attempt,
+					recoveredAt: new Date(500).toISOString(),
+					recovery: "plain",
+					note: "diagnostic",
+					supersededBy: {
+						provider: reply.provider,
+						model: reply.model,
+						responseId: reply.responseId,
+						timestamp: reply.timestamp,
+					},
+				},
+			}),
+		);
+		expect(retryProjections(failures).size).toBe(0);
+		const unlinked = failures.map(failure => ({
+			...failure,
+			retryRecovery: { ...failure.retryRecovery!, supersededBy: undefined },
+		}));
+		expect(retryProjections([...unlinked, reply]).size).toBe(0);
+		expect(retryProjections([...failures, { ...reply, responseId: "unrelated" }]).size).toBe(0);
+		const restored = retryProjections([...failures, reply]);
+		expect(restored.get(failures[1]!)?.retryDetails?.summary).toMatchObject({
+			completed: 2,
+			outcome: "recovered",
+			groups: 1,
+		});
+		expect(restored.get(failures[0]!)?.errorMessage).toBeUndefined();
+		expect(failures[0]!.errorMessage).toBe("503");
+	});
+
+	it("keeps one visit and one recovery across four attempts, including duplicate wakes of a provider wait", async () => {
+		const calls = [
+			"503 service unavailable request-id=a",
+			"503 service unavailable request-id=b",
+			"Connection timed out",
+			"503 service unavailable request-id=c",
+		];
+		const { session, mock, prompt, sessionManager, retryEndEvents } = start({
+			mock: {
+				responses: [...calls.map(error => ({ throw: error + " retry-after-ms=49000" })), { content: ["answer"] }],
+			},
+			retry: { "retry.maxRetries": 4, "retry.maxDelayMs": 60000 },
+		});
+		const visits: string[] = [],
+			counts: number[] = [],
+			sources: (string | undefined)[] = [];
+		let previous: string | undefined;
+		const stale: Promise<boolean>[] = [];
+		const release = session.subscribeRetryProgress(progress => {
+			if (progress?.phase !== "waiting") return;
+			visits.push(progress.id);
+			counts.push(progress.completed);
+			sources.push(progress.source);
+			if (previous) stale.push(session.retry(previous));
+			previous = progress.target;
+			for (let i = 0; i < 5; i++) void session.retry(progress.target);
+		});
+		try {
+			await prompt("retry me");
+		} finally {
+			release();
+		}
+		expect(mock.calls).toHaveLength(5);
+		expect(counts).toEqual([0, 1, 2, 3]);
+		expect(new Set(visits).size).toBe(1);
+		expect(await Promise.all(stale)).toEqual([false, false, false]);
+		expect(sources).toEqual(["provider", "provider", "provider", "provider"]);
+		expect(retryEndEvents.map(() => session.retrySummary)).toMatchObject([
+			{ outcome: "recovered", completed: 4, groups: 2 },
+		]);
+		const failures = errorEntries(sessionManager).map(e => e.message);
+		expect(failures.map(m => m.retryVisit?.ordinal)).toEqual([0, 1, 2, 3]);
+		const cards = Array.from(retryProjections(failures).values()).flatMap(m => m.retryDetails ?? []);
+		expect(cards).toHaveLength(1);
+		expect(cards[0]!.groups.map(group => group.entries.length)).toEqual([3, 1]);
+		expect(sessionManager.buildSessionContext().messages.map(m => m.role)).toEqual(["user", "assistant"]);
+	});
+
+	it("a wake immediately followed by cancel never dispatches or counts the waiting attempt", async () => {
+		const { session, mock, prompt, retryEndEvents } = start({
+			mock: { responses: [{ throw: RETRIABLE_SERVER_ERROR }, { content: ["unexpected"] }] },
+		});
+		session.subscribe(event => {
+			if (event.type === "auto_retry_start") {
+				void session.retry();
+				session.abortRetry();
+			}
+		});
+		await prompt("cancel this");
+		expect(mock.calls).toHaveLength(1);
+		expect(retryEndEvents.map(() => session.retrySummary)).toMatchObject([
+			{ completed: 0, outcome: "cancelled", groups: 1 },
+		]);
+		expect(session.retryProgress).toBeUndefined();
+	});
 
 	it("waitForIdle waits for retry recovery event delivery", async () => {
 		const { session, sessionManager, retryEndEvents } = start({

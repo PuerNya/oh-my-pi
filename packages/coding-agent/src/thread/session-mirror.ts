@@ -65,6 +65,7 @@ import type { IdleMaintenanceOptions } from "../session/idle-maintenance";
 import type { CustomMessage } from "../session/messages";
 import type { RequestTraceState } from "../session/request-trace";
 import type { ServingModel } from "../session/retry-fallback-chains";
+import type { RetryDetails, RetryProgress, RetrySummary } from "../session/retry-state";
 import type { RawSseDebugDelta } from "../debug/raw-sse-buffer";
 import type { ModelUsageRecord, SessionEntry, SessionSpend, UsageStatistics } from "../session/session-entries";
 import type { TranscriptViewOptions } from "../session/transcript-view";
@@ -283,6 +284,8 @@ export interface PublishedSessionState extends Omit<
 > {
 	/** Locally decided, or which of main's wake sources can make the session act again. */
 	pendingWake: PendingWake;
+	retryProgress?: RetryProgress;
+	retrySummary?: RetrySummary;
 	/** `getSessionStats()` without `aiu`, whose subagent-tree part main sums from its registry. */
 	ownSessionStats: SessionStats;
 	/**
@@ -457,8 +460,12 @@ export type SessionHostProtocol = {
 	ensureOnDisk: RpcMethod<[], void>;
 	getArtifactPath: RpcMethod<[id: string], string | null>;
 	resume: RpcMethod<[], void>;
-	retry: RpcMethod<[], boolean>;
-	abortRetry: RpcMethod<[], void>;
+	retry: RpcMethod<
+		[target: { recovery: string; live?: number } | { request: number } | { idleAfter: number | undefined }],
+		boolean
+	>;
+	abortRetry: RpcMethod<[target: string, live?: number], void>;
+	getRetryDetails: RpcMethod<[id: string], RetryDetails | undefined>;
 	abortCompaction: RpcMethod<[reason?: unknown], void>;
 	setModelTemporary: RpcMethod<
 		[model: Model, thinkingLevel?: ConfiguredThinkingLevel, options?: TemporaryModelOptions],
@@ -468,14 +475,14 @@ export type SessionHostProtocol = {
 		[roleOrder: readonly string[], direction?: "forward" | "backward"],
 		RoleModelCycleResult | undefined
 	>;
-	applyRoleModel: RpcMethod<[entry: ResolvedRoleModel], void>;
+	applyRoleModel: RpcMethod<[entry: ResolvedRoleModel, resumeRetry?: boolean], void>;
 	fetchUsageReports: RpcMethod<[signal?: AbortSignal, background?: boolean], UsageReport[] | null>;
 	runEphemeralTurn: RpcMethod<[args: EphemeralTurnOptions], EphemeralTurnResult>;
 	exportToHtml: RpcMethod<[outputPath?: string, useUserThemes?: boolean], string>;
 	enableIdleMaintenance: RpcMethod<[options: IdleMaintenanceOptions], void>;
 	refreshIdleMaintenance: RpcMethod<[], void>;
 	/** Fail the session's live request as a stream stall (the mirror's F5 / Abort & retry). */
-	restartRequest: RpcMethod<[], void>;
+	restartRequest: RpcMethod<[id: RequestTraceState["id"]], void>;
 	/** Forward the session's raw SSE capture to `sink` until the returned callable stops it. */
 	watchRawSse: RpcMethod<[sink: (delta: RawSseDebugDelta) => void], () => void>;
 	/** The session's captured raw SSE stream as text. */

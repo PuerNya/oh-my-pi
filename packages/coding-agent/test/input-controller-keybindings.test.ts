@@ -161,6 +161,40 @@ describe("InputController keybinding setup", () => {
 	});
 
 	it.each([
+		["f5", "waiting"],
+		["alt+r", "running"],
+	] as const)("targets the focused %s retry during %s without disturbing the draft", async (binding, phase) => {
+		const restart = vi.fn(() => true);
+		const retry = vi.fn(async (_target?: string) => true);
+		const viewSession = {
+			retry,
+			isRetrying: true,
+			retryProgress: { target: "worker:2", phase },
+			requests: { live: phase === "running" ? { restart } : undefined },
+		};
+		const { editor, press, session } = wired({
+			keys: { "app.retry": binding },
+			ctx: { focusedAgentId: "worker", viewSession },
+		});
+		editor.setText("next question");
+		expect(press(binding)).toBe("composer");
+		await Promise.resolve();
+		expect(retry.mock.calls).toEqual([["worker:2"]]);
+		expect(restart).not.toHaveBeenCalled();
+		expect(session.retry).not.toHaveBeenCalled();
+		expect(editor.text()).toBe("next question");
+	});
+
+	it("restarts an ordinary live request instead of replaying a failed turn", () => {
+		const restart = vi.fn(() => true);
+		const retry = vi.fn(async (_target?: string) => true);
+		const { press } = wired({ ctx: { viewSession: { requests: { live: { restart } }, retry } } });
+		expect(press("alt+r")).toBe("composer");
+		expect(restart).toHaveBeenCalledTimes(1);
+		expect(retry).not.toHaveBeenCalled();
+	});
+
+	it.each([
 		["retries the failed turn", {}, true, undefined],
 		["retries the focused view session instead of the main one", { focusedAgentId: "worker" }, true, undefined],
 		[

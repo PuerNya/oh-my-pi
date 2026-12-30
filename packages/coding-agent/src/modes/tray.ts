@@ -60,6 +60,7 @@ import type { AsyncJob, AsyncJobManagerApi } from "../async";
 import { agentRunOf } from "../async/job-control";
 import type { IrcBusApi } from "../irc/bus";
 import type { AsyncJobSnapshot } from "../session/agent-session-types";
+import { retryStatusText } from "../session/retry-display";
 
 /** A running call earns an elapsed marker in the closer look once it outlasts this (as the ANSI live preview's). */
 const TRAY_CALL_ELAPSED_MIN_MS = 5000;
@@ -435,12 +436,16 @@ function agentDoing(
 	session: ObservableSession | undefined,
 	ref: AgentRecordLike | undefined,
 	job: AsyncJob | undefined,
+	now: number,
 ): TrayDoing {
 	const progress = session?.progress;
 	switch (status) {
 		case "queued":
 			return plainDoing("Queued");
 		case "running":
+			if (session?.status === "active" && progress?.retryState?.progress) {
+				return plainDoing(retryStatusText(progress.retryState.progress, now));
+			}
 			// A revived agent's observer snapshot is its previous run's; the registry's gist is current.
 			return runningDoing(session?.status === "active" ? progress : undefined, ref?.activity);
 		case "done":
@@ -765,7 +770,7 @@ function agentItem(
 	}
 	const name = agentTitle(id);
 	const type = agentType(id, session, ref, name);
-	const doing = agentDoing(memory, id, status, session, ref, job);
+	const doing = agentDoing(memory, id, status, session, ref, job, input.now);
 	const tools = session?.progress?.toolCount;
 	// A revived agent's observer snapshot is its previous run's: only a live session says what it is in now.
 	const waiting = status === "running" && session?.status === "active" && isWaitingOnOwnWork(session.progress);

@@ -20,6 +20,7 @@ import { stripInlineMarkdown } from "../plan-mode/plan-toc";
 import { AgentRegistry } from "../registry/agent-registry";
 import type { AgentSessionEvent } from "../session/agent-session-events";
 import type { AgentSessionHandle } from "../session/agent-session-handle";
+import { retryStatusText } from "../session/retry-display";
 import type { TanResultDetails } from "../session/transcript/messages";
 import type { ObservableSession } from "../task/session-observer-registry";
 import { isWaitingOnOwnWork } from "../task/task-details";
@@ -399,6 +400,8 @@ export class TangentFeed {
 		const session = this.#host.observers.getSession(id);
 		const active = session?.status === "active";
 		if (active) {
+			const retry = session.progress?.retryState?.progress;
+			if (retry) return { kind: "idle", text: retryStatusText(retry, now) };
 			const call = trayAgentDetail(session, now).tail.at(-1);
 			if (call?.state === "run") {
 				return {

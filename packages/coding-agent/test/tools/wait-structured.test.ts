@@ -4,7 +4,8 @@
  * handle (PR #10625 review).
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { buildJobResult } from "@oh-my-pi/pi-coding-agent/async/job-control";
+import { buildJobResult, snapshotJobs } from "@oh-my-pi/pi-coding-agent/async/job-control";
+import { retryStatusText } from "../../src/session/retry-display";
 import { type AsyncJob, AsyncJobManager, type AsyncJobRunResult } from "@oh-my-pi/pi-coding-agent/async/job-manager";
 import { IrcBus } from "@oh-my-pi/pi-coding-agent/irc/bus";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
@@ -282,6 +283,30 @@ describe("running task progress in wait and jobs rows", () => {
 		]);
 		expect(rowOf(jobId)).toMatch(/ — \S+ · retrying 7\/10 in (59m\S*|1h\S*) · 7 req$/);
 	});
+
+	for (const phase of ["preparing", "running"] as const) {
+		test(`a ${phase} retry is not an elapsed countdown or a provider error`, async () => {
+			const jobId = await running("task", "RetryPhase", [
+				{
+					retryState: {
+						attempt: 9,
+						maxAttempts: 10,
+						delayMs: 3600000,
+						startedAtMs: Date.now(),
+						errorMessage: "private-diagnostic",
+						progress: { phase, completed: 2, target: "private-control" },
+					},
+				},
+			]);
+			const [snapshot] = snapshotJobs({ asyncJobManager: manager } as unknown as ToolSession, [
+				manager.getJob(jobId)!,
+			]);
+			expect(snapshot?.retry).toEqual({ attempt: 9, maxAttempts: 10, phase, completed: 2, remainingMs: 0 });
+			expect(rowOf(jobId)).toContain(retryStatusText({ phase, completed: 2 }));
+			expect(render([jobId])).not.toContain("private-");
+			expect(JSON.stringify(snapshot)).not.toContain("private-");
+		});
+	}
 
 	for (const recovered of [true, false]) {
 		test(`a due retry reports ${recovered ? "only its successful result" : "the refusal only after failing"}`, async () => {

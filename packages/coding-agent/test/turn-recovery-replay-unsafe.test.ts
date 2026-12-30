@@ -212,6 +212,28 @@ describe("TurnRecovery replay-unsafe output classification", () => {
 	afterEach(() => mock.restore());
 
 	describe("fallback application races", () => {
+		it.each(["session", "model"])(
+			"cancels before stripping or continuing after a %s change during retry notification",
+			async change => {
+				const failed = msg([], { errorMessage: "503 Service Unavailable" });
+				const host = createHost(model, { messages: [failed] });
+				const resume = spyOn(host, "scheduleAgentContinue");
+				const events: string[] = [];
+				host.emitSessionEvent = async event => {
+					events.push(event.type);
+					if (event.type !== "auto_retry_start") return;
+					if (change === "model") host.model = () => mini;
+					else host.sessionId = () => "new-session";
+				};
+				const recovery = new TurnRecovery(host);
+				expect(await recovery.handleRetryableError(failed)).toBe(false);
+				expect(events).toContain("auto_retry_end");
+				expect(recovery.isRetrying).toBe(false);
+				expect(host.agent.state.messages).toEqual([failed]);
+				expect(resume).not.toHaveBeenCalled();
+			},
+		);
+
 		function fallbackSetup(blockOn: "reconcile" | "event") {
 			const state = {
 				active: model,
@@ -418,6 +440,31 @@ describe("TurnRecovery replay-unsafe output classification", () => {
 		});
 	});
 
+	it.each([0, 3])(
+		"never replays a finalized unsettled job across fallback models (maxRetries=%i)",
+		async maxRetries => {
+			const pending = new AIError.MediaJobUnsettledError("timeout", 504, "job_9", { code: "job_running" });
+			const failure = await AIError.finalize(pending);
+			const failed = msg([], { errorId: failure.id, errorStatus: failure.status, errorMessage: failure.message });
+			const host = createHost(model, { fallbackChains: CHAIN, messages: [failed] });
+			host.settings = Settings.isolated({
+				"retry.enabled": true,
+				"retry.maxRetries": maxRetries,
+				"retry.modelFallback": true,
+				"retry.fallbackChains": CHAIN,
+			});
+			const resume = spyOn(host, "scheduleAgentContinue");
+			const recovery = new TurnRecovery(host);
+			expect(recovery.isRetryableError(failed)).toBe(false);
+			expect(recovery.isHardErrorFallbackEligible(failed)).toBe(false);
+			expect(await recovery.handleRetryableError(failed)).toBe(false);
+			expect(await recovery.retry()).toBe(false);
+			expect(await recovery.retry(failed)).toBe(false);
+			expect(resume).not.toHaveBeenCalled();
+			expect(host.agent.state.messages).toEqual([failed]);
+		},
+	);
+
 	describe("usage-limit attribution to the issuing provider", () => {
 		function quotaHost(current: Model) {
 			const host = createHost(current, { fallbackChains: CHAIN });
@@ -445,6 +492,18 @@ describe("TurnRecovery replay-unsafe output classification", () => {
 				expect(delays[0] ?? Infinity).toBeLessThan(60_000);
 			},
 		);
+
+		it("does not apply a media model's quota or reset delay to chat on the same provider", async () => {
+			const { recovery, delays, redeem, cooldown } = quotaHost(model);
+			const mark = spyOn(authStorage.limits, "markReached").mockResolvedValue({ switched: false });
+			const failed = msg([], { model: "image-model", errorModelScoped: true, errorMessage: QUOTA });
+			expect(await recovery.recordUsageLimitOutcome(failed)).toBe(false);
+			expect(mark).not.toHaveBeenCalled();
+			expect(await recovery.handleRetryableError(failed)).toBe(true);
+			expect(redeem).not.toHaveBeenCalled();
+			expect(cooldown).not.toHaveBeenCalled();
+			expect(delays[0] ?? Infinity).toBeLessThan(60_000);
+		});
 
 		it("still attributes a same-provider quota error to the current provider", async () => {
 			const mark = spyOn(authStorage.limits, "markReached").mockResolvedValue({ switched: true });

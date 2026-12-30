@@ -48,6 +48,8 @@ export interface AdvisorAgent {
 	 * Defaults to the message count taken before the prompt.
 	 */
 	reviewStart?(): number;
+	/** Whether replaying this review is safe. Without dispatch information, assume tool results imply side effects. */
+	canReplayReview?(): boolean;
 	readonly state: { messages: AgentMessage[]; error?: string };
 }
 
@@ -87,8 +89,9 @@ export interface AdvisorRuntimeHost {
 	 * Called with the error of every failed advisor turn, before the retry sleep
 	 * or the dropped-after-3 path. Lets the host apply credential-level remedies
 	 * and configured model fallback that the advisor loop cannot perform itself.
-	 * Return `true` after switching models so the same clean batch is retried
-	 * immediately with a fresh failure budget. `failedMessages` contains the
+	 * Return `true` to retry the clean batch after recovery, `"exhausted"` to
+	 * stop without granting another runtime retry budget, or false/undefined
+	 * to leave recovery to the runtime. `failedMessages` contains the
 	 * failed prompt's appended turns before rollback. Errors thrown here are
 	 * logged and swallowed.
 	 */
@@ -96,7 +99,7 @@ export interface AdvisorRuntimeHost {
 		error: unknown,
 		failedMessages: readonly AgentMessage[],
 		signal: AbortSignal,
-	): Promise<boolean | undefined> | boolean | undefined;
+	): Promise<boolean | "exhausted" | undefined> | boolean | "exhausted" | undefined;
 	/** Called after a successful advisor turn so the host can finish fallback lifecycle reporting. */
 	onTurnSuccess?(): Promise<void> | void;
 	/** Called when a failed batch is permanently dropped so replay-only state can be discarded. */
@@ -1547,19 +1550,40 @@ export class AdvisorRuntime {
 						}
 					}
 				} catch (err) {
+					// reset()/dispose() aborts the in-flight prompt; drop the stale batch.
+					if (this.#epoch !== epoch) continue;
+					const failedStart = reviewStart();
+					const failedMessages = this.agent.state.messages.slice(failedStart);
+					// Rollback cannot undo tool effects. Every recovery path below restarts
+					// the entire review, including a held or quota-parked batch.
+					const terminalFailure = this.#terminalAssistantFailure(failedStart);
+					const rawErrorId = AIError.classify(err);
+					const canReplay =
+						rawErrorId !== AIError.MEDIA_JOB_UNSETTLED &&
+						terminalFailure?.errorId !== AIError.MEDIA_JOB_UNSETTLED &&
+						(this.agent.canReplayReview?.() ?? !failedMessages.some(message => message.role === "toolResult"));
+					if (!canReplay) {
+						this.#rollbackFailedTurn(failedStart);
+						this.#consecutiveFailures = 0;
+						this.#consecutiveQuarantines = 0;
+						this.#refusalModelsTried.clear();
+						if (!this.#sessionTransitionPaused && !this.#superseded) this.#notifyFailureOnce(err);
+						this.#superseded = false;
+						this.#notifyTurnAbandoned();
+						this.#backlog = Math.max(0, this.#backlog - finalTurns);
+						this.#notifyWaiters();
+						continue;
+					}
 					if (this.#sessionTransitionPaused) {
-						this.#rollbackFailedTurn(reviewStart());
+						this.#rollbackFailedTurn(failedStart);
 						this.#pending.unshift(...popped);
 						continue;
 					}
 					if (this.#superseded) {
-						this.#rollbackFailedTurn(reviewStart());
+						this.#rollbackFailedTurn(failedStart);
 						this.#holdSuperseded(batchText, rawMessages, finalTurns, wip);
 						continue;
 					}
-					// reset()/dispose() aborts the in-flight prompt; treat it as a
-					// reset, not a transient failure — drop the stale batch.
-					if (this.#epoch !== epoch) continue;
 					// Release any parked primary-agent waiters IMMEDIATELY — before
 					// the async onTurnError hook or any retry sleep — and refuse new
 					// parks until a turn succeeds. A failing advisor must never hold
@@ -1568,10 +1592,6 @@ export class AdvisorRuntime {
 					// the fallback switch below.
 					this.#failing = true;
 					this.#releaseFailureWaiters();
-					const failedStart = reviewStart();
-					const failedMessages = this.agent.state.messages.slice(failedStart);
-					const terminalFailure = this.#terminalAssistantFailure(failedStart);
-					const rawErrorId = AIError.classify(err);
 					const terminalFailureId =
 						terminalFailure === undefined ? undefined : AIError.classifyMessage(terminalFailure);
 					const classifierRefusal =
@@ -1668,13 +1688,12 @@ export class AdvisorRuntime {
 						this.#notifyWaiters();
 						continue;
 					}
-					let recovered = false;
+					let recovery: boolean | "exhausted" | undefined;
 					try {
-						recovered =
-							(await raceWithSignal(
-								Promise.resolve(this.host.onTurnError?.(err, failedMessages, iterationAbort.signal)),
-								iterationAbort.signal,
-							)) === true;
+						recovery = await raceWithSignal(
+							Promise.resolve(this.host.onTurnError?.(err, failedMessages, iterationAbort.signal)),
+							iterationAbort.signal,
+						);
 					} catch (hookErr) {
 						logger.debug("advisor onTurnError hook failed", { err: String(hookErr) });
 					}
@@ -1706,7 +1725,7 @@ export class AdvisorRuntime {
 					}
 					// Epoch guard after the async error hook.
 					if (this.#epoch !== epoch) continue;
-					if (recovered) {
+					if (recovery === true) {
 						this.#consecutiveFailures = 0;
 						this.#failureNotified = false;
 						this.#pending.unshift({
@@ -1749,8 +1768,8 @@ export class AdvisorRuntime {
 						}
 						break;
 					}
-					if (!terminalFailureRetriable) {
-						logger.warn("advisor terminal failure is non-retriable; dropping bounded batch");
+					if (recovery === "exhausted" || !terminalFailureRetriable) {
+						logger.warn("advisor cannot retry; dropping bounded batch", { recovery });
 						this.#notifyFailureOnce(err);
 						this.#notifyTurnAbandoned();
 						this.#consecutiveFailures = 0;

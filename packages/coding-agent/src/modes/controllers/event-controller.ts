@@ -18,6 +18,8 @@ import { completedCompactionMethod, getCompactionPresentation } from "../../sess
 import { journalCompletion } from "../../session/model-usage-journal";
 import type { RequestTrace } from "../../session/request-trace";
 import { describeFallbackApplied } from "../../session/retry-fallback-reason";
+import { retryProjections, type RetryProgress } from "../../session/retry-state";
+import { actionKey } from "../../ui/keys/hints";
 import type { WakeSources } from "../../session/agent-session-events";
 import {
 	type CustomMessage,
@@ -572,6 +574,9 @@ export class EventController {
 	/** The reply view a sent request holds until its assistant `message_start` adopts it (see #presentPendingReply). */
 	#pendingReply: AssistantView | undefined;
 	#unwatchRequests: (() => void) | undefined;
+	#unwatchRetry?: () => void;
+	#retryOwner?: AssistantView;
+	#presentedRetry?: string;
 	// Deltas already fed to speech at arrival by the coalescer. `#handleMessageUpdate`
 	// also vocalizes so the direct `handleEvent` path (tests, session focus replay)
 	// keeps working — the WeakSet makes the coalesced path speak each delta exactly
@@ -726,6 +731,8 @@ export class EventController {
 	dispose(): void {
 		this.#unwatchRequests?.();
 		this.#unwatchRequests = undefined;
+		this.#unwatchRetry?.();
+		this.#unwatchRetry = undefined;
 		this.#detachToolApprovalPreviewWaiter?.();
 		this.#detachToolApprovalPreviewWaiter = undefined;
 		this.#clearApprovalPreviewGates();
@@ -1596,6 +1603,18 @@ export class EventController {
 	 */
 	watchRequests(session: AgentViewSession): void {
 		this.#unwatchRequests?.();
+		this.#unwatchRetry?.();
+		this.#retryOwner = undefined;
+		this.#presentedRetry = undefined;
+		this.#unwatchRetry = session.subscribeRetryProgress?.(state => {
+			if (this.ctx.viewSession !== session) return;
+			if (state) this.#showRetryProgress(state);
+			else {
+				if (session.retrySummary?.outcome === "switched") this.#presentRetryOutcome();
+				this.ctx.clearWorking("retry");
+			}
+		});
+		if (session.retryProgress) this.#showRetryProgress(session.retryProgress);
 		this.#unwatchRequests = session.requests.subscribe(trace => {
 			void this.runSerialized(async () => {
 				// Queued work can outlive a focus change: only the viewed session's requests mount.
@@ -1958,6 +1977,7 @@ export class EventController {
 	#clearRetrySupersededAssistantComponents(): void {
 		this.#retrySupersededAssistantComponents.clear();
 		this.#retrySupersededAssistantQueue = [];
+		this.#retryOwner = undefined;
 	}
 
 	async #handleAgentStart(_event: Extract<AgentSessionEvent, { type: "agent_start" }>): Promise<void> {
@@ -2008,7 +2028,7 @@ export class EventController {
 		this.#pinnedError = undefined;
 		this.#restorePinnedErrorInline = true;
 		this.ctx.clearPinnedError();
-		this.ctx.clearWorking("retry");
+		if (!this.ctx.viewSession.retryProgress) this.ctx.clearWorking("retry");
 		this.composerPrediction.cancel();
 		this.ctx.statusLine.markActivityStart();
 		if (this.ctx.viewSession !== this.ctx.session) {
@@ -3723,9 +3743,71 @@ export class EventController {
 		this.#ensureWorkingLoaderWhileStreaming();
 	}
 
+	#presentRetryOutcome(): boolean {
+		const session = this.ctx.viewSession;
+		const summary = session.retrySummary;
+		if (!summary) return false;
+		if (this.#presentedRetry === summary.id) return true;
+		const owner = this.#pinnedErrorComponent ?? this.#retryOwner ?? this.#lastAssistantComponent;
+		let details = session.settledRetryDetails;
+		let source = owner?.message.peek();
+		if (!details || !source) {
+			const errors = session.sessionManager
+				.getBranch()
+				.flatMap(e =>
+					e.type === "message" && e.message.role === "assistant" && e.message.retryVisit?.id === summary.id
+						? [e.message]
+						: [],
+				);
+			const last = errors.at(-1);
+			if (last) {
+				source ??= last;
+				details ??= retryProjections(errors).get(last)?.retryDetails;
+			}
+		}
+		if (!source || !details || details.summary.id !== summary.id) return false;
+		const display = { ...source, retryDetails: details };
+		if (owner && !this.ctx.shell.transcript.retired(owner.block)) {
+			owner.errorPinned.set(false);
+			owner.message.set(display);
+		} else this.ctx.presentAssistant({ ...display, content: [] });
+		this.#presentedRetry = summary.id;
+		this.#retryOwner = undefined;
+		this.#pinnedErrorComponent = undefined;
+		this.#pinnedError = undefined;
+		this.ctx.clearPinnedError();
+		return true;
+	}
+
+	#showRetryProgress(progress: RetryProgress): void {
+		const startedAt = Date.now();
+		this.ctx.showWorking("retry", {
+			label: "",
+			startedAt,
+			retrySession: this.ctx.viewSession,
+			expanded: () => this.ctx.toolOutputExpanded,
+			variant: {
+				kind: "retry",
+				attempt: progress.completed + 1,
+				max: 0,
+				progress,
+				delayMs: Math.max(0, (progress.deadline ?? startedAt) - startedAt),
+				retryKey: actionKey("app.retry", this.ctx.keybindings),
+			},
+			interruptKey: this.ctx.viewSession === this.ctx.session ? this.ctx.viewInterruptKey() : undefined,
+		});
+	}
+
 	async #handleAutoRetryStart(event: Extract<AgentSessionEvent, { type: "auto_retry_start" }>): Promise<void> {
 		this.#retryPending = true;
-		this.#trackRetrySupersededAssistantComponent(this.#lastAssistantComponent);
+		if (this.ctx.viewSession.retryProgress) {
+			const owner = this.#lastAssistantComponent;
+			const last = owner?.message.peek();
+			if (owner && last && !last.retryDetails) {
+				this.#retryOwner = owner;
+				owner.message.set({ ...last, errorMessage: undefined, retryRecovery: undefined, stopReason: "stop" });
+			}
+		} else this.#trackRetrySupersededAssistantComponent(this.#lastAssistantComponent);
 		// A retry supersedes the just-failed turn: its assistant + tool calls are
 		// pruned from context and re-streamed. Remove the cards that a synthetic
 		// aborted/error completion settled in place at message_end so the retry's
@@ -3746,6 +3828,10 @@ export class EventController {
 		this.#pinnedError = undefined;
 		this.#restorePinnedErrorInline = true;
 		this.ctx.clearPinnedError();
+		if (this.ctx.viewSession.retryProgress) {
+			this.#showRetryProgress(this.ctx.viewSession.retryProgress);
+			return;
+		}
 		const usageLimit =
 			event.errorId !== undefined
 				? AIError.is(event.errorId, AIError.Flag.UsageLimit)
@@ -3782,6 +3868,11 @@ export class EventController {
 	async #handleAutoRetryEnd(event: Extract<AgentSessionEvent, { type: "auto_retry_end" }>): Promise<void> {
 		this.#retryPending = false;
 		this.ctx.clearWorking("retry");
+		if (this.#presentRetryOutcome()) {
+			this.#clearRetrySupersededAssistantComponents();
+			this.#ensureWorkingLoaderWhileStreaming();
+			return;
+		}
 		const pinned = this.#pinnedError;
 		// The error as the turn ended it, or as the session rewrote it giving up: a spent retry
 		// budget reports the former as finalError, an empty-output cap the latter.
@@ -3864,9 +3955,10 @@ export class EventController {
 	async #handleRetryFallbackApplied(
 		event: Extract<AgentSessionEvent, { type: "retry_fallback_applied" }>,
 	): Promise<void> {
+		const summary = this.ctx.viewSession.retrySummary;
+		if (summary?.outcome === "fallback" && summary.to === event.to && this.#presentRetryOutcome()) return;
 		this.ctx.showWarning(describeFallbackApplied(event));
 	}
-
 	async #handleTtsrTriggered(event: Extract<AgentSessionEvent, { type: "ttsr_triggered" }>): Promise<void> {
 		// Consecutive notifications (e.g. per-tool matches from one assistant
 		// message) merge into the previous block instead of stacking — only while

@@ -96,6 +96,7 @@ import { CacheMissMarker, ServedModelMarker } from "./markers";
 import { RequestLine, RequestNote, requestDiagnostics, requestFacts, requestNote } from "./request-line";
 import type { RequestTrace } from "../../../session/request-trace";
 import { cardExpansion } from "../expansion";
+import { RetryDetailsCard } from "./retry-details";
 import { turnHoldEntries } from "./turn-actions";
 import type { FleetView } from "../../fleet/types";
 
@@ -739,6 +740,7 @@ export function AssistantMessageBlock(props: { model: AssistantMessageModel }): 
 
 	const answered = (): boolean => reply()?.answer.content.some(hasVisibleText) ?? false;
 	const requestFold = cardExpansion(model.requestExpanded ?? false);
+	const retryVisit = computed(() => reply()?.raw.retryDetails?.summary.id);
 	const showsContent = (): boolean =>
 		reply()?.answer.content.some(
 			block =>
@@ -795,6 +797,12 @@ export function AssistantMessageBlock(props: { model: AssistantMessageModel }): 
 				} else if (act === "copy-error") {
 					const part = parts().get("error");
 					if (part?.kind === "error" && part.error.kind === "failed") model.onAction?.(act, part.error.text);
+					else {
+						const message = reply()?.raw;
+						if (message?.retryDetails?.summary.outcome === "failed" && message.errorMessage) {
+							model.onAction?.(act, providerDisplayText(message.errorMessage, model.obfuscator?.()));
+						}
+					}
 				} else if (act === "copy-request") {
 					const trace = read(model.request);
 					if (trace) model.onAction?.(act, requestDiagnostics(trace));
@@ -839,6 +847,20 @@ export function AssistantMessageBlock(props: { model: AssistantMessageModel }): 
 					/>
 				)}
 			</For>
+			{() => {
+				if (!retryVisit()) return undefined;
+				const details = () => reply()!.raw.retryDetails!;
+				return untrack(() => (
+					<col role="omp.assistant.retry">
+						<RetryDetailsCard
+							details={details}
+							expanded={model.errorExpanded ?? false}
+							obfuscator={model.obfuscator}
+						/>
+						{() => details().summary.outcome === "failed" && actions() && <ErrorActions />}
+					</col>
+				));
+			}}
 			<RequestLine
 				trace={() => read(model.request)}
 				content={showsContent}
@@ -1267,12 +1289,6 @@ function FailedTurn(props: { error: () => ErrorPart | undefined }): JSXNode {
 		const e = props.error();
 		return e?.kind === "failed" ? e : undefined;
 	};
-	const button = (act: string, label: string, keys: readonly string[], title: string): JSXNode => (
-		<row key={act} gap="xs" role="omp.error.action" actions={{ click: act }} title={title}>
-			<text text={label} />
-			{keys.length > 0 && <kbd keys={keys} />}
-		</row>
-	);
 	return (
 		<card
 			propKey="error"
@@ -1297,15 +1313,23 @@ function FailedTurn(props: { error: () => ErrorPart | undefined }): JSXNode {
 				wrap="word"
 				lines={() => failed()?.lines}
 			/>
-			{() =>
-				failed()?.actions && (
-					<row key="actions" gap="sm" role="omp.error.actions">
-						{button("retry", "Retry", ["F5"], "Retry the failed turn")}
-						{button("copy-error", "Copy error", [], "Copy the error message")}
-						{button("switch-model", "Switch model", ["⌥P"], "Pick another model for this session")}
-					</row>
-				)
-			}
+			{() => failed()?.actions && <ErrorActions />}
 		</card>
+	);
+}
+
+function ErrorActions(): JSXNode {
+	const button = (act: string, label: string, keys: readonly string[], title: string): JSXNode => (
+		<row key={act} gap="xs" role="omp.error.action" actions={{ click: act }} title={title}>
+			<text text={label} />
+			{keys.length > 0 && <kbd keys={keys} />}
+		</row>
+	);
+	return (
+		<row key="actions" gap="sm" role="omp.error.actions">
+			{button("retry", "Retry", ["F5"], "Retry the failed turn")}
+			{button("copy-error", "Copy error", [], "Copy the error message")}
+			{button("switch-model", "Switch model", ["⌥P"], "Pick another model for this session")}
+		</row>
 	);
 }

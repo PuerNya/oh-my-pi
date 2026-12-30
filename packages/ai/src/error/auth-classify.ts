@@ -7,6 +7,7 @@ import {
 	isAccountPolicyError,
 	isClinePassSurfaceGateMessage,
 	isClientAccessDisabledMessage,
+	isGeminiPermissionPending,
 	isOAuthExpiry,
 	isOpenCodeFreeTierGateMessage,
 	isUsageLimit,
@@ -107,6 +108,7 @@ export function isAuthRetryableError(error: unknown): boolean {
 	// The provider switched off omp's own client: every account and every fresh
 	// token fails identically, so refresh and rotation only burn requests.
 	if (isClientAccessDisabledMessage(message)) return false;
+	if (isGeminiPermissionPending(status, message)) return false;
 	if (isUsageLimit(error)) return true;
 	if (isAccountPolicyError(error)) return true;
 	if (isInvalidatedOAuthTokenError(error)) return true;

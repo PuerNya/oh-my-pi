@@ -8,7 +8,7 @@
  */
 import { MessagePort, parentPort } from "node:worker_threads";
 import { Agent } from "@oh-my-pi/pi-agent-core";
-import type { Api, AssistantMessage, Context, Model, SimpleStreamOptions, TextContent } from "@oh-my-pi/pi-ai";
+import type { Api, AssistantMessage, Context, Model, TextContent } from "@oh-my-pi/pi-ai";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { AssistantMessageEventStream } from "@oh-my-pi/pi-ai/utils/event-stream";
 import type { TodoPhase } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
@@ -82,8 +82,10 @@ function zeroUsage(): AssistantMessage["usage"] {
 	};
 }
 
-/** `[hold]` streams "Hel", waits for the gate, then emits two deltas together; others answer "ok". */
-function heldStream(model: Model<Api>, context: Context, _options?: SimpleStreamOptions): AssistantMessageEventStream {
+let retried = false;
+
+/** `[retry]` fails once before replying; `[hold]` waits for the gate after its first delta. */
+function heldStream(model: Model<Api>, context: Context): AssistantMessageEventStream {
 	const stream = new AssistantMessageEventStream();
 	const lastUser = context.messages.findLast(message => message.role === "user");
 	const hold = textOf(lastUser?.content).includes("[hold]");
@@ -100,6 +102,15 @@ function heldStream(model: Model<Api>, context: Context, _options?: SimpleStream
 			timestamp: Date.now(),
 		};
 		stream.push({ type: "start", partial });
+		if (!retried && textOf(lastUser?.content).includes("[retry]")) {
+			retried = true;
+			stream.push({
+				type: "error",
+				reason: "error",
+				error: { ...partial, stopReason: "error", errorMessage: "503 Service Unavailable retry-after-ms=20000" },
+			});
+			return;
+		}
 		partial.content.push(text);
 		stream.push({ type: "text_start", contentIndex: 0, partial });
 		if (hold) {
@@ -149,7 +160,11 @@ const probe: FocusProbe = {
 			getApiKey: () => "test-key",
 			initialState: { model, systemPrompt: ["Focus fixture"], tools: [] },
 			convertToLlm,
-			streamFn: heldStream,
+			streamFn: (target, context) => {
+				const session = local(id);
+				session.markRetryDispatched(session.retryProgress?.target);
+				return heldStream(target, context);
+			},
 		});
 		const sessionManager = SessionManager.inMemory();
 		const session = new AgentSession({

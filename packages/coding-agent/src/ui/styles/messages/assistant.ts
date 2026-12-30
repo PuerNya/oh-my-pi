@@ -270,6 +270,41 @@ function imageRows(cx: PaintContext, image: UiNode): readonly string[] {
 	return paintImage(image, inner, label).rows.map(row => ` ${row}`);
 }
 
+function paintRetryDetails(node: UiNode, cx: PaintContext): Block {
+	const rows: string[] = [];
+	const hits: Hit[] = [];
+	const render = (child: UiNode, indent: number): void => {
+		const props = propsOf<{ head: TspSpan[]; collapsed: boolean; role: string }>(child);
+		const pad = " ".repeat(indent);
+		const width = Math.max(1, cx.width - indent);
+		if (child.kind === "section") {
+			const head = styledText(cx.theme, props.head ?? []);
+			const lines = paddedText(`${props.collapsed ? "▸" : "▾"} ${head}`, width);
+			hits.push({ row: rows.length, col: indent, width, height: lines.length, node: child, act: "toggle" });
+			for (const line of lines) rows.push(pad + line);
+			if (props.collapsed) return;
+			indent += 2;
+		} else if (child.kind === "text" || props.role === "omp.retry.page") {
+			const frame = cx.paint(child, width);
+			if (props.role === "omp.retry.page") {
+				hits.push({
+					row: rows.length,
+					col: indent,
+					width,
+					height: frame.rows.length,
+					node: child,
+					act: child.key() ?? undefined,
+				});
+			}
+			for (const line of frame.rows) rows.push(pad + line);
+			return;
+		}
+		for (const nested of child.children()) render(nested, indent);
+	};
+	render(node, 0);
+	return { rows, hits };
+}
+
 function paintAssistant(node: UiNode, cx: PaintContext): Block {
 	const theme = cx.theme;
 	const rows: string[] = [];
@@ -364,6 +399,15 @@ function paintAssistant(node: UiNode, cx: PaintContext): Block {
 			const line = (row: RequestRow): string => row.map(span => theme.fg(span.s ?? "muted", span.t)).join("");
 			rows.push(...paddedText(`${theme.fg("accent", spinnerFrame(cx, "orbit"))} ${line(term.head)}`, cx.width));
 			for (const row of term.details ?? []) rows.push(...paddedText(line(row), cx.width));
+		} else if (role === "omp.assistant.retry") {
+			pulse();
+			if (rows.length > 0) rows.push("");
+			for (const part of child.children()) {
+				if (part.kind !== "section") continue;
+				const frame = cx.paint(part, cx.width);
+				for (const hit of frame.hits ?? []) hits.push({ ...hit, row: rows.length + hit.row });
+				rows.push(...frame.rows);
+			}
 		} else if (role === "omp.assistant.recovered") {
 			pulse();
 			rows.push("", ...paddedText(theme.fg("dim", termOf<{ note: string }>(child).note ?? ""), cx.width));
@@ -395,5 +439,6 @@ function paintAssistant(node: UiNode, cx: PaintContext): Block {
 	return { rows, ...(stable > 0 ? { stable } : {}), ...(hits.length > 0 ? { hits } : {}) };
 }
 
+defineRolePainter("section", "omp.retry.details", paintRetryDetails);
 defineRolePainter("col", "omp.assistant", paintAssistant);
 defineRolePainter("col", "omp.assistant.rewound", paintAssistant);

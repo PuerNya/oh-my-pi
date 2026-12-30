@@ -8,7 +8,7 @@ import { FLASH, MINI, SONNET, sel, turn, useRetryFallbackHarness } from "./helpe
 const h = useRetryFallbackHarness();
 afterEach(() => vi.restoreAllMocks());
 
-/** Resolves on the first advisor failure notice (the dropped-after-3-strikes signal). */
+/** Resolves on the first advisor failure notice. */
 function advisorGaveUp(session: { subscribe(listener: (event: AgentSessionEvent) => void): void }) {
 	const { promise, resolve } = Promise.withResolvers<AgentSessionEvent>();
 	session.subscribe(event => {
@@ -53,11 +53,32 @@ it("drops a failing advisor batch whose fallback chains point back at each other
 	await turn(session, "trigger the cyclic advisor chain");
 	await withTimeout(gaveUp, 15_000, "advisor never gave up on the cyclic fallback chains");
 
-	// The batch is tried once on the primary, then spends the fallback's
-	// normal budget: one provider wait and three strikes before it drops.
-	// The primary is never re-entered.
-	expect(requests).toEqual([SONNET, MINI, MINI, MINI, MINI]);
+	// One provider wait on the fallback, without revisiting the primary.
+	expect(requests).toEqual([SONNET, MINI, MINI]);
 }, 20_000);
+
+it("does not restart the advisor retry budget when the backup is cooling down", async () => {
+	const requests: string[] = [];
+	const mock = createMockModel();
+	const { session } = h.fallback({
+		chains: { advisor: [MINI] },
+		roles: { advisor: SONNET },
+		settings: { "retry.retriesBeforeFallback": 1, "retry.maxRetries": 1 },
+		session: {
+			advisorStreamFn: (model, context, options) => {
+				requests.push(sel(model));
+				mock.push({ throw: "503 Service Unavailable" });
+				return mock.stream(model, context, options);
+			},
+		},
+	});
+	h.registry.suppressSelector(MINI, Date.now() + 60_000);
+	session.setAdvisorEnabled(true);
+	const gaveUp = advisorGaveUp(session);
+	await turn(session);
+	await withTimeout(gaveUp, 5_000, "advisor did not stop when its retries ran out");
+	expect(requests).toEqual([SONNET, SONNET]);
+});
 
 /**
  * Contract: a fallback hop that recovers by credential rotation keeps the

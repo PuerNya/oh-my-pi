@@ -723,8 +723,10 @@ export interface StreamOptions {
 	estimatedPromptTokens?: number;
 	signal?: AbortSignal;
 	/**
-	 * HTTP attempt budget for Chat Completions, Responses SSE and Anthropic Messages.
-	 * Set to one when the caller owns transient retries and model fallback.
+	 * HTTP attempt budget, including the first request. One delegates transient
+	 * failures and empty completions to the caller instead of replaying the
+	 * generation in the transport or provider. Protocol repairs and credential
+	 * changes are separate from retries of the same request.
 	 */
 	maxHttpAttempts?: number;
 	apiKey?: string;
@@ -1823,6 +1825,50 @@ export interface ResponsesToolControls {
 	redefined?: Tool[];
 }
 
+export type RetryWaitSource = "backoff" | "provider" | "concurrency" | "capacity" | "credentials" | "quota" | "round";
+
+/** One uninterrupted visit to a route, distinct from its automatic retry budget. */
+export interface RetrySummary {
+	id: string;
+	model: string;
+	completed: number;
+	outcome: "recovered" | "failed" | "cancelled" | "fallback" | "switched";
+	to?: string;
+	groups: number;
+}
+
+/** Persisted only on failed messages. At most one message carries the outcome of a visit. */
+export interface RetryVisit {
+	id: string;
+	ordinal: number;
+	/** Original diagnostic inside a terminal message decorated by recovery. */
+	errorStart?: number;
+	errorEnd?: number;
+	source?: RetryWaitSource;
+	waitMs?: number;
+	summary?: RetrySummary;
+}
+
+export interface RetryErrorEntry {
+	ordinal: number;
+	timestamp: number;
+	error: string;
+	waitMs?: number;
+	source?: RetryWaitSource;
+}
+
+export interface RetryErrorGroup {
+	key: string;
+	kind: "concurrency" | "quota" | "capacity" | "rate" | "timeout" | "connection" | "http" | "other";
+	status?: number;
+	entries: readonly RetryErrorEntry[];
+}
+
+export interface RetryDetails {
+	summary: RetrySummary;
+	groups: readonly RetryErrorGroup[];
+}
+
 /** How an automatic retry recovered or ultimately settled a failed attempt. */
 export type AssistantRetryRecoveryKind = "credential" | "model" | "wait" | "plain";
 
@@ -1929,6 +1975,10 @@ export interface AssistantMessage {
 	credentialId?: number;
 	contextSnapshot?: ContextSnapshot;
 	retryRecovery?: AssistantRetryRecovery;
+	/** Retry presentation metadata, never a model input or an instruction to replay. */
+	retryVisit?: RetryVisit;
+	/** UI-only projection, attached to a display copy and never persisted. */
+	retryDetails?: RetryDetails;
 	responseId?: string; // Provider-specific response/message identifier when the upstream API exposes one
 	/** Provider request id (Anthropic's `request-id` response header); provider support asks for it when a request is refused or fails. */
 	requestId?: string;

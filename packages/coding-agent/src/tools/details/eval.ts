@@ -6,6 +6,9 @@ import { type ConfiguredThinkingLevel } from "../../utils/render-utils";
 /** Runtime backend that an eval cell dispatches to. */
 export type EvalLanguage = "python" | "js";
 
+/** Internal bridge signal, not a display event. */
+export const EVAL_MEDIA_DISPATCH_OP = "media-dispatch";
+
 /** Status event emitted by eval prelude helpers for TUI rendering. */
 export interface EvalStatusEvent {
 	op: string;
@@ -57,6 +60,8 @@ export interface EvalCellResult {
 	status: "pending" | "running" | "complete" | "error";
 	durationMs?: number;
 	exitCode?: number;
+	/** True once a media write starts; false for read-only calls. Older recordings have only status events. */
+	mediaDispatched?: boolean;
 	statusEvents?: EvalStatusEvent[];
 	/** Evictable events dropped from the front of `statusEvents` (see {@link recordStatusEvent}). */
 	statusEventsElided?: number;
@@ -148,8 +153,8 @@ export function upsertStatusEvent(events: EvalStatusEvent[], event: EvalStatusEv
  * {@link upsertStatusEvent} into a bounded log. Past {@link MAX_STATUS_EVENTS},
  * the oldest discrete event or MCP progress snapshot is dropped and counted.
  * Agent/judgment-batch snapshots stay, since agent cards read them, and so does
- * the newest committed `todo` result, which the session todo panel refreshes
- * from. Renderers already show only the newest
+ * the newest committed `todo` result for the session panel and the last media
+ * result for readers without the dispatch marker. Renderers already show only the newest
  * events behind an "… N earlier" row.
  */
 export function recordStatusEvent(log: StatusEventLog, event: EvalStatusEvent): void {
@@ -157,8 +162,9 @@ export function recordStatusEvent(log: StatusEventLog, event: EvalStatusEvent): 
 	upsertStatusEvent(events, event);
 	if (events.length <= MAX_STATUS_EVENTS) return;
 	const keep = events.findLastIndex(e => e.op === "todo" && e.committed === true);
+	const media = events.findLastIndex(e => e.op === "media");
 	const oldest = events.findIndex(
-		(e, i) => i !== keep && (e.op === "mcp_progress" || statusEventKey(e) === undefined),
+		(e, i) => i !== keep && i !== media && (e.op === "mcp_progress" || statusEventKey(e) === undefined),
 	);
 	if (oldest < 0) return;
 	events.splice(oldest, 1);

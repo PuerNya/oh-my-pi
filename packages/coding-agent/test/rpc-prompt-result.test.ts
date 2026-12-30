@@ -201,6 +201,29 @@ function expectWireResult(frames: WireFrame[], id: string, status: RpcPromptStat
 	expect(results[0]).toMatchObject({ status, agentInvoked: true });
 }
 
+test("active /retry controls the original RPC prompt without acquiring its own turn", async () => {
+	await withRawRpc(async rpc => {
+		await rpc.send({ type: "set_auto_retry", enabled: true, id: "enable" });
+		await rpc.response("enable");
+		await rpc.send({ type: "prompt", id: "original", message: "recover once" });
+		await rpc.until("retry wait", () => rpc.seen.some(frame => frame.type === "auto_retry_start"));
+		await rpc.send({ type: "prompt", id: "control", message: "/retry" });
+		await rpc.response("control");
+		await rpc.finish("original");
+		expectWireResult(rpc.seen, "original", "completed");
+		expect(rpc.seen.filter(frame => frame.id === "control")).toEqual([
+			expect.objectContaining({ type: "response", data: { agentInvoked: false } }),
+		]);
+		expect(rpc.seen.filter(frame => frame.type === "agent_start")).toHaveLength(2);
+		const users = rpc.seen.filter(
+			frame => frame.type === "message_end" && isRecord(frame.message) && frame.message.role === "user",
+		);
+		expect(users).toHaveLength(1);
+		expect(rpc.seen.find(frame => frame.type === "auto_retry_start")).not.toHaveProperty("progress");
+		expect(rpc.seen.find(frame => frame.type === "auto_retry_end")).not.toHaveProperty("summary");
+	});
+});
+
 describe("RPC prompt_result for a dropped prompt", () => {
 	test.each([
 		{

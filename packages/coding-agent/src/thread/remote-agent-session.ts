@@ -103,6 +103,7 @@ import type { CustomMessage } from "../session/messages";
 import { resolveRoleModelCycle, serviceTierForModel } from "../session/model-controls";
 import { computeOwnerWake, hasOwnerWake } from "../session/owner-wake";
 import type { ServingModel } from "../session/retry-fallback-chains";
+import type { RetryDetails, RetryProgress } from "../session/retry-state";
 import {
 	buildSessionContext,
 	type SessionContext,
@@ -339,6 +340,7 @@ export class RemoteAgentSession implements AgentViewSession {
 	readonly #listeners = new Set<AgentSessionEventListener>();
 	readonly #runStateListeners = new Set<(state: SessionRunState) => void>();
 	readonly #speculationStateListeners = new Set<() => void>();
+	readonly #retryListeners = new Set<(progress: RetryProgress | undefined) => void>();
 	#closed: string | undefined;
 
 	constructor(init: RemoteAgentSessionInit) {
@@ -560,6 +562,26 @@ export class RemoteAgentSession implements AgentViewSession {
 		return this.#view.isRetryRequestInFlight;
 	}
 
+	get retrySummary() {
+		return this.#state.retrySummary;
+	}
+	get retryProgress(): RetryProgress | undefined {
+		return this.#state.retryProgress;
+	}
+
+	subscribeRetryProgress(listener: (progress: RetryProgress | undefined) => void): () => void {
+		this.#retryListeners.add(listener);
+		return () => {
+			this.#retryListeners.delete(listener);
+		};
+	}
+
+	async getRetryDetails(id: string): Promise<RetryDetails | undefined> {
+		if (this.retryProgress?.id !== id) return undefined;
+		const details = await this.#command("getRetryDetails", id);
+		return this.retryProgress?.id === id ? details : undefined;
+	}
+
 	get retryAttempt(): number {
 		return this.#view.retryAttempt;
 	}
@@ -709,8 +731,8 @@ export class RemoteAgentSession implements AgentViewSession {
 		return this.#command("cycleRoleModels", roleOrder, direction);
 	}
 
-	applyRoleModel(entry: ResolvedRoleModel): Promise<void> {
-		return this.#command("applyRoleModel", toWireData(entry));
+	applyRoleModel(entry: ResolvedRoleModel, resumeRetry?: boolean): Promise<void> {
+		return this.#command("applyRoleModel", toWireData(entry), resumeRetry);
 	}
 
 	effectiveServiceTier(model: Model): ServiceTier | undefined {
@@ -877,12 +899,16 @@ export class RemoteAgentSession implements AgentViewSession {
 		return this.#command("resume");
 	}
 
-	retry(): Promise<boolean> {
-		return this.#command("retry");
+	retry(target = this.retryProgress?.target): Promise<boolean> {
+		const live = this.requests.live;
+		if (target !== undefined) return this.#command("retry", { recovery: target, live: live?.id });
+		if (live) return this.#command("retry", { request: live.id });
+		if (this.isStreaming || this.runStartedAt !== undefined) return Promise.resolve(false);
+		return this.#command("retry", { idleAfter: this.requests.last?.id });
 	}
 
 	abortRetry(): void {
-		this.#notify("abortRetry");
+		if (this.retryProgress) this.#notify("abortRetry", this.retryProgress.target, this.requests.live?.id);
 	}
 
 	abortCompaction(reason?: unknown): void {
@@ -1019,6 +1045,15 @@ export class RemoteAgentSession implements AgentViewSession {
 		if (this.#closed !== undefined) return;
 		this.#state = { ...this.#state, ...patch };
 		if (patch.pendingToolCalls) this.#pendingToolCalls = new Set(patch.pendingToolCalls);
+		if ("retryProgress" in patch) {
+			for (const listener of Array.from(this.#retryListeners)) {
+				try {
+					listener(this.retryProgress);
+				} catch (error) {
+					logger.warn("RemoteAgentSession retry listener threw", { key: this.instanceKey, error: String(error) });
+				}
+			}
+		}
 	}
 
 	#emitSpeculationChange(): void {
@@ -1120,7 +1155,8 @@ export class RemoteAgentSession implements AgentViewSession {
 	 */
 	applyRequest(state: RequestTraceState): void {
 		if (this.#closed !== undefined) return;
-		this.requests.mirror(state, () => this.#notify("restartRequest"));
+		const { id } = state;
+		this.requests.mirror(state, () => this.#notify("restartRequest", id));
 	}
 
 	/** The home thread's captured raw SSE stream as text; a live view reads {@link rawSseDebugBuffer} instead. */
@@ -1160,6 +1196,8 @@ export class RemoteAgentSession implements AgentViewSession {
 			streamMessage: null,
 		};
 		if (wasRunning) this.applyRunState("idle");
+		if (this.retryProgress) this.applyPatch({ retryProgress: undefined });
+		this.#retryListeners.clear();
 		this.#closed = reason;
 		this.requests.dispose();
 		this.rawSseDebugBuffer.close();

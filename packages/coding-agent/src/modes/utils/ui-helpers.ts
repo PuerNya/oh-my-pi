@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { type AgentMessage, isSyntheticToolResultMessage } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessage, ImageContent, ToolResultMessage, Usage } from "@oh-my-pi/pi-ai";
+import { retryProjections } from "../../session/retry-state";
 import { getStreamingPartialJson } from "@oh-my-pi/pi-ai/utils/block-symbols";
 import { providerActiveNotice } from "@oh-my-pi/pi-catalog/compat/auth";
 import { batch, jsx } from "@oh-my-pi/pi-tui";
@@ -706,6 +707,7 @@ export class UiHelpers {
 		}
 		const native = ctx.shell.native();
 		const messages = sessionContext.messages;
+		const projections = retryProjections(messages);
 		const count = resume?.end ?? messages.length;
 		const from = resume?.from ?? 0;
 		let results: Map<string, ToolResultMessage | undefined> | undefined;
@@ -740,7 +742,8 @@ export class UiHelpers {
 			// is skipped by all of them. Yielding at the top of the next iteration
 			// is reached no matter how the prior message exited.
 			if (i > from) yield;
-			const message = messages[i]!;
+			const original = messages[i]!;
+			const message = original.role === "assistant" ? (projections.get(original) ?? original) : original;
 			if (isLiveTranscriptMessage(message)) {
 				// Voice rows are interleaved display only: neither role starts or ends
 				// a coding turn, closes a tool group, or participates in usage.
@@ -759,7 +762,7 @@ export class UiHelpers {
 				const assistant = ctx.presentAssistant(timeline.beforeTools, {
 					linkTargets: assistantMessageLinkTargets(message, linkTargets),
 				});
-				ctx.transcriptBlocks.set(message, assistant.block);
+				ctx.transcriptBlocks.set(original, assistant.block);
 				const usage = message.usage;
 				const explained = sessionContext.cacheMissExplainedAt?.[i] ?? false;
 				assistant.cacheInvalidation.set(

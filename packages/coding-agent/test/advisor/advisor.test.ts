@@ -2697,6 +2697,22 @@ describe("advisor", () => {
 			expect(h.turnErrors).toHaveLength(1);
 		});
 
+		it("abandons an unsettled job before fallback even when no tool result reached the transcript", async () => {
+			let abandoned = 0;
+			const h = advisorHarness({
+				retryDelayMs: 0,
+				prompt: () => {
+					throw new AIError.MediaJobUnsettledError("timeout", 503, undefined, { code: "billing_outcome_unknown" });
+				},
+				host: { onTurnAbandoned: () => abandoned++ },
+			});
+			h.turn();
+			await settleUntil(() => h.failures.length > 0 && h.runtime.backlog === 0);
+			expect(h.inputs).toHaveLength(1);
+			expect(h.turnErrors).toEqual([]);
+			expect(abandoned).toBe(1);
+		});
+
 		it("rolls advisor state back after each failed prompt so retries don't replay duplicate turns", async () => {
 			const lengths: number[] = [];
 			let abandoned = 0;

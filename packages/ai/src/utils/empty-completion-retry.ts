@@ -66,6 +66,7 @@ function isMeaningfulCompletionEvent(event: AssistantMessageEvent): boolean {
 }
 
 export interface StreamRetryOptions {
+	maxHttpAttempts?: number;
 	signal?: AbortSignal;
 	onProviderRetry?: StreamOptions["onProviderRetry"];
 	providerRetryWait?: (delayMs: number, signal?: AbortSignal) => Promise<void>;
@@ -123,7 +124,8 @@ export function withReplaySafeStreamRetry<M extends Model<Api>, O extends Stream
 		let providerErrorRetries = 0;
 		while (true) {
 			const buffered: AssistantMessageEvent[] = [];
-			let committed = options?.acceptEmptyResponse === true;
+			// A caller-owned retry needs the original terminal event, not a buffered replacement.
+			let committed = options?.maxHttpAttempts === 1 || options?.acceptEmptyResponse === true;
 			let terminal: AssistantMessageEvent | undefined;
 			const flush = (): void => {
 				for (const event of buffered) outer.push(event);

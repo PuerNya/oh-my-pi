@@ -11,6 +11,7 @@ import type { Model } from "@oh-my-pi/pi-ai";
 import { buildModel } from "@oh-my-pi/pi-catalog/build";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
+import type { RetryProgress } from "@oh-my-pi/pi-coding-agent/session/retry-state";
 import { TurnRecovery, type TurnRecoveryHost } from "@oh-my-pi/pi-coding-agent/session/turn-recovery";
 import { runSubprocess } from "@oh-my-pi/pi-coding-agent/task/executor";
 import {
@@ -48,6 +49,73 @@ const servedTurn = assistantStop("answered after the swap");
 describe("subagent context window after a model swap", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
+	});
+
+	it("publishes only display facts on attach, phase change and recovery", async () => {
+		const snapshots: AgentProgress[] = [];
+		const { emit, subscribe } = sessionEvents();
+		const waiting: RetryProgress = {
+			id: "retry-1",
+			target: "private-control",
+			model: "sub-omp/k3-256k",
+			completed: 2,
+			groups: 1,
+			phase: "waiting",
+			deadline: Date.now() + 20000,
+			source: "provider",
+		};
+		let publish: ((state: RetryProgress | undefined) => void) | undefined;
+		const session = {
+			...childSessionDefaults(["yield"]),
+			model: model("sub-omp", "k3-256k", 256_000),
+			subscribe,
+			retryProgress: waiting,
+			retrySummary: { id: waiting.id, model: waiting.model, completed: 3, groups: 1, outcome: "recovered" as const },
+			subscribeRetryProgress(listener: (state: RetryProgress | undefined) => void) {
+				publish = listener;
+				return () => {
+					publish = undefined;
+				};
+			},
+			prompt: async () => {
+				emit({
+					type: "auto_retry_start",
+					attempt: 3,
+					maxAttempts: 8,
+					delayMs: 20000,
+					errorMessage: "private-diagnostic",
+				});
+				publish?.({ ...waiting, phase: "running", deadline: undefined, source: undefined });
+				publish?.(undefined);
+				emit({ type: "auto_retry_end", success: true, attempt: 3 });
+				emit(yieldEnd(undefined));
+				return true;
+			},
+		};
+		mockCreateAgentSession(session as unknown as AgentSession);
+		const settings = Settings.isolated({});
+		settings.setModelRole("default", waiting.model);
+		const result = await runSubprocess(
+			executorOptions("retry-projection", {
+				settings,
+				modelOverride: [waiting.model],
+				modelRegistry: {
+					refresh: async () => {},
+					getAvailable: () => [session.model],
+					getApiKey: async () => "test-key",
+				} as never,
+				onProgress: snapshot => {
+					snapshots.push(snapshot);
+				},
+			}),
+		);
+		expect(snapshots.find(s => s.retryState)?.retryState?.progress?.deadline).toBe(waiting.deadline);
+		expect(snapshots.some(s => s.retryState?.progress?.phase === "running")).toBe(true);
+		expect(JSON.stringify(snapshots)).not.toContain("private-");
+		expect(snapshots.at(-1)?.retryState).toBeUndefined();
+		expect(result.retrySummary?.completed).toBe(3);
+		expect(result.retryFailure).toBeUndefined();
+		expect(publish).toBeUndefined();
 	});
 
 	it("follows the serving model's window", async () => {

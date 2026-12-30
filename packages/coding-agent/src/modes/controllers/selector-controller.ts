@@ -1002,7 +1002,7 @@ export class SelectorController {
 	): Promise<void> {
 		const focusedAgentId = this.ctx.focusedAgentId;
 		// Without a slider level, the session's level carries over (clamped to the model).
-		await this.ctx.viewSession.setModelTemporary(model, thinkingLevel);
+		await this.ctx.viewSession.setModelTemporary(model, thinkingLevel, { resumeRetry: true });
 		this.ctx.statusLine.refresh();
 		this.ctx.updateEditorBorderColor();
 		if (focusedAgentId) {
@@ -1092,7 +1092,7 @@ export class SelectorController {
 						const errors = await Promise.all(
 							targets.map(async ({ id, session }) => {
 								try {
-									await session.setModelTemporary(model, thinkingLevel, options);
+									await session.setModelTemporary(model, thinkingLevel, { ...options, resumeRetry: true });
 								} catch (error) {
 									return `Agent ${id}: ${errorMessage(error)}`;
 								}
@@ -1113,7 +1113,7 @@ export class SelectorController {
 				? undefined
 				: entry =>
 						queuePick(`role:${entry.role}`, async isLatest => {
-							await this.ctx.viewSession.applyRoleModel(entry);
+							await this.ctx.viewSession.applyRoleModel(entry, true);
 							this.ctx.statusLine.refresh();
 							this.ctx.updateEditorBorderColor();
 							this.ctx.showModelCycleTrack(
@@ -1241,6 +1241,7 @@ export class SelectorController {
 						// Keep `:auto` on the session selector, never in shared `defaultThinkingLevel`.
 						if (role === "default") {
 							const { switched } = await this.ctx.session.setModel(model, role, {
+								resumeRetry: true,
 								selector,
 								thinkingLevel: isAuto ? ThinkingLevel.Inherit : concreteThinking,
 								persist: false,
@@ -1291,6 +1292,7 @@ export class SelectorController {
 							}
 						} else {
 							const { switched } = await this.ctx.session.setModel(model, role, {
+								resumeRetry: true,
 								selector,
 								thinkingLevel: isAuto ? ThinkingLevel.Inherit : concreteThinking,
 								persist: targetScope === "global",

@@ -65,7 +65,7 @@ See [Models & roles](/docs/roles) and [Custom & local models](/docs/custom-model
 | You hit limits often | Set fallback models in `retry.fallbackChains`, so omp moves to the next model on its own. See [Models & roles](/docs/roles). |
 | Usage numbers look stale | Run `omp usage invalidate`, then `omp usage`. |
 
-omp retries failed requests on its own (`retry.enabled`, on by default, up to `retry.maxRetries` attempts, default `10`). See [Speed, usage & cost](/docs/usage).
+By default, omp can retry transient failures up to `10` times **after** the initial request on each model. If retries keep cycling, check `retry.maxRetries` and `retry.retriesBeforeFallback` under [Models & roles](/docs/roles#configure-retry-fallback-chains). Press `Esc` during backoff to cancel.
 
 ## Slow or stuck turns
 

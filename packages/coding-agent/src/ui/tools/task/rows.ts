@@ -21,6 +21,7 @@ import type {
 	TaskToolDetails,
 } from "../../../task/task-details";
 import { formatTaskId, isTaskToolDetails } from "../../../task/task-details";
+import { retryStatusText, retrySummaryText } from "../../../session/retry-display";
 import {
 	FEED_MODEL_BADGE_WIDTH,
 	isFeedModelBadgeEnabled,
@@ -718,6 +719,12 @@ export function resultRows(
 		for (const nested of result.nestedPatchPaths ?? [])
 			lines.push([...cp, seg(truncate(`Nested patch: ${replaceTabs(shortenPath(nested))}`, ARTIFACT_WIDTH), "dim")]);
 	}
+	if (result.retrySummary) {
+		lines.push([
+			...cp,
+			seg(retrySummaryText(result.retrySummary), result.retrySummary.outcome === "failed" ? "error" : "dim"),
+		]);
+	}
 	if (result.error && (!success || mergeFailed) && (!aborted || result.error !== result.abortReason)) {
 		lines.push([
 			...cp,
@@ -741,6 +748,17 @@ function recentOutputText(recent: readonly string[]): string {
 	return sanitizeText([...recent].reverse().join("\n")).trimEnd();
 }
 
+export function taskRetryText(retry: NonNullable<AgentProgress["retryState"]>, now: number): string {
+	return retryStatusText(
+		retry.progress ?? {
+			phase: "waiting",
+			completed: Math.max(0, retry.attempt - 1),
+			deadline: retry.startedAtMs + retry.delayMs,
+		},
+		now,
+	);
+}
+
 /** A live (or finished, not yet settled) agent: its status row, stage, current tool, retry and extracted data. */
 export function progressRows(
 	cx: RowContext,
@@ -758,9 +776,8 @@ export function progressRows(
 	const description = progress.description ? replaceTabs(sanitizeText(progress.description)).trim() : undefined;
 	let statusBadge: Seg[] = [];
 	if (progress.retryState && running && !frozen) statusBadge = [seg(" "), seg(bracket(cx, "retrying"), "warning")];
-	else if (progress.retryFailure && (status === "failed" || status === "aborted"))
-		statusBadge = [seg(" "), seg(bracket(cx, "rate-limited"), "error")];
-	else if (status === "failed" || status === "aborted") statusBadge = [seg(" "), seg(bracket(cx, status), "error")];
+	else if (status === "failed" || status === "aborted")
+		statusBadge = [seg(" "), seg(bracket(cx, status === "failed" ? "failed" : "aborted"), "error")];
 	const glyph: Seg = frozen
 		? seg(cx.glyph(running ? "status.running" : "status.pending"), "dim")
 		: icon(cx, status === "failed" ? "error" : status === "completed" ? "success" : status);
@@ -798,9 +815,9 @@ export function progressRows(
 	const hook = seg(cx.glyph("tree.hook"));
 	// A frozen card keeps its agent's last activity; only the ticking elapsed clock stops.
 	if (running) {
-		if (progress.stage)
+		if (progress.stage && !progress.retryState)
 			lines.push(truncLine([...cp, seg(replaceTabs(sanitizeText(progress.stage)), "muted")], maxWidth, ""));
-		if (progress.currentTool) {
+		if (!progress.retryState && progress.currentTool) {
 			const line: Seg[] = [...cp, hook, seg(" "), seg(sanitizeText(progress.currentTool), "muted")];
 			const detail = toolCallDetail(
 				progress.currentToolIntent,
@@ -813,7 +830,7 @@ export function progressRows(
 				if (elapsed > 5000) line.push(seg(cx.glyph("sep.dot")), seg(formatDuration(elapsed), "warning"));
 			}
 			lines.push(line);
-		} else if (progress.recentTools.length > 0) {
+		} else if (!progress.retryState && progress.recentTools.length > 0) {
 			const recent = progress.recentTools[0]!;
 			const line: Seg[] = [...cp, hook, seg(" "), seg(sanitizeText(recent.tool), "dim")];
 			const detail = toolCallDetail(recent.intent, recent.args, recent.argsKey);
@@ -822,11 +839,15 @@ export function progressRows(
 		}
 	}
 	if (progress.retryState && running && !frozen) {
-		const retry = progress.retryState;
-		const remaining = Math.max(0, retry.startedAtMs + retry.delayMs - cx.nowMs);
-		const wait = remaining > 0 ? `in ${formatDuration(remaining)}` : "now";
-		const summary = `retrying ${retry.attempt}/${retry.maxAttempts} ${wait}: ${previewLine(sanitizeText(retry.errorMessage), 60)}`;
+		const summary = taskRetryText(progress.retryState, cx.nowMs);
 		lines.push([...cp, hook, seg(" "), seg(summary, "warning")]);
+	} else if (progress.retrySummary) {
+		lines.push([
+			...cp,
+			hook,
+			seg(" "),
+			seg(retrySummaryText(progress.retrySummary), progress.retrySummary.outcome === "failed" ? "error" : "dim"),
+		]);
 	} else if (progress.retryFailure && !running) {
 		const failure = progress.retryFailure;
 		const summary = `auto-retry gave up after ${failure.attempt} ${pluralize("attempt", failure.attempt)}: ${previewLine(sanitizeText(failure.errorMessage), 80)}`;

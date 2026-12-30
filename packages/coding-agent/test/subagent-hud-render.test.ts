@@ -18,6 +18,7 @@ import {
 import { InteractiveMode } from "@oh-my-pi/pi-coding-agent/modes/interactive-mode";
 import { cfgDisplayPinnedAgents, cfgDisplaySubagentLivePreview } from "@oh-my-pi/pi-coding-agent/modes/settings";
 import { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
+import { retryStatusText } from "../src/session/retry-display";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import {
@@ -339,6 +340,25 @@ describe("subagent HUD lines", () => {
 		expect(out).toContain(`Corpus ${assignment}`);
 		expect(out).toContain("Bench: Benchmark the shared build");
 		expect(out).not.toContain("Complete assignment thoroughly");
+	});
+
+	it("shows the live retry phase instead of a stale tool without exposing diagnostics", () => {
+		const progress = { phase: "running", completed: 2 } as const;
+		const session = agent("Retrying", {
+			currentTool: "stale-tool",
+			retryState: {
+				attempt: 3,
+				maxAttempts: 4,
+				startedAtMs: 0,
+				delayMs: 0,
+				errorMessage: "private-diagnostic",
+				progress,
+			},
+		});
+		const out = render([session], 120, true);
+		expect(out).toContain(retryStatusText(progress));
+		expect(out).not.toContain("stale-tool");
+		expect(out).not.toContain("private-diagnostic");
 	});
 
 	it("strips terminal control sequences from the assignment preview", () => {

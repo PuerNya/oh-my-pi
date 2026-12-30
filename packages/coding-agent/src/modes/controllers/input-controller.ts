@@ -2781,18 +2781,18 @@ export class InputController {
 			this.ctx.showStatus("/retry is host-only during a collab session");
 			return;
 		}
-		// Mid-request there is no failed turn yet: F5 abandons the request in flight instead.
-		if (this.ctx.viewSession.requests.live) {
+		const session = this.ctx.viewSession;
+		const progress = session.retryProgress;
+		if (!progress && !session.isRetrying && session.requests.live) {
 			this.restartRequest();
 			return;
 		}
-		const didRetry = await this.ctx.viewSession.retry();
-		// Composer text is an unsent draft, not the request retry() resends.
-		if (!didRetry) {
-			this.ctx.showStatus("Nothing to retry");
+		try {
+			if (!(await session.retry(progress?.target))) this.ctx.showStatus("Nothing to retry");
+		} catch (error) {
+			this.ctx.showError(error instanceof Error ? error.message : String(error));
 		}
 	}
-
 	/**
 	 * Fail the viewed session's provider request in flight as a stream stall, so the
 	 * session's automatic retry sends it again (F5 mid-request, the connection

@@ -579,7 +579,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			const speedError = speed && modelSpeedError(match, speed);
 			if (speedError) return usage(speedError, runtime);
 			return changeModel(runtime, "Failed to set model", async () => {
-				await runtime.session.setModel(match);
+				await runtime.session.setModel(match, "default", { resumeRetry: true });
 				if (thinkingLevel !== undefined) runtime.session.setThinkingLevel(thinkingLevel);
 				if (speed) runtime.session.setModelSpeed(speed);
 				return `Model set to ${match.provider}/${match.id}.`;
@@ -616,7 +616,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			const speedError = speed && modelSpeedError(model, speed);
 			if (speedError) return usage(speedError, runtime);
 			return changeModel(runtime, "Failed to switch model", async () => {
-				await runtime.session.setModelTemporary(model, thinkingLevel);
+				await runtime.session.setModelTemporary(model, thinkingLevel, { resumeRetry: true });
 				if (speed) runtime.session.setModelSpeed(speed);
 				return `Session-only model: ${formatModelString(model)}.`;
 			});

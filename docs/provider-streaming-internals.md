@@ -170,9 +170,9 @@ reason. Other HTTP failures, transport/JSON errors, reasoning-only usage, and
 unknown or mismatched metadata preserve existing empty-stop recovery.
 Visible output, signed reasoning, and provider-hosted tool progress do not incur
 this lookup. Terminal malformed Responses bypass adapter-level replay so the
-agent can add its corrective reminder before retrying. Transient network errors
-retain adapter-level retries; existing agent retry budgets still apply, and
-retries can issue fresh billable generations.
+agent can add its corrective reminder before retrying. In a session, transient
+network errors go straight to [turn recovery](./non-compaction-retry-policy.md)
+so one retry cannot trigger a second round of billable adapter retries.
 
 Provider-reported output counts can include reasoning and failed structured
 generation. Without an explicit failure reason, usage alone establishes neither
@@ -240,8 +240,8 @@ Observed behavior in current implementation:
 
 - malformed SSE framing or chunk JSON surfaces as an exception or stream `error` event
 - malformed Codex SSE JSON/framing throws from the local SSE reader
-- providers do not resume from an individual malformed chunk. Depending on the provider and whether any replay-unsafe output has been emitted, a bounded provider-owned request retry may start a fresh attempt for transient transport or malformed-envelope failures.
-- provider-owned recovery includes bounded empty-completion retries and capability fallbacks such as retrying without rejected strict-tool fields; Azure also has one replay-safe transient provider-error retry
+- providers do not resume from an individual malformed chunk. Direct SDK calls can use bounded provider retries for transient failures and empty completions before output commits. Session requests set `maxHttpAttempts: 1` to disable these replays.
+- capability fallbacks such as removing rejected strict-tool fields change the request and remain available
 - Codex can fall back from websocket to SSE only before replay-unsafe output is emitted
 - `AgentSession` separately handles message-level auto-retry; it does not replay a stream from the failed chunk
 

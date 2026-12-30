@@ -105,6 +105,18 @@ describe("focused subagent view slash commands", () => {
 		expect(t.editor.text()).toBe("");
 	});
 
+	it("routes /retry to the focused wait instead of steering the worker", async () => {
+		const t = createFocused({
+			isStreaming: true,
+			retryProgress: { target: "worker:1", phase: "waiting" },
+			retry: vi.fn(async (_target?: string) => true),
+		});
+		await t.submit("/retry");
+		expect(t.view.retry.mock.calls).toEqual([["worker:1"]]);
+		expect(t.session.retry).not.toHaveBeenCalled();
+		expect(t.view.prompt).not.toHaveBeenCalled();
+	});
+
 	it("retries the focused agent's failed turn with /retry, leaving the main session alone", async () => {
 		const t = createFocused({ retry: vi.fn(async () => true) });
 		await t.submit("/retry");

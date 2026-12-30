@@ -5910,12 +5910,14 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				mainRequestProvider = streamModel.provider;
 				// The transcript's connection line follows the request from here to its reply's message_end.
 				const request = session.requests.begin(streamModel);
+				const retryTarget = session.retryProgress?.target;
 				const send = () =>
 					conversationStreamFn(streamModel, requestContext, {
 						...merged,
 						...request.instrument(merged),
 						...(fallbackCreditRedemption !== undefined ? { fallbackCreditRedemption } : {}),
 						onPayload: (payload, payloadModel, signal) => {
+							if (session.requests.live === request) session.markRetryDispatched(retryTarget);
 							session.markPromptCacheDispatched(requestContext);
 							return onPayload?.(payload, payloadModel, signal);
 						},

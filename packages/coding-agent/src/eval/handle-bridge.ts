@@ -2,6 +2,7 @@ import { isRecord, truncate } from "@oh-my-pi/pi-utils";
 import { type AsyncJob, type AsyncJobManagerApi, agentProgress } from "../async";
 import { AgentRegistry, MAIN_AGENT_ID } from "../registry/agent-registry";
 import type { ToolSession } from "../tools";
+import { taskRetryProgress } from "../task/task-details";
 import { ToolAbortError } from "../tools/tool-errors";
 import { ToolError } from "../tools/tool-errors";
 import { getAgentHandleSnapshot } from "./agent-bridge";
@@ -194,9 +195,16 @@ function emitProgress(
 	const progress = agentProgress(resolved.job.latestDetails, id);
 	if (!progress || progress === previousProgress) return previousProgress;
 	const task = typeof progress.assignment === "string" ? progress.assignment : progress.task;
+	const retry = resolved.job.status === "running" ? taskRetryProgress(progress.retryState) : undefined;
 	const taskPreview = typeof task === "string" ? task.split("\n")[0]?.slice(0, 120) : undefined;
 	emitStatus({
 		...agentStatusFields(progress),
+		...(retry && {
+			retryPhase: retry.phase,
+			retryCompleted: retry.completed,
+			retryDeadline: retry.deadline,
+			retrySource: retry.source,
+		}),
 		op: "agent",
 		id,
 		taskPreview: taskPreview || undefined,

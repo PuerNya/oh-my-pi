@@ -16,6 +16,7 @@ import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
 import { formatDuration, sanitizeText } from "@oh-my-pi/pi-utils";
 import { terminalPaddingX } from "../terminal-padding";
+import { retryStatusText } from "../../../session/retry-display";
 import { FEED_MODEL_BADGE_WIDTH, previewLine } from "../../../utils/render-utils";
 import { keyLabel } from "../../keys/hints";
 import { type SubagentCall, type SubagentEntry, type SubagentHudModel, subagentLayout } from "../../dock/subagents";
@@ -30,7 +31,7 @@ const MIN_DETAIL = 8;
 const MAX_DETAIL = 40;
 
 /** `label` is the entry's own id segment; nesting is drawn by the tree. */
-function headLine(theme: Theme, entry: SubagentEntry, width: number, label: string): string {
+function headLine(theme: Theme, entry: SubagentEntry, width: number, label: string, now: number): string {
 	const accent = (text: string): string => theme.fg("accent", text);
 	const dot = theme.fg(entry.waiting ? "muted" : "accent", theme.symbols.symbol("status.running"));
 	const id = truncate(label, Math.max(0, width - 2));
@@ -47,7 +48,10 @@ function headLine(theme: Theme, entry: SubagentEntry, width: number, label: stri
 		? styledModelBadge(theme, entry.model, Math.min(FEED_MODEL_BADGE_WIDTH, titleRoom - 1))
 		: "";
 	let line = `${dot} ${model ? `${model} ` : ""}${theme.style("strong", accent(id))}${badge}`;
-	if (entry.description) {
+	if (entry.retry) {
+		const room = width - visibleWidth(line) - 2;
+		if (room > 0) line += `: ${theme.fg("warning", truncate(retryStatusText(entry.retry, now), room))}`;
+	} else if (entry.description) {
 		const room = width - visibleWidth(line) - 2;
 		if (room > 0) line += `${accent(":")} ${accent(truncate(entry.description, room))}`;
 	} else if (entry.preview) {
@@ -101,6 +105,7 @@ function limitSubagentForest(
 		if (state.items >= limit) break;
 		if (branch.entry) {
 			state.items++;
+			if (branch.entry.retry?.phase === "waiting") state.live = true;
 			if (preview && branch.entry.call?.live && branch.entry.call.startedAt !== undefined) state.live = true;
 		}
 		limitSubagentForest(branch.children, limit, state, preview);
@@ -164,7 +169,7 @@ function paintSubagents(node: UiNode, cx: PaintContext): Block {
 			const top = rows.length;
 			const nextGuides = `${guides}${last ? blankGuide : verticalGuide}`;
 			if (branch.entry) {
-				const line = headLine(theme, branch.entry, Math.max(0, content - visibleWidth(lead)), branch.label);
+				const line = headLine(theme, branch.entry, Math.max(0, content - visibleWidth(lead)), branch.label, now);
 				rows.push(`${pad}${truncate(`${lead}${line}`, content, "")}`);
 				if (preview && branch.entry.call) {
 					const callLead = ` ${nextGuides}${branch.children.length > 0 ? `${vertical} ` : ""}`;

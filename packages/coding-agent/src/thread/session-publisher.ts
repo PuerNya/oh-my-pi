@@ -104,6 +104,8 @@ export function captureSessionState(session: AgentSession): PublishedSessionStat
 		runStartedAt: read.runStartedAt(session),
 		ircWakesPending: read.ircWakesPending(session),
 		pendingWake: session.pendingWake,
+		retryProgress: session.retryProgress,
+		retrySummary: session.retrySummary,
 		ircQueuedFrom: session.queuedIrcSenders(),
 		isPaused: read.isPaused(session),
 		streamMessage: read.streamMessage(session),
@@ -225,6 +227,7 @@ export class SessionPublisher {
 	readonly #unsubscribeRunState: () => void;
 	readonly #unsubscribeWakeState: () => void;
 	readonly #unsubscribeSpeculationState: () => void;
+	readonly #unsubscribeRetryProgress: (() => void) | undefined;
 	readonly #unsubscribeRequests: () => void;
 	/** The request whose facts main mirrors; undefined when no request is live. */
 	#requestTrace: RequestTrace | undefined;
@@ -267,7 +270,9 @@ export class SessionPublisher {
 		// `ircWakesPending` gates main's idle parking and, like `hasPendingWake`, changes without an event.
 		this.#unsubscribeWakeState = session.subscribeWakeState(() => this.schedule());
 		this.#unsubscribeSpeculationState = session.subscribeSpeculationState(() => this.schedule());
+		this.#unsubscribeRetryProgress = session.subscribeRetryProgress?.(() => this.schedule());
 		this.#unsubscribeRequests = session.requests.subscribe(trace => this.#onRequestBegin(trace));
+		if (session.requests.last) this.#onRequestBegin(session.requests.last);
 		session.addDisposer(() => this.close());
 	}
 
@@ -397,6 +402,7 @@ export class SessionPublisher {
 		this.#unsubscribeRunState();
 		this.#unsubscribeWakeState();
 		this.#unsubscribeSpeculationState();
+		this.#unsubscribeRetryProgress?.();
 		this.#stopFollowingRequest();
 		this.#unsubscribeRequests();
 		this.#toolBases.clear();
@@ -792,8 +798,32 @@ export const SESSION_HOST_SERVE: RpcServe<SessionPublisher, SessionHostProtocol>
 	ensureOnDisk: async publisher => settle(publisher, publisher.session.sessionManager.ensureOnDisk()),
 	getArtifactPath: (publisher, id) => publisher.session.sessionManager.getArtifactPath(id),
 	resume: async publisher => settle(publisher, publisher.session.resume()),
-	retry: async publisher => settle(publisher, publisher.session.retry()),
-	abortRetry: publisher => {
+	retry: async (publisher, target) => {
+		const { session } = publisher;
+		if ("recovery" in target) {
+			if (session.retryProgress?.target !== target.recovery || session.requests.live?.id !== target.live)
+				return false;
+			return settle(publisher, session.retry(target.recovery));
+		}
+		if (session.retryProgress) return false;
+		if ("request" in target) {
+			if (session.requests.live?.id !== target.request) return false;
+		} else if (
+			session.isStreaming ||
+			session.runStartedAt !== undefined ||
+			session.requests.live ||
+			session.requests.last?.id !== target.idleAfter
+		) {
+			return false;
+		}
+		return settle(publisher, session.retry());
+	},
+	getRetryDetails: (publisher, id) => {
+		const { session } = publisher;
+		return session.retryProgress?.id === id ? toWireData(session.retryDetails) : undefined;
+	},
+	abortRetry: (publisher, target, live) => {
+		if (publisher.session.retryProgress?.target !== target || publisher.session.requests.live?.id !== live) return;
 		publisher.session.abortRetry();
 		publisher.schedule();
 	},
@@ -808,10 +838,10 @@ export const SESSION_HOST_SERVE: RpcServe<SessionPublisher, SessionHostProtocol>
 		),
 	cycleRoleModels: async (publisher, roleOrder, direction) =>
 		toWireData(await settle(publisher, publisher.session.cycleRoleModels(roleOrder, direction))),
-	applyRoleModel: async (publisher, entry) =>
+	applyRoleModel: async (publisher, entry, resumeRetry) =>
 		settle(
 			publisher,
-			publisher.session.applyRoleModel({ ...entry, model: localModel(publisher.session, entry.model) }),
+			publisher.session.applyRoleModel({ ...entry, model: localModel(publisher.session, entry.model) }, resumeRetry),
 		),
 	fetchUsageReports: async (publisher, signal, background) =>
 		toWireData(await publisher.session.fetchUsageReports(signal, background)),
@@ -820,8 +850,9 @@ export const SESSION_HOST_SERVE: RpcServe<SessionPublisher, SessionHostProtocol>
 		publisher.session.exportToHtml(outputPath, useUserThemes),
 	enableIdleMaintenance: (publisher, options) => publisher.session.enableIdleMaintenance(options),
 	refreshIdleMaintenance: publisher => publisher.session.refreshIdleMaintenance(),
-	restartRequest: publisher => {
-		publisher.session.requests.live?.restart();
+	restartRequest: (publisher, id) => {
+		const live = publisher.session.requests.live;
+		if (live && live.id === id) live.restart();
 	},
 	watchRawSse: (publisher, sink) => publisher.watchRawSse(sink),
 	rawSseText: publisher => publisher.rawSseText(),

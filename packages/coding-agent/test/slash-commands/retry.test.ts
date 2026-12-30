@@ -26,11 +26,22 @@ describe("/retry dispatch (ACP)", () => {
 		};
 	};
 
-	it("refuses to retry while streaming", async () => {
-		const h = acp({ isStreaming: true });
-		expect(await h.run("/retry")).toEqual({ consumed: true, failed: true });
-		expect(h.retry).not.toHaveBeenCalled();
-		expect(h.printed()).toContain("before retrying");
+	it("controls the streaming request without taking ownership of its turn", async () => {
+		const h = acp({ isStreaming: true, retryResult: true });
+		expect(await h.run("/retry")).toEqual({ consumed: true });
+		expect(h.retry).toHaveBeenCalledTimes(1);
+		expect(h.keepTurnOpenUntilIdle).not.toHaveBeenCalled();
+		expect(h.output).not.toHaveBeenCalled();
+	});
+
+	it.each([true, false])("targets only the observed wait, accepted: %p", async accepted => {
+		const retry = vi.fn(async (_target?: string) => accepted);
+		const keepTurnOpenUntilIdle = vi.fn(async () => {});
+		const session = { retry, isStreaming: false, retryProgress: { target: "wait:3", phase: "waiting" } };
+		const h = acpSlash(session, { keepTurnOpenUntilIdle });
+		expect(await h.run("/retry")).toEqual(accepted ? { consumed: true } : { consumed: true, failed: true });
+		expect(retry.mock.calls).toEqual([["wait:3"]]);
+		expect(keepTurnOpenUntilIdle).not.toHaveBeenCalled();
 	});
 
 	it("reports when there is nothing to retry", async () => {

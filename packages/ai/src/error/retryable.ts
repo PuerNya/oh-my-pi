@@ -2,6 +2,7 @@ import { hasTransientErrnoCode, isRetryableError, isUnexpectedSocketCloseMessage
 import { getHeadersFromError, getShouldRetryFromHeaders } from "../utils/retry-after";
 import {
 	ALIYUN_MM_GATEWAY_PATTERN,
+	classify,
 	CODEX_HTTP_BODY_READ_ERROR_PATTERN,
 	Flag,
 	is,
@@ -9,8 +10,8 @@ import {
 	isRetryableStreamEnvelopeError,
 	isTransientStreamDropError,
 	isTransientStreamParseError,
-	isUsageLimit,
 	MALFORMED_RESPONSE_FINISH_PATTERN,
+	MEDIA_JOB_UNSETTLED,
 	retriable,
 	status,
 	TRANSIENT_TRANSPORT_PATTERN,
@@ -54,7 +55,8 @@ function isTransientTransportMessage(message: string): boolean {
  */
 export function isProviderRetryableError(error: unknown): boolean {
 	if (!(error instanceof Error)) return false;
-	if (isUsageLimit(error) || isPromptPolicyRefusal(error.message)) return false;
+	const id = classify(error);
+	if (id === MEDIA_JOB_UNSETTLED || is(id, Flag.UsageLimit) || isPromptPolicyRefusal(error.message)) return false;
 	if (
 		"errorId" in error &&
 		typeof error.errorId === "number" &&

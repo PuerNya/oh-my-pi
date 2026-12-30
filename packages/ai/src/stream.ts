@@ -791,6 +791,7 @@ function isRetryableUpstreamError(
 	if (AIError.isSignedContentRejection(model.api, { errorStatus: status, errorMessage: message })) return false;
 	if (AIError.isAuthRetryableError(error)) return true;
 	if (AIError.isClientAccessDisabledMessage(message)) return false;
+	if (AIError.isGeminiPermissionPending(status, message)) return false;
 	// Zen's free tier serves only the OpenCode app: every key 403s identically (#12306).
 	if (AIError.isOpenCodeFreeTierGateMessage(message)) return false;
 	// 401 means the credential is bad; 403 is its valid-token twin (access

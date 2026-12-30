@@ -85,6 +85,7 @@ import { executeAcpBuiltinSlashCommand } from "../../slash-commands/acp-builtins
 import { buildAvailableSlashCommands } from "../../slash-commands/available-commands";
 import type { SlashCommandHostFeature } from "../../slash-commands/types";
 import { listLogoutAccounts, logoutCredential } from "../../slash-commands/helpers/logout";
+import { parseSlashCommand } from "../../slash-commands/helpers/parse";
 import { cfgSttEnabled } from "../../stt/settings";
 import { isDictationAvailable } from "../../stt/stt-controller";
 import { canTurnThinkingOff } from "../../thinking/levels";
@@ -2317,6 +2318,8 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	await emitAvailableCommandsUpdate();
 
 	const inputGate = new RpcUserInputGate();
+	// The serial dispatch tail may outlive the wait observed when stdin accepted /retry.
+	const retryTargets = new WeakMap<RpcCommand, string>();
 	// A pre-clear hook or queued admission can finish *during* reset (e.g. while session_clear
 	// extensions run). Wait for its outcome before admitting that frame or discarding it.
 	let clearingContext: Promise<void> | undefined;
@@ -2535,6 +2538,14 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			// =================================================================
 
 			case "prompt": {
+				const target = retryTargets.get(command);
+				if (
+					target !== undefined ||
+					(session.isStreaming && !command.images?.length && parseSlashCommand(command.message)?.name === "retry")
+				) {
+					if (inputGate.isCurrent(command) && !shutdownState.requested) await session.retry(target);
+					return success(id, "prompt", { agentInvoked: false });
+				}
 				// Taken before any dispatch so a builtin that schedules a turn (e.g. `/retry`)
 				// cannot start its run ahead of the prompt's event-stream position.
 				const ticket = promptResults.begin(id);
@@ -3125,7 +3136,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				if (!model) {
 					return error(id, "set_model", `Model not found: ${command.provider}/${command.modelId}`);
 				}
-				await session.setModel(model, command.role);
+				await session.setModel(model, command.role, { resumeRetry: true });
 				if (command.thinkingLevel !== undefined) session.setThinkingLevel(command.thinkingLevel);
 				return success(id, "set_model", model);
 			}
@@ -3568,7 +3579,13 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	const inputDispatcher = new RpcInputDispatcher({
 		deps: dispatchFrameDeps,
 		afterSerialCommand: () => shutdownCoordinator.checkShutdownRequested(),
-		acceptInput: command => inputGate.accept(command),
+		acceptInput: command => {
+			inputGate.accept(command);
+			if (command.type !== "prompt" || command.images?.length) return;
+			const progress = session.retryProgress;
+			if (progress && parseSlashCommand(command.message)?.name === "retry")
+				retryTargets.set(command, progress.target);
+		},
 	});
 
 	// Startup is over: run the frames held back meanwhile, then every later frame, through the dispatcher.

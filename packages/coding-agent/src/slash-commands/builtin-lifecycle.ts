@@ -801,10 +801,11 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 		icon: "redo",
 		description: "Retry the last failed agent turn",
 		handle: async (_command, runtime) => {
-			if (runtime.session.isStreaming) {
-				return usage("Wait for the current response to finish or abort it before retrying.", runtime);
-			}
-			if (!(await runtime.session.retry())) return usage("Nothing to retry.", runtime);
+			const { session } = runtime;
+			const progress = session.retryProgress;
+			const active = progress || session.isRetrying || session.isStreaming;
+			if (!(await session.retry(progress?.target))) return usage("Nothing to retry.", runtime);
+			if (active) return commandConsumed();
 			await runtime.output("Retrying the last failed turn.");
 			// `retry()` only schedules the continuation as a post-prompt task. ACP's prompt
 			// turn owns the event subscription, so it must stay open across the retried turn
@@ -814,9 +815,9 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 			// A real agent turn is now scheduled: RPC hosts must not treat this as local-only work.
 			return commandConsumed({ agentInvoked: true });
 		},
-		// The viewed session, like Alt+R: a focused subagent retries its own failed turn.
-		handleTui: thenClear(async ctx => {
-			if (!(await ctx.viewSession.retry())) ctx.showStatus("Nothing to retry");
+		handleTui: clearThen(async ctx => {
+			const session = ctx.viewSession;
+			if (!(await session.retry(session.retryProgress?.target))) ctx.showStatus("Nothing to retry");
 		}),
 	},
 	{

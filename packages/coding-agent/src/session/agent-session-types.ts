@@ -47,6 +47,7 @@ import type { ContextUsage } from "../extensibility/extensions/types";
 import type { MCPEvalNamespaceCatalog } from "../mcp/eval-namespaces";
 import type { Skill, SkillWarning } from "../extensibility/skills";
 import type { InheritedContext } from "./agent-session-handle";
+import type { TaskRetryProgress } from "../task/task-details";
 import type { FileSlashCommand } from "../extensibility/slash-commands";
 import type { SecretObfuscator } from "../secrets/obfuscator";
 import type { SessionSecrets } from "../secrets/session-secrets";
@@ -108,6 +109,7 @@ export type AsyncJobSnapshotItem = Pick<
 	 * completion probe (`task.completionProbe`); absent until the first estimate and once settled.
 	 */
 	completionPercent?: number;
+	retry?: TaskRetryProgress;
 };
 
 /** A background job a finishing subagent handed to its parent (see `AgentSession.handOffBashJobs`). */

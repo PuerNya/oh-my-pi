@@ -5,6 +5,7 @@ import { AwsCredentialsError } from "./aws";
 import {
 	AnthropicConnectionError,
 	AnthropicConnectionTimeoutError,
+	MediaJobUnsettledError,
 	ProviderHttpError,
 	STREAM_ENVELOPE_ERROR_PREFIX,
 } from "./classes";
@@ -66,6 +67,9 @@ export const Flag = {
 } as const;
 
 export type Flag = (typeof Flag)[keyof typeof Flag];
+
+/** Exact classified id, not a flag: the low bit alone overlaps raw HTTP statuses. Never infer a retry from this job's 5xx. */
+export const MEDIA_JOB_UNSETTLED = Flag.Class | 1;
 
 const KIND_MASK =
 	Flag.ThinkingLoop |
@@ -766,6 +770,7 @@ function classifyText(
 	let kinds = 0;
 	if (errorMessage) {
 		const statusClean = errorStatus ? errorStatus : (status({ message: errorMessage }) ?? undefined);
+		if (isGeminiPermissionPending(statusClean, errorMessage)) return create(Flag.Transient);
 		if (isOverflowText(errorMessage, statusClean)) kinds |= Flag.ContextOverflow;
 		if (matchesPayloadRejectionText(errorMessage)) kinds |= Flag.PayloadRejected;
 		if (isMalformedFunctionCallText(errorMessage)) kinds |= Flag.MalformedFunctionCall;
@@ -893,12 +898,14 @@ export function classify(error: unknown, api?: Api): number {
 	// overflow-code guard reads this for a status-less cause: finalize puts a captured 429 on the outer link.
 	let governingStatus: number | undefined;
 	while (link !== undefined && link !== null) {
+		if (link instanceof MediaJobUnsettledError) return MEDIA_JOB_UNSETTLED;
 		if (typeof link === "object") {
 			if (seen.has(link)) break;
 			seen.add(link);
 
-			if ("errorId" in link && typeof (link as { errorId: unknown }).errorId === "number") {
-				kinds |= (link as { errorId: number }).errorId & KIND_MASK;
+			if ("errorId" in link && typeof link.errorId === "number") {
+				if (link.errorId === MEDIA_JOB_UNSETTLED) return MEDIA_JOB_UNSETTLED;
+				kinds |= link.errorId & KIND_MASK;
 			}
 			if ("code" in link && typeof link.code === "string") {
 				if (ACCOUNT_POLICY_PATTERN.test(link.code)) {
@@ -961,7 +968,8 @@ export function classify(error: unknown, api?: Api): number {
 			}
 			if (
 				(codeStatus === 401 || codeStatus === 403) &&
-				!(codeStatus === 403 && parseRateLimitReason(link.message) === "CONCURRENT_LIMIT")
+				!(codeStatus === 403 && parseRateLimitReason(link.message) === "CONCURRENT_LIMIT") &&
+				!isGeminiPermissionPending(codeStatus, link.message)
 			) {
 				linkKinds |= Flag.AuthFailed;
 			} else if (codeStatus === 429) {
@@ -1256,6 +1264,12 @@ export function isClientAccessDisabledMessage(errorMessage: string | undefined):
 	return errorMessage !== undefined && CLIENT_ACCESS_DISABLED_PATTERN.test(errorMessage);
 }
 
+export const GEMINI_PERMISSION_PENDING = "Gemini permission propagation pending (403): ";
+
+export function isGeminiPermissionPending(status: number | undefined, message: string | undefined): boolean {
+	return status === 403 && message?.startsWith(GEMINI_PERMISSION_PENDING) === true;
+}
+
 const GITHUB_COPILOT_POLICY_DENIAL_PATTERN = /GitHub Copilot access denied \(HTTP 403\)/;
 
 /**
@@ -1286,6 +1300,7 @@ export function classifyMessage(message: {
 	errorStatus?: number;
 	errorRequiresCompaction?: boolean;
 }): number {
+	if (message.errorId === MEDIA_JOB_UNSETTLED) return MEDIA_JOB_UNSETTLED;
 	if (message.errorRequiresCompaction === true) {
 		const id = create(Flag.ContextOverflow);
 		message.errorId = id;

@@ -2,8 +2,9 @@ import { type } from "@oh-my-pi/omptype";
 import type { Usage } from "@oh-my-pi/pi-ai";
 import type { AgentProgress as WireAgentProgress } from "@oh-my-pi/pi-wire";
 import type { HandedOffJob } from "../session/agent-session-types";
+import type { RetryProgress, RetrySummary } from "../session/retry-state";
 import type { ConfiguredThinkingLevel } from "../utils/render-utils";
-import { sanitizeText } from "@oh-my-pi/pi-utils";
+import { isRecord, sanitizeText } from "@oh-my-pi/pi-utils";
 
 /** Formats sanitized task identifiers as hierarchy breadcrumbs. */
 export function formatTaskId(id: string): string {
@@ -36,6 +37,37 @@ export function isTaskToolDetails(value: unknown): value is TaskToolDetails {
 		"results" in (value as TaskToolDetails) &&
 		Array.isArray((value as TaskToolDetails).results)
 	);
+}
+
+export type TaskRetryProgress = Pick<RetryProgress, "completed" | "phase" | "deadline" | "source"> &
+	Partial<Pick<RetryProgress, "groups" | "model">>;
+
+export function taskRetrySource(source: unknown): RetryProgress["source"] {
+	switch (source) {
+		case "backoff":
+		case "provider":
+		case "concurrency":
+		case "capacity":
+		case "quota":
+		case "credentials":
+		case "round":
+			return source;
+		default:
+			return undefined;
+	}
+}
+
+/** Read only display facts from job details, which may be persisted or supplied by extensions. */
+export function taskRetryProgress(state: unknown): TaskRetryProgress | undefined {
+	if (!isRecord(state) || !isRecord(state.progress)) return undefined;
+	const { phase, completed, deadline } = state.progress;
+	if (phase !== "waiting" && phase !== "preparing" && phase !== "running") return undefined;
+	if (typeof completed !== "number" || !Number.isSafeInteger(completed) || completed < 0) return undefined;
+	if (phase === "waiting" && typeof deadline === "number" && Number.isFinite(deadline)) {
+		const source = taskRetrySource(state.progress.source);
+		return { phase, completed, deadline, ...(source && { source }) };
+	}
+	return { phase, completed };
 }
 
 /** Source of an agent definition */
@@ -254,20 +286,16 @@ export interface AgentProgress extends WireAgentProgress {
 	watch?: string;
 	/** Data extracted by registered subprocess tool handlers (keyed by tool name) */
 	extractedToolData?: Record<string, unknown[]>;
-	/**
-	 * Auto-retry state when the subagent is sleeping between provider retries
-	 * (e.g. 429 rate-limit with retry-after). Cleared when the retry resolves
-	 * or fails. Surfacing this to the parent prevents the task tool from
-	 * looking indefinitely "in progress" when a child is actually blocked on
-	 * provider quota.
-	 */
+	/** Retry timing and bounded display facts, without request controls or provider diagnostics. */
 	retryState?: {
 		attempt: number;
 		maxAttempts: number;
 		delayMs: number;
-		errorMessage: string;
 		startedAtMs: number;
+		errorMessage?: string;
+		progress?: TaskRetryProgress;
 	};
+	retrySummary?: RetrySummary;
 	/**
 	 * Terminal retry failure surfaced once the subagent gave up retrying
 	 * (e.g. retry-after exceeded the cap, or all attempts exhausted). Carries
@@ -383,6 +411,7 @@ export interface SingleResult {
 	nestedPatchPaths?: string[];
 	/** Data extracted by registered subprocess tool handlers (keyed by tool name) */
 	extractedToolData?: Record<string, unknown[]>;
+	retrySummary?: RetrySummary;
 	/**
 	 * Terminal retry failure, when the subagent exited because the auto-retry
 	 * loop gave up (retry-after exceeded the cap, or all attempts exhausted).

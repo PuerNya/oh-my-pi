@@ -93,6 +93,7 @@ import { isEmptySession, type SessionInfo as StoredSessionInfo } from "../../ses
 import { SessionManager } from "../../session/session-manager";
 import { executeAcpBuiltinSlashCommand } from "../../slash-commands/acp-builtins";
 import { buildAvailableSlashCommands, toAcpAvailableCommands } from "../../slash-commands/available-commands";
+import { parseSlashCommand } from "../../slash-commands/helpers/parse";
 import type { SlashCommandHostFeature } from "../../slash-commands/types";
 import { DEFAULT_STT_MODEL_KEY, STT_MODELS } from "../../stt/models";
 import { AUTO_THINKING, canTurnThinkingOff, parseConfiguredThinkingLevel } from "../../thinking/levels";
@@ -1296,6 +1297,16 @@ export class AcpAgent implements Agent {
 	async prompt(params: PromptRequest): Promise<PromptResponse> {
 		const record = this.#getSessionRecord(params.sessionId);
 		this.#activateLifetimeUpdates(record);
+		const progress = record.session.retryProgress;
+		if ((progress || record.session.isStreaming) && params.prompt.every(block => block.type === "text")) {
+			const { text } = this.#convertPromptBlocks(params.prompt);
+			if (parseSlashCommand(text)?.name === "retry") {
+				// The original prompt keeps its subscription and owns the eventual answer.
+				this.#throwIfRecordClosed(record);
+				await record.session.retry(progress?.target);
+				return { stopReason: "end_turn" };
+			}
+		}
 		const activeTurn = record.promptTurn;
 		// A `_session/steering` refusal (`promptRequired`) now only ever
 		// happens while no client prompt owns the turn (idle, or an
@@ -2334,6 +2345,8 @@ export class AcpAgent implements Agent {
 			event.type === "message_update" &&
 			event.message.role === "assistant" &&
 			event.assistantMessageEvent.type === "error";
+		// A streamed failure may still recover. Only agent_end can surface the terminal error.
+		if (streamedAssistantError && (record.session.autoRetryEnabled || record.session.retryProgress)) return;
 		for (const notification of mapAgentSessionEventToAcpSessionUpdates(event, record.protocolSessionId, {
 			getMessageId: message => this.#getLiveMessageId(record, message),
 			getMessageProgress: message => this.#getLiveMessageProgress(record, message),
@@ -2788,7 +2801,7 @@ export class AcpAgent implements Agent {
 		if (!model) {
 			throw new Error(`Unknown ACP model: ${modelId}`);
 		}
-		await session.setModel(model);
+		await session.setModel(model, "default", { resumeRetry: true });
 	}
 
 	#setThinkingLevelById(session: AgentSession, value: string): void {

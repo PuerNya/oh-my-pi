@@ -38,6 +38,8 @@ import {
 } from "../../../tools/shell-steps";
 import { defaultShellVizPreferences, readShellPresentation } from "../../../tools/shell-viz";
 import { sanitizeDisplaySingleLine } from "../../../extensibility/inventory/display-text";
+import type { TaskRetryProgress } from "../../../task/task-details";
+import { retryStatusText } from "../../../session/retry-display";
 import { buildJobTree, type JobTreeAgent, type JobTreeRow } from "../../../modes/view-model/overlays/job-tree";
 import "../../styles/pickers/jobs";
 import type { JobsSheetTerm, JobsTermDetail, JobsTermRow } from "../../styles/pickers/jobs";
@@ -57,6 +59,7 @@ export interface JobsPanelJob {
 	readonly intent?: string;
 	/** One line on what a command does and when it ends. */
 	readonly caption?: string;
+	readonly retry?: TaskRetryProgress;
 	readonly startTime: number;
 	readonly endTime?: number;
 	/** Registry id of the agent that owns the job. */
@@ -305,7 +308,11 @@ export function JobsPanel(props: JobsPanelProps): JSXNode {
 				status: job.status,
 				type: job.type,
 				age: formatDuration(jobAge(job, at)),
-				label: job.agentId !== undefined && job.intent ? `${job.agentId}: ${job.intent}` : jobTitle(job),
+				label: job.retry
+					? `${job.agentId ?? job.id}: ${retryStatusText(job.retry, at)}`
+					: job.agentId !== undefined && job.intent
+						? `${job.agentId}: ${job.intent}`
+						: jobTitle(job),
 			};
 		});
 		return {
@@ -378,7 +385,9 @@ function jobTab(
 	cancellable: boolean,
 ): TspTabsProps["items"][number] {
 	const age = formatDuration(jobAge(job, now));
-	const title = sanitizeDisplaySingleLine(jobTitle(job));
+	const title = sanitizeDisplaySingleLine(
+		job.retry ? `${jobTitle(job)} · ${retryStatusText(job.retry, now)}` : jobTitle(job),
+	);
 	const label = job.ownerId && job.ownerId !== rootId ? `${sanitizeDisplaySingleLine(job.ownerId)}: ${title}` : title;
 	const state = STATUS_LABEL[job.status];
 	return {

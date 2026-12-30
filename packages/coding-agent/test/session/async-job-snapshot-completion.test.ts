@@ -71,7 +71,14 @@ it("snapshots a running task's completionPercent from its own agent's progress r
 			await reportProgress("running", {
 				progress: [
 					{ id: "Alpha", completionPercent: 10 },
-					{ id: "Beta", completionPercent: 60 },
+					{
+						id: "Beta",
+						completionPercent: 60,
+						retryState: {
+							progress: { phase: "running", completed: 2, target: "private-control" },
+							errorMessage: "private-diagnostic",
+						},
+					},
 				],
 			});
 			reported.resolve();
@@ -81,9 +88,13 @@ it("snapshots a running task's completionPercent from its own agent's progress r
 	);
 	await reported.promise;
 
-	expect(asyncJobSnapshot(manager, "main").running.find(job => job.id === jobId)?.completionPercent).toBe(60);
+	const snapshot = asyncJobSnapshot(manager, "main").running.find(job => job.id === jobId);
+	expect(snapshot?.completionPercent).toBe(60);
+	expect(snapshot?.retry).toEqual({ phase: "running", completed: 2 });
+	expect(JSON.stringify(snapshot)).not.toContain("private-");
 
 	done.resolve("ok");
 	await manager.waitForAll();
 	expect(asyncJobSnapshot(manager, "main").recent.find(job => job.id === jobId)?.completionPercent).toBeUndefined();
+	expect(asyncJobSnapshot(manager, "main").recent.find(job => job.id === jobId)?.retry).toBeUndefined();
 });

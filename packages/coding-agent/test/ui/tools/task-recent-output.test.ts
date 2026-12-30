@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AgentProgress } from "../../../src/task/task-details";
+import { retryStatusText } from "../../../src/session/retry-display";
 import { progressRows, type Line, type RowContext } from "../../../src/ui/tools/task/rows";
 
 const cx: RowContext = {
@@ -31,6 +32,27 @@ function progress(recentOutput: string[]): AgentProgress {
 function cardText(lines: readonly Line[]): string {
 	return lines.map(line => line.map(part => part.t).join("")).join("\n");
 }
+
+test("a retry uses the original deadline and hides the previous tool and diagnostics on a frozen card", () => {
+	const agent = progress([]);
+	agent.currentTool = "stale-tool";
+	agent.retryState = {
+		attempt: 8,
+		maxAttempts: 10,
+		startedAtMs: 0,
+		delayMs: 90000,
+		errorMessage: "private-diagnostic",
+		progress: { phase: "waiting", completed: 2, deadline: 10000, source: "provider" },
+	};
+	const live = cardText(progressRows({ ...cx, nowMs: 5000 }, agent, [], [], 120));
+	const expected = retryStatusText({ phase: "waiting", completed: 2, deadline: 10000, source: "provider" }, 5000);
+	expect(live).toContain(expected);
+	expect(live).not.toContain("private-diagnostic");
+	expect(live).not.toContain("stale-tool");
+	const frozen = cardText(progressRows({ ...cx, frozen: true }, agent, [], [], 120));
+	expect(frozen).not.toContain(retryStatusText(agent.retryState.progress!, 0));
+	expect(frozen).not.toContain("private-diagnostic");
+});
 
 test("recent output keeps real bracketed assistant lines", () => {
 	// recentOutput is assistant text verbatim, newest first; these are not runner notices.

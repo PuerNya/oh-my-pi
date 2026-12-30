@@ -56,6 +56,7 @@ import type { PendingColdCompaction } from "./compaction/types";
 import type { IdleMaintenanceOptions } from "./idle-maintenance";
 import type { CustomMessage } from "./messages";
 import type { PreferredModel, ServingModel } from "./retry-fallback-chains";
+import type { RetryProgress, RetryDetails, RetrySummary } from "./retry-state";
 import type { AdvisorStatusOverviewEntry } from "./session-advisors";
 import type { SessionContext, TranscriptSessionContextOptions } from "./session-context";
 import type { ModelUsageRecord, SessionEntry, SessionSpend, UsageStatistics } from "./session-entries";
@@ -329,6 +330,8 @@ export function hasOpenRun(session: Pick<AgentSessionHandle, "isStreaming" | "ru
 
 /** Optional session-local settings applied with a temporary model switch. */
 export interface TemporaryModelOptions {
+	/** The user explicitly chose a new route for the current request. */
+	resumeRetry?: boolean;
 	ephemeral?: boolean;
 	speed?: ModelSpeed;
 }
@@ -383,6 +386,12 @@ export interface AgentViewSession extends AgentSessionHandle {
 	readonly isRetryRequestInFlight: boolean;
 	/** Current retry attempt (0 when not retrying). */
 	readonly retryAttempt: number;
+	readonly retryProgress?: RetryProgress;
+	readonly retryDetails?: RetryDetails;
+	readonly retrySummary?: RetrySummary;
+	readonly settledRetryDetails?: RetryDetails;
+	getRetryDetails?(id: string): Promise<RetryDetails | undefined>;
+	subscribeRetryProgress?(listener: (progress: RetryProgress | undefined) => void): () => void;
 	/** Whether a TTSR abort is pending. */
 	readonly isTtsrAbortPending: boolean;
 	/** Whether input is queued that an interrupt would act on. */
@@ -419,7 +428,7 @@ export interface AgentViewSession extends AgentSessionHandle {
 		direction?: "forward" | "backward",
 	): Promise<RoleModelCycleResult | undefined>;
 	/** Apply a resolved role model. */
-	applyRoleModel(entry: ResolvedRoleModel): Promise<void>;
+	applyRoleModel(entry: ResolvedRoleModel, resumeRetry?: boolean): Promise<void>;
 	/** Service tier in effect for `model`. */
 	effectiveServiceTier(model: Model): ServiceTier | undefined;
 	/** Whether fast mode is active. */
@@ -470,7 +479,7 @@ export interface AgentViewSession extends AgentSessionHandle {
 	/** Resume an interrupted turn. */
 	resume(): Promise<void>;
 	/** Retry the last failed turn. */
-	retry(): Promise<boolean>;
+	retry(target?: string): Promise<boolean>;
 	/** Cancel a pending retry. */
 	abortRetry(): void;
 	/** Cancel an in-progress compaction. */

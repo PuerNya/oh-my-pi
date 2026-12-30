@@ -208,6 +208,7 @@ import { combine, type SettingsScope } from "../config/registry";
 import { type Settings, withActiveSettings } from "../config/settings";
 import { RawSseDebugBuffer } from "../debug/raw-sse-buffer";
 import { RequestMonitor } from "./request-trace";
+import type { RetryDetails, RetryProgress, RetrySummary } from "./retry-state";
 import { releaseAgentHandles } from "../eval/agent-bridge";
 import { releaseCompletionHandles } from "../eval/completion-bridge";
 import { releaseJudgmentBatches } from "../eval/judgment-batch-bridge";
@@ -6302,6 +6303,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// turn) so planned-but-aborted or permission-denied calls never count,
 		// and only successful mutating tools tick — read-only exploration is
 		// not progress an agent could mark done.
+		if (
+			event.type === "message_start" &&
+			event.message.role === "assistant" &&
+			this.retryProgress?.phase === "preparing"
+		)
+			this.#recovery.markDispatched(this.retryProgress.target);
 		if (event.type === "message_end" && event.message.role === "toolResult") {
 			this.#todo.onToolResult(event.message.toolName, event.message.isError);
 		}
@@ -7294,6 +7301,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 						this.#skipAgentContinue("session-unavailable", request);
 						return;
 					}
+					if (options.source === "automatic-retry") await this.#recovery.prepareRetry();
 					if (options.shouldContinue && !options.shouldContinue()) {
 						this.#skipAgentContinue("should-continue-false", request);
 						return;
@@ -10072,6 +10080,25 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	/** Current retry attempt (0 if not retrying) */
 	get retryAttempt(): number {
 		return this.#recovery.attempt;
+	}
+
+	get retryProgress(): RetryProgress | undefined {
+		return this.#recovery.visits.progress;
+	}
+	get settledRetryDetails(): RetryDetails | undefined {
+		return this.#recovery.visits.settled;
+	}
+	get retrySummary(): RetrySummary | undefined {
+		return this.#recovery.visits.lastSummary;
+	}
+	get retryDetails(): RetryDetails | undefined {
+		return this.#recovery.visits.details;
+	}
+	subscribeRetryProgress(listener: (progress: RetryProgress | undefined) => void): () => void {
+		return this.#recovery.visits.subscribe(listener);
+	}
+	markRetryDispatched(target: string | undefined): void {
+		this.#recovery.markDispatched(target);
 	}
 
 	/** Names of tools currently exposed at the top level. */
@@ -16505,6 +16532,63 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	// Model Management
 	// =========================================================================
 
+	/** Explicit user selections alone can resume a failed request. Never replay a tool batch here. */
+	async #selectAndResume<T>(model: Model | undefined, select: () => Promise<T>): Promise<T> {
+		const before = this.model;
+		if (!before || (model && routedModelsAreEqual(before, model))) return select();
+		const generation = this.#promptGeneration;
+		const session = this.#sessionGeneration;
+		const active = this.retryProgress;
+		const failed = this.getLastAssistantMessage();
+		const eligible =
+			!this.isStreaming &&
+			!this.isRetrying &&
+			failed?.stopReason === "error" &&
+			failed.retryVisit?.summary?.outcome !== "cancelled";
+		const settle = active ? this.#recovery.reserveSelection() : undefined;
+		let result: T;
+		try {
+			result = await select();
+		} catch (error) {
+			settle?.();
+			throw error;
+		}
+		if (
+			this.#isDisposed ||
+			this.#abortInProgress ||
+			generation !== this.#promptGeneration ||
+			session !== this.#sessionGeneration ||
+			!this.model ||
+			routedModelsAreEqual(before, this.model) ||
+			(model && !routedModelsAreEqual(model, this.model))
+		) {
+			settle?.();
+			return result;
+		}
+		if (settle) {
+			if (!this.#maintenance.contextFitsModel(this.model)) {
+				settle();
+				this.abortRetry();
+				return result;
+			}
+			const streaming = this.agent.state.streamMessage;
+			if (streaming?.role === "assistant" && !this.#recovery.transferSafe(streaming)) {
+				settle();
+				return result;
+			}
+			if (settle(this.model)) this.requests.live?.restart();
+		} else if (
+			eligible &&
+			!this.isStreaming &&
+			!this.isRetrying &&
+			failed === this.getLastAssistantMessage() &&
+			this.#recovery.canTransfer(this.model, failed)
+		) {
+			await this.#retry({ replayTools: false });
+		}
+		return result;
+	}
+
 	/**
 	 * Set model directly.
 	 * Validates that a credential source is configured (synchronously, without
@@ -16521,9 +16605,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			selector?: string;
 			thinkingLevel?: ThinkingLevel;
 			persist?: boolean;
+			resumeRetry?: boolean;
 		},
 	): Promise<{ switched: boolean }> {
-		return this.#models.setModel(model, role, options);
+		const select = () => this.#models.setModel(model, role, options);
+		return options?.resumeRetry ? this.#selectAndResume(model, select) : select();
 	}
 
 	/** Selects a model for this session without updating persisted model settings. */
@@ -16532,7 +16618,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		thinkingLevel?: ConfiguredThinkingLevel,
 		options?: TemporaryModelOptions,
 	): Promise<void> {
-		await this.#models.setModelTemporary(model, thinkingLevel, options);
+		const select = () => this.#models.setModelTemporary(model, thinkingLevel, options);
+		if (options?.resumeRetry) await this.#selectAndResume(model, select);
+		else await select();
 	}
 
 	/** Apply an agent URL change using the same session-only controls as the model and effort pickers. */
@@ -16553,7 +16641,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 	/** Cycles the scoped model set, or all available models when no scope exists. */
 	cycleModel(direction: "forward" | "backward" = "forward"): Promise<ModelCycleResult | undefined> {
-		return this.#models.cycleModel(direction);
+		return this.#selectAndResume(undefined, () => this.#models.cycleModel(direction));
 	}
 
 	/** Resolves configured role models and the currently active role index. */
@@ -16562,8 +16650,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	}
 
 	/** Applies a resolved role model without changing global settings. */
-	applyRoleModel(entry: ResolvedRoleModel): Promise<void> {
-		return this.#models.applyRoleModel(entry);
+	applyRoleModel(entry: ResolvedRoleModel, resumeRetry = false): Promise<void> {
+		const select = () => this.#models.applyRoleModel(entry);
+		return resumeRetry ? this.#selectAndResume(entry.model, select) : select();
 	}
 
 	/** Cycles the configured role models in the supplied order. */
@@ -16571,7 +16660,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		roleOrder: readonly string[],
 		direction: "forward" | "backward" = "forward",
 	): Promise<RoleModelCycleResult | undefined> {
-		return this.#models.cycleRoleModels(roleOrder, direction);
+		return this.#selectAndResume(undefined, () => this.#models.cycleRoleModels(roleOrder, direction));
 	}
 
 	/** Lists available models after applying the configured enabled-model filter; see {@link ModelControls.getAvailableModels}. */
@@ -17490,11 +17579,20 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		return this.#recovery.hasAbortedToolCallTail(this.#prunedTerminalFailure);
 	}
 
-	/** Retry the last failed assistant turn when the session is idle. */
-	retry(): Promise<boolean> {
+	/** Control the observed recovery, or resume a failed turn when idle. A stale remote control never starts a turn. */
+	retry(target?: string): Promise<boolean> {
+		const state = this.retryProgress;
+		if (target !== undefined && state?.target !== target) return Promise.resolve(false);
+		if (state) {
+			if (state.phase === "running") {
+				const req = this.requests.live;
+				return Promise.resolve(!!req && (req.restarting || req.restart()));
+			}
+			return Promise.resolve(this.#recovery.requestNow(target));
+		}
+		if (this.requests.live) return Promise.resolve(this.requests.live.restart());
 		return this.#retry();
 	}
-
 	async #retry(options?: { replayTools?: boolean }): Promise<boolean> {
 		const didRetry = await this.#recovery.retry(this.#prunedTerminalFailure, options);
 		// A manual retry is the user resuming the run they interrupted, so it lifts the

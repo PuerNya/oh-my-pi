@@ -6,6 +6,7 @@
  */
 import { type AsyncJob, type AsyncJobManagerApi, agentProgress } from "../async";
 import type { JobWidgetRegistry } from "../job-widgets/types";
+import { taskRetryProgress } from "../task/task-details";
 import { AgentRegistry } from "../registry/agent-registry";
 import { nativeShellStreams } from "../tools/shell-steps";
 import type { JobWidgetEntry } from "../tools/details/job-widget";
@@ -13,10 +14,12 @@ import type { AsyncJobInspection, AsyncJobSnapshot, AsyncJobSnapshotItem, AsyncJ
 
 /** The public summary of `job` (see {@link AsyncJobSnapshotItem}); its caption shows only while widgets are on. */
 function jobSnapshotItem(job: AsyncJob, widgets: JobWidgetRegistry | undefined): AsyncJobSnapshotItem {
-	const completionPercent =
+	const progress =
 		job.type === "task" && job.status === "running"
-			? agentProgress(job.latestDetails, job.agentId ?? job.id)?.completionPercent
+			? agentProgress(job.latestDetails, job.agentId ?? job.id)
 			: undefined;
+	const completionPercent = progress?.completionPercent;
+	const retry = taskRetryProgress(progress?.retryState);
 	return {
 		id: job.id,
 		type: job.type,
@@ -30,9 +33,9 @@ function jobSnapshotItem(job: AsyncJob, widgets: JobWidgetRegistry | undefined):
 		agentId: job.agentId,
 		ownerId: job.ownerId,
 		...(typeof completionPercent === "number" && Number.isFinite(completionPercent) ? { completionPercent } : {}),
+		...(retry ? { retry } : {}),
 	};
 }
-
 /** Running and recent jobs `agentId` owns (every job when it is undefined), with their delivery state. */
 export function asyncJobSnapshot(
 	manager: AsyncJobManagerApi,

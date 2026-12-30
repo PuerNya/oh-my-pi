@@ -253,6 +253,10 @@ function describeCall(parameters: unknown): string {
 	return `media.${parameters.op}(${argument})`;
 }
 
+function mediaApproval(parameters: unknown): "read" | "write" {
+	return isRecord(parameters) && (parameters.op === "job.models" || parameters.op === "job.schema") ? "read" : "write";
+}
+
 /** Install only runnable methods and recheck permissions even for functions captured before a logout. */
 export function createMediaPrelude(host: MediaPreludeHost): HostEvalPreludeDefinition {
 	let last: MediaAvailability | undefined;
@@ -291,9 +295,8 @@ export function createMediaPrelude(host: MediaPreludeHost): HostEvalPreludeDefin
 			return python;
 		},
 		exports: ["media"],
-		approval: parameters =>
-			isRecord(parameters) && (parameters.op === "job.models" || parameters.op === "job.schema") ? "read" : "write",
-		async invoke(parameters, { signal, toolCallId, onMedia }) {
+		approval: mediaApproval,
+		async invoke(parameters, { signal, toolCallId, onMedia, onMediaDispatch }) {
 			if (!isRecord(parameters) || typeof parameters.op !== "string" || !Array.isArray(parameters.args))
 				throw new ToolError("Expected a media method and arguments.");
 			const { op, args, kwargs = {} } = parameters;
@@ -307,6 +310,7 @@ export function createMediaPrelude(host: MediaPreludeHost): HostEvalPreludeDefin
 			const params = bindArguments(op, method, args, kwargs);
 			const silent = params.silent === true;
 			delete params.silent;
+			onMediaDispatch?.(mediaApproval(parameters) === "write");
 			const result = await method.invoke(params, available, toolCallId, host.context(), signal);
 			// Only actual saved outputs, never caller input paths, schema examples or URLs from the provider.
 			const files = isRecord(result.details) ? result.details.files : undefined;

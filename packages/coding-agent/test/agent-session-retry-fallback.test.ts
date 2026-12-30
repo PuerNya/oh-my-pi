@@ -725,6 +725,352 @@ describe("AgentSession retry fallback", () => {
 		]);
 	});
 
+	it("caps local backoff before jitter without shortening Retry-After or bypassing the wait limit", async () => {
+		mockSchedulerWaitWithClock();
+		vi.spyOn(Math, "random").mockReturnValue(0.5);
+		const { session, requested, events } = h.fallback({
+			chains: [MINI],
+			settings: {
+				"retry.retriesBeforeFallback": 5,
+				"retry.baseDelayMs": 7_000,
+				"retry.maxBackoffDelayMs": 12_000,
+				"retry.maxDelayMs": 25_000,
+			},
+			respond: {
+				[SONNET]: [
+					OVERLOADED_THROW,
+					OVERLOADED_THROW,
+					{ throw: `${UNAVAILABLE} retry-after-ms=20000` },
+					{ throw: `${UNAVAILABLE} retry-after-ms=30000` },
+				],
+			},
+		});
+		await turn(session);
+		expect(requested).toEqual([SONNET, SONNET, SONNET, SONNET, MINI]);
+		expect(events("auto_retry_start").map(event => event.delayMs)).toEqual([6_125, 10_500, 20_000, 0]);
+	});
+
+	it("transfers a provider wait only to the selected model, without duplicating user input", async () => {
+		mockSchedulerWaitWithClock();
+		const { session, requested } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.maxDelayMs": 60000, "retry.retriesBeforeFallback": 2 },
+			respond: { [SONNET]: [{ throw: "503 service unavailable retry-after-ms=49000" }] },
+		});
+		const observed: string[] = [];
+		session.subscribe(async event => {
+			if (event.type !== "auto_retry_start" || !event.delayMs) return;
+			observed.push(session.retryProgress!.phase);
+			await session.setModelTemporary(bundled(MINI), undefined, { resumeRetry: true });
+		});
+		await turn(session);
+		expect(observed).toEqual(["waiting"]);
+		expect(requested).toEqual([SONNET, MINI]);
+		expect(session.retrySummary).toMatchObject({ outcome: "switched", completed: 0 });
+		expect(session.messages.filter(m => m.role === "user")).toHaveLength(1);
+	});
+
+	it("a later explicit switch resumes an eligible failed request but not a user cancellation", async () => {
+		mockSchedulerWaitWithClock();
+		const { session, requested } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.maxRetries": 1, "retry.modelFallback": false },
+			respond: { [SONNET]: OVERLOADED_THROW },
+		});
+		await turn(session);
+		expect(session.retrySummary).toMatchObject({ outcome: "failed", completed: 1 });
+		await session.setModelTemporary(bundled(SONNET), undefined, { resumeRetry: true });
+		expect(requested).toEqual([SONNET, SONNET]);
+		await session.setModelTemporary(bundled(MINI), undefined, { resumeRetry: true });
+		await session.waitForIdle();
+		expect(requested).toEqual([SONNET, SONNET, MINI]);
+		expect(lastAssistant(session).stopReason).toBe("stop");
+	});
+
+	it("a cancelled wait never resumes on a later explicit model selection", async () => {
+		mockSchedulerWaitWithClock();
+		const { session, requested } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.retriesBeforeFallback": 2 },
+			respond: { [SONNET]: OVERLOADED_THROW },
+		});
+		session.subscribe(event => {
+			if (event.type === "auto_retry_start") session.abortRetry();
+		});
+		await turn(session);
+		await session.setModelTemporary(bundled(MINI), undefined, { resumeRetry: true });
+		await session.waitForIdle();
+		expect(requested).toEqual([SONNET]);
+		expect(session.retrySummary?.outcome).toBe("cancelled");
+	});
+
+	it.each([3, 10])("retries each failing model three times before switching (maxRetries=%i)", async maxRetries => {
+		mockSchedulerWaitWithClock();
+		const { session, requested, events } = h.fallback({
+			chains: [MINI, GPT4O],
+			settings: { "retry.retriesBeforeFallback": 3, "retry.maxRetries": maxRetries },
+			respond: { [SONNET]: OVERLOADED_THROW, [MINI]: { throw: "Connection timed out" } },
+		});
+
+		await turn(session);
+
+		expect(requested).toEqual([SONNET, SONNET, SONNET, SONNET, MINI, MINI, MINI, MINI, GPT4O]);
+		const attempts = events("auto_retry_start").map(event => (event.delayMs === 0 ? "hop" : event.attempt));
+		expect(attempts).toEqual([1, 2, 3, "hop", 1, 2, 3, "hop"]);
+		expect(lastAssistant(session).stopReason).toBe("stop");
+	});
+
+	it.each([0, 10])("restarts the retry allowance after a successful tool call (maxRetries=%i)", async maxRetries => {
+		const { tool, moves } = clockTool(frozenClock());
+		const { session, requested, events } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.retriesBeforeFallback": 1, "retry.maxRetries": maxRetries },
+			agent: { state: { tools: [tool] } },
+			session: { toolRegistry: registryOf([tool]) },
+			respond: { [SONNET]: [OVERLOADED_THROW, { content: [waitCall(1)] }, OVERLOADED_THROW] },
+		});
+
+		await turn(session);
+
+		expect(requested).toEqual([SONNET, SONNET, SONNET, SONNET]);
+		expect(moves).toEqual([1]);
+		expect(events("auto_retry_end")).toMatchObject([
+			{ success: true, attempt: 1 },
+			{ success: true, attempt: 1 },
+		]);
+		expect(h.registry.isSelectorSuppressed(SONNET)).toBe(false);
+	});
+
+	it.each([
+		{ error: USAGE_LIMIT, maxRetries: 3, calls: [SONNET, MINI] },
+		{ error: HARD_ERROR.throw, maxRetries: 3, calls: [SONNET, MINI] },
+		{ error: "503 Service Unavailable retry-after-ms=60000", maxRetries: 3, calls: [SONNET, MINI] },
+		{ error: UNAVAILABLE, maxRetries: 0, calls: [SONNET, SONNET, SONNET, SONNET, MINI] },
+		{ error: UNAVAILABLE, maxRetries: 1, calls: [SONNET, SONNET, MINI] },
+	])(
+		"respects retry limits before fallback: $error with maxRetries=$maxRetries",
+		async ({ error, maxRetries, calls }) => {
+			vi.spyOn(h.authStorage.limits, "markReached").mockResolvedValue({ switched: false });
+			const { session, requested } = h.fallback({
+				chains: [MINI],
+				settings: { "retry.retriesBeforeFallback": 3, "retry.maxRetries": maxRetries, "retry.maxDelayMs": 100 },
+				respond: { [SONNET]: { throw: error } },
+			});
+
+			await turn(session);
+
+			expect<readonly string[]>(requested).toEqual(calls);
+			expect(lastAssistant(session).stopReason).toBe("stop");
+		},
+	);
+
+	it("keeps immediate one-pass fallback when both retry limits are zero", async () => {
+		const { session, requested } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.maxRetries": 0, "retry.retriesBeforeFallback": 0 },
+			respond: { [SONNET]: [OVERLOADED_THROW], [MINI]: [OVERLOADED_THROW] },
+		});
+		await turn(session);
+		expect(requested).toEqual([SONNET, MINI]);
+		expect(lastAssistant(session).stopReason).toBe("error");
+	});
+
+	it("repeats transient rounds in chain order, skipping a permanent failure on later passes", async () => {
+		mockSchedulerWaitWithClock();
+		const { session, requested, events } = h.fallback({
+			chains: [MINI, GPT4O],
+			settings: { "retry.maxRetries": 0, "retry.retriesBeforeFallback": 1 },
+			respond: {
+				[SONNET]: Array(4).fill(OVERLOADED_THROW),
+				[MINI]: [HARD_ERROR],
+				[GPT4O]: Array(4).fill(OVERLOADED_THROW),
+			},
+		});
+		await turn(session);
+		expect(requested).toEqual([SONNET, SONNET, MINI, GPT4O, GPT4O, SONNET, SONNET, GPT4O, GPT4O, SONNET]);
+		const visits = session.sessionManager
+			.getBranch()
+			.flatMap(e =>
+				e.type === "message" && e.message.role === "assistant" && e.message.retryVisit?.summary
+					? [e.message.retryVisit.summary]
+					: [],
+			);
+		expect(visits.map(v => v.completed)).toEqual([1, 0, 1, 1, 1]);
+		expect(new Set(visits.map(v => v.id)).size).toBe(5);
+		expect(events("auto_retry_start")[4]?.delayMs).toBeGreaterThan(0);
+		expect(events("auto_retry_end")).toMatchObject([{ success: true }]);
+	});
+
+	it("retires a transient route when a later visit refuses the same turn", async () => {
+		mockSchedulerWaitWithClock(Date.now());
+		const { session, requested } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.maxRetries": 0, "retry.retriesBeforeFallback": 1, "retry.maxBackoffDelayMs": 1 },
+			respond: {
+				[SONNET]: [OVERLOADED_THROW, OVERLOADED_THROW, cyberRefusal()],
+				[MINI]: [
+					OVERLOADED_THROW,
+					OVERLOADED_THROW,
+					OVERLOADED_THROW,
+					OVERLOADED_THROW,
+					{ content: ["recovered"] },
+				],
+			},
+		});
+		await turn(session);
+		expect(requested).toEqual([SONNET, SONNET, MINI, MINI, SONNET, MINI, MINI, MINI]);
+		expect(lastAssistant(session).content).toEqual([{ type: "text", text: "recovered" }]);
+	});
+
+	it("continues past ten retries without a chain, then starts the next prompt with a fresh allowance", async () => {
+		mockSchedulerWaitWithClock();
+		const { session, requested, events } = h.fallback({
+			settings: {
+				"retry.maxRetries": 0,
+				"retry.retriesBeforeFallback": 2,
+				"retry.modelFallback": false,
+				"retry.baseDelayMs": 1_000,
+				"retry.maxBackoffDelayMs": 200,
+			},
+			respond: { [SONNET]: [...Array(13).fill(OVERLOADED_THROW), { content: ["ok"] }, OVERLOADED_THROW] },
+		});
+		await turn(session);
+		expect(session.retrySummary).toMatchObject({ outcome: "recovered", completed: 13 });
+		await turn(session, "Another turn");
+		expect(requested).toEqual(Array(16).fill(SONNET));
+		for (const { delayMs } of events("auto_retry_start")) {
+			expect(delayMs).toBeGreaterThanOrEqual(150);
+			expect(delayMs).toBeLessThanOrEqual(200);
+		}
+		expect(events("auto_retry_start").at(-1)).toMatchObject({ attempt: 1, maxAttempts: 2 });
+		expect(events("auto_retry_end")).toMatchObject([{ success: true }, { success: true }]);
+	});
+
+	it("does not treat the zero budget as unlimited when retries are disabled", async () => {
+		const { session, requested } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.enabled": false, "retry.maxRetries": 0, "retry.retriesBeforeFallback": 2 },
+			respond: { [SONNET]: [OVERLOADED_THROW] },
+		});
+		await turn(session);
+		expect(requested).toEqual([SONNET]);
+		expect(lastAssistant(session).stopReason).toBe("error");
+	});
+
+	it("cancels a new round before it can dispatch again", async () => {
+		const { session, requested, events } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.maxRetries": 0, "retry.retriesBeforeFallback": 1 },
+			respond: { [SONNET]: [OVERLOADED_THROW, OVERLOADED_THROW], [MINI]: [OVERLOADED_THROW, OVERLOADED_THROW] },
+		});
+		session.subscribe(event => {
+			if (event.type === "auto_retry_start" && requested.length === 4) session.abortRetry();
+		});
+		await turn(session);
+		expect(requested).toEqual([SONNET, SONNET, MINI, MINI]);
+		expect(events("auto_retry_end")).toMatchObject([{ success: false, finalError: "Retry cancelled" }]);
+	});
+
+	it("restarts on the earliest quota reset when the current model object refreshes during the wait", async () => {
+		mockSchedulerWaitWithClock();
+		vi.spyOn(h.authStorage.limits, "markReached").mockResolvedValue({ switched: false });
+		const { session, agent, requested, events } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.maxRetries": 0, "retry.retriesBeforeFallback": 1, "retry.maxDelayMs": 100 },
+			respond: {
+				[SONNET]: [{ throw: ADVISOR_QUOTA_1S }],
+				[MINI]: [{ throw: `${USAGE_LIMIT} retry-after-ms=5000` }],
+			},
+		});
+		session.subscribe(event => {
+			if (event.type === "auto_retry_start" && event.delayMs > 0) agent.setModel({ ...session.model! });
+		});
+		await turn(session);
+		expect(requested).toEqual([SONNET, MINI, SONNET]);
+		expect(events("auto_retry_start")[1]?.delayMs).toBeGreaterThan(0);
+		expect(events("auto_retry_start")[1]?.delayMs).toBeLessThanOrEqual(1_000);
+		expect(lastAssistant(session).stopReason).toBe("stop");
+	});
+
+	it.each([HARD_ERROR.throw, `${USAGE_LIMIT} retry-after-ms=7200000`])(
+		"wakes only for a usable new login on the selected quota route after %s",
+		async error => {
+			mockSchedulerWaitWithClock(Date.now());
+			vi.spyOn(h.authStorage.limits, "markReached").mockResolvedValue({ switched: false });
+			const startedAt = Date.now();
+			const primary = bundled(SONNET);
+			vi.spyOn(h.authStorage.limits, "credentialBlocks").mockImplementation((provider, _session, modelId) => {
+				const elapsed = Date.now() - startedAt;
+				if (provider !== primary.provider || modelId !== primary.id)
+					return elapsed < 5_000 ? [] : [{ credentialId: 3 }];
+				if (elapsed < 5_000) return [{ credentialId: 1, blockedUntilMs: startedAt + 5_000 }];
+				return [
+					{ credentialId: 1 },
+					elapsed < 20_000 ? { credentialId: 2, blockedUntilMs: startedAt + 20_000 } : { credentialId: 2 },
+				];
+			});
+			const { session, requested, events } = h.fallback({
+				chains: [MINI],
+				settings: { "retry.maxRetries": 0, "retry.retriesBeforeFallback": 1, "retry.maxDelayMs": 100 },
+				respond: {
+					[SONNET]: [{ throw: `${USAGE_LIMIT} retry-after-ms=3600000` }],
+					[MINI]: [{ throw: error }],
+				},
+			});
+			await turn(session);
+			expect(requested).toEqual([SONNET, MINI, SONNET]);
+			expect(events("auto_retry_start")[1]?.delayMs).toBeGreaterThan(3_500_000);
+			expect(Date.now() - startedAt).toBeGreaterThanOrEqual(20_000);
+			expect(Date.now() - startedAt).toBeLessThan(30_000);
+			expect(lastAssistant(session).stopReason).toBe("stop");
+		},
+	);
+
+	it.each([HARD_ERROR.throw, "402 Payment required: insufficient balance", USAGE_LIMIT])(
+		"does not cycle permanent or untimed failures: %s",
+		async error => {
+			vi.spyOn(h.authStorage.limits, "markReached").mockResolvedValue({ switched: false });
+			const { session, requested } = h.fallback({
+				chains: [MINI],
+				settings: { "retry.maxRetries": 0, "retry.retriesBeforeFallback": 1 },
+				respond: { [SONNET]: [{ throw: error }], [MINI]: [{ throw: error }] },
+			});
+			await turn(session);
+			expect(requested).toEqual([SONNET, MINI]);
+			expect(lastAssistant(session).stopReason).toBe("error");
+		},
+	);
+
+	it("waits for a transient 429 without restarting the count when the error changes", async () => {
+		mockSchedulerWaitWithClock();
+		const capacity = await finalizeCodexCapacityError("1");
+		const { session, requested, events } = h.fallback({
+			model: CODEX_SOL,
+			chains: [MINI],
+			settings: { "retry.retriesBeforeFallback": 1, "retry.rateLimitWalksChain": true },
+			respond: { [CODEX_SOL]: [finalizedErrorStream(bundled(CODEX_SOL), capacity), OVERLOADED_THROW] },
+		});
+
+		await turn(session);
+
+		expect(requested).toEqual([CODEX_SOL, CODEX_SOL, MINI]);
+		expect(events("auto_retry_start").map(event => event.delayMs)).toEqual([1_000, 0]);
+	});
+
+	it("starts fresh on a later prompt even when the previous one used the last retry", async () => {
+		const { session, requested } = h.fallback({
+			chains: [MINI],
+			settings: { "retry.retriesBeforeFallback": 1, "retry.maxRetries": 1 },
+			respond: { [SONNET]: [OVERLOADED_THROW, { content: ["Recovered"] }, OVERLOADED_THROW] },
+		});
+
+		await turn(session, "First request");
+		await turn(session, "Second request");
+
+		expect(requested).toEqual([SONNET, SONNET, SONNET, SONNET]);
+		expect(lastAssistant(session).stopReason).toBe("stop");
+	});
+
 	it("retries a Codex quota failure on a background result without waiting for speculative handoff", async () => {
 		const codex = bundled("openai-codex/gpt-6.2-sol");
 		const opus = "anthropic/claude-opus-5-5";
@@ -996,6 +1342,16 @@ describe("AgentSession retry fallback", () => {
 
 			expect(requested).toEqual([SONNET, MINI]);
 			expect(sel(session.model!)).toBe(MINI);
+		});
+
+		it("does not repeat a spent transport budget when retries before fallback are enabled", async () => {
+			const { session, requested } = h.fallback({
+				chains: [MINI],
+				settings: { "retry.retriesBeforeFallback": 3 },
+				respond: exhaustedPrimary,
+			});
+			await turn(session);
+			expect(requested).toEqual([SONNET, MINI]);
 		});
 
 		it("ends the turn with the provider's message when no fallback is configured", async () => {
@@ -1798,13 +2154,44 @@ describe("AgentSession retry fallback", () => {
 		});
 
 		it("drops the batch once retry.maxRetries waits are spent", async () => {
-			// maxRetries provider-timed waits, then the runtime's three strikes.
 			const result = await runAdvisorAgainstCapacityErrors(Number.POSITIVE_INFINITY, 2);
 
-			expect(result.advisorRequests).toBe(2 + 3);
+			expect(result.advisorRequests).toBe(3);
 			expect(result.status).toBe("error");
 			expect(result.markReached).not.toHaveBeenCalled();
 		}, 15_000);
+	});
+
+	it("restarts a failed advisor chain after a positive wait in unlimited mode", async () => {
+		mockSchedulerWaitWithClock();
+		const { session, advisor, events } = advisorRun(h, {
+			chains: { advisor: [FLASH] },
+			roles: { advisor: ADVISOR_HIGH },
+			settings: { "retry.maxRetries": 0, "retry.retriesBeforeFallback": 1 },
+			respond: { [SONNET]: [OVERLOADED_THROW, OVERLOADED_THROW], [FLASH]: [OVERLOADED_THROW, OVERLOADED_THROW] },
+		});
+		await turn(session);
+		expect(await session.waitForAdvisorCatchup(5_000, { waitThroughRecovery: true })).toBe(true);
+		expect(advisor.requested).toEqual([SONNET, SONNET, FLASH, FLASH, SONNET]);
+		expect(events("retry_fallback_succeeded")).toMatchObject([{ model: ADVISOR_HIGH, role: "advisor" }]);
+	});
+
+	it("gives each advisor model its own retries before fallback", async () => {
+		const { session, advisor } = advisorRun(h, {
+			chains: { advisor: [FLASH, GPT4O] },
+			roles: { advisor: ADVISOR_HIGH },
+			settings: {
+				"retry.retriesBeforeFallback": 1,
+				"retry.baseDelayMs": 1_000,
+				"retry.maxBackoffDelayMs": 5,
+				"retry.maxDelayMs": 100,
+			},
+			respond: { [SONNET]: OVERLOADED_THROW, [FLASH]: OVERLOADED_THROW },
+		});
+		const recovered = untilEvent(session, isFallbackSucceeded);
+		await turn(session);
+		await recovered;
+		expect(advisor.requested).toEqual([SONNET, SONNET, FLASH, FLASH, GPT4O]);
 	});
 
 	it("hops an advisor to the chain owned by the fallback it landed on", async () => {
@@ -2916,7 +3303,7 @@ describe("AgentSession retry fallback", () => {
 			error: "Anthropic stream envelope error: stream ended before message_stop",
 		},
 	])("auto-retries $name on the same model", async ({ model, error, delayMs, chains, settings }) => {
-		mockSchedulerWaitWithClock();
+		mockSchedulerWaitWithClock(delayMs === undefined ? undefined : Date.now());
 		const { session, requested, events } = h.fallback({
 			model,
 			chains,

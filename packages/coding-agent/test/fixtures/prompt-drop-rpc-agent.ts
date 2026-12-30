@@ -94,11 +94,16 @@ const extension = await loadExtensionFromFactory(
 const extensionRunner = new ExtensionRunner([extension], runtime, cwd, sessionManager, modelRegistry);
 const held: MockResponse = { content: ["Held"], delayMs: 600_000 };
 const reply: MockResponse = { content: ["Done"] };
+let failedOnce = false;
 const mock = createMockModel({
 	handler: context => {
 		const content = context.messages.findLast(message => message.role === "user")?.content;
 		const text =
 			typeof content === "string" ? content : content?.map(part => (part.type === "text" ? part.text : "")).join("");
+		if (!failedOnce && text?.includes("recover once")) {
+			failedOnce = true;
+			return { throw: "529 overloaded_error: Overloaded" };
+		}
 		return text?.includes("long turn") ? held : reply;
 	},
 });

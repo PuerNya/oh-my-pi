@@ -32,16 +32,27 @@ export class UsageResetWait {
 		this.#knownCredentialIds = new Set(this.#credentialBlocks().map(block => block.credentialId));
 	}
 
-	/** Resolves at the wall-clock `deadlineMs` or on a usable new login; rejects when `signal` aborts. */
-	async until(deadlineMs: number, signal: AbortSignal): Promise<void> {
+	/** Returns true only for a usable new login before the wall-clock deadline; rejects on abort. */
+	async until(deadlineMs: number, signal: AbortSignal): Promise<boolean> {
 		while (true) {
 			const pollAtMs = Date.now() + LOGIN_POLL_MS;
-			if (pollAtMs >= deadlineMs) return sleepUntil(deadlineMs, signal);
+			if (pollAtMs >= deadlineMs) {
+				await sleepUntil(deadlineMs, signal);
+				return false;
+			}
 			await sleepUntil(pollAtMs, signal);
 			const signedIn = await this.#hasUsableNewLogin();
 			signal.throwIfAborted();
-			if (signedIn) return;
+			if (signedIn) return Date.now() < deadlineMs;
 		}
+	}
+
+	/** A manual wake may use a credential that has actually become available, never clear a block. */
+	async available(): Promise<boolean> {
+		await this.#auth.credentials.poll();
+		return this.#credentialBlocks().some(
+			block => block.blockedUntilMs === undefined || block.blockedUntilMs <= Date.now(),
+		);
 	}
 
 	#credentialBlocks() {

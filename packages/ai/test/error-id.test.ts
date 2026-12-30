@@ -19,6 +19,22 @@ function expectTransient(id: number | undefined, retry: boolean) {
 }
 
 describe("error-id classification", () => {
+	it.each<[number, string, string | undefined]>([
+		[503, "billing_outcome_unknown", undefined],
+		[504, "job_running", "job_9"],
+	])("keeps unsettled media terminal despite HTTP %i and a retry header", (status, code, jobId) => {
+		const headers = new Headers({ "x-should-retry": "true" });
+		const pending = new AIError.MediaJobUnsettledError("timeout", status, jobId, { headers, code });
+		expectTransient(AIError.classify(pending), false);
+		expect(AIError.isProviderRetryableError(pending)).toBe(false);
+		const wrapped = new Error("socket hang up", { cause: pending });
+		expect(AIError.isProviderRetryableError(wrapped)).toBe(false);
+		expectTransient(AIError.classify(wrapped), false);
+		const ordinary = new AIError.ProviderHttpError("timeout", status, { headers });
+		expectTransient(AIError.classify(ordinary), true);
+		expect(AIError.isProviderRetryableError(ordinary)).toBe(true);
+	});
+
 	it("composes timeout with transient", () => {
 		const id = AIError.classify(new Error("provider stream stall timeout"), "anthropic-messages");
 		expect(AIError.is(id, AIError.Flag.Transient)).toBe(true);

@@ -15,6 +15,7 @@ import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { formatDuration, formatNumber, pluralize, sanitizeText } from "@oh-my-pi/pi-utils";
 import type { TspAgentProps, TspPropNode, TspSpan, TspTone } from "@oh-my-pi/pi-wire";
 import { repairDoubleEncodedJsonString } from "../../task/repair-args";
+import { retrySummaryText } from "../../session/retry-display";
 import {
 	type AgentProgress,
 	formatTaskId,
@@ -43,7 +44,7 @@ import {
 	runTally,
 	taskSummary,
 } from "./task/model";
-import { toolCallDetail } from "./task/rows";
+import { taskRetryText, toolCallDetail } from "./task/rows";
 
 /** What the task look draws from (`term.task`). */
 export interface TaskTerm {
@@ -144,8 +145,9 @@ function progressAgent(progress: AgentProgress, state: DescribeState, depth: num
 				: progress.status;
 	// Only top-level rows unfold: a nested agent's thread lives in its parent's transcript.
 	const thread = depth === 0 ? state.fleet?.thread(progress.id) : undefined;
+	const retry = running ? progress.retryState : undefined;
 	const tool =
-		running && progress.currentTool
+		running && !retry && progress.currentTool
 			? {
 					name: sanitizeText(progress.currentTool),
 					intent:
@@ -156,24 +158,17 @@ function progressAgent(progress: AgentProgress, state: DescribeState, depth: num
 				}
 			: null;
 	const summary = taskSummary(progress.description || progress.assignment || progress.task);
-	const stage = running && progress.stage ? sanitizeText(progress.stage) : "";
+	const stage = retry ? taskRetryText(retry, nowMs) : running && progress.stage ? sanitizeText(progress.stage) : "";
 	const task: TspAgentProps["task"] = stage
 		? summary
 			? [{ t: summary }, { s: "muted", t: ` · ${stage}` }]
 			: stage
 		: summary || undefined;
 	const assignment = assignmentNode(progress.assignment ?? progress.task);
-	const retry =
-		running && progress.retryState
-			? {
-					attempt: progress.retryState.attempt,
-					max: progress.retryState.maxAttempts,
-					age: Math.max(0, nowMs - progress.retryState.startedAtMs),
-					delay: progress.retryState.delayMs,
-					error: sanitizeText(progress.retryState.errorMessage),
-				}
-			: null;
 	const failure = progress.retryFailure;
+	const badges: { text: string; tone?: TspTone }[] = [];
+	if (state.background && !state.frozen) badges.push({ text: "background" });
+	if (!retry && progress.retrySummary) badges.push({ text: retrySummaryText(progress.retrySummary) });
 	return (
 		<agent
 			key={progress.id}
@@ -193,8 +188,8 @@ function progressAgent(progress: AgentProgress, state: DescribeState, depth: num
 				cost: progress.cost > 0 ? progress.cost : undefined,
 				...(running ? { age: Math.max(0, progress.durationMs) } : { took: progress.durationMs }),
 			}}
-			retry={retry}
-			badges={state.background && !state.frozen ? [{ text: "background" }] : undefined}
+			retry={null}
+			badges={badges.length ? badges : undefined}
 			depth={depth > 0 ? depth : undefined}
 			collapsible
 			collapsed={!state.expanded && !thread}
@@ -204,7 +199,7 @@ function progressAgent(progress: AgentProgress, state: DescribeState, depth: num
 		>
 			<Assignment node={assignment} />
 			{progress.resolvedModelRoute ? <NoteText message={progress.resolvedModelRoute} token="dim" /> : undefined}
-			{!running && failure
+			{!running && failure && !progress.retrySummary
 				? errorLine(
 						`auto-retry gave up after ${failure.attempt} ${pluralize("attempt", failure.attempt)}: ${sanitizeText(failure.errorMessage)}`,
 					)
@@ -227,6 +222,7 @@ function resultAgent(result: SingleResult, state: DescribeState, depth: number):
 	if (mergeFailed) badges.push({ text: "merge failed", tone: "warning" });
 	else if (outcome.missingYield && success) badges.push({ text: "warning", tone: "warning" });
 	if (result.truncated) badges.push({ text: "truncated", tone: "warning" });
+	if (result.retrySummary) badges.push({ text: retrySummaryText(result.retrySummary) });
 	const cost = result.usage?.cost.total ?? 0;
 	const assignment = assignmentNode(result.assignment ?? result.task);
 	const structured = result.structuredOutput?.data;

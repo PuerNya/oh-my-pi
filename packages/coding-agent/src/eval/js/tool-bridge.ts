@@ -11,6 +11,7 @@ import type { ToolSession } from "../../tools";
 import { committedTodoPhases } from "../../tools/todo";
 import { parseMCPProgress } from "../../tools/mcp-progress";
 import { ToolError } from "../../tools/tool-errors";
+import { EVAL_MEDIA_DISPATCH_OP } from "../../tools/details/eval";
 import { schemaDeclaresIntentField } from "../../utils/tool-schema";
 import { type EvalPreludeCallInfo, findEnabledEvalPrelude, invokeEvalPrelude } from "../preludes";
 import { EVAL_AGENT_BRIDGE_NAME, type EvalAgentHandleResult, runEvalAgent } from "../agent-bridge";
@@ -313,6 +314,7 @@ async function dispatchSessionTool(name: string, args: unknown, options: ToolBri
 						context: options.session.getToolContext?.(),
 						syncFileChanges: options.touchLog?.sync,
 						onMedia: options.onMedia,
+						onMediaDispatch: mutating => options.emitStatus?.({ op: EVAL_MEDIA_DISPATCH_OP, mutating }),
 						print: options.onText,
 					}),
 				),

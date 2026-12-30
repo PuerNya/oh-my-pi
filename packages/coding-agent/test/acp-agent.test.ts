@@ -197,6 +197,8 @@ class FakeAgentSession {
 	asyncJobDrain: (() => Promise<boolean>) | undefined;
 	retryResult = false;
 	retryCalls = 0;
+	retryProgress?: AgentSession["retryProgress"];
+	retryTarget?: string;
 	/** Backs `modelRegistry.authStorage` for `/mcp reauth` credential round-trips. */
 	authStorage?: AuthStorage;
 	#models: Model[];
@@ -320,7 +322,8 @@ class FakeAgentSession {
 		if (thinkingLevel !== undefined) this.setThinkingLevel(thinkingLevel);
 	}
 
-	async retry(): Promise<boolean> {
+	async retry(target?: string): Promise<boolean> {
+		this.retryTarget = target;
 		this.retryCalls++;
 		return this.retryResult;
 	}
@@ -1929,7 +1932,13 @@ describe("ACP agent", () => {
 				outcome: "error",
 			},
 			{ name: "retry exhaustion", responses: [transientError, transientError], retry: true, outcome: "error" },
-			{ name: "retry recovery", responses: [transientError, answer], retry: true, outcome: "end_turn" },
+			{
+				name: "retry recovery",
+				responses: [transientError, answer],
+				retry: true,
+				outcome: "end_turn",
+				text: ["Final answer."],
+			},
 			{
 				name: "provider failure after a completed tool",
 				responses: [toolCall("probe"), quotaFailure],
@@ -2271,6 +2280,32 @@ describe("ACP agent", () => {
 		expect(content[0]?.type === "text" && content[0].text).toContain("User: notes.ts. What color is the image?");
 		expect(content.slice(1)).toEqual([image]);
 	});
+
+	it.each(["waiting", "preparing", "running"] as const)(
+		"targets the %s retry without replacing its ACP prompt",
+		async phase => {
+			const { harness, sessionId, session } = await openSession();
+			const finish = holdPromptStreaming(session);
+			const original = promptText(harness, sessionId, "original");
+			await until(() => session.isStreaming);
+			session.retryResult = true;
+			session.retryProgress = { id: "segment", target: "request", model: "test", completed: 1, phase, groups: 1 };
+			const error = { ...makeAssistantMessage(""), stopReason: "error", errorMessage: "transient" };
+			session.emit(messageUpdate(error, { type: "error", error }));
+			try {
+				expect(await promptText(harness, sessionId, "/retry")).toEqual({ stopReason: "end_turn" });
+				expect(session.retryTarget).toBe("request");
+				expect(session.retryCalls).toBe(1);
+				expect(session.isStreaming).toBe(true);
+				expect(session.promptCalls).toEqual(["original"]);
+				expect(chunkTexts(harness, sessionId)).toEqual([]);
+			} finally {
+				session.retryProgress = undefined;
+				finish();
+			}
+			expect((await original).stopReason).toBe("end_turn");
+		},
+	);
 
 	it("auto-cancels an in-progress turn and queues a new prompt when called mid-flight", async () => {
 		const { harness, sessionId, session } = await openSession();

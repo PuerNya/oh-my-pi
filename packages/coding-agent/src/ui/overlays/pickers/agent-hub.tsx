@@ -1004,10 +1004,10 @@ export function AgentHub<T extends AgentRecordLike>(
 		const facts: { k: string; v: TspSpan[] | string }[] = [];
 		const task = agentTask(ref, session);
 		if (task) facts.push({ k: "Task", v: taskSummary(task) });
-		const current = agentCurrent(ref, session, SEP);
+		const current = agentCurrent(ref, session, SEP, now());
 		if (current) {
 			const value = [span(sanitizeDisplaySingleLine(current))];
-			if (progress?.retryState)
+			if (progress?.retryState && !progress.retryState.progress)
 				value.push(
 					span(`${SEP}retry ${progress.retryState.attempt}/${progress.retryState.maxAttempts}`, "warning"),
 				);
@@ -1298,7 +1298,7 @@ export function AgentHub<T extends AgentRecordLike>(
 			role: role && props.getRoleInfo ? roleBadge(role, props.getRoleInfo(role)) : undefined,
 			model: hubModel(ref, session),
 			task: agentTask(ref, session),
-			current: agentCurrent(ref, session, SEP),
+			current: agentCurrent(ref, session, SEP, at),
 			retry: progress?.retryState
 				? `retry ${progress.retryState.attempt}/${progress.retryState.maxAttempts}`
 				: undefined,

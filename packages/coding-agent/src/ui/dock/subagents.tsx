@@ -22,7 +22,7 @@ import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
 import { toolIntentLabel } from "@oh-my-pi/pi-wire";
 import type { ObservableSession } from "../../task/session-observer-registry";
-import { isWaitingOnOwnWork, labelEchoesHandle } from "../../task/task-details";
+import { isWaitingOnOwnWork, labelEchoesHandle, type TaskRetryProgress } from "../../task/task-details";
 import { HomeTextMemo, shortenEmbeddedPaths, shortenToolArgumentPaths } from "../../utils/render-utils";
 import "../styles/dock";
 
@@ -56,6 +56,7 @@ export interface SubagentEntry {
 		readonly advisor?: boolean;
 	};
 	readonly call?: SubagentCall;
+	readonly retry?: TaskRetryProgress;
 	/** It runs, but only waits on its own agents or jobs ({@link isWaitingOnOwnWork}). */
 	readonly waiting?: boolean;
 }
@@ -157,7 +158,8 @@ export function subagentEntries(sessions: readonly ObservableSession[], modelBad
 			assignment && !labelEchoesHandle(session.id, assignment) ? assignmentPreviews.get(assignment) : undefined;
 		const identity = progress?.resolvedModelIdentity ?? progress?.resolvedModel;
 		const agent = session.agent ?? progress?.agent;
-		const call = previewCall(session);
+		const retry = progress?.status === "running" ? progress.retryState?.progress : undefined;
+		const call = retry ? undefined : previewCall(session);
 		out.push({
 			id: session.id,
 			...(agent ? { agent } : {}),
@@ -173,6 +175,7 @@ export function subagentEntries(sessions: readonly ObservableSession[], modelBad
 					}
 				: {}),
 			...(call ? { call } : {}),
+			...(retry ? { retry } : {}),
 			...(isWaitingOnOwnWork(progress) ? { waiting: true } : {}),
 		});
 	}

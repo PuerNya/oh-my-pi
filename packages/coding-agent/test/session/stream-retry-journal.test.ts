@@ -69,9 +69,7 @@ it("journals an empty completion the retry replaced, counting it and the deliver
 		const delivered = entries.flatMap(entry =>
 			entry.type === "message" && entry.message.role === "assistant" ? [entry.message] : [],
 		);
-		expect(journaled.map(entry => [entry.purpose, entry.usage.totalTokens])).toEqual([
-			["stream-retry:empty-completion", 1_000],
-		]);
+		expect(journaled.map(entry => [entry.purpose, entry.usage.totalTokens])).toEqual([["discarded-turn", 1_000]]);
 		expect(delivered.map(message => message.usage.aiu?.nano)).toEqual([400_000_000]);
 		const { cost } = session.sessionManager.getUsageStatistics();
 		expect(cost).toBeCloseTo(journaled[0]!.usage.cost.total + delivered[0]!.usage.cost.total, 10);

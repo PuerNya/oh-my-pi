@@ -26,7 +26,11 @@ import {
 	signal,
 	untrack,
 } from "@oh-my-pi/pi-tui";
-import { formatDuration } from "@oh-my-pi/pi-utils";
+import { formatDuration, logger } from "@oh-my-pi/pi-utils";
+import { retryHint, retryStatusText } from "../../session/retry-display";
+import type { RetryProgress } from "../../session/retry-state";
+import type { AgentViewSession } from "../../session/agent-session-handle";
+import { RetryDetailsCard } from "../transcript/messages/retry-details";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import "../styles/dock";
 import type { WorkingTerm } from "../styles/dock/working";
@@ -37,6 +41,8 @@ import { formatTooltipKey } from "../keys/hints";
 export type WorkingVariant =
 	| {
 			readonly kind: "retry";
+			readonly progress?: RetryProgress;
+			readonly retryKey?: string;
 			readonly attempt: number;
 			readonly max: number;
 			/** The wait before the attempt, in ms, counted from the row's `startedAt`. */
@@ -59,6 +65,8 @@ export type WorkingShimmer = "classic" | "kitt" | "disabled";
 
 /** What the working row shows. */
 export interface WorkingSpec {
+	readonly retrySession?: AgentViewSession;
+	readonly expanded?: () => boolean;
 	/** The intent (`Working…`), or a live label re-read per frame; compaction's label (`Compacting context…`). Ignored for a retry, which names its attempt. */
 	readonly label: string | (() => string);
 	/** Epoch ms the work started: the elapsed origin and the retry countdown's start. */
@@ -109,6 +117,10 @@ function retryReason(variant: Extract<WorkingVariant, { kind: "retry" }>, now: n
 export function workingLabel(spec: WorkingSpec, now: number): string {
 	const variant = spec.variant;
 	if (variant?.kind === "retry") {
+		if (variant.progress)
+			return [retryStatusText(variant.progress, now), retryHint(variant.progress, variant.retryKey)]
+				.filter(Boolean)
+				.join(" · ");
 		const attempt = `Retrying · attempt ${variant.attempt} of ${variant.max}`;
 		const reason = retryReason(variant, now);
 		return reason ? `${attempt} · ${reason}` : attempt;
@@ -123,6 +135,13 @@ export function workingMessage(spec: WorkingSpec, now: number, keyLabel: (key: s
 	const cancel =
 		variant === undefined || spec.interruptKey === undefined ? "" : ` (${keyLabel(spec.interruptKey)} to cancel)`;
 	if (variant?.kind === "retry") {
+		if (variant.progress)
+			return [
+				retryStatusText(variant.progress, now),
+				retryHint(variant.progress, variant.retryKey, spec.interruptKey ? keyLabel(spec.interruptKey) : undefined),
+			]
+				.filter(Boolean)
+				.join(" · ");
 		const remaining = Math.max(0, variant.delayMs - (now - spec.startedAt));
 		const wait = `Retrying (${variant.attempt}/${variant.max}) in ${formatDuration(remaining)}`;
 		const reason = retryReason(variant, now);
@@ -150,6 +169,54 @@ export function WorkingRow(props: WorkingRowProps): JSXNode {
 		tick();
 		return workingLabel(spec, untrack(now));
 	});
+
+	const progress = variant?.kind === "retry" ? variant.progress : undefined;
+	const host = spec.retrySession;
+	if (progress?.groups && host) {
+		const detail = signal(host.retryDetails);
+		let fetching = false;
+		const expanded = signal(false);
+		const load = async () => {
+			if (fetching || detail.peek() || !host.getRetryDetails) return;
+			fetching = true;
+			try {
+				const result = await host.getRetryDetails(progress.id);
+				if (result && host.retryProgress?.target === progress.target) detail.set(result);
+			} catch (error) {
+				logger.warn("Failed to load remote retry details", { error: String(error) });
+			} finally {
+				fetching = false;
+			}
+		};
+		return (
+			<col key={props.nodeKey} role="omp.retry.live">
+				{() => {
+					const value = detail();
+					if (!value && spec.expanded?.()) void load();
+					if (value)
+						return (
+							<RetryDetailsCard
+								details={() => value}
+								headline={() => (tick(), workingMessage(spec, untrack(now), formatTooltipKey))}
+								expanded={() => expanded() || !!spec.expanded?.()}
+							/>
+						);
+					return (
+						<row
+							actions={{ click: "show-retries" }}
+							onAction={() => {
+								expanded.set(true);
+								void load();
+							}}
+						>
+							<text text={label} />
+						</row>
+					);
+				}}
+			</col>
+		);
+	}
+
 	const age = Math.max(0, untrack(now) - spec.startedAt);
 	const countdown: Accessor<number> = computed(() => {
 		tick();
@@ -183,7 +250,7 @@ export function WorkingRow(props: WorkingRowProps): JSXNode {
 				if (act === "interrupt") props.onInterrupt?.();
 			}}
 		>
-			{variant?.kind === "retry" ? (
+			{variant?.kind === "retry" && (!variant.progress || variant.progress.phase === "waiting") ? (
 				<meter key="countdown" value={countdown} style="ring" size="sm" />
 			) : (
 				<spinner key="spinner" style="starburst" tone="accent" />

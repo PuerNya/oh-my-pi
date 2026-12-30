@@ -24,6 +24,7 @@ import { type PreparedEvalSource, prepareEvalSource } from "../eval/input";
 import type { BackendProbeOptions } from "../eval/probe";
 import { defaultEvalSessionId } from "../eval/session-id";
 import {
+	EVAL_MEDIA_DISPATCH_OP,
 	type EvalCellResult,
 	type EvalLanguage,
 	type EvalStatusEvent,
@@ -685,6 +686,12 @@ export class EvalTool implements AgentTool<typeof evalSchema> {
 					onStatus: event => {
 						if (event.op === EVAL_TIMEOUT_PAUSE_OP) return idle?.pause();
 						if (event.op === EVAL_TIMEOUT_RESUME_OP) return idle?.resume();
+						if (event.op === EVAL_MEDIA_DISPATCH_OP) {
+							cellResult.mediaDispatched ||= event.mutating === true;
+							pushUpdate();
+							flushUpdate();
+							return;
+						}
 						if (event.op === "run") {
 							if (typeof event.shellJobNotice === "string") shellNotices.push(event.shellJobNotice);
 							// Display events are bounded; recovery must keep handles from earlier bridge calls too.

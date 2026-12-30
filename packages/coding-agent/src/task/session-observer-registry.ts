@@ -100,6 +100,7 @@ function endedProgress(progress: AgentProgress): AgentProgress {
 		extractedToolData: _extractedToolData,
 		currentToolArgs: _currentToolArgs,
 		inflightTaskDetails: _inflightTaskDetails,
+		retryState: _retryState,
 		...kept
 	} = progress;
 	// `task` is required on the wire type, so the dropped copy is emptied, not deleted.

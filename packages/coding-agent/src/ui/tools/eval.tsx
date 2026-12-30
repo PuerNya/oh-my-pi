@@ -32,7 +32,7 @@ import { InlineMedia } from "../transcript/messages/image";
 import { contextStats, thinkingToken } from "./agent-common";
 import type { ToolHead, ToolPresenter, ToolResult, ToolView, ToolViewState } from "./contract";
 import { resultText } from "./default";
-import { eventNumber, eventText, type StatusFace, type StatusInk, statusFace } from "./eval-status";
+import { evalRetryText, eventNumber, eventText, type StatusFace, type StatusInk, statusFace } from "./eval-status";
 import { fileHref } from "./file-common";
 import { registerToolPresenter } from "./registry";
 import { RunBox, RunFoot, type RunFootProps, RunInput, RunOutput, type RunState } from "./run";
@@ -283,9 +283,10 @@ function EvalAgent(props: {
 				? reported
 				: "done";
 	const running = status === "running";
-	const tool = running ? eventText(event, "currentTool") : undefined;
+	const retry = running ? evalRetryText(event) : undefined;
+	const tool = running && !retry ? eventText(event, "currentTool") : undefined;
 	const summary = eventText(event, "description") ?? eventText(event, "taskPreview");
-	const stage = running ? eventText(event, "stage") : undefined;
+	const stage = running ? (retry ?? eventText(event, "stage")) : undefined;
 	const durationMs = eventNumber(event, "durationMs");
 	const percent = eventNumber(event, "completionPercent");
 	const cost = eventNumber(event, "cost");

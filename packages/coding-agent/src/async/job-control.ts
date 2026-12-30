@@ -20,7 +20,7 @@ import {
 
 import { renderStructuredJson, structuredStatusLabel, taskAgentHandles } from "../session/async-job-delivery";
 import { AGENT_KILL_LABEL, type InterruptReason } from "../session/messages";
-import type { StructuredSubagentOutput } from "../task/task-details";
+import { type StructuredSubagentOutput, taskRetryProgress } from "../task/task-details";
 import { parseConfiguredThinkingLevel } from "../thinking/levels";
 
 import type { ToolSession } from "../tools";
@@ -30,6 +30,8 @@ import type { AgentActivitySnapshot, CancelOutcome, CoordinationDetails, JobSnap
 
 import { isWaitingPollDetails } from "../tools/details/wait";
 import { shellStep } from "../tools/shell-commands";
+import { isAgentViewSession } from "../session/agent-session-handle";
+import { retryStatusText } from "../session/retry-display";
 
 /**
  * Resolve a list of job ids to job records visible to the calling agent.
@@ -145,10 +147,12 @@ export function runningAgentsOutsideJobs(session: ToolSession): AgentActivitySna
 		if (ref.kind !== "sub" || ref.status !== "running") continue;
 		if (ref.id === selfId || covered.has(ref.id)) continue;
 		const acceptedAt = staleAccepted.has(ref.id) ? ref.lifecycle?.acceptedAt : undefined;
+		const retry = ref.session && isAgentViewSession(ref.session) ? ref.session.retryProgress : undefined;
+		const activity = retry ? retryStatusText(retry, now) : ref.activity;
 		out.push({
 			id: ref.id,
 			...(ref.parentId ? { parentId: ref.parentId } : {}),
-			...(ref.activity ? { activity: ref.activity } : {}),
+			...(activity ? { activity } : {}),
 			ageMs: Math.max(0, now - ref.createdAt),
 			live: registry.isRunning(ref),
 			...(acceptedAt !== undefined ? { acceptedAt } : {}),
@@ -325,6 +329,18 @@ function retrySnapshot(state: unknown, now: number): JobSnapshot["retry"] {
 	const attempt = finiteNumber(state.attempt);
 	const maxAttempts = finiteNumber(state.maxAttempts);
 	if (attempt === undefined || maxAttempts === undefined) return undefined;
+	const progress = taskRetryProgress(state);
+	if (progress) {
+		const { completed, phase, deadline, source } = progress;
+		return {
+			attempt,
+			maxAttempts,
+			completed,
+			phase,
+			...(source && { source }),
+			remainingMs: Math.max(0, (deadline ?? now) - now),
+		};
+	}
 	const startedAtMs = finiteNumber(state.startedAtMs) ?? now;
 	const delayMs = finiteNumber(state.delayMs) ?? 0;
 	return {
@@ -349,12 +365,16 @@ export function runningTaskProgressSuffix(job: JobSnapshot, options: { duration:
 	if (job.type !== "task" || job.status !== "running") return "";
 	const parts: string[] = [];
 	if (job.retry) {
-		const { attempt, maxAttempts, remainingMs } = job.retry;
-		parts.push(
-			remainingMs > 0
-				? `retrying ${attempt}/${maxAttempts} in ${formatDuration(remainingMs)}`
-				: `retry ${attempt}/${maxAttempts} due`,
-		);
+		const { attempt, maxAttempts, remainingMs, completed, phase } = job.retry;
+		if (phase && completed !== undefined) {
+			parts.push(retryStatusText({ completed, phase, deadline: remainingMs, source: job.retry.source }, 0));
+		} else {
+			parts.push(
+				remainingMs > 0
+					? `retrying ${attempt}/${maxAttempts} in ${formatDuration(remainingMs)}`
+					: `retrying ${attempt}/${maxAttempts} now`,
+			);
+		}
 	}
 	if (job.requests !== undefined && job.requests > 0) parts.push(`${job.requests} req`);
 	if (job.cost !== undefined && job.cost > 0) parts.push(job.cost < 0.005 ? "<$0.01" : `$${job.cost.toFixed(2)}`);
