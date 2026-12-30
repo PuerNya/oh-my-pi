@@ -9,6 +9,8 @@ import {
 	type JsonSchemaValidationResult,
 	validateJsonSchemaValue,
 } from "@oh-my-pi/pi-ai/utils/schema";
+import type { AssistantMessage, Context, Model } from "@oh-my-pi/pi-ai";
+import { parseTextSignature } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import { isRecord } from "@oh-my-pi/pi-utils";
 import { LRUCache } from "@oh-my-pi/pi-utils/lru";
 import { jtdToJsonSchema, normalizeSchema } from "./jtd-to-json-schema";
@@ -72,6 +74,55 @@ export function buildOutputValidator(schema: unknown): BuildOutputValidatorResul
 		schemaResults.set(key, cached);
 	}
 	return cached;
+}
+
+/** Use the same JSON Schema for the cached prefix, the sampled answer and local validation. */
+export function withCodexOutputSchema(
+	context: Context,
+	model: Model,
+	host?: { outputSchema?: unknown; outputSchemaMode?: "strict" | "permissive"; workPoolWorker?: boolean },
+): Context {
+	if (model.api !== "codex-compatible-responses" || host?.outputSchema === undefined || host.workPoolWorker)
+		return context;
+	const { jsonSchema, error } = buildOutputValidator(host.outputSchema);
+	if (error) throw new Error(`Invalid Codex output schema: ${error}`);
+	if (!jsonSchema) return context;
+	return { ...context, outputSchema: jsonSchema, outputSchemaStrict: host.outputSchemaMode === "strict" };
+}
+
+/** A native answer is the schema value itself; a top-level `data` property is not a yield envelope. */
+export function codexFinalOutput(message: AssistantMessage, schema: unknown): { data: unknown } | undefined {
+	if (
+		message.api !== "codex-compatible-responses" ||
+		message.stopReason !== "stop" ||
+		schema === undefined ||
+		message.content.some(block => block.type === "toolCall")
+	)
+		return undefined;
+	const { validator } = buildOutputValidator(schema);
+	if (!validator) return undefined;
+	let finalText: string | undefined;
+	let unphasedText: string | undefined;
+	for (const block of message.content) {
+		if (block.type !== "text") continue;
+		const phase = parseTextSignature(block.textSignature)?.phase;
+		if (phase === "final_answer") {
+			finalText = finalText === undefined ? block.text : `${finalText}\n${block.text}`;
+		} else if (phase === undefined && finalText === undefined) {
+			unphasedText = unphasedText === undefined ? block.text : `${unphasedText}\n${block.text}`;
+		}
+	}
+	const text = finalText ?? unphasedText;
+	if (!text) return undefined;
+	let value: unknown;
+	try {
+		value = JSON.parse(text);
+	} catch (error) {
+		if (error instanceof SyntaxError) return undefined;
+		throw error;
+	}
+	const data = validator.normalize(value);
+	return validator.validate(data).success ? { data } : undefined;
 }
 
 function buildOutputValidatorUncached(schema: unknown): BuildOutputValidatorResult {

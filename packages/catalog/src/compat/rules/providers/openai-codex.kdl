@@ -6,6 +6,9 @@ provider "openai-codex" {
 	default-model "gpt-6.1-sol"
 	native-tool-calls #true
 	env "OPENAI_CODEX_OAUTH_TOKEN"
+	on-api "openai-codex-responses" {
+		codex-openai-provider #true
+	}
 	dynamic-models-authoritative #true
 	// Desktop voice draws down the included budget; the credit rate applies only to paid credit usage.
 	// https://developers.openai.com/codex/pricing#how-much-does-voice-cost
@@ -347,4 +350,54 @@ provider "openai-codex" {
 // penalties, stop sequences), whichever model it serves (#3117).
 on-api "openai-codex-responses" {
 	supports-sampling-params #false
+
+	// On compatible gateways, disabled selects Persistent rather than turning thinking off.
+	codex-requires-effort #true
+
+	// Gateway defaults from codex-rs/models-manager/models.json (openai/codex cfbdbdcc4).
+	// Only listed models get the bundled ladder. Availability never selects a paid tier.
+	codex-efforts "low" "medium" "high" "xhigh" "max"
+	models "gpt-daybreak-blue-latest" "gpt-daybreak-red-latest" {
+		codex-fast #false
+	}
+	models "gpt-6.3-astra" {
+		codex-persistent #true
+	}
+	models "gpt-6-sol" "gpt-5.6-sol" "gpt-5.6-terra" "gpt-daybreak-blue-latest" "gpt-daybreak-red-latest" {
+		codex-ultra-effort "max"
+	}
+	// Codex 0.180.0 bundled models.json. Only the compatible adapter consumes these defaults.
+	models "gpt-6.3-astra" "gpt-6.2-sol" "gpt-6.2-astra" "gpt-6-astra" "gpt-6.1-sol" "gpt-6.1-terra" {
+		codex-default-effort "low"
+		codex-effort-updates #true
+		codex-ultra-effort "xhigh"
+		codex-default-summary "none"
+		codex-default-verbosity "low"
+		codex-responses-lite #true
+	}
+	models "gpt-5.6-sol" "gpt-daybreak-blue-latest" {
+		codex-default-effort "low"
+		codex-default-summary "none"
+		codex-default-verbosity "low"
+		codex-responses-lite #true
+	}
+	models "gpt-6-sol" "gpt-6-luna" "gpt-5.6-terra" "gpt-5.6-luna" "codex-auto-review" {
+		codex-default-effort "medium"
+		codex-default-summary "none"
+		codex-default-verbosity "low"
+		codex-responses-lite #true
+	}
+	models "gpt-daybreak-red-latest" {
+		codex-default-effort "medium"
+		codex-default-summary "none"
+		codex-default-verbosity "high"
+		codex-responses-lite #true
+	}
+	models "gpt-5.5" {
+		codex-efforts "low" "medium" "high" "xhigh"
+		codex-default-effort "medium"
+		codex-default-summary "none"
+		codex-default-verbosity "low"
+		codex-responses-lite #false
+	}
 }

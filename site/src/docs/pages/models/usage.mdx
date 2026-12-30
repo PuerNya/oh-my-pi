@@ -32,6 +32,8 @@ Speed commands toggle provider service tiers for the current session without cha
 | `/ultrafast [on\|off]` | Requests the lowest-latency serving tier where advertised. Legacy `/fast ultra` also turns it on. | Supported OpenAI API preview and Codex/relay models |
 | `/slow [on\|off\|status]` | Trades latency for lower cost or extended availability. | OpenAI & Google (`flex` tier: cheaper, slower); Anthropic subscriptions (continues at low priority after hitting the session limit when Anthropic offers it) |
 
+Codex gateways combine `service_tiers` and `metadata.service_tiers` with model defaults. A private alias can advertise `priority` (Fast) and `ultrafast`, or you can add Ultrafast with [`supportUltraFast: true`](/docs/custom-models#codex-gateways) on the model. A saved Ultrafast selection runs at Fast when only Fast is available.
+
 If an OpenAI/Codex account serving a turn rejects a faster tier, omp retries that turn at standard speed instead of failing.
 
 ### Service tiers in plain words
@@ -58,7 +60,7 @@ tier:
   advisor: none       # keep advisor calls on standard speed
 ```
 
-For a single launch on OpenAI models, pass `--service-tier <value>` (for example `omp --service-tier flex`).
+Use `--service-tier <value>` (for example `omp --service-tier flex`) to override the OpenAI tier for this session, including later resumes. `--service-tier none` clears the selection. Neither changes your global settings.
 
 ### Anthropic slow mode
 

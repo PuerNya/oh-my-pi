@@ -26,6 +26,7 @@ import type { SessionLeaseReport } from "../../session/session-storage";
 import type { RestoredQueuedMessage } from "../../session/agent-session-types";
 import type { CacheWarmingMode } from "../../session/cache-warmer";
 import type { CompactionBoundaries } from "../../session/context-usage";
+import type { CodexBudgetSnapshot } from "../../session/session-maintenance";
 import type { FileEntry, SessionEntry, SessionTreeNode } from "../../session/session-entries";
 import type { UsageLimitState } from "../../session/usage-limit";
 import type { AvailableSlashCommandSource } from "../../slash-commands/available-commands";
@@ -54,7 +55,7 @@ export type RpcMessageUpdates = "full" | "delta";
 
 export type RpcCommand =
 	// Protocol
-	| { id?: string; type: "negotiate_protocol"; protocolVersion: number }
+	| { id?: string; type: "negotiate_protocol"; protocolVersion: number; supportsUltra?: boolean }
 
 	// Prompting
 	| { id?: string; type: "prompt"; message: string; images?: ImageContent[]; streamingBehavior?: "steer" | "followUp" }
@@ -208,7 +209,7 @@ export interface RpcSessionState {
 	thinkingLevel: ThinkingLevel | undefined;
 	/** The user's thinking selector: `auto` while auto mode picks the effort. */
 	configuredThinkingLevel?: ConfiguredThinkingLevel;
-	/** Selectors the active model accepts: `off`, `auto`, then its efforts. */
+	/** Reasoning model cycle order: `off` if supported, `auto`, then its efforts. Empty otherwise. */
 	thinkingLevels?: ConfiguredThinkingLevel[];
 	isStreaming: boolean;
 	isCompacting: boolean;
@@ -273,6 +274,8 @@ export interface RpcSessionState {
 	modelPresets: ModelPresetsState;
 	/** Where automatic compaction runs, in percent of the context window; `null` when no automatic compaction would run or the window is unknown. */
 	compactionBoundaries: CompactionBoundaries | null;
+	/** Effective gateway counts on the active branch, excluding queued messages. */
+	codexBudget: CodexBudgetSnapshot | null;
 	/** Current goal-mode state; `null` when the session has no goal. */
 	goal: GoalModeState | null;
 	/** Current loop-mode state; `null` when loop mode is off. */
@@ -508,7 +511,7 @@ export type RpcResponse =
 			type: "response";
 			command: "negotiate_protocol";
 			success: true;
-			data: { protocolVersion: 2 };
+			data: { protocolVersion: 2; supportsUltra?: boolean };
 	  }
 
 	// Prompting (async - events follow)

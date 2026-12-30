@@ -139,6 +139,8 @@ Types: `OpenAICompat` / `ResolvedOpenAISharedCompat` in `packages/catalog/src/ty
 
 ### Responses-only flags (`ResolvedOpenAIResponsesCompat`)
 
+The [Codex gateway adapter](./models.md#codex-gateways) also accepts `compat.extraBody` for gateway-specific fields. It does not allow these fields to override protocol or session metadata. This option does not extend the built-in `openai-codex-responses` adapter.
+
 | Flag                                   | Default detection                                                   | Wire effect                                                                                                                                                                                                                                                                           |
 | -------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `supportsLongPromptCacheRetention`     | Official OpenAI                                                     | Sends `prompt_cache_retention: "24h"` when requested                                                                                                                                                                                                                                  |
@@ -170,6 +172,7 @@ or any other official-only behavior. Chaining requires `sessionId` and
 ### The effort model
 
 The ordinary reasoning depths are `minimal`, `low`, `medium`, `high`, `xhigh`, `max`.
+`ultra` is a Codex gateway mode that encourages proactive delegation and uses an ordinary wire depth. It does not set `service_tier`.
 `persistent` is a separate, opt-in mode. On supported Codex models it maps to wire effort
 `disabled`, not `none`. Neither automatic selection nor a request for the greatest depth activates it.
 

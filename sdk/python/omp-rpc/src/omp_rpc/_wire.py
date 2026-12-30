@@ -45,20 +45,20 @@ _STOP_REASON_VALUES: Final[frozenset[str]] = frozenset({"stop", "length", "toolU
 _decode_stop_reason = cast("Decoder[StopReason]", literal(_STOP_REASON_VALUES))
 
 
-Effort: TypeAlias = Literal["minimal", "low", "medium", "high", "xhigh", "max", "persistent"]
-_EFFORT_VALUES: Final[frozenset[str]] = frozenset({"minimal", "low", "medium", "high", "xhigh", "max", "persistent"})
+Effort: TypeAlias = Literal["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
+_EFFORT_VALUES: Final[frozenset[str]] = frozenset({"minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"})
 _decode_effort = cast("Decoder[Effort]", literal(_EFFORT_VALUES))
 
 
-ThinkingLevel: TypeAlias = Literal["inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent"]
+ThinkingLevel: TypeAlias = Literal["inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
 """Thinking selector; `inherit` defers to a higher-level selector."""
-_THINKING_LEVEL_VALUES: Final[frozenset[str]] = frozenset({"inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent"})
+_THINKING_LEVEL_VALUES: Final[frozenset[str]] = frozenset({"inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"})
 _decode_thinking_level = cast("Decoder[ThinkingLevel]", literal(_THINKING_LEVEL_VALUES))
 
 
-ConfiguredThinkingLevel: TypeAlias = Literal["auto", "inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent"]
+ConfiguredThinkingLevel: TypeAlias = Literal["auto", "inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
 """User-configured thinking selector, including automatic selection."""
-_CONFIGURED_THINKING_LEVEL_VALUES: Final[frozenset[str]] = frozenset({"auto", "inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent"})
+_CONFIGURED_THINKING_LEVEL_VALUES: Final[frozenset[str]] = frozenset({"auto", "inherit", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"})
 _decode_configured_thinking_level = cast("Decoder[ConfiguredThinkingLevel]", literal(_CONFIGURED_THINKING_LEVEL_VALUES))
 
 
@@ -127,6 +127,11 @@ _decode_agent_source = cast("Decoder[AgentSource]", literal(_AGENT_SOURCE_VALUES
 SubagentStatus: TypeAlias = Literal["pending", "running", "completed", "failed", "aborted"]
 _SUBAGENT_STATUS_VALUES: Final[frozenset[str]] = frozenset({"pending", "running", "completed", "failed", "aborted"})
 _decode_subagent_status = cast("Decoder[SubagentStatus]", literal(_SUBAGENT_STATUS_VALUES))
+
+
+CodexBudgetAction: TypeAlias = Literal["none", "compact", "rotate"]
+_CODEX_BUDGET_ACTION_VALUES: Final[frozenset[str]] = frozenset({"none", "compact", "rotate"})
+_decode_codex_budget_action = cast("Decoder[CodexBudgetAction]", literal(_CODEX_BUDGET_ACTION_VALUES))
 
 
 SlowModeScope: TypeAlias = Literal["session", "global"]
@@ -246,6 +251,7 @@ class ImageContent(TypedDict):
     detail: NotRequired[Literal["auto", "low", "high", "original"]]
     url: NotRequired[str]
     providerFile: NotRequired[JsonObject]
+    codexLocalImage: NotRequired[bool]
 
 
 class AudioContent(TypedDict):
@@ -258,6 +264,7 @@ class AudioContent(TypedDict):
     sampleRate: NotRequired[float]
     durationSeconds: NotRequired[float]
     sourcePath: NotRequired[str]
+    codexLocalAudio: NotRequired[bool]
 
 
 class ToolCall(TypedDict):
@@ -584,6 +591,7 @@ class ModelInfo:
     headers: dict[str, str] | None = None
     premium_multiplier: float | None = None
     prefer_websockets: bool | None = None
+    strict_mode: bool | None = None
     context_promotion_target: str | None = None
     priority: int | None = None
     thinking: ThinkingConfig | None = None
@@ -609,6 +617,21 @@ class ContextUsage:
     tokens: int
     context_window: int
     percent: float
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class CodexBudgetSnapshot:
+    """Codex gateway limits, independent of context-window token usage."""
+    input_items: int
+    """Full input items before WebSocket deltas, including pinned instructions and reasoning controls."""
+    next_action: CodexBudgetAction
+    """Gateway maintenance due for the current history, before adding any queued prompt."""
+    max_messages: int | None = None
+    """Input item limit, omitted when disabled."""
+    requests: int | None = None
+    """Requests used in this generation, omitted when request counting is disabled."""
+    max_requests: int | None = None
+    """Generation request limit, omitted when disabled."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -748,7 +771,7 @@ class SessionState:
     configured_thinking_level: ConfiguredThinkingLevel | None = None
     """The user's thinking selector: `auto` while auto mode picks the effort, else `thinkingLevel`."""
     thinking_levels: tuple[ConfiguredThinkingLevel, ...] | None = None
-    """Selectors the active model accepts, as omp's thinking selector lists them: `off`, `auto`, then its efforts."""
+    """Selectors in cycle order for a reasoning model: `off` if supported, `auto`, then its efforts. Empty otherwise."""
     is_streaming: bool = False
     is_compacting: bool = False
     steering_mode: QueueMode = "one-at-a-time"
@@ -798,6 +821,8 @@ class SessionState:
     context_usage: ContextUsage | None = None
     model_presets: ModelPresetsState = field(default_factory=lambda: parse_model_presets_state({"names": [], "active": None}, "modelPresets"))
     """Saved model presets and the active one; `active` is `null` when none."""
+    codex_budget: CodexBudgetSnapshot | None = None
+    """Current gateway budget, or null without active limits."""
     compaction_boundaries: CompactionBoundaries | None = None
     """Where automatic compaction runs; null when no automatic compaction would run or the window is unknown."""
     goal: GoalModeState | None = None
@@ -914,7 +939,7 @@ class ModelPickerRow:
     roles: tuple[ModelPickerRole, ...] | None = None
     """Visible roles the model holds, built-in order first."""
     thinking: tuple[ConfiguredThinkingLevel, ...] | None = None
-    """Steps of the model's thinking slider, low to high: `auto`, `off`, then its efforts. Absent when it has no effort to pick."""
+    """Steps of the model's thinking slider, low to high: `auto`, `off` if supported, then its efforts. Absent when it has no effort to pick."""
     thinking_level: ConfiguredThinkingLevel | None = None
     """Model rows: the session's level as this model would run it (the untouched slider). Quick-role rows: the role's explicit level, which `set_model` should carry."""
     over_context: bool | None = None
@@ -1079,6 +1104,7 @@ class ContextCategoryBreakdown:
     """What is left of the window after the used tokens and the buffer."""
     categories: tuple[ContextCategoryUsage, ...]
     """Every category in display order, empty ones included. Their estimates are scaled to add up to `usedTokens`."""
+    codex_budget: CodexBudgetSnapshot | None = None
     threshold_tokens: int | None = None
     """The configured compaction threshold; absent when `compaction.enabled` is off. Automatic compaction also needs a method that works with the active model, or notes-based rollover."""
 
@@ -2007,6 +2033,8 @@ class HostUriSchemeDefinition:
 @dataclass(slots=True, frozen=True, kw_only=True)
 class NegotiateProtocolResult:
     protocol_version: int
+    supports_ultra: bool | None = None
+    """True when the server accepted the client's Ultra capability."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -2277,6 +2305,7 @@ def parse_model_info(value: object, path: str = "ModelInfo") -> ModelInfo:
         headers=optional(payload, "headers", record(decode_str), path),
         premium_multiplier=optional(payload, "premiumMultiplier", decode_float, path),
         prefer_websockets=optional(payload, "preferWebsockets", decode_bool, path),
+        strict_mode=optional(payload, "strictMode", decode_bool, path),
         context_promotion_target=optional(payload, "contextPromotionTarget", decode_str, path),
         priority=optional(payload, "priority", decode_int, path),
         thinking=optional(payload, "thinking", parse_thinking_config, path),
@@ -2308,6 +2337,17 @@ def parse_context_usage(value: object, path: str = "ContextUsage") -> ContextUsa
         tokens=required(payload, "tokens", decode_int, path),
         context_window=required(payload, "contextWindow", decode_int, path),
         percent=required(payload, "percent", decode_float, path),
+    )
+
+
+def parse_codex_budget_snapshot(value: object, path: str = "CodexBudgetSnapshot") -> CodexBudgetSnapshot:
+    payload = expect_object(value, path)
+    return CodexBudgetSnapshot(
+        input_items=required(payload, "inputItems", decode_int, path),
+        next_action=required(payload, "nextAction", _decode_codex_budget_action, path),
+        max_messages=optional(payload, "maxMessages", decode_int, path),
+        requests=optional(payload, "requests", decode_int, path),
+        max_requests=optional(payload, "maxRequests", decode_int, path),
     )
 
 
@@ -2489,6 +2529,7 @@ def parse_session_state(value: object, path: str = "SessionState") -> SessionSta
         dump_tools=defaulted(payload, "dumpTools", array(parse_tool_descriptor), path, ()),
         context_usage=optional(payload, "contextUsage", parse_context_usage, path),
         model_presets=defaulted(payload, "modelPresets", parse_model_presets_state, path, parse_model_presets_state({"names": [], "active": None}, path)),
+        codex_budget=defaulted(payload, "codexBudget", nullable(parse_codex_budget_snapshot), path, None),
         compaction_boundaries=defaulted(payload, "compactionBoundaries", nullable(parse_compaction_boundaries), path, None),
         goal=defaulted(payload, "goal", nullable(parse_goal_mode_state), path, None),
         loop=defaulted(payload, "loop", nullable(parse_loop_state), path, None),
@@ -2774,6 +2815,7 @@ def parse_context_category_breakdown(value: object, path: str = "ContextCategory
         auto_compact_buffer_tokens=required(payload, "autoCompactBufferTokens", decode_int, path),
         free_tokens=required(payload, "freeTokens", decode_int, path),
         categories=required(payload, "categories", array(parse_context_category_usage), path),
+        codex_budget=optional(payload, "codexBudget", parse_codex_budget_snapshot, path),
         threshold_tokens=optional(payload, "thresholdTokens", decode_int, path),
     )
 
@@ -3795,6 +3837,7 @@ def parse_negotiate_protocol_result(value: object, path: str = "NegotiateProtoco
     payload = expect_object(value, path)
     return NegotiateProtocolResult(
         protocol_version=required(payload, "protocolVersion", decode_int, path),
+        supports_ultra=optional(payload, "supportsUltra", decode_bool, path),
     )
 
 
@@ -4237,7 +4280,7 @@ class WireClient:
         return None if data is None else parse_thinking_level_cycle_result(data, "cycle_thinking_level")
 
     def get_available_thinking_levels(self) -> tuple[ThinkingLevel, ...]:
-        """Selectable thinking levels for the live model, `"off"` first."""
+        """Live model efforts, prefixed with `"off"` only when thinking can be disabled. Unlike `get_state.thinkingLevels`, excludes `auto`; never includes `inherit`."""
         params: dict[str, object] = {}
         return required(expect_object(self._command("get_available_thinking_levels", params), "get_available_thinking_levels"), "levels", array(_decode_thinking_level), "get_available_thinking_levels")
 
@@ -4776,6 +4819,8 @@ __all__ = [
     "CancelUiRequest",
     "CancellationResult",
     "ClearContextResult",
+    "CodexBudgetAction",
+    "CodexBudgetSnapshot",
     "CommandOutputEvent",
     "CompactionBoundaries",
     "CompactionResult",
@@ -4999,6 +5044,7 @@ __all__ = [
     "parse_cancel_ui_request",
     "parse_cancellation_result",
     "parse_clear_context_result",
+    "parse_codex_budget_snapshot",
     "parse_command_output_event",
     "parse_compaction_boundaries",
     "parse_compaction_result",

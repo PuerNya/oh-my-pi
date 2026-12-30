@@ -1,7 +1,13 @@
 import { deserialize, serialize } from "bun:jsc";
 import * as path from "node:path";
 import type { ApiKeyResolver, CredentialSource, FetchImpl, ResolvedApiKey, UsageProvider } from "@oh-my-pi/pi-ai";
-import { type AuthApiKeyOptions, type AuthPeekOptions, oauthAccountKey } from "@oh-my-pi/pi-ai/auth-storage";
+import {
+	type AuthApiKeyOptions,
+	type AuthPeekOptions,
+	oauthAccountKey,
+	type OAuthCredential,
+	resolveCredentialIdentityKey,
+} from "@oh-my-pi/pi-ai/auth-storage";
 import { registerCustomApi, unregisterCustomApis } from "@oh-my-pi/pi-ai/api-registry";
 import { getProviderHooks, type ProviderHooks, setProviderHooks } from "@oh-my-pi/pi-ai/provider-hooks";
 import { registerOAuthProvider, unregisterOAuthProvider, unregisterOAuthProviders } from "@oh-my-pi/pi-ai/oauth";
@@ -98,10 +104,17 @@ import {
 } from "@oh-my-pi/pi-catalog/provider-models";
 import { toModelSpec } from "@oh-my-pi/pi-catalog/provider-models/bundled-references";
 import { withThinkingCapability } from "@oh-my-pi/pi-catalog/thinking-capability";
-import { apiServesKind, type InputModality, modelKind, type ModelKind } from "@oh-my-pi/pi-catalog/types";
+import {
+	apiServesKind,
+	type CodexGatewayCapabilities,
+	type CodexSessionPolicy,
+	type InputModality,
+	modelKind,
+	type ModelKind,
+} from "@oh-my-pi/pi-catalog/types";
 import { isOfficialCodexApiUrl } from "@oh-my-pi/pi-catalog/wire/codex";
 import { STENCIL_PROVIDER, stencilCloudOriginOverride } from "@oh-my-pi/pi-catalog/wire/stencil-cloud";
-import { getAgentDir, isBunTestRuntime, logger, wrapFetchForExtraCa } from "@oh-my-pi/pi-utils";
+import { $envExact, getAgentDir, isBunTestRuntime, logger, wrapFetchForExtraCa } from "@oh-my-pi/pi-utils";
 import { groupModelCandidates, resolveProviderModelReference } from "../config/model-resolver";
 import { generateCodexAttestation } from "../live/attestation";
 import type { AuthStorage } from "../session/auth-storage";
@@ -143,9 +156,12 @@ import {
 	LLAMA_CPP_DEFAULT_BASE_URLS,
 	normalizeBareDiscoveryBaseUrl,
 	normalizeLiteLLMDiscoveryBaseUrl,
+	normalizeOpenAIModelsListBaseUrl,
+	projectGatewayListing,
 } from "./model-discovery";
 import {
 	AUTHORITATIVE_RUNTIME_CATALOG_PROVIDERS,
+	addGatewayCapabilities,
 	applyModelOverride,
 	applyModelPatch,
 	dropProviderModels,
@@ -190,6 +206,8 @@ import {
 	PartialDiscoveryLandings,
 } from "./partial-discovery-landings";
 import {
+	codexSessionPatch,
+	validateCodexSessionRatios,
 	getUnknownCompatKeys,
 	ModelsConfigFile,
 	type ProviderValidationModel,
@@ -477,6 +495,46 @@ type TaggedModel = Model<Api> & {
 /** Age past which a cached provider slice reads as stale. */
 const STANDARD_MODEL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
+function isGatewayDiscovery(config: DiscoveryProviderConfig): boolean {
+	const type = config.discovery.type;
+	return type === "openai-models-list" || type === "proxy" || type === "litellm";
+}
+
+/** Only the digest reaches SQLite. An origin alone cannot distinguish deployments or tenants. */
+function gatewayNamespace(
+	config: DiscoveryProviderConfig,
+	credential: OAuthCredential | string | undefined,
+	headers?: Record<string, string>,
+): string {
+	const account =
+		typeof credential === "object"
+			? [
+					"oauth",
+					resolveCredentialIdentityKey(config.provider, credential) ??
+						oauthAccountKey(credential) ??
+						credential.access,
+					credential.orgId,
+					credential.projectId,
+				]
+			: credential;
+	const { type, injectV1, advertisedReasoning } = config.discovery;
+	const root =
+		type === "litellm"
+			? normalizeLiteLLMDiscoveryBaseUrl(config.baseUrl)
+			: type === "openai-models-list" && injectV1 === false
+				? normalizeBareDiscoveryBaseUrl(config.baseUrl)
+				: normalizeOpenAIModelsListBaseUrl(config.baseUrl);
+	const scope = JSON.stringify([
+		root,
+		config.api,
+		injectV1 !== false,
+		advertisedReasoning !== false,
+		account,
+		headers,
+	]);
+	return `${config.provider}:${type}:gateway-v1:${new Bun.CryptoHasher("sha256").update(scope).digest("hex")}`;
+}
+
 /**
  * Records `state` on `row` under `key`. Non-enumerable: object spreads that
  * derive a new row from `row` must not carry its memo along.
@@ -691,6 +749,8 @@ export class ModelRegistry {
 	// passes land in the order their fetches finished.
 	#discoveryLandingTail: Promise<void> | undefined;
 	#modelOverrides: Map<string, Map<string, ModelOverride>> = new Map();
+	readonly #codexSessionDefaults = new Map<string, CodexSessionPolicy>();
+	readonly #strictModeDefaults = new Map<string, boolean>();
 	// `provider/id:kind` of modelOverrides kinds already reported as unserved, so
 	// every rebuild does not log the same ignored override again.
 	#warnedUnservedOverrideKinds: Set<string> = new Set();
@@ -734,6 +794,9 @@ export class ModelRegistry {
 	readonly #landedStartupCacheStates = new WeakSet<ProviderDiscoveryState>();
 	#startupCacheResetEpoch = 0;
 	#credentialScopedCacheAuthPoll?: Promise<boolean | undefined>;
+	readonly #gatewayNamespaces = new WeakMap<DiscoveryProviderConfig, string>();
+	readonly #onlineGateways = new Set<string>();
+	#gatewayCredentialsChanged = false;
 	#configuredDiscoveryInFlight: Map<
 		DiscoveryProviderConfig,
 		Map<ModelRefreshStrategy | "forced-online", Promise<ConfiguredModelDiscoveryResult>>
@@ -1038,9 +1101,10 @@ export class ModelRegistry {
 			this.authStorage.keys.setResolver(resolveConfigValue);
 			// Logins join the pool after discovery ran: a new `/login`, or the logins an
 			// extension's credential source lends, which list seconds after startup discovery.
-			this.#unsubscribeCredentials = this.authStorage.credentials.onGeneration(() =>
-				this.#queueAccountCoverageCheck(),
-			);
+			this.#unsubscribeCredentials = this.authStorage.credentials.onGeneration(() => {
+				this.#gatewayCredentialsChanged = true;
+				this.#queueAccountCoverageCheck();
+			});
 		}
 		// Load config and cache-backed layers synchronously in the constructor.
 		this.#loadModels();
@@ -2038,6 +2102,17 @@ export class ModelRegistry {
 				}
 			}
 		}
+		for (const [id, previous] of preservedRuntimeState.configuredProviders) {
+			if (!isGatewayDiscovery(previous)) continue;
+			const current = this.#discoverableProviders.find(config => config.provider === id);
+			if (
+				!current ||
+				!this.#gatewayNamespaces.has(current) ||
+				this.#gatewayNamespaces.get(current) !== this.#gatewayNamespaces.get(previous)
+			) {
+				preservedProviderIds.delete(id);
+			}
+		}
 		this.#runtimeDiscoveredModels = preservedRuntimeState.models.filter(model =>
 			preservedProviderIds.has(model.provider),
 		);
@@ -2115,6 +2190,11 @@ export class ModelRegistry {
 		this.#modelOverrides = modelOverrides;
 
 		this.#addImplicitDiscoverableProviders(configuredProviders);
+		for (const config of this.#discoverableProviders) {
+			if (!isGatewayDiscovery(config)) continue;
+			const namespace = this.#gatewayNamespace(config);
+			if (namespace) this.#gatewayNamespaces.set(config, namespace);
+		}
 		const configuredDiscoveryProviders = new Set(this.#discoverableProviders.map(provider => provider.provider));
 		this.#pendingStandardCacheProviders = new Set(
 			STARTUP_MODEL_CACHE_PROVIDER_IDS.filter(
@@ -2691,12 +2771,19 @@ export class ModelRegistry {
 			const model = existingModel
 				? applyModelPatch(
 						{
-							...existingModel,
+							...(customModel.api === "codex-compatible-responses"
+								? projectGatewayListing(existingModel, customModel.api)
+								: existingModel),
 							id: customModel.id,
 							provider: customModel.provider,
 							providerType: customModel.providerType ?? existingModel.providerType,
-							api: customModel.api,
 							baseUrl: customModel.baseUrl,
+							// A same-id gateway is a new route, not permission to compact on the bundled backend.
+							...(customModel.api === "codex-compatible-responses" &&
+								existingModel.api !== customModel.api && {
+									remoteCompaction: undefined,
+									preferWebsockets: undefined,
+								}),
 						},
 						customModel,
 						"replace",
@@ -3004,7 +3091,10 @@ export class ModelRegistry {
 		const namespaces = this.#discoverableProviders.map(config => this.#configuredDiscoveryCacheProviderId(config));
 		const caches = readModelCaches<Api>(namespaces, STANDARD_MODEL_CACHE_TTL_MS, Date.now, this.#cacheDbPath);
 		for (const [index, providerConfig] of this.#discoverableProviders.entries()) {
-			const cache = caches.get(namespaces[index]);
+			const cache =
+				isGatewayDiscovery(providerConfig) && !this.#gatewayNamespaces.has(providerConfig)
+					? undefined
+					: caches.get(namespaces[index]);
 			if (!cache) {
 				this.#providerDiscoveryStates.set(providerConfig.provider, {
 					provider: providerConfig.provider,
@@ -3072,18 +3162,44 @@ export class ModelRegistry {
 					)
 				: models;
 
-		const withRemoteCompaction = providerConfig.remoteCompaction
-			? withDecoderMetadata.map(model =>
-					buildModel({
-						...model,
-						remoteCompaction: mergeProviderRemoteCompactionConfig(
-							model.remoteCompaction,
-							providerConfig.remoteCompaction,
-						),
-						compat: model.compatConfig,
-					} as ModelSpec<Api>),
-				)
-			: withDecoderMetadata;
+		// Older /models caches include local gateway switches. Restore current defaults before model overlays.
+		const listing = isGatewayDiscovery(providerConfig);
+		const hasGateway = listing && withDecoderMetadata.some(model => model.api === "codex-compatible-responses");
+		const provider = hasGateway ? this.#providerOverrides.get(providerConfig.provider) : undefined;
+		const withRemoteCompaction =
+			providerConfig.remoteCompaction || hasGateway
+				? withDecoderMetadata.map(model => {
+						if (listing && model.api === "codex-compatible-responses") {
+							const session = codexSessionPatch(model);
+							if (
+								!session &&
+								model.strictMode === undefined &&
+								model.preferWebsockets === provider?.preferWebsockets &&
+								model.remoteCompaction === provider?.remoteCompaction
+							) {
+								return model;
+							}
+							const current = {
+								...model,
+								strictMode: undefined,
+								preferWebsockets: provider?.preferWebsockets,
+								remoteCompaction: provider?.remoteCompaction,
+							};
+							if (session)
+								for (const key of Object.keys(session) as (keyof CodexSessionPolicy)[]) delete current[key];
+							return current;
+						}
+						if (!providerConfig.remoteCompaction) return model;
+						return buildModel({
+							...model,
+							remoteCompaction: mergeProviderRemoteCompactionConfig(
+								model.remoteCompaction,
+								providerConfig.remoteCompaction,
+							),
+							compat: model.compatConfig,
+						} as ModelSpec<Api>);
+					})
+				: withDecoderMetadata;
 
 		// User config plumbing, not catalog policy: an ollama provider configured
 		// for Responses moves its completions-discovered rows onto that API.
@@ -3184,6 +3300,8 @@ export class ModelRegistry {
 	}
 
 	#loadCustomModels(): CustomModelsResult {
+		this.#codexSessionDefaults.clear();
+		this.#strictModeDefaults.clear();
 		this.#configEndpointProbes = new Map();
 		// Gateway mode: serve bundled + broker-discovered catalog metadata only.
 		// Local models.yml provider overrides (baseUrl/apiKey/headers/transport),
@@ -3251,7 +3369,19 @@ export class ModelRegistry {
 		for (const [providerName, providerConfig] of providerEntries) {
 			const commandConfigs = new Set<string>();
 			this.#collectCommandConfigValues(commandConfigs, providerConfig.apiKey, providerConfig.headers);
+			if (providerConfig.strictMode !== undefined) {
+				this.#strictModeDefaults.set(providerName, providerConfig.strictMode);
+			}
+			const defaults = codexSessionPatch(providerConfig);
+			if (defaults) this.#codexSessionDefaults.set(providerName, defaults);
 			for (const modelDef of providerConfig.models ?? []) {
+				if (modelDef.strictMode !== undefined) {
+					this.#strictModeDefaults.set(`${providerName}\u0000${modelDef.id}`, modelDef.strictMode);
+				}
+				const policy = codexSessionPatch(modelDef, defaults);
+				if (policy && policy !== defaults) {
+					this.#codexSessionDefaults.set(`${providerName}\u0000${modelDef.id}`, policy);
+				}
 				this.#collectCommandConfigValues(commandConfigs, undefined, modelDef.headers);
 			}
 			// Scope: effective APIs of models inheriting the provider URL; a
@@ -3278,6 +3408,7 @@ export class ModelRegistry {
 				providerConfig.guardrailIdentifier ||
 				providerConfig.requestMetadata ||
 				providerConfig.remoteCompaction ||
+				providerConfig.preferWebsockets !== undefined ||
 				providerConfig.transport
 			) {
 				const disableStrictCompat = providerConfig.disableStrictTools ? { disableStrictTools: true } : undefined;
@@ -3295,6 +3426,7 @@ export class ModelRegistry {
 					authHeader: providerConfig.authHeader,
 					compat: mergeCompat(providerConfig.compat, disableStrictCompat),
 					remoteCompaction: providerConfig.remoteCompaction,
+					preferWebsockets: providerConfig.preferWebsockets,
 					transport: providerConfig.transport,
 					guardrailIdentifier: providerConfig.guardrailIdentifier,
 					guardrailVersion: providerConfig.guardrailVersion,
@@ -3423,6 +3555,15 @@ export class ModelRegistry {
 	 * untagged until the next regular refresh.
 	 */
 	#checkDiscoveryAccountCoverage(): void {
+		if (this.#gatewayCredentialsChanged) {
+			this.#gatewayCredentialsChanged = false;
+			for (const config of this.#discoverableProviders) {
+				if (!isGatewayDiscovery(config)) continue;
+				void this.#refreshGatewayAccount(config).catch(error =>
+					logger.warn("Gateway account discovery failed", { provider: config.provider, error: String(error) }),
+				);
+			}
+		}
 		const accountsByProvider = new Map<string, Set<string>>();
 		for (const { provider, credential } of this.authStorage.credentials.list()) {
 			const key = credential.type === "oauth" ? oauthAccountKey(credential) : undefined;
@@ -3515,6 +3656,18 @@ export class ModelRegistry {
 		const [allConfiguredResults, allBuiltIn] = await Promise.all([
 			Promise.all(
 				selectedDiscoverableProviders.map(async provider => {
+					if (isGatewayDiscovery(provider)) {
+						if (strategy === "offline") this.#onlineGateways.delete(provider.provider);
+						else this.#onlineGateways.add(provider.provider);
+						const namespace =
+							this.#gatewayNamespace(provider) ?? (await this.#resolveGatewayNamespace(provider, strategy));
+						if (!namespace) return { provider, models: [], replaceRuntimeModels: false };
+						const current = this.#discoverableProviders.find(config => config.provider === provider.provider);
+						if (!current || (current !== provider && this.#gatewayNamespaces.get(current) !== namespace)) {
+							return { provider, models: [], replaceRuntimeModels: false };
+						}
+						provider = this.#adoptGatewayNamespace(current, namespace);
+					}
 					const result: ConfiguredDiscoveryPassResult = {
 						provider,
 						...(await this.#discoverProviderModelsCoalesced(provider, strategy, forceLocalProbe)),
@@ -3864,81 +4017,132 @@ export class ModelRegistry {
 		return discovery;
 	}
 
+	async #refreshGatewayAccount(config: DiscoveryProviderConfig): Promise<void> {
+		const strategy = this.#onlineGateways.has(config.provider) ? "online-if-uncached" : "offline";
+		const namespace = this.#gatewayNamespace(config) ?? (await this.#resolveGatewayNamespace(config, strategy));
+		if (
+			!namespace ||
+			this.#disposed ||
+			!this.#discoverableProviders.includes(config) ||
+			this.#gatewayNamespaces.get(config) === namespace
+		)
+			return;
+		this.#adoptGatewayNamespace(config, namespace);
+		await this.refreshDiscoverableProviders([config.provider], strategy);
+	}
+
+	/** Synchronous startup can use literal/env keys and stable OAuth identities, never run a helper. */
+	#gatewayNamespace(config: DiscoveryProviderConfig): string | undefined {
+		const { provider } = config;
+		const source = this.authStorage.keys.source(provider, { env: "aliases" })?.kind;
+		if (source === "runtime") return undefined;
+		let headers: Record<string, string> | undefined;
+		if (config.headers) {
+			headers = {};
+			for (const [name, value] of Object.entries(config.headers)) {
+				if (isCommandConfigValue(value)) return undefined;
+				headers[name] = $envExact(value) || value;
+			}
+		}
+		let key: string | undefined;
+		if (source === "config") key = this.#customProviderApiKeys.get(provider);
+		else if (source === "env") key = getEnvApiKey(provider);
+		else if (source === "oauth" || source === "api_key") {
+			const rows = this.authStorage.credentials.list(provider);
+			if (rows.length !== 1) return undefined;
+			const { credential } = rows[0];
+			if (credential.type === "oauth") return gatewayNamespace(config, credential, headers);
+			key = credential.key;
+		}
+		if (source && !key) return undefined;
+		if (key && source !== "env") {
+			if (isCommandConfigValue(key)) return undefined;
+			key = $envExact(key) || key;
+		}
+		return gatewayNamespace(config, key, headers);
+	}
+
+	async #resolveGatewayNamespace(
+		config: DiscoveryProviderConfig,
+		strategy: ModelRefreshStrategy,
+	): Promise<string | undefined> {
+		if (strategy === "offline") {
+			const source = this.authStorage.keys.source(config.provider)?.kind;
+			const commandKey =
+				source === "config" && isCommandConfigValue(this.#customProviderApiKeys.get(config.provider));
+			const commandHeaders = config.headers && Object.values(config.headers).some(isCommandConfigValue);
+			if (commandKey || commandHeaders) return this.#gatewayNamespaces.get(config);
+		}
+		const key = await this.#peekApiKeyForProvider(config.provider, { includeExpired: true });
+		const headers = await resolveConfigHeaders(config.headers);
+		return this.#resolvedGatewayNamespace(config, key, headers);
+	}
+
+	#resolvedGatewayNamespace(
+		config: DiscoveryProviderConfig,
+		key: string | undefined,
+		headers?: Record<string, string>,
+	): string {
+		if (this.authStorage.keys.source(config.provider)?.kind === "oauth") {
+			const selected = this.authStorage.credentials
+				.list(config.provider)
+				.find(({ credential }) => credential.type === "oauth" && credential.access === key);
+			if (selected?.credential.type === "oauth") return gatewayNamespace(config, selected.credential, headers);
+		}
+		return gatewayNamespace(config, key, headers);
+	}
+
+	/** Environment and runtime keys can change without an AuthStorage generation event. */
+	async #gatewayScopeStillCurrent(
+		config: DiscoveryProviderConfig,
+		expected: string,
+		strategy: ModelRefreshStrategy,
+	): Promise<boolean> {
+		const namespace = this.#gatewayNamespace(config) ?? (await this.#resolveGatewayNamespace(config, strategy));
+		if (!namespace || !this.#discoverableProviders.includes(config)) return false;
+		if (namespace === expected) return true;
+		this.#adoptGatewayNamespace(config, namespace);
+		return false;
+	}
+
+	/** A new config identity also detaches in-flight requests and queued partial landings. */
+	#adoptGatewayNamespace(config: DiscoveryProviderConfig, namespace: string): DiscoveryProviderConfig {
+		if (this.#gatewayNamespaces.get(config) === namespace) return config;
+		const index = this.#discoverableProviders.indexOf(config);
+		if (index === -1) return config;
+		const next = { ...config };
+		this.#discoverableProviders[index] = next;
+		this.#gatewayNamespaces.set(next, namespace);
+		const { provider } = config;
+		this.#cachedDiscoverableModels = this.#cachedDiscoverableModels.filter(model => model.provider !== provider);
+		this.#runtimeDiscoveredModels = this.#runtimeDiscoveredModels.filter(model => model.provider !== provider);
+		this.#providerDiscoveryStates.delete(provider);
+		this.#replacedCacheProviders.add(provider);
+		this.#startupCatalog = undefined;
+		this.#dropComposedCatalog();
+		this.#queueCatalogLanded();
+		return next;
+	}
+
 	#configuredDiscoveryCacheProviderId(providerConfig: DiscoveryProviderConfig): string {
 		if (providerConfig.discovery.type === "ollama") {
 			return resolveOllamaModelCacheProviderId(providerConfig.provider, providerConfig.baseUrl);
 		}
-		const reasoning = providerConfig.discovery.advertisedReasoning === false ? "advertised-off-" : "";
-		if (providerConfig.discovery.type === "openai-models-list") {
-			// context-v3 invalidates rows cached before server-advertised input
-			// modalities were parsed from `/v1/models`; warm v2 rows pinned
-			// vision-capable ids at `input: ["text"]` until a forced refresh.
-			// context-v4 invalidates rows cached before
-			// `top_provider.max_completion_tokens` was read; warm v3 rows kept
-			// the bundled reference's larger output limit and the provider
-			// rejected every request.
-			// context-v5 invalidates rows cached before a row's advertised
-			// reasoning ladder outranked the bundled reference; warm v4 rows kept
-			// `reasoning: false` (ids absent from the catalog) or an inherited
-			// `omitReasoningEffort`, so no effort dial appeared until a refresh.
-			// context-v6 invalidates rows cached before a row's advertised
-			// `reasoning_effort_map` / `reasoning_required` were kept on the
-			// model; warm v5 rows stayed without the aliases, so an unsupported
-			// requested effort kept clamping to the tier below and a thinking-off
-			// request could reach a route that rejects it.
-			// context-v7 invalidates rows cached before a row's OpenRouter-style
-			// `pricing` was read; warm v6 rows reported $0 cost (issue #15655).
-			// context-v8 respects explicit price units and embedding input rates.
-			// context-v9 invalidates rows cached before the OpenRouter-style
-			// `reasoning: { supported_efforts, default_effort, mandatory }` object
-			// was read; warm v8 rows kept the guessed ladder and no `none` off-switch.
-			// context-v10 invalidates rows cached before a row's flat `context_window`
-			// was read (warm v9 rows kept the 128K default for ids absent from the
-			// bundled catalog) and rows that borrowed another provider's
-			// `supportsReasoningEffort` pin.
-			// `injectV1: false` additionally splits off its own namespace: rows
-			// cached from the `/v1`-injected URL can hold a different (smaller)
-			// model set and must never satisfy a bare provider's cache read.
-			const bare = providerConfig.discovery.injectV1 === false ? "bare-" : "";
-			return `${providerConfig.provider}:openai-models-list-${bare}${reasoning}context-v10`;
-		}
-		if (providerConfig.discovery.type === "proxy") {
-			// proxy-v2 invalidates rows cached before a proxy row's advertised
-			// reasoning ladder was read; warm v1 rows (stored under the bare
-			// provider id) pinned gateway ids at `reasoning: false`. The opt-out
-			// gets its own namespace for the same reason it does above: under the
-			// `offline` strategy nothing else would refetch the other mode's rows.
-			// context-v7 invalidates rows cached before the `reasoning` object
-			// ladder was read, as context-v9 does for openai-models-list above.
-			// context-v8 invalidates rows cached before a row's flat
-			// `context_window` was read or that borrowed another provider's
-			// effort pin, as context-v10 does for openai-models-list above.
-			return `${providerConfig.provider}:proxy-v2-${reasoning}context-v8`;
+		if (isGatewayDiscovery(providerConfig)) {
+			// No unscoped legacy reads: even a matching URL cannot establish the old account.
+			return this.#gatewayNamespaces.get(providerConfig) ?? `${providerConfig.provider}:gateway-unresolved`;
 		}
 		if (providerConfig.discovery.type === "lm-studio") {
+			const reasoning =
+				providerConfig.discovery.advertisedReasoning === false
+					? "advertised-off-"
+					: providerConfig.api === "codex-compatible-responses"
+						? "codex-modes-"
+						: "";
 			// LM Studio rows go through the openai-models-list parser. context-v2
 			// invalidates rows cached before a row's flat `context_window` was
-			// read or that borrowed another provider's effort pin; the opt-out
-			// splits off as above.
+			// read or that borrowed another provider's effort pin.
 			return `${providerConfig.provider}:lm-studio-${reasoning}context-v2`;
-		}
-		if (providerConfig.discovery.type === "litellm") {
-			// rich-v11 invalidates rows that borrowed another provider's
-			// reasoning-effort pin, and `/v1/models` fallback rows cached before a
-			// flat `context_window` was read or that borrowed its effort map.
-			// rich-v10 invalidates rows that took `/model_group/info`'s defaulted
-			// `supports_function_calling: false` as `supportsTools: false` (#21061).
-			// rich-v9 invalidates rows cached before `reasoning_effort_levels` was
-			// read from per-deployment `model_info`.
-			// rich-v8 invalidates rosters the `/v1/models` fallback cached before the
-			// `reasoning` object ladder was read. The namespace follows the config,
-			// not the path that answered, so rich rosters refetch once as well.
-			// rich-v7 invalidates incomplete /v2/model/info rosters cached before
-			// pagination. rich-v6 moved decisions-mode groups to the Decisions
-			// runner; rich-v5 filtered known non-conversational modes. Bump this
-			// namespace alongside the catalog package's `litellm:rich-vN` when
-			// discovery behavior changes.
-			return `${providerConfig.provider}:litellm-rich-v11`;
 		}
 		return providerConfig.provider;
 	}
@@ -3954,6 +4158,8 @@ export class ModelRegistry {
 		forceLocalProbe: boolean,
 	): Promise<ConfiguredModelDiscoveryResult> {
 		const cacheProviderId = this.#configuredDiscoveryCacheProviderId(providerConfig);
+		const gateway = isGatewayDiscovery(providerConfig);
+		const current = () => !gateway || this.#discoverableProviders.includes(providerConfig);
 		const cached = readModelCache<Api>(cacheProviderId, DEFAULT_CACHE_TTL_MS, Date.now, this.#cacheDbPath);
 		const cacheOlderThanConfig = cached !== null && this.#isDiscoveryCacheOlderThanModelsConfig(cached.updatedAt);
 		const bypassFreshCache = providerConfig.discovery.type === "llama.cpp" && strategy === "online-if-uncached";
@@ -3969,6 +4175,7 @@ export class ModelRegistry {
 		const requiresAuth = !this.#keylessProviders.has(providerConfig.provider);
 		if (requiresAuth && willFetch) {
 			const apiKey = await this.#peekApiKeyForProvider(providerConfig.provider);
+			if (!current()) return { models: [], replaceRuntimeModels: false };
 			if (!isAuthenticated(apiKey)) {
 				this.#providerDiscoveryStates.set(providerConfig.provider, {
 					provider: providerConfig.provider,
@@ -4030,13 +4237,31 @@ export class ModelRegistry {
 		const fetchDynamicModels = async (): Promise<readonly ModelSpec<Api>[] | null> => {
 			try {
 				const resolvedHeaders = await resolveConfigHeaders(providerConfig.headers);
+				if (!current()) return null;
 				const requestConfig = { ...providerConfig, headers: resolvedHeaders };
-				const models = this.#applyProviderModelOverrides(
+				const context = this.#discoveryContext(
 					providerId,
-					await discoverModelsByProviderType(requestConfig, this.#discoveryContext(providerId)),
+					gateway
+						? (key, access) => {
+								// A retry can select another stored account after the manager opened its namespace.
+								if (
+									!current() ||
+									this.#resolvedGatewayNamespace(providerConfig, access ?? key, resolvedHeaders) !==
+										cacheProviderId
+								) {
+									throw new Error("Gateway credential changed during model discovery");
+								}
+							}
+						: undefined,
 				);
+				const models = await discoverModelsByProviderType(requestConfig, context);
+				if (!current()) return null;
+				if (gateway && !(await this.#gatewayScopeStillCurrent(providerConfig, cacheProviderId, strategy)))
+					return null;
 				this.#lastDiscoveryWarnings.delete(providerId);
-				return models.map(toModelSpec);
+				// Cache the server's rows, not local routing and session overrides.
+				const rows = gateway ? models : this.#applyProviderModelOverrides(providerId, models);
+				return rows.map(model => toModelSpec(model));
 			} catch (error) {
 				if (optionalLocal && error instanceof DiscoveryEndpointUnavailableError) {
 					localProbeUnavailable = true;
@@ -4071,6 +4296,14 @@ export class ModelRegistry {
 		const result = await manager.refresh(skipLocalProbe ? "offline" : effectiveStrategy).finally(() => {
 			finishLocalProbe?.(localProbeUnavailable ? DISCOVERY_RETRY_INTERVAL_MS : 0);
 		});
+		if (
+			!current() ||
+			(gateway &&
+				discoveryError &&
+				!(await this.#gatewayScopeStillCurrent(providerConfig, cacheProviderId, strategy)))
+		) {
+			return { models: [], replaceRuntimeModels: false };
+		}
 		const status =
 			discoveryError || localProbeUnavailable || skipLocalProbe
 				? result.models.length > 0
@@ -4117,7 +4350,7 @@ export class ModelRegistry {
 		return wrapFetchForProxy(this.#fetch, provider);
 	}
 
-	#discoveryContext(provider: string): DiscoveryContext {
+	#discoveryContext(provider: string, checkCredential?: (key: string, access?: string) => void): DiscoveryContext {
 		return {
 			fetch: this.#discoveryFetch(provider),
 			getBearerApiKeyResolver: async provider => {
@@ -4125,7 +4358,15 @@ export class ModelRegistry {
 				if (!isDiscoveryBearerApiKey(apiKey)) {
 					return undefined;
 				}
-				return this.resolver(provider);
+				const resolver = this.resolver(provider);
+				if (!checkCredential) return resolver;
+				const checked: ApiKeyResolver = async context => {
+					const resolved = await resolver(context);
+					if (typeof resolved === "string") checkCredential(resolved);
+					else if (resolved) checkCredential(resolved.apiKey, resolved.oauthAccess);
+					return resolved;
+				};
+				return checked;
 			},
 		};
 	}
@@ -4712,6 +4953,8 @@ export class ModelRegistry {
 		return models.map(model => {
 			const override = resolveModelOverrideWithAliases(overrides, model, hasLiveModel);
 			if (!override) return model;
+			// Apply gateway routing once, after same-id custom definitions and before session policy.
+			if ((override.api ?? model.api) === "codex-compatible-responses") return model;
 			return this.#applyModelOverrideWithClamp(model, override);
 		});
 	}
@@ -4754,6 +4997,8 @@ export class ModelRegistry {
 				override.headers || baseOverride?.headers ? { ...baseOverride?.headers, ...override.headers } : undefined,
 			compat: override.compat ? mergeCompat(baseOverride?.compat, override.compat) : baseOverride?.compat,
 			remoteCompaction: mergeRemoteCompactionConfig(baseOverride?.remoteCompaction, override.remoteCompaction),
+			preferWebsockets: override.preferWebsockets ?? baseOverride?.preferWebsockets,
+			strictMode: override.strictMode ?? baseOverride?.strictMode,
 			transport: override.transport ?? baseOverride?.transport,
 		};
 	}
@@ -4762,7 +5007,15 @@ export class ModelRegistry {
 		entry: ModelSpec<Api> | Model<Api>,
 		override: Pick<
 			ProviderOverride,
-			"baseUrl" | "baseUrlApis" | "headers" | "authHeader" | "apiKey" | "remoteCompaction" | "transport"
+			| "baseUrl"
+			| "baseUrlApis"
+			| "headers"
+			| "authHeader"
+			| "apiKey"
+			| "remoteCompaction"
+			| "preferWebsockets"
+			| "strictMode"
+			| "transport"
 		>,
 	): void {
 		const changesHeaders =
@@ -4780,13 +5033,25 @@ export class ModelRegistry {
 		entry.headers = changesHeaders || entry.resolveHeaders ? undefined : entry.headers;
 		entry.resolveHeaders = resolveHeaders;
 		if (override.transport !== undefined) entry.transport = override.transport;
+		if (entry.api === "codex-compatible-responses") {
+			entry.preferWebsockets ??= override.preferWebsockets;
+			entry.strictMode ??= override.strictMode;
+		}
 		entry.remoteCompaction = mergeProviderRemoteCompactionConfig(entry.remoteCompaction, override.remoteCompaction);
 	}
 	#applyProviderTransportOverrideToModel(
 		model: Model<Api>,
 		override: Pick<
 			ProviderOverride,
-			"baseUrl" | "baseUrlApis" | "headers" | "authHeader" | "apiKey" | "remoteCompaction" | "transport"
+			| "baseUrl"
+			| "baseUrlApis"
+			| "headers"
+			| "authHeader"
+			| "apiKey"
+			| "remoteCompaction"
+			| "preferWebsockets"
+			| "strictMode"
+			| "transport"
 		>,
 	): Model<Api> {
 		// Every projection rebuilds the rows of runtime-overridden providers; an
@@ -4858,9 +5123,19 @@ export class ModelRegistry {
 				}
 			}
 		}
-		if (overrides.size === 0 && customWindows.size === 0) {
-			for (const model of models) this.#recordWindowTiers(model, this.#policyWindowTiers.get(model));
-			return models;
+		if (
+			overrides.size === 0 &&
+			customWindows.size === 0 &&
+			this.#codexSessionDefaults.size === 0 &&
+			this.#strictModeDefaults.size === 0
+		) {
+			let projected: Model<Api>[] | undefined;
+			for (const [index, model] of models.entries()) {
+				this.#recordWindowTiers(model, this.#policyWindowTiers.get(model));
+				const current = projectGatewayListing(model, model.api);
+				if (current !== model) (projected ??= models.slice())[index] = current;
+			}
+			return projected ?? models;
 		}
 		const extendedContext = isExtendedContextEnabledFromSettings(this.#settings);
 		const compactionPoints = getModelCompactionPointsFromSettings(this.#settings);
@@ -4874,7 +5149,31 @@ export class ModelRegistry {
 			const override = providerOverrides
 				? resolveModelOverrideWithAliases(providerOverrides, model, hasLiveModel)
 				: undefined;
-			const overridden = override ? this.#applyModelOverrideWithClamp(model, override) : model;
+			const projected = projectGatewayListing(model, override?.api ?? model.api);
+			let overridden = override ? this.#applyModelOverrideWithClamp(projected, override) : projected;
+			// Project local switches only after API overrides select the final transport.
+			if (overridden.api === "codex-compatible-responses") {
+				const key = contextWindowKey(model);
+				const strictMode =
+					overridden.strictMode ??
+					this.#strictModeDefaults.get(key) ??
+					this.#strictModeDefaults.get(model.provider);
+				if (strictMode !== overridden.strictMode) overridden = { ...overridden, strictMode };
+				const defaults = this.#codexSessionDefaults.get(key) ?? this.#codexSessionDefaults.get(model.provider);
+				const policy = override ? codexSessionPatch(override, defaults) : defaults;
+				if (policy) {
+					// Overlapping wildcards can first meet on a discovered id.
+					try {
+						validateCodexSessionRatios(`Provider ${model.provider}, model ${model.id}`, policy);
+						overridden = { ...overridden, ...policy };
+					} catch (err) {
+						this.#configError ??= new ConfigError(this.#modelsConfigFile.id, undefined, {
+							err,
+							stage: SKIPPED_MODELS_CONFIG_ENTRIES_STAGE,
+						});
+					}
+				}
+			}
 			// Resolve configuration before selecting a window. A context-only
 			// override remains fixed; an unrelated override preserves the custom pair.
 			const maximum =
@@ -4983,6 +5282,27 @@ export class ModelRegistry {
 	 */
 	#applyModelOverrideWithClamp(model: Model<Api>, override: ModelOverride): Model<Api> {
 		this.#warnUnservedOverrideKind(model, override);
+		if (override.api === "codex-compatible-responses" && model.api !== override.api) {
+			const provider = this.#providerOverrides.get(model.provider);
+			const matches = (overlay: CustomModelOverlay) =>
+				overlay.provider === model.provider && overlay.id === model.id;
+			const custom = this.#runtimeModelOverlays.find(matches) ?? this.#customModelOverlays.find(matches);
+			model = {
+				...model,
+				baseUrl: custom
+					? model.baseUrl
+					: resolveProviderBaseUrl({ provider: model.provider, api: override.api }, model.baseUrl, provider),
+				remoteCompaction: mergeProviderRemoteCompactionConfig(custom?.remoteCompaction, provider?.remoteCompaction),
+				preferWebsockets: custom?.preferWebsockets ?? provider?.preferWebsockets,
+			};
+			if (custom) {
+				if (custom.thinking) model.thinking = custom.thinking;
+				if (override.reasoning === undefined && custom.reasoning !== undefined) {
+					override = { ...override, reasoning: custom.reasoning };
+				}
+				addGatewayCapabilities(model, custom);
+			}
+		}
 		const overridden = applyModelOverride(model, override);
 		if (
 			override.contextWindow === undefined ||
@@ -5144,6 +5464,7 @@ export class ModelRegistry {
 					providerConfig.remoteCompaction,
 					modelDef as CustomModelDefinitionLike,
 					resolveProviderEndpointType(providerName, providerConfig),
+					providerConfig.preferWebsockets,
 				);
 				if (!model) continue;
 				models.push(model);
@@ -5377,6 +5698,7 @@ export class ModelRegistry {
 			// by the rows below. An unread (including failed) load isn't proof
 			// of an absent payload.
 			if (this.#providerDiscoveryStates.get(provider)?.status !== "cached") {
+				if (isGatewayDiscovery(config) && !this.#gatewayNamespaces.has(config)) return false;
 				pending.push(this.#configuredDiscoveryCacheProviderId(config));
 			}
 		}
@@ -6279,10 +6601,12 @@ export class ModelRegistry {
 					config.remoteCompaction,
 					modelDef as CustomModelDefinitionLike,
 					resolveProviderEndpointType(providerName, config, this.#detectedEndpointTypes.get(providerName)),
+					config.preferWebsockets,
 				);
 				if (!overlay) {
 					throw new Error(`Provider ${providerName}, model ${modelDef.id}: no "api" specified.`);
 				}
+				if (overlay.api === "codex-compatible-responses") overlay.strictMode ??= config.strictMode;
 				newOverlays.push(overlay);
 			}
 			// Store as runtime overlays so they survive #reloadStaticModels()
@@ -6379,6 +6703,7 @@ export class ModelRegistry {
 							config.remoteCompaction,
 							modelDef as CustomModelDefinitionLike,
 							resolveProviderEndpointType(providerName, config, this.#detectedEndpointTypes.get(providerName)),
+							config.preferWebsockets,
 						);
 						if (!overlay) continue;
 						// Static registrations fail validation on this mismatch; a live row is dropped instead.
@@ -6407,6 +6732,8 @@ export class ModelRegistry {
 			config.apiKey ||
 			config.authHeader !== undefined ||
 			config.remoteCompaction !== undefined ||
+			config.preferWebsockets !== undefined ||
+			config.strictMode !== undefined ||
 			config.transport !== undefined
 		) {
 			const transportOverride = {
@@ -6415,6 +6742,8 @@ export class ModelRegistry {
 				apiKey: config.apiKey,
 				authHeader: config.authHeader,
 				remoteCompaction: config.remoteCompaction,
+				preferWebsockets: config.preferWebsockets,
+				strictMode: config.strictMode,
 				transport,
 			};
 			const nextRuntimeOverride = this.#mergeProviderOverride(
@@ -6756,6 +7085,10 @@ export interface ProviderConfigInput {
 	headers?: Record<string, string>;
 	compat?: ModelSpec<Api>["compat"];
 	remoteCompaction?: RemoteCompactionConfig<Api>;
+	/** Default for this provider's Codex-compatible models; a per-model preference wins. */
+	preferWebsockets?: boolean;
+	/** Default Codex client identity and instructions prefix for codex-compatible-responses. */
+	strictMode?: boolean;
 	authHeader?: boolean;
 	/** Streaming transport override — see {@link Model.transport}. */
 	transport?: Model<Api>["transport"];
@@ -6806,36 +7139,39 @@ export interface ProviderConfigInput {
 	fetchDynamicModels?: (
 		apiKey: string | undefined,
 	) => Promise<readonly NonNullable<ProviderConfigInput["models"]>[number][]>;
-	models?: Array<{
-		id: string;
-		name: string;
-		api?: Api;
-		kind?: ModelKind;
-		baseUrl?: string;
-		/** Reviewed capability; omitted when request-time discovery should determine support. */
-		reasoning?: boolean;
-		thinking?: ThinkingConfig;
-		input: InputModality[];
-		supportsTools?: boolean;
-		/** Snapcompact frame shape, replacing the model line's default (see `Model.snapcompactShape`). */
-		snapcompactShape?: Model<Api>["snapcompactShape"];
-		cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
-		contextWindow: number;
-		/** Optional larger window selected by the extended-context policy. */
-		maxContextWindow?: number;
-		maxTokens: number;
-		/** Never send an output cap for this model; overrides an `omit-max-output-tokens` rule either way. */
-		omitMaxOutputTokens?: boolean;
-		/** When forked side turns share this model's prompt cache; overrides a `side-turn-cache` rule. */
-		sideTurnCache?: Model<Api>["sideTurnCache"];
-		promptCache?: Model<Api>["promptCache"];
-		/** WebSocket preference within catalog policy; explicit false disables transport selection. */
-		preferWebsockets?: boolean;
-		headers?: Record<string, string>;
-		compat?: ModelSpec<Api>["compat"];
-		contextPromotionTarget?: string;
-		compactionModel?: string;
-		remoteCompaction?: RemoteCompactionConfig<Api>;
-		premiumMultiplier?: number;
-	}>;
+	models?: Array<
+		CodexGatewayCapabilities & {
+			id: string;
+			name: string;
+			api?: Api;
+			kind?: ModelKind;
+			baseUrl?: string;
+			/** Reviewed capability; omitted when request-time discovery should determine support. */
+			reasoning?: boolean;
+			thinking?: ThinkingConfig;
+			input: InputModality[];
+			supportsTools?: boolean;
+			/** Snapcompact frame shape, replacing the model line's default (see `Model.snapcompactShape`). */
+			snapcompactShape?: Model<Api>["snapcompactShape"];
+			cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+			contextWindow: number;
+			/** Optional larger window selected by the extended-context policy. */
+			maxContextWindow?: number;
+			maxTokens: number;
+			/** Never send an output cap for this model; overrides an `omit-max-output-tokens` rule either way. */
+			omitMaxOutputTokens?: boolean;
+			/** When forked side turns share this model's prompt cache; overrides a `side-turn-cache` rule. */
+			sideTurnCache?: Model<Api>["sideTurnCache"];
+			promptCache?: Model<Api>["promptCache"];
+			/** WebSocket preference within catalog policy; explicit false disables transport selection. */
+			preferWebsockets?: boolean;
+			strictMode?: boolean;
+			headers?: Record<string, string>;
+			compat?: ModelSpec<Api>["compat"];
+			contextPromotionTarget?: string;
+			compactionModel?: string;
+			remoteCompaction?: RemoteCompactionConfig<Api>;
+			premiumMultiplier?: number;
+		}
+	>;
 }

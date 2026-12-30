@@ -33,6 +33,7 @@ export function withResponseFormat(api: Api, payload: unknown, format: unknown):
 			return { ...body, response_format: format };
 		case "openai-responses":
 		case "azure-openai-responses":
+		case "codex-compatible-responses":
 		case "openai-codex-responses": {
 			const inline =
 				isRecord(format) && isRecord(format.json_schema) ? { ...format.json_schema, type: format.type } : format;

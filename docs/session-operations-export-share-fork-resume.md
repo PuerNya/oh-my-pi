@@ -554,6 +554,8 @@ new process goes on with what the teardown cut off exactly as it would after a
 crash (see [CLI `--restore`](#cli---restore)); an in-memory or never-materialized
 session restarts fresh.
 
+On `--restore`, the active branch’s saved model, thinking selector and speed take precedence over the original launch flags. An explicit `--api-key` stays bound to the launch model’s provider. To choose a different model, effort or speed when reopening a session, use `--resume` with the desired overrides.
+
 POSIX uses process-image replacement when available. On Windows, a launcher
 keeps the terminal attached and starts each replacement after the old
 interactive process exits. It returns the final process's exit status. A failed

@@ -283,6 +283,7 @@ pub struct ImageContent {
 	pub detail: Option<ImageContentDetail>,
 	pub url: Option<String>,
 	pub provider_file: Option<Map<String, Value>>,
+	pub codex_local_image: Option<bool>,
 	/// Every key not decoded into a declared field.
 	pub extra: Map<String, Value>,
 }
@@ -308,6 +309,9 @@ impl Serialize for ImageContent {
 		if let Some(value) = &self.provider_file {
 			map.serialize_entry("providerFile", value)?;
 		}
+		if let Some(value) = &self.codex_local_image {
+			map.serialize_entry("codexLocalImage", value)?;
+		}
 		for (key, value) in &self.extra {
 			match key.as_str() {
 				"type" if self.r#type.is_some() => continue,
@@ -316,6 +320,7 @@ impl Serialize for ImageContent {
 				"detail" if self.detail.is_some() => continue,
 				"url" if self.url.is_some() => continue,
 				"providerFile" if self.provider_file.is_some() => continue,
+				"codexLocalImage" if self.codex_local_image.is_some() => continue,
 				_ => {}
 			}
 			map.serialize_entry(key, value)?;
@@ -334,6 +339,7 @@ impl<'de> Deserialize<'de> for ImageContent {
 			detail: take(&mut extra, "detail"),
 			url: take(&mut extra, "url"),
 			provider_file: take(&mut extra, "providerFile"),
+			codex_local_image: take(&mut extra, "codexLocalImage"),
 			extra,
 		})
 	}
@@ -353,6 +359,7 @@ pub struct AudioContent {
 	pub sample_rate: Option<f64>,
 	pub duration_seconds: Option<f64>,
 	pub source_path: Option<String>,
+	pub codex_local_audio: Option<bool>,
 	/// Every key not decoded into a declared field.
 	pub extra: Map<String, Value>,
 }
@@ -381,6 +388,9 @@ impl Serialize for AudioContent {
 		if let Some(value) = &self.source_path {
 			map.serialize_entry("sourcePath", value)?;
 		}
+		if let Some(value) = &self.codex_local_audio {
+			map.serialize_entry("codexLocalAudio", value)?;
+		}
 		for (key, value) in &self.extra {
 			match key.as_str() {
 				"type" if self.r#type.is_some() => continue,
@@ -390,6 +400,7 @@ impl Serialize for AudioContent {
 				"sampleRate" if self.sample_rate.is_some() => continue,
 				"durationSeconds" if self.duration_seconds.is_some() => continue,
 				"sourcePath" if self.source_path.is_some() => continue,
+				"codexLocalAudio" if self.codex_local_audio.is_some() => continue,
 				_ => {}
 			}
 			map.serialize_entry(key, value)?;
@@ -409,6 +420,7 @@ impl<'de> Deserialize<'de> for AudioContent {
 			sample_rate: take(&mut extra, "sampleRate"),
 			duration_seconds: take(&mut extra, "durationSeconds"),
 			source_path: take(&mut extra, "sourcePath"),
+			codex_local_audio: take(&mut extra, "codexLocalAudio"),
 			extra,
 		})
 	}
@@ -2596,6 +2608,8 @@ pub enum Effort {
 	Xhigh,
 	#[serde(rename = "max")]
 	Max,
+	#[serde(rename = "ultra")]
+	Ultra,
 	#[serde(rename = "persistent")]
 	Persistent,
 }
@@ -2610,6 +2624,7 @@ impl Effort {
 			Self::High => "high",
 			Self::Xhigh => "xhigh",
 			Self::Max => "max",
+			Self::Ultra => "ultra",
 			Self::Persistent => "persistent",
 		}
 	}
@@ -2634,6 +2649,8 @@ pub enum ThinkingLevel {
 	Xhigh,
 	#[serde(rename = "max")]
 	Max,
+	#[serde(rename = "ultra")]
+	Ultra,
 	#[serde(rename = "persistent")]
 	Persistent,
 }
@@ -2650,6 +2667,7 @@ impl ThinkingLevel {
 			Self::High => "high",
 			Self::Xhigh => "xhigh",
 			Self::Max => "max",
+			Self::Ultra => "ultra",
 			Self::Persistent => "persistent",
 		}
 	}
@@ -2676,6 +2694,8 @@ pub enum ConfiguredThinkingLevel {
 	Xhigh,
 	#[serde(rename = "max")]
 	Max,
+	#[serde(rename = "ultra")]
+	Ultra,
 	#[serde(rename = "persistent")]
 	Persistent,
 }
@@ -2693,6 +2713,7 @@ impl ConfiguredThinkingLevel {
 			Self::High => "high",
 			Self::Xhigh => "xhigh",
 			Self::Max => "max",
+			Self::Ultra => "ultra",
 			Self::Persistent => "persistent",
 		}
 	}
@@ -2756,6 +2777,8 @@ pub struct ModelInfo {
 	pub premium_multiplier: Option<f64>,
 	#[serde(rename = "preferWebsockets", default, skip_serializing_if = "Option::is_none")]
 	pub prefer_websockets: Option<bool>,
+	#[serde(rename = "strictMode", default, skip_serializing_if = "Option::is_none")]
+	pub strict_mode: Option<bool>,
 	#[serde(rename = "contextPromotionTarget", default, skip_serializing_if = "Option::is_none")]
 	pub context_promotion_target: Option<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3080,6 +3103,47 @@ pub struct ContextUsage {
 	pub percent: f64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CodexBudgetAction {
+	#[serde(rename = "none")]
+	None,
+	#[serde(rename = "compact")]
+	Compact,
+	#[serde(rename = "rotate")]
+	Rotate,
+}
+
+impl CodexBudgetAction {
+	/// Wire value.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::None => "none",
+			Self::Compact => "compact",
+			Self::Rotate => "rotate",
+		}
+	}
+}
+
+/// Codex gateway limits, independent of context-window token usage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CodexBudgetSnapshot {
+	/// Full input items before WebSocket deltas, including pinned instructions and reasoning controls.
+	#[serde(rename = "inputItems")]
+	pub input_items: i64,
+	/// Gateway maintenance due for the current history, before adding any queued prompt.
+	#[serde(rename = "nextAction")]
+	pub next_action: CodexBudgetAction,
+	/// Input item limit, omitted when disabled.
+	#[serde(rename = "maxMessages", default, skip_serializing_if = "Option::is_none")]
+	pub max_messages: Option<i64>,
+	/// Requests used in this generation, omitted when request counting is disabled.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub requests: Option<i64>,
+	/// Generation request limit, omitted when disabled.
+	#[serde(rename = "maxRequests", default, skip_serializing_if = "Option::is_none")]
+	pub max_requests: Option<i64>,
+}
+
 /// Automatic compaction positions, in percent (0-100) of the context window.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CompactionBoundaries {
@@ -3363,7 +3427,7 @@ pub struct SessionState {
 	/// The user's thinking selector: `auto` while auto mode picks the effort, else `thinkingLevel`.
 	#[serde(rename = "configuredThinkingLevel", default, skip_serializing_if = "Option::is_none")]
 	pub configured_thinking_level: Option<ConfiguredThinkingLevel>,
-	/// Selectors the active model accepts, as omp's thinking selector lists them: `off`, `auto`, then its efforts.
+	/// Selectors in cycle order for a reasoning model: `off` if supported, `auto`, then its efforts. Empty otherwise.
 	#[serde(rename = "thinkingLevels", default, skip_serializing_if = "Option::is_none")]
 	pub thinking_levels: Option<Vec<ConfiguredThinkingLevel>>,
 	#[serde(rename = "isStreaming", default = "default_session_state_is_streaming")]
@@ -3448,6 +3512,9 @@ pub struct SessionState {
 	/// Saved model presets and the active one; `active` is `null` when none.
 	#[serde(rename = "modelPresets", default = "default_session_state_model_presets")]
 	pub model_presets: ModelPresetsState,
+	/// Current gateway budget, or null without active limits.
+	#[serde(rename = "codexBudget", default = "default_session_state_codex_budget")]
+	pub codex_budget: Option<CodexBudgetSnapshot>,
 	/// Where automatic compaction runs; null when no automatic compaction would run or the window is unknown.
 	#[serde(rename = "compactionBoundaries", default = "default_session_state_compaction_boundaries")]
 	pub compaction_boundaries: Option<CompactionBoundaries>,
@@ -3603,7 +3670,7 @@ pub struct ModelPickerRow {
 	/// Visible roles the model holds, built-in order first.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub roles: Option<Vec<ModelPickerRole>>,
-	/// Steps of the model's thinking slider, low to high: `auto`, `off`, then its efforts. Absent when it has no effort to pick.
+	/// Steps of the model's thinking slider, low to high: `auto`, `off` if supported, then its efforts. Absent when it has no effort to pick.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub thinking: Option<Vec<ConfiguredThinkingLevel>>,
 	/// Model rows: the session's level as this model would run it (the untouched slider). Quick-role rows: the role's explicit level, which `set_model` should carry.
@@ -3854,6 +3921,8 @@ pub struct ContextCategoryBreakdown {
 	pub free_tokens: i64,
 	/// Every category in display order, empty ones included. Their estimates are scaled to add up to `usedTokens`.
 	pub categories: Vec<ContextCategoryUsage>,
+	#[serde(rename = "codexBudget", default, skip_serializing_if = "Option::is_none")]
+	pub codex_budget: Option<CodexBudgetSnapshot>,
 	/// The configured compaction threshold; absent when `compaction.enabled` is off. Automatic compaction also needs a method that works with the active model, or notes-based rollover.
 	#[serde(rename = "thresholdTokens", default, skip_serializing_if = "Option::is_none")]
 	pub threshold_tokens: Option<i64>,
@@ -5846,12 +5915,18 @@ impl<'de> Deserialize<'de> for RpcServerFrame {
 pub struct NegotiateProtocolParams {
 	#[serde(rename = "protocolVersion")]
 	pub protocol_version: i64,
+	/// Accept `ultra` in thinking and effort fields. Version 2 alone enables chunking only.
+	#[serde(rename = "supportsUltra", default, skip_serializing_if = "Option::is_none")]
+	pub supports_ultra: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NegotiateProtocolResult {
 	#[serde(rename = "protocolVersion")]
 	pub protocol_version: i64,
+	/// True when the server accepted the client's Ultra capability.
+	#[serde(rename = "supportsUltra", default, skip_serializing_if = "Option::is_none")]
+	pub supports_ultra: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6901,6 +6976,10 @@ fn default_session_state_model_presets() -> ModelPresetsState {
 	serde_json::from_str("{\"names\":[],\"active\":null}").expect("valid wire default")
 }
 
+fn default_session_state_codex_budget() -> Option<CodexBudgetSnapshot> {
+	serde_json::from_str("null").expect("valid wire default")
+}
+
 fn default_session_state_compaction_boundaries() -> Option<CompactionBoundaries> {
 	serde_json::from_str("null").expect("valid wire default")
 }
@@ -6934,6 +7013,9 @@ fn default_ask_question_multi() -> bool {
 pub struct NegotiateProtocolCommand {
 	#[serde(rename = "protocolVersion")]
 	pub protocol_version: i64,
+	/// Accept `ultra` in thinking and effort fields. Version 2 alone enables chunking only.
+	#[serde(rename = "supportsUltra", default, skip_serializing_if = "Option::is_none")]
+	pub supports_ultra: Option<bool>,
 }
 
 impl Command for NegotiateProtocolCommand {
@@ -7674,7 +7756,7 @@ impl Command for CycleThinkingLevelCommand {
 	}
 }
 
-/// Selectable thinking levels for the live model, `"off"` first.
+/// Live model efforts, prefixed with `"off"` only when thinking can be disabled. Unlike `get_state.thinkingLevels`, excludes `auto`; never includes `inherit`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct GetAvailableThinkingLevelsCommand {}
 

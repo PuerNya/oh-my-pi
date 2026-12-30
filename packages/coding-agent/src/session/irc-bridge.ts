@@ -1,5 +1,6 @@
 import type { Agent, AgentMessage } from "@oh-my-pi/pi-agent-core";
 import { isRecord, prompt } from "@oh-my-pi/pi-utils";
+import { bindIrcMail } from "../irc/codex-mail";
 import { type IrcMessage } from "../irc/irc-types";
 import parentIrcSteerTemplate from "../prompts/steering/parent-irc.md" with { type: "text" };
 import ircIncomingTemplate from "../prompts/system/irc-incoming.md" with { type: "text" };
@@ -16,6 +17,7 @@ export interface IrcBridgeHost {
 	isDisposed(): boolean;
 	isStreaming(): boolean;
 	planModeEnabled(): boolean;
+	codexThreadId?(): string | undefined;
 	emitSessionEvent(event: AgentSessionEvent): Promise<void>;
 	wakeForIrc(records: AgentMessage[]): void;
 }
@@ -300,6 +302,8 @@ export class IrcBridge {
 			attribution: "agent",
 			timestamp: msg.ts,
 		};
+		const threadId = this.#host.codexThreadId?.();
+		if (threadId) bindIrcMail(record, msg, threadId, !streaming);
 		if (peerMessage) this.#peerMessages.add(record);
 		void this.#host.emitSessionEvent({ type: "irc_message", message: record });
 		if (streaming) {
@@ -312,6 +316,7 @@ export class IrcBridge {
 					timestamp: msg.ts,
 					steering: true,
 				};
+				if (threadId) bindIrcMail(steer, msg, threadId, false);
 				this.#parentSteers.add(steer);
 				this.#host.agent.steer(steer);
 			} else {

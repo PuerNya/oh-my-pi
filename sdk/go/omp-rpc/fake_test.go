@@ -135,6 +135,9 @@ func negotiateV2(s *fakeServer) {
 	if command.str("type") != "negotiate_protocol" || string(command.fields["protocolVersion"]) != "2" {
 		s.t.Errorf("expected negotiate_protocol v2, got %s", command.raw)
 	}
+	if string(command.fields["supportsUltra"]) != "true" {
+		s.t.Errorf("client did not advertise Ultra support: %s", command.raw)
+	}
 	s.respond(command, `{"protocolVersion":2}`)
 }
 

@@ -924,6 +924,22 @@ describe("openai-codex streaming", () => {
 		expect(calls.get("apply_patch")?.arguments).toEqual({ input: patchInput });
 	});
 
+	it("prefers terminal custom input over both input.done and a partial delta", async () => {
+		const edit = { type: "custom_tool_call", id: "ctc_edit", call_id: "call_edit", name: "edit", input: "" };
+		const { result, emitted } = await runCodexSseEvents([
+			itemAdded(edit),
+			{ type: "response.custom_tool_call_input.delta", item_id: edit.id, delta: "part" },
+			{ type: "response.custom_tool_call_input.done", item_id: edit.id, input: "partial draft" },
+			itemDone({ ...edit, input: "final edit" }),
+			completed(),
+		]);
+		expect(result.content).toMatchObject([{ type: "toolCall", arguments: { input: "final edit" } }]);
+		expect(emitted.flatMap(event => (event.type === "toolcall_end" ? [event.toolCall.arguments] : []))).toEqual([
+			{ input: "final edit" },
+		]);
+		expect(result.providerPayload).toMatchObject({ items: [{ input: "final edit" }] });
+	});
+
 	it("keeps an interior closer but drops a split trailing closer from streamed custom input", async () => {
 		const edit = { type: "custom_tool_call", id: "ctc_edit", call_id: "call_edit", name: "edit", input: "" };
 		const tool: Tool = {
@@ -2924,8 +2940,8 @@ describe("openai-codex streaming", () => {
 		expect(ws.requests[2]?.previous_response_id).toBeUndefined();
 	});
 
-	it("replays over SSE when websocket closes after buffered output without a terminal event", async () => {
-		installScriptedWebSocket(socket => {
+	it("preserves delivered text without replay when websocket closes before completion", async () => {
+		const ws = installScriptedWebSocket(socket => {
 			for (const event of codexResponseEvents({ text: "Partial output" }).slice(0, 3)) socket.sendJson(event);
 			socket.readyState = MockWebSocket.CLOSED;
 			socket.emit("close", { code: 1006 } as unknown as Event);
@@ -2934,9 +2950,10 @@ describe("openai-codex streaming", () => {
 		using options = wsSession("ws-buffered-close-session", { fetch: fetchMock });
 		const result = await runCodex(createCodexTestModel(CHATGPT_BACKEND), createCodexTestContext(), options);
 
-		expect(result.stopReason).toBe("stop");
-		expect(result.content.find(c => c.type === "text")?.text).toBe("Replay succeeded");
-		expect(fetchMock.requests).toHaveLength(1);
+		expect(result.stopReason).toBe("error");
+		expect(result.content.find(c => c.type === "text")?.text).toBe("Partial output");
+		expect(ws.requests).toHaveLength(1);
+		expect(fetchMock.requests).toHaveLength(0);
 	});
 
 	it("resets append state and stale turn headers when websocket requests diverge", async () => {

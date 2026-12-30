@@ -3,7 +3,8 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { AudioContent, ImageContent } from "@oh-my-pi/pi-ai";
+import type { AudioContent, ImageContent, TextContent } from "@oh-my-pi/pi-ai";
+import { codexMediaError } from "@oh-my-pi/pi-ai/providers/codex-compatible-items";
 import { getProjectDir, isEnoent, readImageMetadata } from "@oh-my-pi/pi-utils";
 import chalk from "@oh-my-pi/pi-utils/chalk";
 import { resolveReadPath } from "../tools/path-utils";
@@ -30,6 +31,8 @@ export interface ProcessedFiles {
 	text: string;
 	images: ImageContent[];
 	audios: AudioContent[];
+	/** File checks precede model resolution. Only generated media notices differ between projections. */
+	codex: (TextContent | ImageContent | AudioContent)[];
 }
 
 export interface ProcessFileOptions {
@@ -43,6 +46,14 @@ export async function processFileArguments(fileArgs: string[], options?: Process
 	let text = "";
 	const images: ImageContent[] = [];
 	const audios: AudioContent[] = [];
+	const codex: ProcessedFiles["codex"] = [];
+	const appendText = (value: string) => {
+		text += value;
+		codex.push({ type: "text", text: value });
+	};
+	const failure = (media: "image" | "audio") => {
+		codex.push({ type: "text", text: codexMediaError(media).text, codexMediaError: media });
+	};
 
 	for (const fileArg of fileArgs) {
 		// Expand and resolve path (handles ~ expansion and macOS screenshot Unicode spaces)
@@ -62,17 +73,21 @@ export async function processFileArguments(fileArgs: string[], options?: Process
 				const prepared = await prepareAudioContent(absolutePath, { sourcePath: absolutePath });
 				audios.push(prepared.audio);
 				const details = formatAudioDetails(absolutePath, prepared.meta, stat.size, audioMimeForPath(absolutePath));
+				codex.push({ ...prepared.audio, codexLocalAudio: true });
 				text += `<file name="${absolutePath}">\n${details}\n</file>\n`;
 			} catch (error) {
 				const reason = error instanceof AudioError ? error.message : "audio attachment failed";
+				failure("audio");
 				text += `<file name="${absolutePath}">(skipped: ${reason})</file>\n`;
 			}
 			continue;
 		}
 		if (isVideoPath(absolutePath)) {
+			let audioOnly = false;
 			try {
 				const meta = await probeVideo(absolutePath);
 				if (!meta.videoCodec && meta.audioCodec) {
+					audioOnly = true;
 					const prepared = await prepareAudioContent(absolutePath, {
 						sourcePath: absolutePath,
 						mimeType: audioMimeForPath(absolutePath),
@@ -84,6 +99,7 @@ export async function processFileArguments(fileArgs: string[], options?: Process
 						stat.size,
 						audioMimeForPath(absolutePath),
 					);
+					codex.push({ ...prepared.audio, codexLocalAudio: true });
 					text += `<file name="${absolutePath}">\n${details}\n</file>\n`;
 					continue;
 				}
@@ -97,21 +113,34 @@ export async function processFileArguments(fileArgs: string[], options?: Process
 						// Keep the extracted sheet when resize fails.
 					}
 				}
-				images.push(createVideoPreviewImage(attachment, absolutePath));
+				const preview = createVideoPreviewImage(attachment, absolutePath);
+				images.push(preview);
 				const details = formatVideoDetails(absolutePath, meta, stat.size, videoMimeForPath(absolutePath));
-				text += `<file name="${absolutePath}">\n${details}\nPreview grid: ${sheet.thumbs} frames (${sheet.cols}x${sheet.rows})\n</file>\n`;
+				appendText(
+					`<file name="${absolutePath}">\n${details}\nPreview grid: ${sheet.thumbs} frames (${sheet.cols}x${sheet.rows})\n</file>\n`,
+				);
+				codex.push(preview);
 			} catch (error) {
 				const reason = error instanceof VideoError ? error.message : "video preview failed";
-				text += `<file name="${absolutePath}">(skipped: ${reason})</file>\n`;
+				const notice = `<file name="${absolutePath}">(skipped: ${reason})</file>\n`;
+				if (audioOnly) {
+					failure("audio");
+					text += notice;
+				} else appendText(notice);
 			}
 			continue;
 		}
+		const invalidImage = !mimeType && /^\.(?:png|jpe?g|gif|webp)$/.test(ext);
+		if (invalidImage) failure("image");
 		const maxBytes = mimeType ? MAX_CLI_IMAGE_BYTES : MAX_CLI_TEXT_BYTES;
 		if (stat.size > maxBytes) {
 			console.error(
 				chalk.yellow(`Warning: Skipping file contents (too large: ${formatBytes(stat.size)}): ${absolutePath}`),
 			);
-			text += `<file name="${absolutePath}">(skipped: too large, ${formatBytes(stat.size)})</file>\n`;
+			const notice = `<file name="${absolutePath}">(skipped: too large, ${formatBytes(stat.size)})</file>\n`;
+			if (mimeType) failure("image");
+			if (mimeType || invalidImage) text += notice;
+			else appendText(notice);
 			continue;
 		}
 
@@ -127,6 +156,7 @@ export async function processFileArguments(fileArgs: string[], options?: Process
 			throw err;
 		}
 		if (buffer.length === 0) {
+			if (mimeType) failure("image");
 			continue;
 		}
 
@@ -135,10 +165,12 @@ export async function processFileArguments(fileArgs: string[], options?: Process
 			const base64Content = buffer.toBase64();
 			let attachment: ImageContent;
 			let dimensionNote: string | undefined;
+			let failed = false;
 
 			if (autoResizeImages) {
 				try {
-					const resized = await resizeImage({ type: "image", data: base64Content, mimeType });
+					const resized = await resizeImage({ bytes: buffer, data: base64Content, mimeType });
+					failed = resized.decodeFailed === true;
 					dimensionNote = formatDimensionNote(resized);
 					attachment = {
 						type: "image",
@@ -147,6 +179,7 @@ export async function processFileArguments(fileArgs: string[], options?: Process
 					};
 				} catch {
 					// Fall back to original image on resize failure
+					failed = true;
 					attachment = {
 						type: "image",
 						mimeType,
@@ -164,23 +197,25 @@ export async function processFileArguments(fileArgs: string[], options?: Process
 			images.push(attachment);
 
 			// Add text reference to image with optional dimension note
-			if (dimensionNote) {
-				text += `<file name="${absolutePath}">${dimensionNote}</file>\n`;
-			} else {
-				text += `<file name="${absolutePath}"></file>\n`;
-			}
+			if (failed) failure("image");
+			else codex.push({ ...attachment, codexLocalImage: true });
+			text += `<file name="${absolutePath}">${dimensionNote ?? ""}</file>\n`;
 		} else if (CONVERTIBLE_EXTENSIONS.has(ext)) {
 			const result = await convertFileWithMarkit(absolutePath);
 			if (result.ok) {
-				text += `<file name="${absolutePath}">\n${result.content}\n</file>\n`;
+				appendText(`<file name="${absolutePath}">\n${result.content}\n</file>\n`);
 			} else {
-				text += `<file name="${absolutePath}">[Cannot read ${ext} file: ${result.error || "conversion failed"}]</file>\n`;
+				appendText(
+					`<file name="${absolutePath}">[Cannot read ${ext} file: ${result.error || "conversion failed"}]</file>\n`,
+				);
 			}
 		} else {
 			// Handle text file
 			try {
 				const content = new TextDecoder().decode(buffer);
-				text += `<file name="${absolutePath}">\n${content}\n</file>\n`;
+				const notice = `<file name="${absolutePath}">\n${content}\n</file>\n`;
+				if (invalidImage) text += notice;
+				else appendText(notice);
 			} catch (error: unknown) {
 				const message = error instanceof Error ? error.message : String(error);
 				console.error(chalk.red(`Error: Could not read file ${absolutePath}: ${message}`));
@@ -189,5 +224,5 @@ export async function processFileArguments(fileArgs: string[], options?: Process
 		}
 	}
 
-	return { text, images, audios };
+	return { text, images, audios, codex };
 }

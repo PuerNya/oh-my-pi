@@ -686,7 +686,7 @@ class RpcClient(WireClient):
         ):
             try:
                 self._protocol_v2_enabled = True
-                negotiation = self._request("negotiate_protocol", protocolVersion=2)
+                negotiation = self._request("negotiate_protocol", protocolVersion=2, supportsUltra=True)
                 if negotiation.get("protocolVersion") != 2:
                     raise RpcError("RPC protocol v2 negotiation failed")
                 self._protocol_version = 2

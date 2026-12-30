@@ -7,12 +7,38 @@
  * compaction item as replacement history.
  */
 
-import type { Api, CodexCompactionContext, FetchImpl, Model, ProviderSessionState } from "@oh-my-pi/pi-ai";
+import type {
+	Api,
+	CodexCompactionContext,
+	FetchImpl,
+	Model,
+	ProviderSessionState,
+	ResolvedApiKey,
+} from "@oh-my-pi/pi-ai";
 import * as AIError from "@oh-my-pi/pi-ai/error";
 import { createOpenAICodexCompactionRequestContext } from "@oh-my-pi/pi-ai/providers/openai-codex-compaction";
 import {
+	applyCodexGatewayBody,
+	applyCodexGatewayHeaders,
+	codexBackendAccount,
+} from "@oh-my-pi/pi-ai/providers/codex-compatible-headers";
+import { resolveCodexResponsesUrl } from "@oh-my-pi/pi-ai/providers/codex-compatible-url";
+import { normalizeCodexUpdates, projectCodexReplayItem } from "@oh-my-pi/pi-ai/providers/codex-compatible-input";
+import { createCodexInputContext } from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
+import {
+	CodexAudioRecovery,
+	type CodexRejectedAudio,
+	codexAudioFailure,
+	codexAudioPart,
+	codexAudioParts,
+	hasCodexAudio,
+	markCodexAudioFailure,
+	projectCodexRejectedAudio,
+} from "@oh-my-pi/pi-ai/providers/codex-compatible-rejected-audio";
+import {
 	applyCodexResponsesLiteShape,
 	moveCodexInstructionsToInput,
+	repairCodexToolPairs,
 	resolveCodexResponsesLite,
 	withCodexRoutingFieldsFirst,
 } from "@oh-my-pi/pi-ai/providers/openai-codex/request-transformer";
@@ -35,7 +61,15 @@ import {
 } from "@oh-my-pi/pi-ai/providers/openai-wire-prefix";
 import { captureOpenAIHttpError } from "@oh-my-pi/pi-ai/utils/openai-http";
 import { withResolvedHeaders } from "@oh-my-pi/pi-ai/utils/model-headers";
-import type { CatalogPolicyInputs } from "@oh-my-pi/pi-catalog/types";
+import { prepareCodexHttpBody } from "@oh-my-pi/pi-ai/utils/request-compression";
+import { codexAdapter } from "@oh-my-pi/pi-ai/providers/codex-adapters";
+import { buildModel } from "@oh-my-pi/pi-catalog/build";
+import {
+	type CatalogPolicyInputs,
+	type CodexResponsesApi,
+	isCodexResponsesApi,
+	resolveCodexSessionPolicy,
+} from "@oh-my-pi/pi-catalog/types";
 import { isBedrockOpenAIUrl } from "@oh-my-pi/pi-catalog/hosts";
 import { applyCodexRequestHeaders, CODEX_BASE_URL, OPENAI_HEADER_VALUES } from "@oh-my-pi/pi-catalog/wire/codex";
 import { $env, isUnexpectedSocketCloseMessage, logger, ptree, stringifyJson, toError } from "@oh-my-pi/pi-utils";
@@ -108,9 +142,18 @@ export interface CompactionV2Response {
 // Endpoint Resolution
 // ============================================================================
 
+/** Neither an OpenAI provider name nor an endpoint override opts a Codex gateway into remote compaction. */
+export function allowsRemoteCompaction(model: Model): boolean {
+	if (resolveCodexSessionPolicy(model)) return false;
+	return (
+		model.remoteCompaction?.enabled === true ||
+		(model.api !== "codex-compatible-responses" && compactionV2Api(model) !== "codex-compatible-responses")
+	);
+}
+
 /** Resolve the streaming Responses endpoint for a V2-capable model. */
 export function getCompactionV2Endpoint(model: Model): string | undefined {
-	if (model.remoteCompaction?.enabled === false) return undefined;
+	if (!allowsRemoteCompaction(model) || model.remoteCompaction?.enabled === false) return undefined;
 	if (!isOpenAiRemoteCompactionApi(compactionV2Api(model))) return undefined;
 
 	const configuredEndpoint = model.remoteCompaction?.v2Endpoint ?? model.remoteCompaction?.streamingEndpoint;
@@ -120,6 +163,7 @@ export function getCompactionV2Endpoint(model: Model): string | undefined {
 	if (api === "azure-openai-responses") {
 		return appendAzureApiVersion(`${resolveAzureOpenAiBaseUrl(model)}/responses`);
 	}
+	if (api === "codex-compatible-responses") return resolveCodexResponsesUrl(model.baseUrl);
 	if (api === "openai-codex-responses" || model.provider === "openai-codex") {
 		return resolveOpenAiCodexResponsesEndpoint(model.baseUrl);
 	}
@@ -129,12 +173,18 @@ export function getCompactionV2Endpoint(model: Model): string | undefined {
 /** Check whether a model can use streaming V2 compaction. */
 export function shouldUseCompactionV2Streaming(
 	model: Model,
-): model is Model<"openai-responses" | "azure-openai-responses" | "openai-codex-responses"> {
+): model is Model<"openai-responses" | "azure-openai-responses" | CodexResponsesApi> {
 	const v2StreamingEnabled = model.remoteCompaction?.v2StreamingEnabled;
 	if (v2StreamingEnabled === false) return false;
-	// Amazon Bedrock's OpenAI routes accept `compaction_trigger` without an opt-in.
+	// Gateways default to streaming unless only a V1 endpoint was configured.
+	const gatewayV2 =
+		compactionV2Api(model) === "codex-compatible-responses" &&
+		(!model.remoteCompaction?.endpoint ||
+			model.remoteCompaction.v2Endpoint ||
+			model.remoteCompaction.streamingEndpoint);
 	if (
 		v2StreamingEnabled !== true &&
+		!gatewayV2 &&
 		!(compactionV2Api(model) === "openai-responses" && isBedrockOpenAIUrl(model.baseUrl))
 	) {
 		return false;
@@ -149,12 +199,17 @@ export function compactionV2Api(model: Model): Api {
 
 /** APIs that speak the OpenAI Responses compaction protocol (V1 `/responses/compact` and V2 streaming). */
 export function isOpenAiRemoteCompactionApi(api: Api | undefined): boolean {
-	return api === "openai-responses" || api === "azure-openai-responses" || api === "openai-codex-responses";
+	return api === "openai-responses" || api === "azure-openai-responses" || isCodexResponsesApi(api);
 }
 
-function shouldUseCodexProviderTransport(model: Model): model is Model<"openai-codex-responses"> {
+function shouldUseCodexProviderTransport(model: Model): model is Model<CodexResponsesApi> {
+	// The pooled transport derives its URL from the chat adapter, not the compaction override.
+	const api = compactionV2Api(model);
+	if (api !== model.api && (api === "codex-compatible-responses" || model.api === "codex-compatible-responses")) {
+		return false;
+	}
 	return (
-		model.api === "openai-codex-responses" &&
+		isCodexResponsesApi(model.api) &&
 		model.remoteCompaction?.v2Endpoint === undefined &&
 		model.remoteCompaction?.streamingEndpoint === undefined
 	);
@@ -238,6 +293,28 @@ export function remoteCompactionPolicyModel(model: Model): CatalogPolicyInputs {
 // Request Building
 // ============================================================================
 
+/** An explicit compactor must not inherit the chat model's effort ladder, pin or verbosity. */
+export function codexCompactionTarget(model: Model): Model<"codex-compatible-responses"> {
+	const id = model.remoteCompaction?.model ?? model.requestModelId ?? model.id;
+	if (model.api === "codex-compatible-responses" && id === (model.requestModelId ?? model.id)) {
+		return model as Model<"codex-compatible-responses">;
+	}
+	return buildModel({
+		api: "codex-compatible-responses",
+		id,
+		strictMode: model.strictMode,
+		name: id,
+		provider: model.provider,
+		providerType: model.providerType,
+		baseUrl: model.baseUrl,
+		input: model.input,
+		reasoning: model.reasoning,
+		cost: model.cost,
+		contextWindow: model.contextWindow,
+		maxTokens: model.maxTokens,
+	});
+}
+
 /** Clamp the retained-message budget to Codex's known-safe 64K ceiling. */
 export function resolveCompactionV2RetainedMessageBudget(value: number | undefined): number {
 	if (value === undefined || !Number.isFinite(value)) return V2_RETAINED_MESSAGE_TOKEN_BUDGET;
@@ -245,12 +322,12 @@ export function resolveCompactionV2RetainedMessageBudget(value: number | undefin
 }
 
 /**
- * Whether compaction to `model` takes the Responses Lite shape. It follows the
- * normal Codex turn, not the model's discovered `useResponsesLite` flag: the
- * backend caches the two requests together only when their shapes match.
+ * Use the same Lite shape as a normal turn on the chosen compaction transport.
  */
 export function compactionUsesResponsesLite(model: Model): boolean {
-	return model.api === "openai-codex-responses" && resolveCodexResponsesLite();
+	if (compactionV2Api(model) === "codex-compatible-responses")
+		return resolveCodexResponsesLite(undefined, codexCompactionTarget(model));
+	return isCodexResponsesApi(model.api) && resolveCodexResponsesLite();
 }
 
 /**
@@ -273,6 +350,20 @@ export function buildCompactionV2Request(
 ): CompactionV2Request {
 	const body: OpenAICodexCompactionBody = { ...turnBody };
 	const responsesLite = compactionUsesResponsesLite(model);
+	const compatible =
+		compactionV2Api(model) === "codex-compatible-responses" ? createCodexInputContext(model, options) : undefined;
+	if (compatible) compatible.responsesLite = responsesLite;
+	if (compatible && Array.isArray(body.input)) {
+		const projected = repairCodexToolPairs(body.input).map(item =>
+			projectCodexReplayItem(item, compatible.internal, responsesLite, model.input),
+		);
+		const target = codexCompactionTarget(model);
+		normalizeCodexUpdates(
+			projected,
+			compatible.internal && target.compat.supportsConfigurationUpdate && target.reasoningMode !== "pro",
+		);
+		body.input = projected;
+	}
 	if (responsesLite) {
 		const reasoning = isRecord(body.reasoning) ? body.reasoning : {};
 		body.reasoning = { ...reasoning, context: "all_turns" };
@@ -280,15 +371,19 @@ export function buildCompactionV2Request(
 		body.include = include.includes("reasoning.encrypted_content")
 			? include
 			: [...include, "reasoning.encrypted_content"];
-		applyCodexResponsesLiteShape(body);
+		applyCodexResponsesLiteShape(body, compatible);
 	} else if (
 		model.api !== "openai-responses" ||
 		compactionV2Api(model) !== "openai-responses" ||
 		model.provider === "openai-codex"
 	) {
-		moveCodexInstructionsToInput(body);
+		moveCodexInstructionsToInput(body, compatible);
 	}
-	return buildCompactionV2RequestFromBody(model, body, { ...options, responsesLite });
+	return buildCompactionV2RequestFromBody(model, body, {
+		...options,
+		responsesLite,
+		sessionId: compatible?.threadId ?? options?.sessionId,
+	});
 }
 
 /** Wrap a body built by the normal serializer into a frozen prefix snapshot for V2 compaction transport. */
@@ -340,6 +435,7 @@ export async function requestCompactionV2Streaming(
 		fetch?: FetchImpl;
 		timeoutMs?: number;
 		retryWait?: (delayMs: number, signal?: AbortSignal) => Promise<void>;
+		oauthIdentity?: ResolvedApiKey["oauthIdentity"];
 		providerSessionState?: Map<string, ProviderSessionState>;
 		codexCompaction?: CodexCompactionContext;
 		preferWebsockets?: boolean;
@@ -362,13 +458,15 @@ export async function requestCompactionV2Streaming(
 	}
 
 	const retryWait = options?.retryWait ?? ((delayMs: number) => Bun.sleep(delayMs));
-	const isCodexResponses = compactionV2Api(model) === "openai-codex-responses" || model.provider === "openai-codex";
+	const api = compactionV2Api(model);
 	let codexMetadata: OpenAICodexCompatibilityMetadata | undefined;
-	if (isCodexResponses && !shouldUseCodexProviderTransport(model)) {
-		// Metadata generation is request work; importing compaction policy must not load the Codex transport.
-		const { createOpenAICodexCompatibilityMetadata } =
-			await import("@oh-my-pi/pi-ai/providers/openai-codex-responses");
+	if ((isCodexResponsesApi(api) || model.provider === "openai-codex") && !shouldUseCodexProviderTransport(model)) {
+		const { createOpenAICodexCompatibilityMetadata } = codexAdapter(
+			isCodexResponsesApi(api) ? api : "openai-codex-responses",
+		);
 		codexMetadata = createOpenAICodexCompatibilityMetadata({
+			strictMode: model.strictMode,
+			includeInstallationHeader: api === "codex-compatible-responses",
 			sessionId: request.sessionId,
 			cacheAffinitySessionId: request.cacheAffinitySessionId,
 			providerSessionState: options?.providerSessionState,
@@ -380,12 +478,16 @@ export async function requestCompactionV2Streaming(
 		});
 	}
 	let lastError: Error | undefined;
-
-	for (let attempt = 0; attempt <= V2_COMPACTION_MAX_RETRIES; attempt++) {
+	let recovery: CodexAudioRecovery | undefined;
+	const original = request;
+	for (let attempt = 0; attempt <= V2_COMPACTION_MAX_RETRIES;) {
+		const collection = createCompactionV2CollectionState();
 		const timeoutSignal = ptree.combineSignals(signal, options?.timeoutMs ?? V2_COMPACTION_TIMEOUT_MS);
 		try {
 			return await attemptCompactionV2Streaming(endpoint, apiKey, model, request, fetchImpl, timeoutSignal, {
+				collection,
 				codexMetadata,
+				oauthIdentity: api === "codex-compatible-responses" ? options?.oauthIdentity : undefined,
 				providerSessionState: options?.providerSessionState,
 				codexCompaction: options?.codexCompaction,
 				preferWebsockets: options?.preferWebsockets,
@@ -397,6 +499,18 @@ export async function requestCompactionV2Streaming(
 		} catch (err) {
 			const error = toError(err);
 			if (signal?.aborted) throw error;
+			if (api === "codex-compatible-responses") {
+				if (collection.outputStarted || collection.sawCompleted) throw error;
+				const kind = codexAudioFailure(error);
+				if (kind) {
+					if (timeoutSignal?.aborted) throw error;
+					recovery ??= new CodexAudioRecovery();
+					const edit = recovery.reject(request.prefix.input, kind);
+					if (!edit || edit.reason === "recording") throw error;
+					request = projectCompactionAudio(request, original, edit);
+					continue;
+				}
+			}
 
 			if (isRetryableCompactionError(error) && attempt < V2_COMPACTION_MAX_RETRIES) {
 				lastError = error;
@@ -405,6 +519,7 @@ export async function requestCompactionV2Streaming(
 					error: error.message,
 					model: model.id,
 				});
+				attempt++;
 				await retryWait(backoffMs, signal);
 				if (signal?.aborted) throw error;
 				continue;
@@ -417,6 +532,51 @@ export async function requestCompactionV2Streaming(
 	throw lastError ?? new Error("V2 compaction failed after max retries");
 }
 
+function projectCompactionAudio(
+	request: CompactionV2Request,
+	original: CompactionV2Request,
+	edit: CodexRejectedAudio,
+): CompactionV2Request {
+	const item = request.prefix.input[edit.itemIndex];
+	const part = isRecord(item) ? codexAudioPart(codexAudioParts(item)?.[edit.partIndex]) : undefined;
+	let base = request;
+	if (part && edit.reason === "file" && request !== original) {
+		for (const [itemIndex, candidate] of original.prefix.input.entries()) {
+			if (!isRecord(candidate) || candidate.role !== "user") continue;
+			const partIndex = codexAudioParts(candidate)?.indexOf(part) ?? -1;
+			if (partIndex < 0) continue;
+			base = original;
+			edit = { ...edit, itemIndex, partIndex };
+			break;
+		}
+	}
+	const source = base.prefix.input;
+	const input = projectCodexRejectedAudio(source, [edit]);
+	const projected = withCompactionV2TrimmedInput(base, input);
+	const retained = base.retainedUserItems;
+	if (retained === source) return { ...projected, retainedUserItems: input };
+	if (!isRecord(item) || item.role !== "user" || !part) return projected;
+	const matches: CodexRejectedAudio[] = [];
+	for (const [index, candidate] of retained.entries()) {
+		if (!isRecord(candidate) || candidate.role !== "user") continue;
+		const parts = codexAudioParts(candidate);
+		if (!parts) continue;
+		for (const [partIndex, value] of parts.entries()) {
+			const audio = codexAudioPart(value);
+			if (
+				audio &&
+				(audio === part ||
+					(part.file_id && audio.file_id === part.file_id) ||
+					(part.audio_url && audio.audio_url === part.audio_url))
+			) {
+				matches.push({ ...edit, itemIndex: index, partIndex });
+			}
+		}
+	}
+	if (matches.length === 1) projected.retainedUserItems = projectCodexRejectedAudio(retained, matches);
+	return projected;
+}
+
 async function attemptCompactionV2Streaming(
 	endpoint: string,
 	apiKey: string,
@@ -425,7 +585,9 @@ async function attemptCompactionV2Streaming(
 	fetchImpl: FetchImpl,
 	signal: AbortSignal | undefined,
 	options: {
+		collection: CompactionV2CollectionState;
 		codexMetadata: OpenAICodexCompatibilityMetadata | undefined;
+		oauthIdentity: ResolvedApiKey["oauthIdentity"];
 		providerSessionState: Map<string, ProviderSessionState> | undefined;
 		codexCompaction: CodexCompactionContext | undefined;
 		preferWebsockets: boolean | undefined;
@@ -445,10 +607,10 @@ async function attemptCompactionV2Streaming(
 	});
 
 	if (shouldUseCodexProviderTransport(model)) {
-		// The native transport is only needed when sending a Codex compaction request.
-		const { openCodexCompactionEventStream } = await import("@oh-my-pi/pi-ai/providers/openai-codex-responses");
+		const { openCodexCompactionEventStream } = codexAdapter(model.api);
 		const eventStream = await openCodexCompactionEventStream(model, body, {
 			apiKey,
+			oauthIdentity: options.oauthIdentity,
 			signal,
 			fetch: fetchImpl,
 			sessionId: request.sessionId,
@@ -458,21 +620,28 @@ async function attemptCompactionV2Streaming(
 			codexAccessPrograms: options.codexAccessPrograms,
 			responsesLite: request.responsesLite,
 			isolateCompactionTransport: options.isolateCompactionTransport,
-			allowPostSendSseReplay: !compactionInputHasBinaryMedia(body.input),
+			allowPostSendSseReplay:
+				!compactionInputHasBinaryMedia(body.input) &&
+				(model.api !== "codex-compatible-responses" || !hasCodexAudio(body.input)),
 			codexCompaction: createOpenAICodexCompactionRequestContext({
 				context: options.codexCompaction,
 				implementation: "responses_compaction_v2",
 			}),
 		});
-		return collectCompactionV2Events(eventStream, request);
+		return collectCompactionV2Events(eventStream, request, options.collection);
 	}
 
-	const { headers, endpoint: resolvedEndpoint } = buildCompactionV2Transport(
+	const {
+		headers,
+		endpoint: resolvedEndpoint,
+		accountId,
+	} = buildCompactionV2Transport(
 		model,
 		apiKey,
 		request,
 		endpoint,
 		options.codexMetadata,
+		options.oauthIdentity?.accountId,
 	);
 	if (shouldUseOpenAIResponsesWebSocketTransport(model)) {
 		const eventStream = await openOpenAIResponsesCompactionEventStream(model, body, {
@@ -510,10 +679,14 @@ async function attemptCompactionV2Streaming(
 		}
 	}
 
+	if (options.codexMetadata) applyCodexGatewayBody(body, model, resolvedEndpoint);
+	const api = compactionV2Api(model);
+	const json = stringifyJson(withCodexRoutingFieldsFirst(body, api))!;
 	const response = await fetchImpl(resolvedEndpoint, {
 		method: "POST",
-		headers,
-		body: stringifyJson(withCodexRoutingFieldsFirst(body)),
+		...(api === "codex-compatible-responses"
+			? { keepalive: false, ...(await prepareCodexHttpBody(headers, json, accountId)) }
+			: { headers, body: json }),
 		signal,
 	});
 
@@ -525,7 +698,7 @@ async function attemptCompactionV2Streaming(
 			statusText: response.statusText,
 			errorText: cause.captured.bodyText ?? "",
 		});
-		throw new AIError.ProviderHttpError(
+		const error = new AIError.ProviderHttpError(
 			`V2 remote compaction failed (${response.status} ${response.statusText})`,
 			response.status,
 			{
@@ -533,9 +706,14 @@ async function attemptCompactionV2Streaming(
 				cause,
 			},
 		);
+		if (api === "codex-compatible-responses") {
+			const { bodyJson, bodyText } = cause.captured;
+			markCodexAudioFailure(error, isRecord(bodyJson) ? bodyJson : { message: bodyText }, response.status);
+		}
+		throw error;
 	}
 
-	return collectCompactionV2Output(response, request);
+	return collectCompactionV2Output(response, request, options.collection);
 }
 
 function buildCompactionV2Transport(
@@ -544,7 +722,8 @@ function buildCompactionV2Transport(
 	request: CompactionV2Request,
 	endpoint: string,
 	codexMetadata?: OpenAICodexCompatibilityMetadata,
-): { headers: Record<string, string>; endpoint: string } {
+	oauthAccountId?: string,
+): { headers: Record<string, string>; endpoint: string; accountId?: string } {
 	const api = compactionV2Api(model);
 	const cacheOptions = { sessionId: request.sessionId, promptCacheKey: request.promptCacheKey };
 	const routingSessionId = getOpenAIResponsesRoutingSessionId(cacheOptions);
@@ -593,21 +772,28 @@ function buildCompactionV2Transport(
 			resolvedEndpoint = resolveOpenAiResponsesEndpoint(setup.baseUrl, model.provider);
 		}
 	}
-	if (api === "openai-codex-responses" || model.provider === "openai-codex") {
+	const accountId =
+		api === "codex-compatible-responses" ? codexBackendAccount(model, apiKey, oauthAccountId) : undefined;
+	if (isCodexResponsesApi(api) || model.provider === "openai-codex") {
 		applyCodexRequestHeaders(headers, {
-			accessToken: apiKey,
+			accessToken: api === "codex-compatible-responses" && !accountId ? "" : apiKey,
+			accountId,
 			sessionId: routingSessionId,
 			routing: { model: request.prefix.modelId },
 			betaFeature: OPENAI_HEADER_VALUES.REMOTE_COMPACTION_V2,
 			responsesLite: request.responsesLite,
 		});
 	}
-	if (codexMetadata) Object.assign(headers, codexMetadata.headers);
+	if (codexMetadata) {
+		Object.assign(headers, codexMetadata.headers);
+		applyCodexGatewayHeaders(headers, model, resolvedEndpoint, apiKey);
+	}
 
-	return { headers, endpoint: resolvedEndpoint };
+	return { headers, endpoint: resolvedEndpoint, accountId };
 }
 
 interface CompactionV2CollectionState {
+	outputStarted: boolean;
 	outputItemCount: number;
 	compactionItems: Array<Record<string, unknown>>;
 	sawCompleted: boolean;
@@ -616,6 +802,7 @@ interface CompactionV2CollectionState {
 
 function createCompactionV2CollectionState(): CompactionV2CollectionState {
 	return {
+		outputStarted: false,
 		outputItemCount: 0,
 		compactionItems: [],
 		sawCompleted: false,
@@ -626,8 +813,8 @@ function createCompactionV2CollectionState(): CompactionV2CollectionState {
 async function collectCompactionV2Events(
 	events: AsyncIterable<Record<string, unknown>>,
 	request: CompactionV2Request,
+	state = createCompactionV2CollectionState(),
 ): Promise<CompactionV2Response> {
-	const state = createCompactionV2CollectionState();
 	for await (const event of events) {
 		handleCompactionV2Event(event, undefined, state);
 	}
@@ -637,13 +824,13 @@ async function collectCompactionV2Events(
 async function collectCompactionV2Output(
 	response: Response,
 	request: CompactionV2Request,
+	state: CompactionV2CollectionState,
 ): Promise<CompactionV2Response> {
 	const reader = response.body?.getReader();
 	if (!reader) {
 		throw new Error("No response body for V2 compaction streaming");
 	}
 
-	const state = createCompactionV2CollectionState();
 	try {
 		const decoder = new TextDecoder();
 		let buffer = "";
@@ -742,6 +929,13 @@ function handleCompactionV2Event(
 	state: CompactionV2CollectionState,
 ): void {
 	const type = typeof event.type === "string" ? event.type : eventName;
+	if (
+		type?.startsWith("response.output_item.") ||
+		type?.endsWith(".delta") ||
+		type?.startsWith("response.content_part.")
+	) {
+		state.outputStarted = true;
+	}
 	if (type === "response.output_item.done") {
 		state.outputItemCount++;
 		const item = event.item;
@@ -758,7 +952,8 @@ function handleCompactionV2Event(
 	}
 
 	if (type === "response.failed" || type === "response.incomplete") {
-		throw new Error(formatCompactionV2Failure(event, type));
+		const error = new Error(formatCompactionV2Failure(event, type));
+		throw type === "response.failed" ? markCodexAudioFailure(error, event) : error;
 	}
 
 	// A standalone `error` event terminates the stream. Keep its status so a
@@ -766,7 +961,10 @@ function handleCompactionV2Event(
 	if (type === "error") {
 		const message = formatCompactionV2Failure(event, type);
 		const status = numberField(event, "status");
-		throw status === undefined ? new Error(message) : new AIError.ProviderHttpError(message, status);
+		throw markCodexAudioFailure(
+			status === undefined ? new Error(message) : new AIError.ProviderHttpError(message, status),
+			event,
+		);
 	}
 }
 

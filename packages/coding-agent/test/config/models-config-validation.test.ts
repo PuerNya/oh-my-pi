@@ -60,6 +60,47 @@ describe("ModelsConfigSchema compat overrides", () => {
 });
 
 describe("ModelsConfigSchema model fields", () => {
+	test("rejects non-boolean Codex capability grants on models and model overrides", () => {
+		const flags = { supportPersistent: "true", supportUltra: 1, supportUltraFast: "false" };
+		const errors = schemaErrors(
+			providerWith({
+				api: "codex-compatible-responses",
+				models: [{ id: "chat", ...flags }],
+				modelOverrides: { chat: flags },
+			}),
+		);
+		for (const field of Object.keys(flags)) {
+			for (const scope of ["models.0", "modelOverrides.chat"]) {
+				expect(errors.some(e => e.startsWith(`providers.p.${scope}.${field}: must be boolean`))).toBe(true);
+			}
+		}
+	});
+
+	test.each<[string, unknown]>([
+		["maxRequests", -1],
+		["maxMessages", 1.5],
+		["maxRequests", Number.MAX_SAFE_INTEGER + 1],
+		["compactionTargetRatio", 0],
+		["maxRetainedRatio", 1.1],
+		["sessionRotationFormat", "on"],
+		["sessionRotationNotice", "false"],
+		["compactionNotice", 1],
+		["strictMode", "false"],
+	])("rejects invalid Codex gateway %s at every scope", (key, value) => {
+		const field = { [key]: value };
+		const errors = schemaErrors(
+			providerWith({
+				api: "codex-compatible-responses",
+				...field,
+				models: [{ id: "chat", ...field }],
+				modelOverrides: { chat: field },
+			}),
+		);
+		for (const prefix of ["providers.p", "providers.p.models.0", "providers.p.modelOverrides.chat"]) {
+			expect(errors.some(error => error.startsWith(`${prefix}.${key}:`))).toBe(true);
+		}
+	});
+
 	test("accepts the native SubQ judgment API", () => {
 		const config = providerWith({
 			api: "subq-systemone",

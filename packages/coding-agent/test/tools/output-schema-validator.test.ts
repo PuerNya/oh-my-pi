@@ -1,12 +1,71 @@
 import { describe, expect, it } from "bun:test";
+import { encodeTextSignatureV1 } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import {
 	buildOutputValidator,
+	codexFinalOutput,
 	computeMissingRequired,
 	extractRequiredFields,
 	formatAllValidationIssues,
 	formatValidationIssueHeadline,
 	summarizeValidationFailure,
+	withCodexOutputSchema,
 } from "@oh-my-pi/pi-coding-agent/tools/output-schema-validator";
+import { assistantStop, luna } from "../helpers/Ucodingagen10";
+
+describe("native Codex output", () => {
+	it("requests strict sampling only for explicit strict mode", () => {
+		const model = { ...luna, api: "codex-compatible-responses" as const };
+		const host = { outputSchema: { properties: { answer: { type: "string" } } } };
+		const context = { messages: [] };
+		expect(withCodexOutputSchema(context, model, host).outputSchemaStrict).toBe(false);
+		for (const outputSchemaMode of ["permissive", "strict"] as const) {
+			expect(withCodexOutputSchema(context, model, { ...host, outputSchemaMode }).outputSchemaStrict).toBe(
+				outputSchemaMode === "strict",
+			);
+		}
+	});
+
+	it("selects the final answer without accepting commentary or partial answers as reports", () => {
+		const schema = { properties: { answer: { type: "string" } } };
+		const message = { ...assistantStop(""), api: "codex-compatible-responses" as const };
+		const progress = (["commentary", "partial_answer"] as const).map(phase => ({
+			type: "text" as const,
+			text: '{"answer":"draft"}',
+			textSignature: encodeTextSignatureV1(phase, phase),
+		}));
+		for (const block of progress) expect(codexFinalOutput({ ...message, content: [block] }, schema)).toBeUndefined();
+		const final = {
+			type: "text" as const,
+			text: '{"answer":"done"}',
+			textSignature: encodeTextSignatureV1("report", "final_answer"),
+		};
+		expect(
+			codexFinalOutput({ ...message, content: [...progress, { type: "text", text: "working" }, final] }, schema),
+		).toEqual({ data: { answer: "done" } });
+	});
+
+	it("accepts only completed, tool-free JSON matching the declaration", () => {
+		const schema = { properties: { answer: { type: "string" } } };
+		const message = { ...assistantStop('{"answer":"ok"}'), api: "codex-compatible-responses" as const };
+		expect(codexFinalOutput(message, schema)).toEqual({ data: { answer: "ok" } });
+		for (const stopReason of ["aborted", "error", "length", "toolUse"] as const) {
+			expect(codexFinalOutput({ ...message, stopReason }, schema)).toBeUndefined();
+		}
+		expect(codexFinalOutput({ ...message, api: "openai-codex-responses" }, schema)).toBeUndefined();
+		expect(
+			codexFinalOutput(
+				{
+					...message,
+					content: [...message.content, { type: "toolCall", id: "call_a", name: "read", arguments: {} }],
+				},
+				schema,
+			),
+		).toBeUndefined();
+		for (const text of ['{"answer":1}', 'Here: {"answer":"ok"}', '{"answer":']) {
+			expect(codexFinalOutput({ ...message, content: [{ type: "text", text }] }, schema)).toBeUndefined();
+		}
+	});
+});
 
 describe("buildOutputValidator", () => {
 	it("distinguishes absent, unconstrained, and reject-all schemas", () => {

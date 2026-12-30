@@ -6,7 +6,7 @@
  * generator for bundled entries. Everything here reads baked fields only: no
  * id parsing, no host matching, no compat detection per request.
  */
-import { Effort, STANDARD_EFFORTS, type StandardEffort } from "./effort";
+import { Effort, isStandardEffort, STANDARD_EFFORTS, type StandardEffort } from "./effort";
 import type { Api, Model, ModelSpec, ThinkingConfig } from "./types";
 
 /** Default positive Google thinking budgets, shared by request sizing and unknown-model probes. */
@@ -37,14 +37,10 @@ export function getSupportedEfforts<TApi extends Api>(model: ApiModel<TApi>): re
 	return model.thinking?.efforts ?? [];
 }
 
-function isDepth(effort: Effort): effort is StandardEffort {
-	return effort !== Effort.Persistent;
-}
-
 /** Ordered reasoning depths for automatic selection, excluding opt-in modes. */
 export function getSupportedStandardEfforts<TApi extends Api>(model: ApiModel<TApi>): readonly StandardEffort[] {
 	const efforts = getSupportedEfforts(model);
-	return efforts.every(isDepth) ? efforts : efforts.filter(isDepth);
+	return efforts.every(isStandardEffort) ? efforts : efforts.filter(isStandardEffort);
 }
 
 /**
@@ -65,7 +61,7 @@ export function withoutUnverifiedThinking<T extends { reasoning?: boolean; think
  * a served tier that reaches the wire unchanged (a gateway answering `medium`
  * as `high`); otherwise it climbs down to the nearest lower tier.
  *
- * Persistent is not a depth: when unavailable, use only a declared model
+ * Opt-in modes are not depths: when unavailable, use only a declared model
  * default. Non-reasoning models always resolve to `undefined`.
  */
 export function clampThinkingLevelForModel<TApi extends Api>(
@@ -82,7 +78,7 @@ export function clampThinkingLevelForModel<TApi extends Api>(
 	const served = resolveServedEffortForModel(model, requested);
 	if (served !== undefined) return served;
 
-	if (requested === Effort.Persistent) {
+	if (!isStandardEffort(requested)) {
 		const levels = getSupportedEfforts(model);
 		const fallback = model.thinking?.defaultLevel;
 		return fallback !== undefined && levels.includes(fallback) ? fallback : undefined;
@@ -104,12 +100,12 @@ export function resolveServedEffortForModel<TApi extends Api>(
 	if (!model?.reasoning || requested === undefined) return undefined;
 	const levels = getSupportedEfforts(model);
 	if (levels.includes(requested)) return requested;
-	if (requested === Effort.Persistent) return undefined;
+	if (!isStandardEffort(requested)) return undefined;
 	const effortMap = model.thinking?.effortMap;
 	const aliased = effortMap?.[requested] as Effort | undefined;
 	if (
 		aliased !== undefined &&
-		aliased !== Effort.Persistent &&
+		isStandardEffort(aliased) &&
 		levels.includes(aliased) &&
 		(effortMap![aliased] ?? aliased) === aliased
 	) {
@@ -122,8 +118,8 @@ export function resolveServedEffortForModel<TApi extends Api>(
  * Maps an effort ceiling onto `model`'s supported ladder for clamping bounds.
  * A served ceiling stays; an unserved ceiling follows an explicit effort alias
  * to its served tier (even when that tier sits above it canonically), otherwise
- * it steps down to the highest supported tier at or below it. A Persistent
- * ceiling allows the model's highest standard tier when Persistent is not
+ * it steps down to the highest supported tier at or below it. An opt-in mode
+ * ceiling allows the model's highest standard tier when that mode is not
  * served. Unlike {@link clampThinkingLevelForModel}, absence of any qualifying
  * tier returns undefined instead of rounding up to the model's floor, so a
  * ceiling below the floor stays unhonorable.
@@ -136,14 +132,15 @@ export function resolveEffortCeilingForModel<TApi extends Api>(
 	const levels = getSupportedEfforts(model);
 	if (levels.length === 0) return undefined;
 	if (levels.includes(ceiling)) return ceiling;
-	if (ceiling === Effort.Persistent) return levels.findLast(level => level !== Effort.Persistent);
+	if (!isStandardEffort(ceiling)) return levels.findLast(isStandardEffort);
 	const aliased = resolveServedEffortForModel(model, ceiling);
 	if (aliased !== undefined) return aliased;
 	const ceilingIndex = STANDARD_EFFORTS.indexOf(ceiling);
 	if (ceilingIndex === -1) return undefined;
 	let resolved: Effort | undefined;
 	for (const effort of levels) {
-		if (effort === Effort.Persistent || STANDARD_EFFORTS.indexOf(effort) > ceilingIndex) break;
+		if (!isStandardEffort(effort)) continue;
+		if (STANDARD_EFFORTS.indexOf(effort) > ceilingIndex) break;
 		resolved = effort;
 	}
 	return resolved;
@@ -190,8 +187,9 @@ export function mapEffortToGoogleThinkingLevel<TApi extends Api>(
 			return "HIGH";
 		case Effort.XHigh:
 			return "xhigh";
+		case Effort.Ultra:
 		case Effort.Persistent:
-			throw new Error("Google thinking levels do not support persistent mode");
+			throw new Error(`Google thinking levels do not support ${effort} mode`);
 	}
 }
 

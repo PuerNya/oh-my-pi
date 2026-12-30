@@ -415,7 +415,7 @@ export type WithAuthOptions = {
  */
 export async function withAuth<T>(
 	key: ApiKey | undefined,
-	attempt: (key: string) => Promise<T>,
+	attempt: (key: string, oauthIdentity?: OAuthRequestIdentity) => Promise<T>,
 	opts?: WithAuthOptions,
 ): Promise<T> {
 	const isAuthError = opts?.isAuthError ?? isAuthRetryableError;
@@ -428,9 +428,13 @@ export async function withAuth<T>(
 
 	const resolver = key;
 	const signal = opts?.signal;
+	let oauthIdentity: OAuthRequestIdentity | undefined;
+	const onResolved = (resolved: ApiKeyResolution) => {
+		oauthIdentity = typeof resolved === "object" ? resolved.oauthIdentity : undefined;
+	};
 	let initialKey: string | undefined;
 	try {
-		initialKey = await resolveApiKeyOnce(resolver, signal);
+		initialKey = await resolveApiKeyOnce(resolver, signal, onResolved);
 	} catch (error) {
 		// A resolver that deliberately reports a missing key keeps that type.
 		if (error instanceof AIError.MissingApiKeyError) throw error;
@@ -447,7 +451,7 @@ export async function withAuth<T>(
 	let lastError: unknown;
 	let reportedError: unknown;
 	try {
-		return await attempt(initialKey);
+		return await attempt(initialKey, oauthIdentity);
 	} catch (error) {
 		if (!isAuthError(error)) throw error;
 		lastError = error;
@@ -455,10 +459,10 @@ export async function withAuth<T>(
 	}
 
 	while (true) {
-		const nextKey = await resolveNextAuthRetryKey(state, resolver, lastError, signal);
+		const nextKey = await resolveNextAuthRetryKey(state, resolver, lastError, signal, onResolved);
 		if (nextKey === undefined) break;
 		try {
-			return await attempt(nextKey);
+			return await attempt(nextKey, oauthIdentity);
 		} catch (error) {
 			if (!isAuthError(error)) throw error;
 			lastError = error;

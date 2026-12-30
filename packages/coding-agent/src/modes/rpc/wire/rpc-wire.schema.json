@@ -486,7 +486,7 @@
 			},
 			{
 				"name": "get_available_thinking_levels",
-				"doc": "Selectable thinking levels for the live model, `\"off\"` first.",
+				"doc": "Live model efforts, prefixed with `\"off\"` only when thinking can be disabled. Unlike `get_state.thinkingLevels`, excludes `auto`; never includes `inherit`.",
 				"params": null,
 				"result": "GetAvailableThinkingLevelsResult",
 				"nullable": false,
@@ -991,6 +991,9 @@
 					"type": "object",
 					"properties": {},
 					"additionalProperties": {}
+				},
+				"codexLocalImage": {
+					"type": "boolean"
 				}
 			},
 			"required": [
@@ -1025,6 +1028,9 @@
 				},
 				"sourcePath": {
 					"type": "string"
+				},
+				"codexLocalAudio": {
+					"type": "boolean"
 				}
 			},
 			"required": [
@@ -2157,6 +2163,7 @@
 				"high",
 				"xhigh",
 				"max",
+				"ultra",
 				"persistent"
 			],
 			"type": "string"
@@ -2171,6 +2178,7 @@
 				"high",
 				"xhigh",
 				"max",
+				"ultra",
 				"persistent"
 			],
 			"type": "string",
@@ -2187,6 +2195,7 @@
 				"high",
 				"xhigh",
 				"max",
+				"ultra",
 				"persistent"
 			],
 			"type": "string",
@@ -2334,6 +2343,9 @@
 					"type": "number"
 				},
 				"preferWebsockets": {
+					"type": "boolean"
+				},
+				"strictMode": {
 					"type": "boolean"
 				},
 				"contextPromotionTarget": {
@@ -2536,6 +2548,44 @@
 				"contextWindow",
 				"percent"
 			]
+		},
+		"CodexBudgetAction": {
+			"enum": [
+				"none",
+				"compact",
+				"rotate"
+			],
+			"type": "string"
+		},
+		"CodexBudgetSnapshot": {
+			"type": "object",
+			"properties": {
+				"inputItems": {
+					"type": "integer",
+					"description": "Full input items before WebSocket deltas, including pinned instructions and reasoning controls."
+				},
+				"nextAction": {
+					"$ref": "#/$defs/CodexBudgetAction",
+					"description": "Gateway maintenance due for the current history, before adding any queued prompt."
+				},
+				"maxMessages": {
+					"type": "integer",
+					"description": "Input item limit, omitted when disabled."
+				},
+				"requests": {
+					"type": "integer",
+					"description": "Requests used in this generation, omitted when request counting is disabled."
+				},
+				"maxRequests": {
+					"type": "integer",
+					"description": "Generation request limit, omitted when disabled."
+				}
+			},
+			"required": [
+				"inputItems",
+				"nextAction"
+			],
+			"description": "Codex gateway limits, independent of context-window token usage."
 		},
 		"CompactionBoundaries": {
 			"type": "object",
@@ -2950,7 +3000,7 @@
 					"items": {
 						"$ref": "#/$defs/ConfiguredThinkingLevel"
 					},
-					"description": "Selectors the active model accepts, as omp's thinking selector lists them: `off`, `auto`, then its efforts."
+					"description": "Selectors in cycle order for a reasoning model: `off` if supported, `auto`, then its efforts. Empty otherwise."
 				},
 				"isStreaming": {
 					"type": "boolean",
@@ -3122,6 +3172,18 @@
 						"names": [],
 						"active": null
 					}
+				},
+				"codexBudget": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/CodexBudgetSnapshot"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "Current gateway budget, or null without active limits.",
+					"default": null
 				},
 				"compactionBoundaries": {
 					"anyOf": [
@@ -3447,7 +3509,7 @@
 					"items": {
 						"$ref": "#/$defs/ConfiguredThinkingLevel"
 					},
-					"description": "Steps of the model's thinking slider, low to high: `auto`, `off`, then its efforts. Absent when it has no effort to pick."
+					"description": "Steps of the model's thinking slider, low to high: `auto`, `off` if supported, then its efforts. Absent when it has no effort to pick."
 				},
 				"thinkingLevel": {
 					"$ref": "#/$defs/ConfiguredThinkingLevel",
@@ -3892,6 +3954,9 @@
 						"$ref": "#/$defs/ContextCategoryUsage"
 					},
 					"description": "Every category in display order, empty ones included. Their estimates are scaled to add up to `usedTokens`."
+				},
+				"codexBudget": {
+					"$ref": "#/$defs/CodexBudgetSnapshot"
 				},
 				"thresholdTokens": {
 					"type": "integer",
@@ -7074,6 +7139,10 @@
 			"properties": {
 				"protocolVersion": {
 					"type": "integer"
+				},
+				"supportsUltra": {
+					"type": "boolean",
+					"description": "Accept `ultra` in thinking and effort fields. Version 2 alone enables chunking only."
 				}
 			},
 			"required": [
@@ -7085,6 +7154,10 @@
 			"properties": {
 				"protocolVersion": {
 					"type": "integer"
+				},
+				"supportsUltra": {
+					"type": "boolean",
+					"description": "True when the server accepted the client's Ultra capability."
 				}
 			},
 			"required": [

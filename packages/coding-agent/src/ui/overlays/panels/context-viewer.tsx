@@ -358,6 +358,7 @@ export class ContextViewerModel {
 	readonly drawable: ReadonlyMap<ContextViewCategory, number> | undefined;
 	readonly rows: OverviewRow[];
 	readonly notes: string[];
+	readonly budgetLine?: string;
 	readonly modelLabel: string;
 	state: ContextViewState = "overview";
 	overviewKey: string | undefined;
@@ -382,6 +383,14 @@ export class ContextViewerModel {
 	) {
 		const { breakdown } = data;
 		this.modelLabel = safeText(breakdown.model?.name ?? breakdown.model?.id ?? "no model");
+		const budget = data.codexBudget;
+		if (budget) {
+			const items = budget.maxMessages ? `${budget.inputItems}/${budget.maxMessages}` : String(budget.inputItems);
+			const parts = [`Input items: ${items}`];
+			if (budget.maxRequests) parts.push(`Requests: ${budget.requests}/${budget.maxRequests}`);
+			if (budget.nextAction !== "none") parts.push(`Due: ${budget.nextAction}`);
+			this.budgetLine = parts.join(" · ");
+		}
 		const window = breakdown.contextWindow;
 		this.allocation = allocateUsage(data.categories, breakdown.usedTokens);
 		this.drawable = window > 0 && Number.isFinite(window) ? this.allocation : undefined;
@@ -413,7 +422,9 @@ export class ContextViewerModel {
 	summary(): string[] {
 		if (this.state !== "overview") return [];
 		const labels = contextUsageSummary(this.data);
-		return [`Used ${labels.used}${labels.detail}`, labels.room].slice(0, Math.max(0, this.terminalRows() - 5));
+		const rows = [`Used ${labels.used}${labels.detail}`, labels.room];
+		if (this.budgetLine) rows.push(this.budgetLine);
+		return rows.slice(0, Math.max(0, this.terminalRows() - 5));
 	}
 
 	/** Body rows for the current terminal height. */
@@ -598,6 +609,9 @@ function Overview(props: { readonly model: ContextViewerModel }): JSXNode {
 				aria="Context usage by category"
 			/>,
 		);
+		if (model.budgetLine && model.terminalRows() >= 8) {
+			head.push(<text key="codex-budget" role="omp.context.codex-budget" wrap="word" text={model.budgetLine} />);
+		}
 	} else {
 		for (const line of model.summary()) head.push(<text wrap="word" spans={[{ s: "dim", t: line }]} />);
 	}

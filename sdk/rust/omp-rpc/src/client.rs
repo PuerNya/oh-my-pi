@@ -863,7 +863,10 @@ impl Client {
 		{
 			// Chunks may follow the negotiation response immediately.
 			client.shared.v2.store(true, Ordering::SeqCst);
-			let negotiated = client.call(&NegotiateProtocolCommand { protocol_version: 2 })?;
+			let negotiated = client.call(&NegotiateProtocolCommand {
+				protocol_version: 2,
+				supports_ultra: Some(true),
+			})?;
 			if negotiated.protocol_version != 2 {
 				return Err(Error::Protocol("RPC protocol v2 negotiation failed".to_owned()));
 			}

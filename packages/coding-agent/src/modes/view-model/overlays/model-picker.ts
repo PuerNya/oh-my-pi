@@ -1,9 +1,9 @@
 import { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import type { Model } from "@oh-my-pi/pi-ai";
-import { clampThinkingLevelForModel, getSupportedEfforts } from "@oh-my-pi/pi-catalog/model-thinking";
+import { getSupportedEfforts } from "@oh-my-pi/pi-catalog/model-thinking";
 import { type KeyId } from "../../../config/keybindings/key-id";
 import type { ModelSpeed } from "../../../config/service-tier";
-import { AUTO_THINKING, canTurnThinkingOff } from "../../../thinking/levels";
+import { AUTO_THINKING, canTurnThinkingOff, resolveThinkingLevelForModel } from "../../../thinking/levels";
 import { type ConfiguredThinkingLevel } from "../../../utils/render-utils";
 import type { PreferredModel } from "../../../session/retry-fallback-chains";
 import type { ScopedModelItem } from "./model-hub";
@@ -108,20 +108,13 @@ function thinkingSteps(model: Model): { steps: readonly ConfiguredThinkingLevel[
 }
 
 /** `level` as one of `model`'s live `steps`: unset or inherit as the model's default, an effort clamped to its ladder. */
-function thinkingStep(
-	model: Model,
-	steps: readonly ConfiguredThinkingLevel[],
-	level: ConfiguredThinkingLevel | undefined,
-): ConfiguredThinkingLevel {
+function thinkingStep(model: Model, level: ConfiguredThinkingLevel | undefined): ConfiguredThinkingLevel {
 	const wanted =
 		level === undefined || level === ThinkingLevel.Inherit
 			? (model.thinking?.defaultLevel ?? ThinkingLevel.Off)
 			: level;
-	if (steps.includes(wanted)) return wanted;
-	if (wanted === AUTO_THINKING || wanted === ThinkingLevel.Off) {
-		return canTurnThinkingOff(model) ? ThinkingLevel.Off : (getSupportedEfforts(model)[0] ?? ThinkingLevel.Off);
-	}
-	return clampThinkingLevelForModel(model, wanted) ?? ThinkingLevel.Off;
+	if (wanted === AUTO_THINKING) return wanted;
+	return resolveThinkingLevelForModel(model, wanted) ?? ThinkingLevel.Off;
 }
 
 /**
@@ -131,5 +124,5 @@ function thinkingStep(
 export function thinkingSlider(model: Model, level: ConfiguredThinkingLevel | undefined): ThinkingSlider {
 	const { steps, disabled } = thinkingSteps(model);
 	if (disabled) return { steps, value: ThinkingLevel.Off, disabled };
-	return { steps, value: thinkingStep(model, steps, level) };
+	return { steps, value: thinkingStep(model, level) };
 }

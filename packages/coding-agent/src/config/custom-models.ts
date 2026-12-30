@@ -11,7 +11,13 @@ import {
 import { type InputModality, runnerApiKind } from "@oh-my-pi/pi-catalog/types";
 import { logger } from "@oh-my-pi/pi-utils";
 import { type ConfigHeaderResolver, type ConfigHeaderSource, createConfigHeaderResolver } from "./resolve-config-value";
-import { authoredPatchCompat, type ModelPatch, mergeCompat, mergeRemoteCompactionConfig } from "./model-patch";
+import {
+	addGatewayCapabilities,
+	authoredPatchCompat,
+	type ModelPatch,
+	mergeCompat,
+	mergeRemoteCompactionConfig,
+} from "./model-patch";
 import { parseModelString } from "./model-selector";
 import { matchesModelOverrideKey } from "./models-config";
 import type { ModelOverride, ProviderAuthMode } from "./models-config-schema";
@@ -80,10 +86,11 @@ export function buildCustomModelOverlay(
 	providerRemoteCompaction: RemoteCompactionConfig<Api> | undefined,
 	modelDef: CustomModelDefinitionLike,
 	providerType: string | undefined,
+	providerPreferWebsockets?: boolean,
 ): CustomModelOverlay | undefined {
 	const api = modelDef.api ?? providerApi;
 	if (!api) return undefined;
-	return {
+	const overlay: CustomModelOverlay = {
 		id: modelDef.id,
 		provider: providerName,
 		api,
@@ -105,7 +112,9 @@ export function buildCustomModelOverlay(
 		maxTokens: modelDef.maxTokens,
 		omitMaxOutputTokens: modelDef.omitMaxOutputTokens,
 		sideTurnCache: modelDef.sideTurnCache,
-		preferWebsockets: modelDef.preferWebsockets,
+		strictMode: modelDef.strictMode,
+		preferWebsockets:
+			modelDef.preferWebsockets ?? (api === "codex-compatible-responses" ? providerPreferWebsockets : undefined),
 		resolveHeaders: mergeCustomModelHeaders(providerHeaders, modelDef.headers, authHeader, providerApiKey),
 		compat: mergeCompat(providerCompat, authoredPatchCompat(modelDef)),
 		contextPromotionTarget: modelDef.contextPromotionTarget,
@@ -117,6 +126,8 @@ export function buildCustomModelOverlay(
 		isOAuth: resolveCustomModelIsOAuth(api, providerAuth),
 		providerType,
 	};
+	addGatewayCapabilities(overlay, modelDef);
+	return overlay;
 }
 
 /**
@@ -152,7 +163,7 @@ export function finalizeCustomModel(resolvedModel: CustomModelOverlay, options: 
 		(reference && inheritReferenceInput(reference, provider)) ??
 		(options.useDefaults ? ["text"] : undefined);
 	const supportsTools = resolvedModel.supportsTools ?? reference?.supportsTools;
-	const built = buildModel({
+	const spec = {
 		id: resolvedModel.id,
 		name: resolvedModel.name ?? (options.useDefaults ? resolvedModel.id : undefined),
 		api: resolvedModel.api,
@@ -184,6 +195,7 @@ export function finalizeCustomModel(resolvedModel: CustomModelOverlay, options: 
 		// The host decides fork caching, not the model id: never lent by a reference.
 		sideTurnCache: resolvedModel.sideTurnCache,
 		preferWebsockets: resolvedModel.preferWebsockets,
+		strictMode: resolvedModel.api === "codex-compatible-responses" ? resolvedModel.strictMode : undefined,
 		compat: mergeCompat(
 			referenceCompatForProvider(reference, resolvedModel.providerType ?? resolvedModel.provider),
 			resolvedModel.compat,
@@ -196,7 +208,9 @@ export function finalizeCustomModel(resolvedModel: CustomModelOverlay, options: 
 		voice: resolvedModel.voice,
 		speechFormats: resolvedModel.speechFormats,
 		isOAuth: resolvedModel.isOAuth,
-	} as ModelSpec<Api>);
+	} as ModelSpec<Api>;
+	if (spec.api === "codex-compatible-responses") addGatewayCapabilities(spec, resolvedModel);
+	const built = buildModel(spec);
 	if (resolvedModel.cost) {
 		// Explicit custom prices outrank catalog corrections and schedules, just
 		// as they do for same-id model patches.
@@ -230,10 +244,11 @@ export function normalizeSuppressedSelector(
 /**
  * Layers `top` over `base` without mutating either. Settings maps (`compat`,
  * `headers`, `cost`, `promptCache`, `remoteCompaction`) merge per field; every
- * other field, including self-contained units like `thinking`, replaces.
+ * other field except additive gateway capabilities replaces, including `thinking`.
  */
 function layerOverride(base: ModelOverride, top: ModelOverride): ModelOverride {
 	const layered: ModelOverride = { ...base, ...top };
+	addGatewayCapabilities(layered, base);
 	if (base.compat && top.compat) layered.compat = mergeCompat(base.compat, top.compat);
 	if (base.headers && top.headers) layered.headers = { ...base.headers, ...top.headers };
 	if (base.cost && top.cost) layered.cost = { ...base.cost, ...top.cost };

@@ -5,6 +5,7 @@ import { classifyModel } from "@oh-my-pi/pi-catalog/compat/taxonomy";
 import { preferredDialect } from "@oh-my-pi/pi-catalog/identity";
 import { isRecord } from "@oh-my-pi/pi-utils";
 import type { CatalogPolicyInputs, ResolvedOpenAICompat, ResolvedOpenAISharedCompat } from "@oh-my-pi/pi-catalog/types";
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 import { renderDemotedThinking } from "../dialect/demotion";
 import { ThinkingInbandScanner } from "../dialect/thinking";
 import type {
@@ -67,7 +68,7 @@ export function isValidToolCallId(id: string): boolean {
  * canonicalized to their `call_` component for pairing.
  */
 export function isResponsesFamilyApi(api: Api | undefined): boolean {
-	return api === "openai-responses" || api === "openai-codex-responses" || api === "azure-openai-responses";
+	return api === "openai-responses" || isCodexResponsesApi(api) || api === "azure-openai-responses";
 }
 
 /**
@@ -636,6 +637,7 @@ const DIRECT_REPLAY_APIS: Record<KnownApi, boolean> = {
 	"openai-responses": true,
 	openrouter: true,
 	"openai-codex-responses": true,
+	"codex-compatible-responses": true,
 	"azure-openai-responses": true,
 	"anthropic-messages": true,
 	"bedrock-converse-stream": true,
@@ -1077,6 +1079,8 @@ function redactSensitiveCredentialsInMessages(messages: Message[]): Message[] {
 }
 
 export interface TransformMessagesOptions<TApi extends Api = Api> {
+	/** Defer pairing until Codex native replay and SDK calls have been combined. */
+	codexCompatiblePairs?: boolean;
 	maxNormalizedToolCallIdLength?: number;
 	duplicateToolCallIdSuffixPrefix?: string;
 	targetCompat?: Model<TApi>["compat"];
@@ -1091,6 +1095,7 @@ export function transformMessages<TApi extends Api>(
 	options?: TransformMessagesOptions<TApi>,
 ): Message[] {
 	const {
+		codexCompatiblePairs = model.api === "codex-compatible-responses",
 		maxNormalizedToolCallIdLength = MAX_TOOL_CALL_ID_LENGTH,
 		duplicateToolCallIdSuffixPrefix = "_dup",
 		targetCompat = model.compat,
@@ -1549,7 +1554,11 @@ export function transformMessages<TApi extends Api>(
 								normalizeToolCallId,
 							);
 						}
-					} else if (!isSameModel && normalizeToolCallId) {
+					} else if (
+						!isSameModel &&
+						normalizeToolCallId &&
+						(!codexCompatiblePairs || assistantMsg.provider !== model.provider)
+					) {
 						normalizedId = normalizeToolCallId(toolCall.id, model, assistantMsg);
 					}
 
@@ -1594,7 +1603,9 @@ export function transformMessages<TApi extends Api>(
 			// post-transform content this map emits, in document order, and never
 			// read inside the map — so by the time the dedup pass consults it the
 			// sets hold every assistant id, never a partial build.
-			recordToolCallOriginScope(assistantMsg, transformedContent, responsesComponents, opaqueCompositeCallIds);
+			if (!codexCompatiblePairs) {
+				recordToolCallOriginScope(assistantMsg, transformedContent, responsesComponents, opaqueCompositeCallIds);
+			}
 
 			return {
 				...assistantMsg,
@@ -1603,6 +1614,23 @@ export function transformMessages<TApi extends Api>(
 		}
 		return msg;
 	});
+	if (codexCompatiblePairs) {
+		let written = 0;
+		for (let i = 0; i < normalizedMessages.length; i++) {
+			let msg = normalizedMessages[i]!;
+			const original = messages[i]!;
+			if (msg.role === "toolResult" && isRecord(msg.details) && msg.details.__synthetic === true) continue;
+			if (original.role === "assistant" && shouldDropTruncatedThinkingOnlyAssistant(original)) continue;
+			if (msg.role === "assistant" && stripsForeignReasoning && msg.content.some(isDemotedThinking)) {
+				const content = msg.content.filter(block => !isDemotedThinking(block));
+				if (!content.length) continue;
+				msg = { ...msg, content };
+			}
+			normalizedMessages[written++] = msg;
+		}
+		normalizedMessages.length = written;
+		return normalizedMessages;
+	}
 	// Per-concrete-id origin classification — the only scope `toolCallPairingKey`
 	// consults to decide whether a pipe-bearing id is a canonicalizable Responses
 	// composite or an opaque Chat Completions token that pairs by raw equality.

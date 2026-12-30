@@ -6,6 +6,16 @@ const MODELS = [
 	{ provider: "anthropic", api: "anthropic-messages", id: "claude-opus-4-5", contextWindow: 200_000 },
 	{ provider: "anthropic", api: "anthropic-messages", id: "claude-sonnet-4-5", contextWindow: 200_000 },
 	{ provider: "openai", id: "gpt-5.2", contextWindow: 400_000 },
+	{
+		provider: "gateway",
+		api: "codex-compatible-responses",
+		id: "gateway-model",
+		identity: { class: "openai" },
+		serviceTiers: ["priority"],
+		contextWindow: 400_000,
+		reasoning: true,
+		thinking: { mode: "effort", efforts: ["high", "ultra"], effortMap: { ultra: "high" } },
+	},
 ];
 
 const harness = () =>
@@ -35,7 +45,10 @@ describe("/model and /switch slash commands", () => {
 		["/model sonnet:high", MODELS[1], "high", undefined],
 		["/switch opus:fast:low", MODELS[0], "low", "fast"],
 		["/model ^anthropic/claude-opus-4-5:low:std", MODELS[0], "low", "std"],
-		["/model gpt-5.2:ultra", MODELS[2], undefined, "ultrafast"],
+		["/model gpt-5.2:ultrafast", MODELS[2], undefined, "ultrafast"],
+		["/model gateway-model:ultra", MODELS[3], "ultra", undefined],
+		["/switch gateway-model:fast:ultra", MODELS[3], "ultra", "fast"],
+		["/switch gateway-model:ultra:fast", MODELS[3], "ultra", "fast"],
 	])("%s resolves the model and switches session-only", async (input, model, thinking, speed) => {
 		const h = harness();
 		h.settings.setModelRole("smol", "openai/gpt-5.2");

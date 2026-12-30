@@ -456,6 +456,25 @@ describe("AgentSession prompt-cache status", () => {
 			expect(session.getPromptCacheStatus(later)?.lastReply).toBeUndefined();
 		});
 
+		it("reports gateway cache reads independently of the gateway's local expiry estimate", () => {
+			createSession({
+				...model,
+				api: "codex-compatible-responses",
+				provider: "workbench",
+				baseUrl: "https://gateway.example/v1",
+			} as Model);
+			append(usage({}));
+			expectStatus(Date.now(), { state: "cold", lastReply: { cachedTokens: 0, promptTokens: 1 } });
+			const sentAt = send();
+			append(usage({ cacheRead: 120 }));
+			expectStatus(sentAt + SHORT_TTL_MS, {
+				...expired(sentAt + SHORT_TTL_MS),
+				lastReply: { cachedTokens: 120, promptTokens: 121 },
+			});
+			append({ ...usage({}), cacheReadMissing: true });
+			expect(session.getPromptCacheStatus(sentAt)?.lastReply).toBeUndefined();
+		});
+
 		it("reports a Codex branch whose replies never read the cache as cold without a reason", () => {
 			createSession(getBundledModel("openai-codex", "gpt-5.6-sol") as Model);
 			expect(session.getPromptCacheStatus(Date.now())).toBeUndefined();

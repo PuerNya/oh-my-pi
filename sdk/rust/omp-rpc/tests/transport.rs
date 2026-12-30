@@ -87,6 +87,7 @@ fn connect_with(
 	if negotiates {
 		let frame = server.expect("negotiate_protocol");
 		assert_eq!(frame["protocolVersion"], 2);
+		assert_eq!(frame["supportsUltra"], true);
 		server.respond(&frame, json!({"protocolVersion": 2}));
 	}
 	if !names.is_empty() {

@@ -129,7 +129,7 @@ Scheduled prompts persist with the session across restarts and resumes. If a pro
 
 ## Restart and crash recovery
 
-- **Restart cleanly**: run `/restart` inside omp to relaunch with the same launch flags and resume the current session and its running subagents.
+- **Restart cleanly**: run `/restart` inside omp to resume the saved session and its running subagents. The saved model, effort and speed take precedence over the original launch flags.
 - **Restore after a crash or terminal restart**: launch with `omp --restore` (automatic in [Tern](/docs/tern)), or return to the project directory and run `omp -c`.
 - **Verify after an abrupt stop**: omp preserves every entry completed before a crash and ignores incomplete trailing records. Check sessions marked **interrupted** in `omp -r`, read any pending-tool warning, and confirm external side effects before re-running commands.
 

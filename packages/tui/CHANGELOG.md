@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Ultra reasoning has its own status indicator, distinct from Ultrafast service.
+
 ## [19.9.0] - 2026-12-29
 
 ### Fixed

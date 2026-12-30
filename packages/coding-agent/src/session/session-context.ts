@@ -858,6 +858,11 @@ export function buildBranchContext(
 				historyRewriteAt,
 			},
 		);
+		const details = isRecord(compaction.details) ? compaction.details : undefined;
+		const dialogue = details?.kind === "codex-rotation" ? details.dialogue : undefined;
+		if (isRecord(dialogue) && typeof dialogue.user === "string" && typeof dialogue.assistant === "string") {
+			compactionSummaryMsg.codexDialogue = { user: dialogue.user, assistant: dialogue.assistant };
+		}
 		// A live-ended notice paired with a kept prompt belongs to the tail,
 		// not to the summarized prefix. Rebuild the converter state at the cut
 		// so that the kept answer (including signed thinking) replays unchanged.
@@ -892,8 +897,9 @@ export function buildBranchContext(
 		if (
 			!options?.transcript &&
 			!replaced &&
-			isRecord(compaction.details) &&
-			compaction.details.kind === "experimental-context-rollover"
+			(details?.kind === "experimental-context-rollover" ||
+				details?.codexSplitTurn === true ||
+				(details?.kind === "codex-rotation" && details.splitTurn === true))
 		) {
 			const interjections: SessionEntry[] = [];
 			let request: SessionEntry | undefined;

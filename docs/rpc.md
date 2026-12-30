@@ -60,6 +60,10 @@ Clients that support protocol v2 SHOULD immediately send:
 { "id": "protocol-1", "type": "negotiate_protocol", "protocolVersion": 2 }
 ```
 
+Version 2 enables chunking only. Clients that can decode `"ultra"` in effort and thinking enums should also send `"supportsUltra": true` in the same request. The TypeScript, Go, Python and Rust clients do this automatically. A supporting server echoes `supportsUltra: true` in the response data. Older servers omit the field; their v2 negotiation still succeeds.
+
+Until the server acknowledges this capability, model descriptors, discovery lists and picker rows omit Ultra as a choice. State, cycle results and events show a conventional effort instead of an active Ultra selector. This changes only the wire representation, not the session, history or arbitrary JSON payloads.
+
 After the success response, oversized stdout objects use an uninterrupted sequence of `rpc_chunk` frames rather than content truncation. Each chunk carries a base64 segment of the UTF-8 JSON object:
 
 ```json
@@ -131,6 +135,8 @@ Important edge behavior from runtime:
 
 ### Prompting
 
+[Codex gateway](./models.md#codex-gateways) attachments can carry `codexLocalImage: true` on `ImageContent` or `codexLocalAudio: true` on `AudioContent`. These optional flags mark local attachments for path-free labels, not file paths. They do not add an audio parameter to image-only commands.
+
 - `{ id?, type: "prompt", message: string, images?: ImageContent[], streamingBehavior?: "steer" | "followUp" }`
 - `{ id?, type: "steer", message: string, images?: ImageContent[] }`
 - `{ id?, type: "follow_up", message: string, images?: ImageContent[] }`
@@ -147,7 +153,7 @@ Important edge behavior from runtime:
 
 ### Protocol
 
-- `{ id?, type: "negotiate_protocol", protocolVersion: 2 }`
+- `{ id?, type: "negotiate_protocol", protocolVersion: 2, supportsUltra?: boolean }`
 
 ### State
 
@@ -176,7 +182,7 @@ Important edge behavior from runtime:
 - `{ id?, type: "get_available_models" }`
 - `{ id?, type: "get_model_picker", query?: string, limit?: number }`
 
-`get_available_models` waits for background model discovery before returning. `set_model` also waits when the requested model is not already in the available catalog; it returns the selected `Model` or a `Model not found: <provider>/<modelId>` failure. An optional `role` records the model role the switch belongs to (a quick-role pick passes its role); nothing is persisted either way.
+`get_available_models` waits for background model discovery before returning. `set_model` also waits when the requested model is not already in the available catalog; it returns the selected `Model` or a `Model not found: <provider>/<modelId>` failure. An optional `role` records the model role the switch belongs to (a quick-role pick passes its role); nothing is persisted either way. For a Codex gateway, the optional model field `strictMode` selects Codex identity and the instruction prefix; `false` or absence means OMP identity.
 
 `get_model_picker` returns `{ rows, recent, total }`: omp's session model picker (alt+p) served to any client, so a remote picker lists and ranks models exactly as the TUI does. A blank `query` browses with the Recent block first (`recent` counts its leading rows; role-held and recently used models), `provider/` limits matches to a provider, and a query starting with `@` lists the ctrl+p quick roles. A row carries the roles the model holds (`roles`), the steps of its thinking slider (`thinking`) with the level the session would run it at (`thinkingLevel`), `overContext`, and `current`; a quick-role row carries `role`, which `set_model` takes back.
 
@@ -186,7 +192,7 @@ Important edge behavior from runtime:
 - `{ id?, type: "cycle_thinking_level" }`
 - `{ id?, type: "get_available_thinking_levels" }`
 
-`ThinkingLevel` is `"inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent"`. Discovery returns `"off"` followed by the live model's supported efforts, omitting `"inherit"` and the session-only `"auto"` selector. `set_thinking_level` itself takes `ConfiguredThinkingLevel` (that plus `"auto"`), so a client can opt into per-turn auto effort.
+`ThinkingLevel` is `"inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent"`. Discovery returns the live model's supported efforts, with `"off"` first only if thinking can be disabled. It omits `"inherit"` and the session-only `"auto"` selector. `set_thinking_level` takes `ConfiguredThinkingLevel` (that plus `"auto"`), so a client can opt into per-turn auto effort.
 
 ### Queue modes
 
@@ -249,7 +255,7 @@ correlate it via `id`. Ordering across concurrent commands is not guaranteed
 ### Session
 
 - `{ id?, type: "get_session_stats" }`
-- `{ id?, type: "get_context_breakdown" }` → `data: { contextWindow, usedTokens, autoCompactBufferTokens, freeTokens, thresholdTokens?, categories: { id, label, tokens }[] }`: what fills the context window, by the categories of the `/context` panel in display order. Category estimates are scaled to add up to `usedTokens`. `thresholdTokens` is the configured compaction threshold, absent when compaction is off; `compactionBoundaries` in `get_state` says whether a compaction would run. Counts every message, so request it when you show it instead of polling. Fails when no model is selected or its context window is unknown.
+- `{ id?, type: "get_context_breakdown" }` → `data: { contextWindow, usedTokens, autoCompactBufferTokens, freeTokens, thresholdTokens?, codexBudget?, categories: { id, label, tokens }[] }`: what fills the context window, by the categories of the `/context` panel in display order. Category estimates are scaled to add up to `usedTokens`. `thresholdTokens` is the configured compaction threshold, absent when compaction is off; `compactionBoundaries` in `get_state` says whether a compaction would run. Counts every message, so request it when you show it instead of polling. Fails when no model is selected or its context window is unknown.
 - `{ id?, type: "get_session_lease", sessionIds: string[] }` → `data: { held: string[], unknown: string[] }`: which sessions a running omp (this process included) owns, probed without taking their ownership leases. Ids in neither list are free; `unknown` ids could not be probed. `omp session lease --json -- <id>...` answers the same without an RPC child (`--` keeps ids starting with `-` from parsing as options).
 - `{ id?, type: "export_html", outputPath?: string }`
 - `{ id?, type: "switch_session", sessionPath?: string, sessionId?: string, provider?: string, modelId?: string }` — give exactly one of `sessionPath` (the session file) or `sessionId`. An id resolves as `--resume <id>` does: this session's directory first, then every project's, and a conversation that went on in another file opens there. An unknown id fails with `Session "<id>" not found` before any session change.
@@ -561,8 +567,8 @@ changes; re-read `get_state`.
 ```json
 {
 	"model": { "provider": "...", "id": "..." },
-	"thinkingLevel": "off|minimal|low|medium|high|xhigh|max|persistent",
-	"configuredThinkingLevel": "auto|off|minimal|low|medium|high|xhigh|max|persistent",
+	"thinkingLevel": "off|minimal|low|medium|high|xhigh|max|ultra|persistent",
+	"configuredThinkingLevel": "auto|off|minimal|low|medium|high|xhigh|max|ultra|persistent",
 	"thinkingLevels": ["off", "auto", "low", "medium", "high"],
 	"isStreaming": false,
 	"isCompacting": false,
@@ -633,6 +639,8 @@ changes; re-read `get_state`.
 ```
 
 `compactionBoundaries` reports, in percent (0-100) of the active model's context window, where omp compacts (`thresholdPercent`) and where it starts preparing the summary in the background (`speculationPercent`, `null` when it prepares none). The whole field is `null` when no automatic compaction would run: it is off, no configured method works with the active model, the system prompt and tools alone fill the space, or the window is unknown. Unlike `autoCompactionEnabled`, which only reads the settings, it applies the checks of a real compaction. With `contextPromotion.enabled`, omp may switch to a larger model at the threshold instead.
+
+`codexBudget` in `get_state` is `null` without active Codex gateway limits. `get_context_breakdown` omits it in that case. Otherwise, `inputItems` counts the full current input before WebSocket deltas. `maxMessages` appears only with an item limit; `requests` and `maxRequests` appear together only with a request limit. `nextAction` (`none`, `compact`, or `rotate`) reports the gateway action due for this snapshot, not a guarantee about the next dispatch. Queued input and token-based decisions are separate. Reading the snapshot does not consume a request slot.
 
 Fields whose values are `undefined` are omitted from JSON, including an unset
 model/thinking level, session name/file, or unavailable `contextUsage`.
@@ -1166,9 +1174,10 @@ durable entry id. An unknown `since` fails explicitly with
 `{ tree, leafId }` straight from `SessionManager`, not a UI projection.
 
 `get_available_thinking_levels` returns `{ levels }`: the selectable levels
-for the live model with `"off"` first (it is accepted by
-`set_thinking_level` but excluded from the effort-only model helper). OMP-only
-`auto`/`inherit` selectors are intentionally omitted from discovery.
+for the live model, prefixed with `"off"` only when thinking can be disabled.
+Discovery excludes `auto` and `inherit`. In contrast, `get_state.thinkingLevels`
+lists a reasoning model's selectors in cycle order: `off` if available, `auto`,
+then the supported efforts. For non-reasoning models the state list is empty.
 
 Lifecycle stays OMP: `agent_end` carries `isTerminal`, `yielded`, and optional
 `awaitingAsyncWork`; `prompt_result` correlates prompt completion and

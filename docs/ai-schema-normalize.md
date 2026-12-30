@@ -62,7 +62,7 @@ Removed in the unified-flow refactor:
 | Provider transport(s)                                                       | Dispatcher                                                                   |
 | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | `openai-completions`                                                        | `adaptSchemaForStrict` (sanitize + enforce when strict mode is enabled)      |
-| `openai-responses`, `openai-codex-responses`                                | `sanitizeSchemaForOpenAIResponses` before strict-mode adaptation             |
+| `openai-responses`, `openai-codex-responses`, `codex-compatible-responses`  | `sanitizeSchemaForOpenAIResponses` before strict-mode adaptation             |
 | `azure-openai-responses`                                                    | `sanitizeSchemaForOpenAIResponses`; emits `strict: false` without adaptation |
 | Moonshot/Kimi native hosts using MFJS (`toolSchemaFlavor: "moonshot-mfjs"`) | `normalizeSchemaForMoonshot`                                                 |
 | Grammar-flavored OpenAI-compatible hosts (`toolSchemaFlavor: "grammar"`)    | `sanitizeSchemaForGrammar`                                                   |

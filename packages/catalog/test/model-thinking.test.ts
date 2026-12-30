@@ -6,6 +6,7 @@ import {
 	clampThinkingLevelForModel,
 	defaultSupportedEffort,
 	getSupportedEfforts,
+	getSupportedStandardEfforts,
 	mapEffortToAnthropicAdaptiveEffort,
 	mapEffortToGoogleThinkingLevel,
 	minimumSupportedEffort,
@@ -654,9 +655,84 @@ describe("model thinking runtime helpers", () => {
 			expect(clampThinkingLevelForModel(model, requested)).toBe(expected));
 	}
 
+	it("offers gateway modes separately from automatic depths and native Codex capabilities", () => {
+		const model = mk("gpt-6.3-astra", "codex-compatible-responses", "relay");
+		expect(model.thinking?.effortMap).toMatchObject({ ultra: "xhigh", persistent: "disabled" });
+		expect(model.thinking?.requiresEffort).toBe(true);
+		expect(minimumSupportedEffort(model)).toBe(Effort.Low);
+		expect(getSupportedEfforts(model)).toContain(Effort.Ultra);
+		expect(getSupportedEfforts(model)).toContain(Effort.Persistent);
+		expect(getSupportedStandardEfforts(model)).toEqual([
+			Effort.Low,
+			Effort.Medium,
+			Effort.High,
+			Effort.XHigh,
+			Effort.Max,
+		]);
+		expect(getSupportedEfforts(mk("gpt-6.3-astra", "openai-codex-responses", "openai-codex"))).not.toContain(
+			Effort.Ultra,
+		);
+	});
+
+	it.each([
+		["gpt-6.3-astra", Effort.Low, Effort.Max, Effort.XHigh, true],
+		["gpt-6.2-sol", Effort.Low, Effort.Max, Effort.XHigh, false],
+		["gpt-6-sol", Effort.Medium, Effort.Max, Effort.Max, false],
+		["gpt-5.6-sol", Effort.Low, Effort.Max, Effort.Max, false],
+		["gpt-6-luna", Effort.Medium, Effort.Max, undefined, false],
+		["gpt-5.5", Effort.Medium, Effort.XHigh, undefined, false],
+		["codex-auto-review", Effort.Medium, Effort.Max, undefined, false],
+	] as const)("an id-only gateway listing keeps the Codex ladder for %s", (id, start, ceiling, ultra, persistent) => {
+		const model = mk(id, "codex-compatible-responses", "relay", { reasoning: undefined });
+		expect(model.thinking?.defaultLevel).toBe(start);
+		expect(minimumSupportedEffort(model)).toBe(Effort.Low);
+		expect(getSupportedStandardEfforts(model).at(-1)).toBe(ceiling);
+		expect(getSupportedEfforts(model).includes(Effort.Ultra)).toBe(ultra !== undefined);
+		expect(model.thinking?.effortMap?.ultra).toBe(ultra);
+		expect(getSupportedEfforts(model).includes(Effort.Persistent)).toBe(persistent);
+		expect(model.serviceTiers).toEqual(["priority"]);
+	});
+
+	it("requires an ordinary depth on custom gateway ladders, including cached mode mappings", () => {
+		const custom = mk("custom", "codex-compatible-responses", "relay", {
+			thinking: th("effort", "medium high"),
+		});
+		expect(custom.thinking?.requiresEffort).toBe(true);
+		expect(minimumSupportedEffort(custom)).toBe(Effort.Medium);
+		const cached = mk("custom", "codex-compatible-responses", "relay", {
+			thinking: th("effort", "medium high ultra persistent", {
+				requiresEffort: false,
+				effortMap: { ultra: "high", persistent: "disabled" },
+			}),
+		});
+		expect(cached.thinking?.requiresEffort).toBe(true);
+		expect(clampThinkingLevelForModel(cached, Effort.Persistent)).toBe(Effort.Persistent);
+		expect(clampThinkingLevelForModel(cached, Effort.Ultra)).toBe(Effort.Ultra);
+		expect(cached.thinking?.effortMap).toEqual({ ultra: "high", persistent: "disabled" });
+	});
+
+	it("does not impose a gateway depth on native Codex, disabled reasoning or mode-only lists", () => {
+		const native = mk("custom", "openai-codex-responses", "openai-codex", { thinking: th("effort", "low high") });
+		expect(native.thinking?.requiresEffort).not.toBe(true);
+		const disabled = mk("gpt-6.3-astra", "codex-compatible-responses", "relay", { reasoning: false });
+		expect(disabled.thinking).toBeUndefined();
+		const only = mk("custom", "codex-compatible-responses", "relay", { thinking: th("effort", "persistent") });
+		expect(only.thinking?.requiresEffort).not.toBe(true);
+		expect(only.thinking?.effortMap?.persistent).toBe("disabled");
+	});
+
+	it("narrows ordinary depths without withdrawing the other built-in gateway modes", () => {
+		const model = mk("gpt-6.3-astra", "codex-compatible-responses", "relay", {
+			thinking: th("effort", "low high ultra", { effortMap: { ultra: "xhigh" } }),
+		});
+		expect(model.thinking?.effortMap).toEqual({ ultra: "high", persistent: "disabled" });
+		expect(getSupportedEfforts(model)).toContain(Effort.Persistent);
+		expect(clampThinkingLevelForModel(model, Effort.Max)).toBe(Effort.High);
+	});
+
 	it("does not copy Codex persistent mode to another Responses provider", () => {
 		const model = mk("gpt-6.3-astra", "openai-responses", "openai", {
-			thinking: th("effort", "low high persistent", { effortMap: { persistent: "disabled" } }),
+			thinking: th("effort", "low high ultra persistent", { effortMap: { ultra: "high", persistent: "disabled" } }),
 		});
 		expect(getSupportedEfforts(model)).toEqual([Effort.Low, Effort.High]);
 		expect(model.thinking?.effortMap).toBeUndefined();

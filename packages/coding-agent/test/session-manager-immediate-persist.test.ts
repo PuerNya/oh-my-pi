@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import {
+	bindCodexCompatibleHistory,
+	recordCodexRejectedAudio,
+	replayCodexRejectedAudio,
+} from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import {
@@ -79,6 +84,56 @@ function createFileSession(storage?: FileSessionStorage) {
 }
 
 describe("SessionManager JSONL software-crash durability", () => {
+	it("reopens audio rejections by input identity without storing the recording twice or dropping a new upload", async () => {
+		const { manager, sessionFile } = createFileSession();
+		const threadId = manager.getSessionId();
+		const bind = (session: SessionManager) => {
+			const state = new Map();
+			bindCodexCompatibleHistory(
+				state,
+				() => session.getSessionId(),
+				() => session.getCodexWindow(),
+				undefined,
+				{
+					read: (provider, window) => session.getCodexEffortUpdates(provider, window),
+					readRejectedAudio: provider => session.getCodexRejectedAudio(provider),
+					commit: (id, update) => session.commitCodexInput(update, () => expect(session.getSessionId()).toBe(id)),
+				},
+			);
+			return state;
+		};
+		const state = bind(manager);
+		const audio = { type: "input_audio", audio_url: "data:audio/wav;base64,QUJD" };
+		const text = { type: "input_text", text: "keep" };
+		const input = { type: "message", id: `msg_${Bun.randomUUIDv7()}`, role: "user", content: [audio, text, audio] };
+		manager.appendMessage({ ...user("keep"), codexMessageId: input.id });
+		await recordCodexRejectedAudio(
+			state,
+			threadId,
+			"gateway",
+			[input],
+			[{ itemIndex: 0, partIndex: 2, reason: "combined" }],
+		);
+		await manager.close();
+		expect(await Bun.file(sessionFile).text()).not.toContain(audio.audio_url);
+		const restored = await SessionManager.open(sessionFile);
+		try {
+			const replay = bind(restored);
+			const current = { ...input, id: `msg_${Bun.randomUUIDv7()}` };
+			const shifted = { ...input, content: [text, ...input.content] };
+			const history = [current, shifted];
+			expect(replayCodexRejectedAudio(replay, threadId, "gateway", history)).toEqual([
+				current,
+				{ ...shifted, content: [text, audio, text] },
+			]);
+			expect(replayCodexRejectedAudio(replay, threadId, "other", history)).toBe(history);
+			expect(replayCodexRejectedAudio(replay, "other-thread", "gateway", history)).toBe(history);
+			expect(shifted.content).toEqual([text, audio, text, audio]);
+		} finally {
+			await restored.close();
+		}
+	});
+
 	it("puts completed entries on disk before append returns, so a crash snapshot reopens them", async () => {
 		const { cwd, manager, sessionFile } = createFileSession();
 

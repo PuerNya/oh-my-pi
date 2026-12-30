@@ -79,6 +79,21 @@ describe("serviceTierOffersByAccount", () => {
 	});
 });
 
+it("does not infer a paid speed for a gateway alias without an advertised lane", () => {
+	const alias = m("relay", "codex-compatible-responses", "internal-chat");
+	const tiers = { openai: "ultrafast" } as const;
+	expect(resolveModelServiceTier(tiers, alias)).toBeUndefined();
+	expect(resolveModelServiceTier(tiers, { ...alias, serviceTiers: ["priority"] })).toBe("priority");
+	expect(resolveModelServiceTier(tiers, { ...alias, serviceTiers: ["ultrafast"] })).toBe("ultrafast");
+});
+
+it("distinguishes a gateway without a Fast lane from a native account that reported no tier data", () => {
+	const gateway = m("relay", "codex-compatible-responses", "gpt-daybreak-blue-latest");
+	expect(shouldSendServiceTier("priority", { ...gateway, serviceTiers: [] })).toBe(false);
+	expect(shouldSendServiceTier("priority", { ...gateway, serviceTiers: ["priority"] })).toBe(true);
+	expect(shouldSendServiceTier("priority", unreported)).toBe(true);
+});
+
 it("chooses the configured tier by family and never invents one", () => {
 	const tiers = { openai: "priority", anthropic: "priority", google: "flex" } as const;
 	for (const [model, expected] of [

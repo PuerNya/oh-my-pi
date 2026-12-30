@@ -81,9 +81,11 @@ Source: `packages/ai/src/providers/openai-completions.ts`
 - First-event/idle handling and replay-safe retries live in this provider, not
   the shared forwarder.
 
-## OpenAI Responses family (`openai-responses`, `openai-codex-responses`, `azure-openai-responses`)
+## OpenAI Responses family (`openai-responses`, `openai-codex-responses`, `codex-compatible-responses`, `azure-openai-responses`)
 
-Sources: `packages/ai/src/providers/openai-responses.ts`, `openai-codex-responses.ts`, and `azure-openai-responses.ts`
+Sources: `packages/ai/src/providers/openai-responses.ts`, `openai-codex-responses.ts`, `codex-compatible-responses.ts`, and `azure-openai-responses.ts`
+
+[Codex gateways](./models.md#codex-gateways) keep a separate connection pool and continuation state. The gateway checks the full input item count before WebSocket delta encoding. Rotating the upstream identity starts a fresh continuation chain.
 
 Normalization points:
 

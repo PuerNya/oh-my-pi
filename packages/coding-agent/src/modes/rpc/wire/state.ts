@@ -38,6 +38,26 @@ export const stateDefs = {
 	},
 	TodoPhase: { name: "string", tasks: "TodoItem[]" },
 	ContextUsage: { tokens: "number.integer", contextWindow: "number.integer", percent: "number" },
+	CodexBudgetAction: "'none' | 'compact' | 'rotate'",
+	CodexBudgetSnapshot: doc(
+		{
+			inputItems: doc(
+				"number.integer",
+				"Full input items before WebSocket deltas, including pinned instructions and reasoning controls.",
+			),
+			"maxMessages?": doc("number.integer", "Input item limit, omitted when disabled."),
+			"requests?": doc(
+				"number.integer",
+				"Requests used in this generation, omitted when request counting is disabled.",
+			),
+			"maxRequests?": doc("number.integer", "Generation request limit, omitted when disabled."),
+			nextAction: doc(
+				"CodexBudgetAction",
+				"Gateway maintenance due for the current history, before adding any queued prompt.",
+			),
+		},
+		"Codex gateway limits, independent of context-window token usage.",
+	),
 	CompactionBoundaries: doc(
 		{
 			thresholdPercent: doc("number", "Where automatic compaction runs."),
@@ -163,7 +183,7 @@ export const stateDefs = {
 		),
 		"thinkingLevels?": doc(
 			"ConfiguredThinkingLevel[]",
-			"Selectors the active model accepts, as omp's thinking selector lists them: `off`, `auto`, then its efforts.",
+			"Selectors in cycle order for a reasoning model: `off` if supported, `auto`, then its efforts. Empty otherwise.",
 		),
 		isStreaming: absentAs("boolean", false),
 		isCompacting: absentAs("boolean", false),
@@ -237,6 +257,10 @@ export const stateDefs = {
 		modelPresets: absentAs(
 			doc("ModelPresetsState", "Saved model presets and the active one; `active` is `null` when none."),
 			{ names: [], active: null },
+		),
+		codexBudget: absentAs(
+			doc("CodexBudgetSnapshot | null", "Current gateway budget, or null without active limits."),
+			null,
 		),
 		compactionBoundaries: absentAs(
 			doc(
@@ -353,7 +377,7 @@ export const stateDefs = {
 			"roles?": doc("ModelPickerRole[]", "Visible roles the model holds, built-in order first."),
 			"thinking?": doc(
 				"ConfiguredThinkingLevel[]",
-				"Steps of the model's thinking slider, low to high: `auto`, `off`, then its efforts. Absent when it has no effort to pick.",
+				"Steps of the model's thinking slider, low to high: `auto`, `off` if supported, then its efforts. Absent when it has no effort to pick.",
 			),
 			"thinkingLevel?": doc(
 				"ConfiguredThinkingLevel",
@@ -461,6 +485,7 @@ export const stateDefs = {
 		{
 			contextWindow: "number.integer",
 			usedTokens: "number.integer",
+			"codexBudget?": "CodexBudgetSnapshot",
 			autoCompactBufferTokens: doc("number.integer", "Tokens kept free above the configured compaction threshold."),
 			freeTokens: doc("number.integer", "What is left of the window after the used tokens and the buffer."),
 			"thresholdTokens?": doc(

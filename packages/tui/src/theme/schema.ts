@@ -262,6 +262,7 @@ const THINKING_COLORS: Readonly<Record<string, ForegroundKey>> = {
 	high: "thinkingHigh",
 	xhigh: "thinkingXhigh",
 	max: "thinkingMax",
+	ultra: "thinkingMax",
 	persistent: "thinkingPersistent",
 };
 

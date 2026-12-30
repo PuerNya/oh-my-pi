@@ -115,7 +115,7 @@ If you redact by hand, sensitive data is in more places than the visible convers
 | `message` entries | Prompts, file contents, command output, tool arguments, images. |
 | Assistant `thinking` and `redactedThinking` blocks | Model reasoning, sometimes encrypted but still tied to your account. |
 | `session_init` entries | The full system prompt and task of a subagent. |
-| `custom` and `custom_message` entries | Whatever an extension stored. |
+| `custom` and `custom_message` entries | Extension data and internal state, including [Codex gateway](/docs/custom-models#codex-gateways) request counts, upstream identities, effort changes and rejected recording identifiers. |
 | `model_usage` entries | Short prompts and replies from side calls such as title generation. |
 | The header and `title_change` entries | Absolute paths and session titles. |
 | `credential_pin` entries | A hash of the account that served the session. It is not a secret, but it can be matched to a known account. |

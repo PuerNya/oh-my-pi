@@ -35,6 +35,7 @@
 [PuerNya/oh-my-pi](https://github.com/PuerNya/oh-my-pi/tree/main) 是基于 [can1357/oh-my-pi v19.9.0](https://github.com/can1357/oh-my-pi/tree/b07ddb6ca52430f54152e66b4212a3b8d524171b) 的独立派生版。本仓库沿用上游版本号，下载时请认准仓库。派生版包含以下改动：
 
 - **重试与回退**：会话、子智能体和顾问可以在切换模型前先重试当前模型。启用重试后，若 `retry.maxRetries: 0` 且 `retry.retriesBeforeFallback` 为正数，符合条件的临时故障会触发多轮重试，直至成功或取消，可能持续产生费用。两项都为零时只遍历一轮。`retry.maxBackoffDelayMs` 限制加入随机抖动前的本地退避时间（默认 8 秒），不会缩短提供商要求的等待时间。详见[重试策略](docs/non-compaction-retry-policy.md)。
+- **[Codex 网关](docs/models.md#codex-gateways)**：在 `models.yml` 中指定 `api: codex-compatible-responses`。用 `maxRequests` 轮换上游会话并保留本地记录，用 `maxMessages` 按输入项数量触发压缩。两项默认均为 `0`（关闭）。在 `/context` 中可查看当前输入项和请求次数。启用任一限制都会禁用远程压缩，但生成摘要仍可能产生模型费用。尚未输出内容时，网关断流可以重试；未报告缓存读取量不代表缓存未命中。支持的网关模型可用 `:ultra` 主动分派并行任务，用 `:persistent` 持续执行长任务；速度档使用 `:fast` 或 `:ultrafast`。可在模型上将 `supportPersistent`、`supportUltra` 或 `supportUltraFast` 设为 `true` 来补充能力，不影响其他默认档位。网关默认使用 HTTP/SSE；需要 WebSocket 时设置 `preferWebsockets: true`。网关默认使用 OMP 身份并保留原始系统指令。设置 `strictMode: true` 才会使用 Codex 的客户端标识和指令前缀。
 - **独立程序**：可以保留默认的 Bytecode 版，也可以[在本机转换为 AOT](#bytecode-还是-aot)。安装脚本识别到已有的 AOT 版时会保留这一模式。
 - **Windows 右键菜单**：PowerShell 安装脚本会为当前用户添加 **Open with OMP**。在文件资源管理器中右击文件夹或文件夹内的空白处，即可在该目录启动 omp。Windows 11 下可在「显示更多选项」中找到。卸载时会移除安装脚本添加的菜单项。
 
@@ -435,7 +436,7 @@ modelRoles:
 
 ### 让路由真正好用的四个开关
 
-- **自定义提供商** — 在 `~/.omp/agent/models.yml` 中声明任何支持以下协议的服务：`openai-completions`、`openai-responses`、`openai-codex-responses`、`azure-openai-responses`、`anthropic-messages`、`bedrock-converse-stream`、`google-generative-ai`、`google-vertex`、`typesafe`、`openrouter-decisions`、`openai-decisions` 或 `workers-ai-systemone`（后几个为评判类 API）。
+- **自定义提供商** — 在 `~/.omp/agent/models.yml` 中声明任何支持以下协议的服务：`openai-completions`、`openai-responses`、`openai-codex-responses`、`codex-compatible-responses`、`azure-openai-responses`、`anthropic-messages`、`bedrock-converse-stream`、`google-generative-ai`、`google-vertex`、`typesafe`、`openrouter-decisions`、`openai-decisions` 或 `workers-ai-systemone`（后几个为评判类 API）。
 - **回退链** — 在 `retry.fallbackChains` 下按角色或模型配置回退链。发生符合条件的故障时，omp 可切换到下一个可用模型，冷却结束后再返回主模型。
 - **按路径限定模型** — 给 `enabledModels` 和 `disabledProviders` 条目加上 `path:` 前缀，即可在某个仓库固定一组不同的模型，而无需改动全局配置。限定条目覆盖该路径及其下所有内容。
 - **轮换凭据** — 为每个提供商叠加多个 API 密钥，运行时会按会话亲和性轮换，并对每个凭据单独退避。适合一个密钥中午前就会把配额烧光的情况。

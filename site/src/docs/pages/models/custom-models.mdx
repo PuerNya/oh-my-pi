@@ -83,6 +83,56 @@ omp -p --model lab/Qwen/Qwen2.5-Coder-32B-Instruct "Reply with only OK"
 
 To use the model every day, open `/model` and assign it to a role. See [Models & roles](/docs/roles).
 
+### Codex gateways
+
+For a gateway that speaks the Codex Responses protocol, set `api: codex-compatible-responses`. This adapter does not share a connection or continuation with `openai-codex-responses`. Use the URL prefix: the example sends requests to `/v1/responses`.
+
+By default, the gateway identifies itself as `omp` and keeps your system prompt unchanged. Set `strictMode: true` on the provider or model to send Codex client headers and prepend a fixed Codex introduction to the first system instruction. The introduction describes the agent as based on GPT-6 regardless of the actual model. An explicit `false` overrides the provider setting.
+
+```yaml
+providers:
+  workbench:
+    api: codex-compatible-responses
+    baseUrl: https://gateway.example.com/v1
+    apiKey: WORKBENCH_API_KEY
+    maxRequests: 100
+    maxMessages: 200
+    sessionRotationFormat: newSession
+    models:
+      - id: gpt-5.4-mini
+```
+
+Set these options on the provider, a model, or a `modelOverrides` entry. Explicit model values override provider defaults.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `maxRequests` | `0` | Rotate the upstream session after this many requests on a route. The local session stays open. Counting requests disables WebSocket prewarming. |
+| `maxMessages` | `0` | Trigger [compaction](/docs/context#how-automatic-compaction-works) by full input item count, before WebSocket deltas. A main request still over the limit is rejected, not truncated. |
+| `sessionRotationFormat` | `off` | Change identity only, rebuild a short exchange (`dialogue`), or write a handoff and start inference with a fresh identity (`newSession`). Rebuilding can cost an extra model call. |
+| `compactionTargetRatio`, `maxRetainedRatio` | `0.2`, `0.8` | Target and maximum retained fractions. Keep the target positive, at most the maximum, and the maximum at most `1`. |
+| `sessionRotationNotice`, `compactionNotice` | `false` | Report rotations or count-based reductions outside the model input. |
+
+Both limits are off at `0`. Enabling either disables remote compaction, including custom endpoints. Otherwise, use `remoteCompaction.enabled: true` to opt in. Gateways use HTTP/SSE by default. Set `preferWebsockets: true` to enable WebSockets, or `false` to keep HTTP/SSE even when WebSockets are enabled globally. See [Privacy](/docs/privacy#during-a-normal-session) before changing an OpenAI endpoint.
+
+After upgrading, refresh a discovered gateway online once. Discovery caches are scoped to the deployment path and account; a previous endpoint’s model list is not an offline fallback.
+
+A gateway stream interrupted by `upstream_stream_break` can retry before output. Once text or a tool call has been delivered, the adapter does not replay it. A missing cache-read count is unknown, not a reported zero.
+
+A gateway with ordinary reasoning levels uses its lowest depth for a saved `off`. Use `/effort ultra` for proactive delegation or `/effort persistent` for long-running work. Ultra maps to an ordinary depth; `:ultrafast` selects speed separately.
+
+On a `models` entry or in `modelOverrides`, `supportPersistent: true`, `supportUltra: true` and `supportUltraFast: true` add capabilities independently. `false` and omitted switches keep the model’s defaults and advertised capabilities. Unknown aliases do not get Persistent or Ultrafast by default. Enabling support does not select a mode.
+
+```yaml
+modelOverrides:
+  gpt-6.3-astra:
+    supportUltraFast: true
+  private-chat:
+    supportUltra: true
+    supportPersistent: true
+```
+
+GPT-6.3 Astra starts at `low`, offers Fast, and already supports Persistent and Ultra. For Ultra it sends `xhigh` unless the gateway supplies another supported depth. Set `thinking.effortMap.ultra` to choose the depth yourself.
+
 ### Let omp discover the model list
 
 If the server lists its models, skip the `models` section and ask omp to fetch the list:
@@ -191,6 +241,7 @@ providers:
 |---|---|
 | `openai-completions` | OpenAI Chat Completions (`/v1/chat/completions`). The most common choice for local and third-party servers. |
 | `openai-responses` | OpenAI Responses (`/v1/responses`). |
+| `codex-compatible-responses` | [Codex gateways](#codex-gateways) with separate transport and session limits. |
 | `azure-openai-responses` | Azure OpenAI Responses. |
 | `anthropic-messages` | Anthropic Messages (`/v1/messages`). |
 | `google-generative-ai` | Google Gemini API. |

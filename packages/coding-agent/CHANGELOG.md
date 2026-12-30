@@ -5,6 +5,18 @@
 ### Added
 
 - Retry now with F5, Alt+R or `/retry`, or select another model to continue a failed request safely. Expand a single result per model to inspect the errors and waits.
+- Use `/effort ultra` for proactive delegation or `/effort persistent` for long-running work on supported Codex gateways. Use `:ultrafast` for speed instead of the `:ultra` abbreviation.
+
+- Set `api: codex-compatible-responses` in `models.yml` for a separate gateway that restores message IDs, compaction windows and effort changes on resume, and tracks the local agent replies actually sent on supported OpenAI requests.
+- Codex gateways can rotate upstream sessions with `maxRequests`, rebuild history as a dialogue or handoff, and compact by `maxMessages` without calling a remote compaction endpoint.
+- `/context` and RPC show the current Codex gateway input and request budgets separately from the token meter.
+- Codex gateway WebSocket prewarming honors the selected OAuth account and tier availability. On resume or fork, retained agent mail no longer claims a known source from an earlier session.
+- Codex gateway sessions save effort changes before sampling and resume unanswered prompts under the original turn ID. Date and directory reminders no longer appear inside agent mail.
+- Codex gateways keep CLI files and attachment errors in order, protect current audio within a 64 MiB history budget and accept validated native JSON for `--output-schema` and structured tasks.
+- Add Persistent, Ultra or Ultrafast on individual Codex gateway models with `supportPersistent`, `supportUltra` or `supportUltraFast` without replacing their other capabilities.
+- Set `preferWebsockets` and `remoteCompaction.enabled` independently per Codex gateway or model. WebSockets and remote compaction are both off unless enabled.
+- Rerouted Codex models use the gateway address and current transport settings, including after an offline restart. Input limits include reasoning controls.
+- Custom gateway discovery keeps different API endpoints and accounts separate. Refresh once online to populate the scoped cache after an upgrade.
 - Use `retry.retriesBeforeFallback` to retry each model before switching. With retries enabled, a positive value and `retry.maxRetries: 0` repeat rounds on transient failures until success or cancellation, which can incur ongoing charges.
 - Set `retry.maxBackoffDelayMs` to cap local retry backoff independently of provider-requested waits. The default remains 8 seconds.
 - Retry rounds stop revisiting models that refused the turn. Advisors do not replay failed reviews after a potentially mutating tool call.
@@ -16,9 +28,18 @@
 
 ### Changed
 
+- Codex gateways now identify as OMP by default. Set `strictMode: true` in `models.yml` to keep the Codex identity and instruction prefix.
+
 - The fork installers use `PuerNya/oh-my-pi` for source and binary installs. Binary installs require an authenticated GitHub CLI to verify release provenance.
 - Source installs verify the platform addon and start the CLI before linking. The binary installers stage and verify AOT conversion before replacing the current launcher.
 - Standalone startup checks, automatic updates and `omp update` now use `PuerNya/oh-my-pi` GitHub Releases via authenticated `gh`, verify downloads before installation and preserve AOT mode.
+
+### Fixed
+
+- `/restart` restores the session’s model, effort and speed instead of replaying stale launch choices, including Persistent and Ultra paired with Fast or Ultrafast.
+- Older RPC clients can still read model lists and session state when a Codex gateway offers Ultra.
+- Structured tasks accept final JSON after progress updates and stop before starting another step beyond their request budget.
+- Quota retries count time spent checking usage and saved resets, keep the provider’s original wait in delay-limit errors, and skip fallback cooldowns for resets that already passed ([#24966](https://github.com/can1357/oh-my-pi/pull/24966) by [@PuerNya](https://github.com/PuerNya))
 
 ## [19.9.0] - 2026-12-29
 

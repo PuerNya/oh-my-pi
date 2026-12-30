@@ -70,7 +70,7 @@ import {
 import { AgentOutputManager } from "./output-manager";
 import type { PromptCacheFanoutMember } from "./prompt-cache-fanout";
 import { ovnfsWorkspace } from "./ovnfs";
-import { spawnRootSessionId } from "./root-session";
+import { codexSpawnParent, spawnRootSessionId } from "./root-session";
 import { resolveSpawnPolicy, spawnDenial } from "./spawn-policy";
 import type { AgentDefinition } from "./types";
 import type {
@@ -793,6 +793,7 @@ function buildExecutorOptions(
 ): ExecutorOptions {
 	const { session } = request;
 	const { skills, autoloadSkills } = resolveAutoloadSkills(session, policy.agent);
+	const parent = session.getAgentSession?.();
 	const localProtocolOptions = sessionLocalProtocolOptions(session);
 	const restrictToolNames = policy.planMode || session.restrictToolNames === true;
 	const enableMCP = !restrictToolNames && (session.enableMCP ?? true);
@@ -907,7 +908,8 @@ function buildExecutorOptions(
 		parentTelemetry: session.getTelemetry?.(),
 		parentAgentId: session.getAgentId?.() ?? MAIN_AGENT_ID,
 		rootSessionId: spawnRootSessionId(session),
-		parentSessionKey: session.getAgentSession?.()?.instanceKey,
+		parentSessionKey: parent?.instanceKey,
+		codexParent: codexSpawnParent(parent),
 		parentPromptCacheKey: session.getPromptCacheKey?.(),
 		parentServiceTier: session.getServiceTierByFamily ? (session.getServiceTierByFamily() ?? null) : undefined,
 	};

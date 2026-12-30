@@ -108,6 +108,23 @@ test("activating a category and an entry in the shell opens it; arrow and page k
 	expect(new Set(scrolls.map(([id]) => id)).size).toBe(1);
 });
 
+test("shows input and generation pressure separately from the token meter", () => {
+	const model = new ContextViewerModel(
+		{
+			...(fixture() as ContextViewData),
+			codexBudget: { inputItems: 18, maxMessages: 40, requests: 6, maxRequests: 6, nextAction: "rotate" },
+		},
+		() => 24,
+		() => {},
+	);
+	const term = createTestTerminal(() => ({ layer: <ContextViewer model={model} /> }), { columns: 80, rows: 24 });
+	term.backend.renderNow();
+	const overview = term.screen().join("\n");
+	expect(overview).toContain("18/40");
+	expect(overview).toContain("6/6");
+	expect(overview).toContain("rotate");
+});
+
 test("arrow and page keys scroll an open entry's full content in a terminal", () => {
 	const model = viewer();
 	const term = createTestTerminal(() => ({ layer: <ContextViewer model={model} /> }), {

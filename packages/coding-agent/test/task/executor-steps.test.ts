@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
 import { AsyncJobManager } from "@oh-my-pi/pi-coding-agent/async/job-manager";
+import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { IrcBus } from "@oh-my-pi/pi-coding-agent/irc/bus";
 import type { AgentSession, AgentSessionEvent } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import type { FileEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
@@ -27,7 +28,7 @@ const PROMPTS = ["STEP-ONE", "STEP-TWO", "STEP-THREE"];
 
 interface Child {
 	yield(details: { status: "success"; data: unknown } | { status: "aborted"; error: string }): void;
-	say(text: string): void;
+	say(text: string, api?: AssistantMessage["api"]): void;
 }
 
 /** A mock child that answers each prompt through `answer`, recording prompts and step entries. */
@@ -42,8 +43,9 @@ function stepSession(answer: (prompt: string, child: Child) => void, tools: stri
 			calls += 1;
 			emit(toolEnd("yield", `yield-${calls}`, "Result submitted.", details));
 		},
-		say: text => {
+		say: (text, api) => {
 			const message = assistantStop(text);
+			if (api) message.api = api;
 			messages.push(message);
 			emit({ type: "message_end", message } as AgentSessionEvent);
 		},
@@ -85,6 +87,21 @@ describe("runSubprocess stepped spawns", () => {
 		vi.restoreAllMocks();
 		AsyncJobManager.resetForTests();
 		IrcBus.resetGlobalForTests();
+	});
+
+	it("keeps the native report at the stop threshold instead of sending the next step", async () => {
+		const harness = stepSession(
+			(prompt, child) => child.say(JSON.stringify({ report: prompt }), "codex-compatible-responses"),
+			["yield"],
+		);
+		const result = await runSteps("steps-native-budget", {
+			steps: [...PROMPTS, "STEP-FOUR"],
+			settings: Settings.isolated({ "task.softRequestBudget": 2 }),
+			outputSchema: { properties: { report: { type: "string" } } },
+		});
+		expect(harness.prompts).toEqual(PROMPTS);
+		expect(result.exitCode).toBe(0);
+		expect(result.structuredOutput).toMatchObject({ status: "valid", data: { report: "STEP-THREE" } });
 	});
 
 	it("sends each step after the previous yield, reports it to the spawner, and returns the last step's result", async () => {

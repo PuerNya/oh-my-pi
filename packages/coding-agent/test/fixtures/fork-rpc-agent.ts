@@ -1,6 +1,8 @@
 import * as path from "node:path";
 import { Agent } from "@oh-my-pi/pi-agent-core";
 import { createMockModel } from "@oh-my-pi/pi-ai/providers/mock";
+import { buildModel } from "@oh-my-pi/pi-catalog/build";
+import { Effort } from "@oh-my-pi/pi-catalog/effort";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { cfgAdvisorEnabled } from "@oh-my-pi/pi-coding-agent/advisor/settings";
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
@@ -30,6 +32,8 @@ process.chdir(root);
 const cwd = process.cwd();
 const authStorage = await AuthStorage.create(path.join(cwd, "auth.db"));
 authStorage.keys.setRuntime("anthropic", "test-key");
+const ultra = defaultOn.has("ultra");
+if (ultra || defaultOn.has("gateway-budget")) authStorage.keys.setRuntime("workbench", "test-key");
 const modelRegistry = new ModelRegistry(authStorage, path.join(cwd, "models.yml"));
 const askHtml =
 	'<form><p>Where?</p><label><input type="radio" name="target" value="staging" checked> staging</label><label><input type="radio" name="target" value="prod"> prod</label></form>';
@@ -77,7 +81,34 @@ const side = createMockModel({
 });
 const agent = new Agent({
 	getApiKey: () => "test-key",
-	initialState: { model: getBundledModel("anthropic", "claude-sonnet-4-5")!, systemPrompt: ["Test"], tools: [] },
+	initialState: {
+		model:
+			ultra || defaultOn.has("gateway-budget")
+				? buildModel({
+						api: "codex-compatible-responses",
+						provider: "workbench",
+						id: "gateway-test",
+						name: "Gateway",
+						baseUrl: "https://gateway.invalid/v1",
+						input: ["text"],
+						contextWindow: 128000,
+						maxTokens: 8192,
+						reasoning: ultra,
+						thinking: ultra
+							? {
+									mode: "effort",
+									efforts: [Effort.Low, Effort.High, Effort.Ultra],
+									requiresEffort: true,
+									effortMap: { ultra: "high" },
+								}
+							: undefined,
+						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+						maxMessages: 2,
+					})
+				: getBundledModel("anthropic", "claude-sonnet-4-5")!,
+		systemPrompt: ["Test"],
+		tools: [],
+	},
 	streamFn: mock.stream,
 });
 // Config values, not overrides, so the slash commands can turn them off again.
@@ -125,6 +156,7 @@ if (defaultOn.has("advisor") || defaultOn.has("advisor-no-model")) {
 		defaultOn.has("advisor") ? "anthropic/claude-sonnet-4-5" : "anthropic/claude-missing",
 	);
 }
+if (ultra) modelRegistry.getAvailable = () => [agent.state.model!];
 const session = new AgentSession({
 	agent,
 	sessionManager: SessionManager.create(cwd, path.join(cwd, "sessions")),

@@ -1,6 +1,7 @@
 import { type } from "@oh-my-pi/omptype";
 import type { AgentTool, AgentToolResult } from "@oh-my-pi/pi-agent-core";
 import type { Model } from "@oh-my-pi/pi-ai";
+import { isCodexResponsesApi } from "@oh-my-pi/pi-catalog/types";
 
 /** Whether a model transport can suppress native reasoning while private scratchpad thoughts are active. */
 export function supportsExternalThinking(model: Model | null | undefined): boolean {
@@ -30,7 +31,7 @@ export function supportsExternalThinking(model: Model | null | undefined): boole
 	return (
 		model.api === "openai-responses" ||
 		model.api === "azure-openai-responses" ||
-		model.api === "openai-codex-responses" ||
+		isCodexResponsesApi(model.api) ||
 		model.api === "anthropic-messages"
 	);
 }

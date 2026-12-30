@@ -56,6 +56,7 @@ import * as discoveryModule from "@oh-my-pi/pi-coding-agent/task/discovery";
 import * as executorModule from "@oh-my-pi/pi-coding-agent/task/executor";
 import type { AgentDefinition } from "@oh-my-pi/pi-coding-agent/task/types";
 import { EventBus } from "@oh-my-pi/pi-coding-agent/utils/event-bus";
+import { buildResumeArgv } from "@oh-my-pi/pi-coding-agent/utils/program-resume";
 import { removeSyncWithRetries, Snowflake } from "@oh-my-pi/pi-utils";
 import { YAML } from "bun";
 import { createInMemoryAuthStorage } from "./helpers/agent-session-setup";
@@ -157,7 +158,11 @@ describe("createAgentSession deferred model pattern resolution", () => {
 	});
 
 	afterEach(async () => {
-		for (const session of sessions.splice(0)) await session.dispose();
+		for (const session of sessions.splice(0)) {
+			await session.dispose();
+			// A startup refresh can still hold this fixture's models.db open on Windows.
+			if (session.modelRegistry.isBackgroundRefreshPending()) await session.modelRegistry.awaitBackgroundRefresh();
+		}
 		vi.restoreAllMocks();
 		for (const authStorage of authStoragesToClose.splice(0)) authStorage.close();
 		// Sessions without explicit settings run `Settings.init({ agentDir: tempDir })`, which
@@ -1448,6 +1453,145 @@ describe("createAgentSession deferred model pattern resolution", () => {
 		await expect(session.switchSession(target, { keepModel: true })).resolves.toBe(true);
 		expect(session.sessionFile).toBe(target);
 		expect(session.model?.id).toBe("claude-sonnet-4-5");
+	});
+
+	test.each([
+		[Effort.Persistent, "fast", "priority", ["--model", "gateway/chat:ultra:ultrafast"]],
+		[Effort.Ultra, "ultrafast", "ultrafast", ["--thinking=off", "--service-tier", "none"]],
+		[Effort.Persistent, "ultrafast", "ultrafast", ["--model", `${SONNET}:high`, "--service-tier=priority"]],
+		[Effort.Ultra, "fast", "priority", ["--model", "gateway/chat:ultrafast:low", "--thinking", "off"]],
+	] as const)("/restart restores %s with %s over the original launch flags", async (mode, speed, tier, flags) => {
+		const baseUrl = "http://127.0.0.1:9994";
+		const gateway = {
+			api: "codex-compatible-responses",
+			auth: "none",
+			baseUrl,
+			discovery: { type: "openai-models-list" },
+			modelOverrides: { chat: { supportPersistent: true, supportUltraFast: true } },
+		};
+		await Bun.write(modelsPath(), JSON.stringify({ providers: { gateway } }));
+		const row = {
+			id: "chat",
+			supported_reasoning_levels: ["low", "high", "ultra"],
+			multi_agent_reasoning_effort: "high",
+			service_tiers: ["priority"],
+		};
+		const source = authed([], { fetch: async () => Response.json({ data: [row] }) });
+		await source.modelRegistry.refreshProvider("gateway");
+		const manager = SessionManager.create(tempDir, tempDir);
+		const file = manager.getSessionFile()!;
+		const { session } = await start({
+			...source,
+			sessionManager: manager,
+			model: source.modelRegistry.find("gateway", "chat"),
+			settings: Settings.isolated(),
+		});
+		manager.appendMessage({ role: "user", content: "remember this", timestamp: 1 });
+		session.setThinkingLevel(mode);
+		expect(session.setModelSpeed(speed)).toBe(true);
+		await manager.ensureOnDisk();
+		await session.dispose();
+
+		const args = buildResumeArgv(file, tempDir, { launchArgs: [...flags], baseCmd: ["omp"] });
+		const restored = await SessionManager.open(file, tempDir);
+		const env = authed();
+		const settings = Settings.isolated();
+		const cli = await buildCliSessionOptions(parseArgs(args.slice(1)), [], restored, env.modelRegistry, settings);
+		const { session: resumed } = await start({ ...env, settings }, cli);
+		expect(modelKey(resumed.model)).toBe("gateway/chat");
+		expect(resumed.getAvailableEffortSelectors()).not.toContain("off");
+		expect(resumed.configuredThinkingLevel()).toBe(mode);
+		expect(resumed.agent.state.thinkingLevel).toBe(mode);
+		expect(resumed.agent.state.disableReasoning).toBe(false);
+		expect(resumed.serviceTierByFamily.openai).toBe(tier);
+		expect(resumed.model && resumed.effectiveServiceTier(resumed.model)).toBe(tier);
+	});
+
+	test.each([true, false])("cold discovery distinguishes CLI resume from SDK revival (CLI: %s)", async cliResume => {
+		const gateway = {
+			api: "codex-compatible-responses",
+			baseUrl: "http://127.0.0.1:9994",
+			auth: "none",
+			discovery: { type: "openai-models-list" },
+			modelOverrides: { chat: { supportPersistent: true } },
+		};
+		await Bun.write(modelsPath(), JSON.stringify({ providers: { gateway } }));
+		const row = { id: "chat", supported_reasoning_levels: ["low", "high"], multi_agent_reasoning_effort: "high" };
+		const env = authed([], { fetch: async () => Response.json({ data: [row] }) });
+		const settings = Settings.isolated();
+		const manager = await openSaved(["gateway/chat"]);
+		manager.appendThinkingLevelChange(Effort.High, Effort.High);
+		const selector = "gateway/chat:persistent";
+		const args = parseArgs(["--resume", manager.getSessionFile()!, "--model", selector]);
+		const options = cliResume
+			? await buildCliSessionOptions(args, [], manager, env.modelRegistry, settings)
+			: { sessionManager: manager, modelPattern: selector };
+		const { session } = await start({ ...env, settings }, options);
+		const expected = cliResume ? Effort.Persistent : Effort.High;
+		expect(session.configuredThinkingLevel()).toBe(expected);
+		expect(manager.buildSessionContext().configuredThinkingLevel).toBe(expected);
+	});
+
+	test.each([true, false])(
+		"restores auto before the first classification (legacy model-only journal: %s)",
+		async legacy => {
+			const manager = legacy ? await openSaved([SONNET]) : SessionManager.create(tempDir, tempDir);
+			const file = manager.getSessionFile()!;
+			const env = authed(["anthropic"]);
+			const settings = Settings.isolated();
+			const launchArgs = ["--model", `${SONNET}:auto`];
+			const args = legacy ? buildResumeArgv(file, tempDir, { launchArgs, baseCmd: ["omp"] }).slice(1) : launchArgs;
+			const cli = await buildCliSessionOptions(parseArgs(args), [], manager, env.modelRegistry, settings);
+			const { session } = await start({ ...env, settings }, cli);
+			expect(session.configuredThinkingLevel()).toBe("auto");
+			await manager.ensureOnDisk();
+			await session.dispose();
+			const { session: resumed } = await start({
+				...env,
+				settings: Settings.isolated(),
+				sessionManager: await SessionManager.open(file, tempDir),
+			});
+			expect(resumed.configuredThinkingLevel()).toBe("auto");
+		},
+	);
+
+	test("a gateway restores a legacy off entry at its floor and keeps a later explicit --resume override", async () => {
+		const gateway = {
+			api: "codex-compatible-responses",
+			baseUrl: "http://127.0.0.1:9994",
+			auth: "none",
+			models: [{ id: "gpt-6.3-astra" }],
+		};
+		await Bun.write(modelsPath(), JSON.stringify({ providers: { gateway } }));
+		const env = authed();
+		const settings = Settings.isolated();
+		const manager = await openSaved(["gateway/gpt-6.3-astra"]);
+		manager.appendThinkingLevelChange("off");
+		manager.appendServiceTierChange(null);
+		const { session } = await start({ ...env, settings, sessionManager: manager });
+		expect(session.thinkingLevel).toBe(Effort.Low);
+		expect(session.getAvailableEffortSelectors()).not.toContain("off");
+		const file = manager.getSessionFile()!;
+		await session.dispose();
+		const args = parseArgs(["--resume", file, "--model", "gateway/gpt-6.3-astra:persistent:fast"]);
+		const cli = await buildCliSessionOptions(
+			args,
+			[],
+			await SessionManager.open(file, tempDir),
+			env.modelRegistry,
+			settings,
+		);
+		const { session: resumed } = await start({ ...env, settings }, cli);
+		expect(resumed.thinkingLevel).toBe(Effort.Persistent);
+		expect(resumed.model && resumed.effectiveServiceTier(resumed.model)).toBe("priority");
+		await resumed.dispose();
+		const { session: restarted } = await start({
+			...env,
+			settings,
+			sessionManager: await SessionManager.open(file, tempDir),
+		});
+		expect(restarted.thinkingLevel).toBe(Effort.Persistent);
+		expect(restarted.model && restarted.effectiveServiceTier(restarted.model)).toBe("priority");
 	});
 
 	test("restores a discovery-backed session model instead of falling back to the default role", async () => {

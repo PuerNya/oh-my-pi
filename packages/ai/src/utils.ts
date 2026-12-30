@@ -101,6 +101,8 @@ interface OpenAIResponsesReplaySanitizeOptions {
 	supportsComputerUse?: boolean;
 	/** Keep the `status` of replayed messages and tool calls; see {@link stripOpenAIResponsesOutputOnlyStatusesForReplay}. */
 	keepItemStatus?: boolean;
+	/** Preserve native IDs and message classifications until Codex projects them for the destination. */
+	codexReplay?: boolean;
 }
 /**
  * Removes response-only lifecycle status from item types that reject it when replayed as input.
@@ -154,13 +156,13 @@ export function stripOpenAIResponsesInternalMetadataForReplay<
 		created_by?: unknown;
 		internal_chat_message_metadata_passthrough?: unknown;
 	},
->(item: TItem, mode: "preserve" | "copy" | "drop-id" = "preserve"): TItem {
+>(item: TItem, mode: "preserve" | "copy" | "drop-id" = "preserve", keepChatMetadata = false): TItem {
 	const shellOutput: readonly unknown[] | undefined =
 		item.type === "shell_call_output" && Array.isArray(item.output) ? item.output : undefined;
 	const entriesHoldCreatedBy = shellOutput?.some(holdsCreatedBy) === true;
 	if (
 		mode === "preserve" &&
-		!Object.hasOwn(item, "internal_chat_message_metadata_passthrough") &&
+		(keepChatMetadata || !Object.hasOwn(item, "internal_chat_message_metadata_passthrough")) &&
 		!Object.hasOwn(item, "created_by") &&
 		!entriesHoldCreatedBy
 	) {
@@ -177,7 +179,7 @@ export function stripOpenAIResponsesInternalMetadataForReplay<
 					}),
 				}
 			: { ...item };
-	delete sanitized.internal_chat_message_metadata_passthrough;
+	if (!keepChatMetadata) delete sanitized.internal_chat_message_metadata_passthrough;
 	delete sanitized.created_by;
 	if (mode === "drop-id") delete sanitized.id;
 	return sanitized;
@@ -317,6 +319,7 @@ export function sanitizeOpenAIResponsesHistoryItemsForReplay(
 			item,
 			supportsImageDetailOriginal,
 			preserveForComputer,
+			options.codexReplay === true,
 		);
 		if (preserveForComputer && sanitizedItem?.type === "reasoning") {
 			provisionalOpenAIResponsesComputerReasoningItems.add(sanitizedItem);
@@ -676,6 +679,7 @@ function sanitizeOpenAIResponsesHistoryItemForReplay(
 	item: Record<string, unknown>,
 	supportsImageDetailOriginal: boolean,
 	preserveReasoningItemIds: boolean,
+	codexReplay: boolean,
 ): OpenAIResponsesReplayItem | undefined {
 	// Pair filtering already removed malformed calls and the outputs that answer
 	// them. This remains so a malformed name cannot be replayed if it reaches
@@ -686,12 +690,16 @@ function sanitizeOpenAIResponsesHistoryItemForReplay(
 	if (item.type === "item_reference") return undefined;
 	if (item.type === "image_generation_call") return sanitizeOpenAIResponsesImageGenerationCallForReplay(item);
 	if (item.type === "reasoning") {
-		return sanitizeOpenAIResponsesReasoningItemForReplay(item, preserveReasoningItemIds);
+		return sanitizeOpenAIResponsesReasoningItemForReplay(item, preserveReasoningItemIds || codexReplay, codexReplay);
 	}
 	const preserveItemId =
 		(item.type === "computer_call" || item.type === "video_metadata_call" || item.type === "video_read_call") &&
 		typeof item.id === "string";
-	const sanitizedItem = stripOpenAIResponsesInternalMetadataForReplay(item, preserveItemId ? "copy" : "drop-id");
+	const sanitizedItem = stripOpenAIResponsesInternalMetadataForReplay(
+		item,
+		preserveItemId || codexReplay ? "copy" : "drop-id",
+		codexReplay,
+	);
 	if (item.type === "function_call") sanitizedItem.arguments = replayFunctionCallArguments(item);
 	// Responses may omit `execution` on a client `video_read_call`, while replay requires it.
 	if (
@@ -720,8 +728,12 @@ function sanitizeOpenAIResponsesHistoryItemForReplay(
 function sanitizeOpenAIResponsesReasoningItemForReplay(
 	item: Record<string, unknown>,
 	preserveItemId: boolean,
+	keepChatMetadata: boolean,
 ): OpenAIResponsesReplayItem {
 	const sanitizedItem: Record<string, unknown> = { type: "reasoning" };
+	if (keepChatMetadata && item.internal_chat_message_metadata_passthrough) {
+		sanitizedItem.internal_chat_message_metadata_passthrough = item.internal_chat_message_metadata_passthrough;
+	}
 	const openRouterFormat = typeof item.format === "string" ? item.format : undefined;
 	if ((preserveItemId || openRouterFormat) && typeof item.id === "string") sanitizedItem.id = item.id;
 	if (Array.isArray(item.summary)) sanitizedItem.summary = item.summary;

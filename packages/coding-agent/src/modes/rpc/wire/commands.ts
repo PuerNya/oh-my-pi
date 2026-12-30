@@ -35,8 +35,17 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 	{
 		name: "negotiate_protocol",
 		doc: "Switch the connection to a protocol version advertised by `ready`.",
-		params: { protocolVersion: "number.integer" },
-		result: { protocolVersion: "number.integer" },
+		params: {
+			protocolVersion: "number.integer",
+			"supportsUltra?": doc(
+				"boolean",
+				"Accept `ultra` in thinking and effort fields. Version 2 alone enables chunking only.",
+			),
+		},
+		result: {
+			protocolVersion: "number.integer",
+			"supportsUltra?": doc("boolean", "True when the server accepted the client's Ultra capability."),
+		},
 	},
 	{
 		name: "prompt",
@@ -279,7 +288,7 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 	},
 	{
 		name: "get_available_thinking_levels",
-		doc: 'Selectable thinking levels for the live model, `"off"` first.',
+		doc: 'Live model efforts, prefixed with `"off"` only when thinking can be disabled. Unlike `get_state.thinkingLevels`, excludes `auto`; never includes `inherit`.',
 		result: { levels: "ThinkingLevel[]" },
 		unwrap: "levels",
 	},

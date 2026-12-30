@@ -32,6 +32,7 @@ import type { SecretObfuscator } from "../../secrets/obfuscator";
 import { cfgCompactionHandoffSaveToDisk, cfgCompactionHandoffTimeoutSeconds } from "../context-settings";
 import { journalCompletion } from "../model-usage-journal";
 import type { SessionManager } from "../session-manager";
+import dialoguePrompt from "../../prompts/session/codex-dialogue.md" with { type: "text" };
 
 function createHandoffFileName(date = new Date()): string {
 	const fileTimestamp = date.toISOString().replace(/[:.]/g, "-");
@@ -60,6 +61,7 @@ function throwIfHandoffTimedOut(deadline: AbortSignal | undefined, timeoutSecond
 /** Request snapshot and cancellation owned by the compaction pass. */
 export interface HandoffGenerationOptions {
 	model: Model;
+	rotationFormat?: "dialogue" | "newSession";
 	signal: AbortSignal;
 	messages?: readonly AgentMessage[];
 	autoTriggered?: boolean;
@@ -119,7 +121,15 @@ export class SessionHandoff {
 	 */
 	async generateDocument(
 		customInstructions: string | undefined,
-		{ model, signal: cancelSignal, messages, autoTriggered, betweenTurns, onAttempt }: HandoffGenerationOptions,
+		{
+			model,
+			signal: cancelSignal,
+			messages,
+			autoTriggered,
+			betweenTurns,
+			onAttempt,
+			rotationFormat,
+		}: HandoffGenerationOptions,
 	): Promise<string | undefined> {
 		const timeoutSeconds = cfgCompactionHandoffTimeoutSeconds.get(this.#host.settings);
 		const deadline = timeoutSeconds > 0 ? AbortSignal.timeout(timeoutSeconds * 1000) : undefined;
@@ -128,7 +138,10 @@ export class SessionHandoff {
 			throwIfHandoffAborted(cancelSignal);
 
 			const cacheSessionId = this.#host.sessionId();
-			const handoffPromptText = renderHandoffPrompt(this.#host.obfuscateTextForProvider(customInstructions));
+			const handoffPromptText =
+				rotationFormat === "dialogue"
+					? dialoguePrompt
+					: renderHandoffPrompt(this.#host.obfuscateTextForProvider(customInstructions));
 			const handoffPrompt: AgentMessage = {
 				role: "user",
 				content: [{ type: "text", text: handoffPromptText }],
@@ -195,7 +208,7 @@ export class SessionHandoff {
 			throwIfHandoffTimedOut(deadline, timeoutSeconds);
 			const failure = !handoffText?.trim()
 				? "no content"
-				: !/^## Goal[ \t]*\r?$/m.test(handoffText)
+				: rotationFormat !== "dialogue" && !/^## Goal[ \t]*\r?$/m.test(handoffText)
 					? "an invalid document"
 					: undefined;
 			if (failure) {
@@ -209,7 +222,11 @@ export class SessionHandoff {
 				throw new Error(`Handoff generation produced ${failure}`);
 			}
 
-			if (autoTriggered && cfgCompactionHandoffSaveToDisk.get(this.#host.settings)) {
+			if (
+				autoTriggered &&
+				rotationFormat !== "dialogue" &&
+				cfgCompactionHandoffSaveToDisk.get(this.#host.settings)
+			) {
 				const artifactsDir = this.#host.sessionManager.getArtifactsDir();
 				if (artifactsDir) {
 					const handoffFilePath = path.join(artifactsDir, createHandoffFileName());

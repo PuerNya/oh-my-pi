@@ -197,7 +197,9 @@ Loopback, link-local, private-range (`10/8`, `172.16/12`, `192.168/16`), and
 
 ### Request body compression
 
-Request bodies of 1 KiB or more are compressed when sent to a provider's own endpoint that decodes them, as declared by the `request-encodings` / `endpoint-hosts` catalog rules: the official Anthropic API (gzip), the ChatGPT Codex backend (zstd), and the GitHub Copilot API at `api[.individual|.business|.enterprise].githubcopilot.com` (zstd, falling back to gzip). Proxies, relays, models.yml gateways (even under a built-in provider id), and every other host receive uncompressed JSON. If an endpoint, or a TLS-inspecting proxy in front of it, rejects an encoding and the uncompressed resend succeeds, that encoding stays off for the host for the rest of the process.
+[`codex-compatible-responses`](./models.md#codex-gateways) uses zstd for HTTP `/responses` requests, including streaming V2 compaction, when using Codex backend authentication with the built-in `openai` or `openai-codex` provider. This applies at any size, even with a custom base URL. An encoding error or rejection does not trigger an uncompressed resend. Ordinary API keys, custom providers, WebSocket frames and V1 `/responses/compact` requests do not use this compression.
+
+Other adapters compress request bodies of 1 KiB or more when sent to a provider's own endpoint that decodes them, as declared by the `request-encodings` / `endpoint-hosts` catalog rules: the official Anthropic API (gzip), the ChatGPT Codex backend (zstd), and the GitHub Copilot API at `api[.individual|.business|.enterprise].githubcopilot.com` (zstd, falling back to gzip). Proxies, relays, models.yml gateways (even under a built-in provider id), and every other host receive uncompressed JSON. If an endpoint, or a TLS-inspecting proxy in front of it, rejects an encoding and the uncompressed resend succeeds, that encoding stays off for the host for the rest of the process.
 
 | Variable                 | Behavior                                                                          |
 | ------------------------ | --------------------------------------------------------------------------------- |
@@ -396,11 +398,13 @@ therefore completes through the paste-code path.
 
 ### OpenAI Codex responses (feature/debug controls)
 
+For [`codex-compatible-responses`](./models.md#codex-gateways), nonblank `OPENAI_ORGANIZATION` and `OPENAI_PROJECT` set `OpenAI-Organization` and `OpenAI-Project` only for the built-in `openai` and `openai-codex` provider identities, including when you override `baseUrl`. A custom provider does not inherit these variables. They do not select an account or supply credentials.
+
 | Variable                                    | Behavior                                                                                                                                                                                                      |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PI_CODEX_DEBUG`                            | `1`/`true` enables Codex provider debug logging                                                                                                                                                               |
-| `PI_CODEX_WEBSOCKET`                        | `1`/`true` enables websocket transport preference                                                                                                                                                             |
-| `PI_CODEX_RESPONSES_LITE`                   | `1`/`true` opts normal inference and remote compaction into Responses Lite; `0`/`false` forces the standard Responses body; unset defaults both to full Responses                                              |
+| `PI_CODEX_WEBSOCKET`                        | `1`/`true` prefers WebSockets; `0`/`false` disables them. A [Codex gateway](./models.md#codex-gateways) defaults to HTTP/SSE. An explicit `preferWebsockets: false` overrides this opt-in. |
+| `PI_CODEX_RESPONSES_LITE`                   | `1`/`true` forces Responses Lite for inference and remote compaction; `0`/`false` forces full Responses. Unset: `codex-compatible-responses` follows the model; `openai-codex-responses` uses full Responses. |
 | `PI_OPENAI_STATEFUL`                        | Overrides the stateful-chaining default for the platform OpenAI Responses API (`previous_response_id`, forces `store: true`): on by default against api.openai.com, off elsewhere                             |
 | `PI_CODEX_WEBSOCKET_IDLE_TIMEOUT_MS`        | Positive integer override (default `300000`)                                                                                                                                                                  |
 | `PI_CODEX_WEBSOCKET_FIRST_EVENT_TIMEOUT_MS` | First-event timeout override (default `300000`)                                                                                                                                                               |

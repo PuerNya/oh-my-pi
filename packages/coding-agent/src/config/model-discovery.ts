@@ -41,7 +41,7 @@ import {
 	type OpenAICompat,
 	runnerApiKind,
 } from "@oh-my-pi/pi-catalog/types";
-import { Effort, STANDARD_EFFORTS, type StandardEffort } from "@oh-my-pi/pi-catalog/effort";
+import { Effort, isStandardEffort, STANDARD_EFFORTS, type StandardEffort } from "@oh-my-pi/pi-catalog/effort";
 import { ollamaJudgeSpec } from "@oh-my-pi/pi-catalog/provider-models/ollama";
 import { parseServiceTierIds } from "@oh-my-pi/pi-catalog/utils";
 import { isRecord, logger } from "@oh-my-pi/pi-utils";
@@ -1135,33 +1135,32 @@ function advertisedReasoningEnabled(providerConfig: DiscoveryProviderConfig): bo
  * `reasoning_required`. OpenRouter-style rows carry the ladder as an object,
  * `reasoning: { supported_efforts, default_effort, mandatory }`. A row sending
  * both shapes keeps the flat ladder and ignores the object, and each default
- * applies only to the ladder of its own shape. Returns undefined when the row
- * says nothing usable about reasoning.
+ * applies only to the ladder of its own shape. A silent row keeps its reference.
  *
- * An explicit non-reasoning declaration is reported as `{ kind: "none" }`
- * rather than `undefined`: the caller must be able to tell "this endpoint says
- * the model does not reason" (which outranks a reasoning-enabled bundled
- * reference) from "the endpoint is silent" (which leaves the reference in
- * charge). A stray ladder beside `reasoning: false` is ignored.
+ * An explicit `reasoning: false` overrides both a reasoning-enabled reference
+ * and any stray ladder. A gateway can narrow ordinary depths while adding modes
+ * independently of the built-in modes for that model.
  */
-function extractAdvertisedReasoning(
-	spec: ModelSpec<Api>,
+function applyAdvertisedReasoning(
+	spec: ModelSpec<Api> & GatewayListing,
 	item: {
 		metadata?: unknown;
 		pricing?: unknown;
 		supported_reasoning_levels?: unknown;
+		multi_agent_reasoning_effort?: unknown;
 		default_reasoning_level?: unknown;
 		reasoning?: unknown;
 		reasoning_effort_map?: unknown;
 		reasoning_required?: unknown;
 	},
-): AdvertisedReasoning | undefined {
+): ModelSpec<Api> {
+	const isAnthropic = spec.api === "anthropic-messages";
 	const metadata = isRecord(item.metadata) ? item.metadata : undefined;
 	// codex-lb nests every reasoning field under `metadata`; read the denial from
 	// the same place the ladder below comes from, or a nested `reasoning: false`
 	// would keep the reference dial alive.
 	const reasoning = metadata?.reasoning ?? item.reasoning;
-	if (reasoning === false) return { kind: "none" };
+	if (reasoning === false) return withAdvertisedEfforts(spec, { kind: "none" }, isAnthropic);
 	const flatLevels = metadata?.supported_reasoning_levels ?? item.supported_reasoning_levels;
 	const reasoningObject = flatLevels == null && isRecord(reasoning) ? reasoning : undefined;
 	const raw = reasoningObject ? reasoningObject.supported_efforts : flatLevels;
@@ -1173,20 +1172,60 @@ function extractAdvertisedReasoning(
 		(reasoningObject?.mandatory === true ? true : undefined);
 	const entries = advisoryEffortEntries(raw);
 	const efforts = extractReasoningLevels(entries, spec);
+	const gateway = spec.api === "codex-compatible-responses";
+	const multiAgent = advertisedReasoningEffort(
+		metadata?.multi_agent_reasoning_effort ?? item.multi_agent_reasoning_effort,
+		STANDARD_EFFORTS,
+	);
+	const listedUltra = Array.isArray(raw) ? entries.includes(Effort.Ultra) : multiAgent !== undefined;
+	const listedPersistent = entries.includes(Effort.Persistent);
+	if (!gateway && (listedUltra || listedPersistent)) {
+		spec.gatewayListing = { ...spec.gatewayListing, ultra: listedUltra, persistent: listedPersistent, multiAgent };
+	}
+	const ultra = gateway && listedUltra;
+	const persistent = gateway && listedPersistent;
 	if (efforts.length === 0) {
-		if (reasoning === true) return { kind: "native" };
-		return reasoningObject?.mandatory === true && typeof requiresEffort === "boolean"
-			? { kind: "native", requiresEffort }
-			: undefined;
+		// A mode-only listing does not replace the ordinary depths or withdraw another mode.
+		if (ultra || persistent) {
+			const base = resolveModelPolicy({ ...spec, reasoning: true }).thinking;
+			if (base) {
+				const levels: Effort[] = base.efforts.filter(isStandardEffort);
+				if (ultra || base.efforts.includes(Effort.Ultra)) levels.push(Effort.Ultra);
+				if (persistent || base.efforts.includes(Effort.Persistent)) levels.push(Effort.Persistent);
+				return {
+					...spec,
+					reasoning: true,
+					thinking: {
+						...base,
+						efforts: levels,
+						...(ultra && multiAgent && { effortMap: { ...base.effortMap, ultra: multiAgent } }),
+						...(typeof requiresEffort === "boolean" ? { requiresEffort } : {}),
+					},
+				};
+			}
+		}
+		const native: AdvertisedReasoning | undefined =
+			reasoning === true
+				? { kind: "native" }
+				: reasoningObject?.mandatory === true && typeof requiresEffort === "boolean"
+					? { kind: "native", requiresEffort }
+					: undefined;
+		return withAdvertisedEfforts(spec, native, isAnthropic);
 	}
 	const rawDefault = reasoningObject
 		? reasoningObject.default_effort
 		: (metadata?.default_reasoning_level ?? item.default_reasoning_level);
 	const defaultLevel = advertisedReasoningEffort(rawDefault, efforts);
-	const effortMap = extractReasoningEffortMap(metadata?.reasoning_effort_map ?? item.reasoning_effort_map, efforts);
-	return {
+	let effortMap = extractReasoningEffortMap(metadata?.reasoning_effort_map ?? item.reasoning_effort_map, efforts);
+	const levels: Effort[] = efforts;
+	if (ultra) {
+		levels.push(Effort.Ultra);
+		if (multiAgent) (effortMap ??= {}).ultra = multiAgent;
+	}
+	if (persistent) levels.push(Effort.Persistent);
+	const advertised: AdvertisedReasoning = {
 		kind: "ladder",
-		efforts,
+		efforts: levels,
 		// `none` is the wire off-switch rather than a tier, so it never enters
 		// `efforts`; remembering that the endpoint listed it is what lets a
 		// thinking-off request send `reasoning_effort: "none"` instead of being
@@ -1197,6 +1236,7 @@ function extractAdvertisedReasoning(
 		// An explicit `false` is kept so it outranks an identity default that locks reasoning on.
 		...(typeof requiresEffort === "boolean" ? { requiresEffort } : {}),
 	};
+	return withAdvertisedEfforts(spec, advertised, isAnthropic);
 }
 
 /** Raw effort strings a row lists, before the `Effort` vocabulary filters them. */
@@ -1224,6 +1264,50 @@ function extractReasoningEffortMap(
 		if (requested !== undefined && served !== undefined) (effortMap ??= {})[requested] = served;
 	}
 	return effortMap;
+}
+
+// Cache only server evidence: the same listing may be routed differently on the next offline load.
+interface GatewayListing {
+	gatewayListing?: { tiers?: string[]; ultra?: boolean; persistent?: boolean; multiAgent?: StandardEffort };
+}
+
+export function projectGatewayListing(model: Model<Api> & GatewayListing, api: Api): Model<Api> {
+	if (!model.gatewayListing) return model;
+	const { gatewayListing, ...projected } = model;
+	if (api === "codex-compatible-responses") {
+		if (gatewayListing.tiers) projected.serviceTiers = gatewayListing.tiers;
+		if (gatewayListing.ultra || gatewayListing.persistent) projected.reasoning = true;
+		if (gatewayListing.persistent) projected.supportPersistent = true;
+		if (gatewayListing.ultra) {
+			projected.supportUltra = true;
+			if (gatewayListing.multiAgent && projected.thinking) {
+				projected.thinking = {
+					...projected.thinking,
+					effortMap: { ...projected.thinking.effortMap, ultra: gatewayListing.multiAgent },
+				};
+			}
+		}
+	}
+	return projected;
+}
+
+/** Codex relays can split a listing between the OpenAI row and its nested metadata. */
+function advertisedServiceTiers(
+	api: Api,
+	row: { service_tiers?: unknown; metadata?: unknown },
+): GatewayListing & Pick<Model<Api>, "serviceTiers"> {
+	const nested = isRecord(row.metadata) ? row.metadata.service_tiers : undefined;
+	const tiers = parseServiceTierIds(row.service_tiers);
+	const extra = parseServiceTierIds(nested);
+	if (tiers && extra) {
+		for (const tier of extra) if (!tiers.includes(tier)) tiers.push(tier);
+	}
+	const union = tiers ?? extra;
+	const serviceTiers = api === "codex-compatible-responses" ? union : nested == null ? tiers : extra;
+	return {
+		...(serviceTiers !== undefined && { serviceTiers }),
+		...(union && union !== serviceTiers && { gatewayListing: { tiers: union } }),
+	};
 }
 
 export async function discoverOpenAIModelsList(
@@ -1286,6 +1370,7 @@ export async function discoverOpenAIModelsList(
 						metadata?: unknown;
 						pricing?: unknown;
 						supported_reasoning_levels?: unknown;
+						multi_agent_reasoning_effort?: unknown;
 						default_reasoning_level?: unknown;
 						reasoning?: unknown;
 						reasoning_effort_map?: unknown;
@@ -1387,10 +1472,6 @@ export async function discoverOpenAIModelsList(
 				? resolveLiteLLMApi(item, id, providerConfig.api)
 				: providerConfig.api;
 		const contextWindow = reportedContextWindow ?? DISCOVERY_DEFAULT_CONTEXT_WINDOW;
-		// Relays in front of the Codex backend republish its per-model tier list
-		// (bare ids or codex-rs `{ id }` objects; codex-lb nests it under
-		// `metadata`). It is what lets Ultrafast reach an advertising relay row.
-		const serviceTiers = parseServiceTierIds(metadata?.service_tiers ?? item.service_tiers);
 		const spec = {
 			id,
 			name: advertisedName || reference?.name || id,
@@ -1415,7 +1496,7 @@ export async function discoverOpenAIModelsList(
 				contextWindow,
 			),
 			headers: baseHeaders,
-			...(serviceTiers !== undefined ? { serviceTiers } : {}),
+			...advertisedServiceTiers(api, item),
 			compat: {
 				supportsStore: false,
 				supportsDeveloperRole: false,
@@ -1430,12 +1511,9 @@ export async function discoverOpenAIModelsList(
 					: {}),
 			},
 		} as ModelSpec<Api>;
-		const prepared = skipAmbiguousModel(providerConfig.provider, id, () => {
-			const advertised = advertisedReasoningEnabled(providerConfig)
-				? extractAdvertisedReasoning(spec, item)
-				: undefined;
-			return withAdvertisedEfforts(spec, advertised, api === "anthropic-messages");
-		});
+		const prepared = skipAmbiguousModel(providerConfig.provider, id, () =>
+			advertisedReasoningEnabled(providerConfig) ? applyAdvertisedReasoning(spec, item) : spec,
+		);
 		if (prepared) specs.push(prepared);
 	}
 	const built: Model<Api>[] = [];
@@ -1570,10 +1648,12 @@ export async function discoverProxyModels(
 					architecture?: unknown;
 					metadata?: unknown;
 					supported_reasoning_levels?: unknown;
+					multi_agent_reasoning_effort?: unknown;
 					default_reasoning_level?: unknown;
 					reasoning?: unknown;
 					reasoning_effort_map?: unknown;
 					reasoning_required?: unknown;
+					service_tiers?: unknown;
 				}>;
 			};
 		});
@@ -1645,6 +1725,7 @@ export async function discoverProxyModels(
 				contextWindow,
 			),
 			headers: baseHeaders,
+			...advertisedServiceTiers(api, item),
 			// OpenAI-compat fields are no-ops on anthropic models; the
 			// Anthropic SDK ignores them. Provider-level disableStrictTools
 			// flows in via #applyProviderCompat for the third-party-Anthropic
@@ -1659,10 +1740,8 @@ export async function discoverProxyModels(
 					},
 		} as ModelSpec<Api>;
 		const model = skipAmbiguousModel(providerConfig.provider, id, () => {
-			const advertised = advertisedReasoningEnabled(providerConfig)
-				? extractAdvertisedReasoning(spec, item)
-				: undefined;
-			return buildProviderModel(providerConfig, withAdvertisedEfforts(spec, advertised, isAnthropic));
+			const prepared = advertisedReasoningEnabled(providerConfig) ? applyAdvertisedReasoning(spec, item) : spec;
+			return buildProviderModel(providerConfig, prepared);
 		});
 		if (model) discovered.push(model);
 	}

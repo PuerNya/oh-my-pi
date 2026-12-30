@@ -1,4 +1,5 @@
 import type { ContextBreakdown } from "./context-usage";
+import type { CodexBudgetSnapshot } from "./session-maintenance";
 
 interface ContextCategoryDescriptor {
 	readonly id: string;
@@ -67,6 +68,7 @@ export interface ContextViewCategory {
 
 export interface ContextViewData {
 	readonly breakdown: ContextBreakdown;
+	readonly codexBudget?: CodexBudgetSnapshot;
 	readonly categories: readonly ContextViewCategory[];
 	/** Snapshot caveats shown under the Overview legend. */
 	readonly notices?: readonly string[];
@@ -81,6 +83,7 @@ export interface ContextCategoryBreakdown extends Pick<
 	"contextWindow" | "usedTokens" | "autoCompactBufferTokens" | "freeTokens" | "thresholdTokens"
 > {
 	readonly categories: readonly ContextCategoryUsage[];
+	readonly codexBudget?: CodexBudgetSnapshot;
 }
 
 /** Largest-remainder split of `total` by `weights`. */

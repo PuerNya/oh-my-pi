@@ -113,7 +113,7 @@ export interface RpcClientOptions {
 	customTools?: RpcClientCustomTool[];
 }
 
-export type ModelInfo = Pick<Model, "provider" | "id" | "contextWindow" | "reasoning" | "thinking">;
+export type ModelInfo = Pick<Model, "provider" | "id" | "contextWindow" | "reasoning" | "thinking" | "strictMode">;
 
 export type RpcEventListener = (event: AgentEvent) => void;
 export type RpcSessionEventListener = (event: AgentSessionEvent) => void;
@@ -549,7 +549,7 @@ export class RpcClient {
 			await readyPromise;
 			if (protocolV2Supported) {
 				protocolV2Enabled = true;
-				const response = await this.#send({ type: "negotiate_protocol", protocolVersion: 2 });
+				const response = await this.#send({ type: "negotiate_protocol", protocolVersion: 2, supportsUltra: true });
 				if (
 					!response.success ||
 					response.command !== "negotiate_protocol" ||
@@ -906,6 +906,7 @@ export class RpcClient {
 			advisors: state.advisors ?? [],
 			modelPresets: state.modelPresets ?? { names: [], active: null },
 			compactionBoundaries: state.compactionBoundaries ?? null,
+			codexBudget: state.codexBudget ?? null,
 			goal: state.goal ?? null,
 			tokensPerSecond:
 				typeof state.tokensPerSecond === "number" && Number.isFinite(state.tokensPerSecond)
@@ -1129,8 +1130,8 @@ export class RpcClient {
 	}
 
 	/**
-	 * Selectable thinking levels for the live model, with `off` first.
-	 * OMP-only `auto`/`inherit` selectors are omitted from discovery.
+	 * Live model efforts, with `off` first only when thinking can be disabled.
+	 * Unlike `get_state.thinkingLevels`, excludes `auto`; never includes `inherit`.
 	 */
 	async getAvailableThinkingLevels(): Promise<ThinkingLevel[]> {
 		const response = await this.#send({ type: "get_available_thinking_levels" });

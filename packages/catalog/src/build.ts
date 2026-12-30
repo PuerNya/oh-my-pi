@@ -88,6 +88,21 @@ function applyCatalogAssignments<TApi extends Api>(model: Model<TApi>, catalog: 
 	else if (catalog.hostedImage === false) delete model.hostedImage;
 	if (typeof catalog.imageModel === "string") model.imageModel = catalog.imageModel;
 	else if (catalog.imageModel === false) delete model.imageModel;
+	if (model.api === "codex-compatible-responses") {
+		const fast =
+			catalog.codexFast !== false && (catalog.codexDefaultEffort !== undefined || model.identity.class === "openai");
+		const tiers = model.serviceTiers;
+		const addFast = fast && !tiers?.includes("priority");
+		const addUltraFast = model.supportUltraFast === true && !tiers?.includes("ultrafast");
+		if (addFast || addUltraFast) {
+			const merged = addFast ? ["priority"] : [];
+			if (tiers) merged.push(...tiers);
+			if (addUltraFast) merged.push("ultrafast");
+			model.serviceTiers = merged;
+		} else if (catalog.codexFast === false && !tiers) {
+			model.serviceTiers = [];
+		}
+	}
 	const serviceTierCost = objectPayload(catalog.serviceTierCost);
 	if (serviceTierCost !== undefined) {
 		const flex = numberField(serviceTierCost, "flex");

@@ -79,6 +79,7 @@ import type {
 	UserMessage,
 } from "@oh-my-pi/pi-ai";
 import type { OAuthCredentials, OAuthLoginCallbacks } from "@oh-my-pi/pi-ai/oauth/types";
+import type { CodexGatewayCapabilities } from "@oh-my-pi/pi-catalog/types";
 import type { KeyEvent } from "@oh-my-pi/pi-tui";
 import type { MouseTracking } from "@oh-my-pi/pi-tui/driver/io";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
@@ -2690,7 +2691,16 @@ export interface ExtensionAPI {
  */
 export interface ProviderConfig extends Pick<
 	ProviderConfigInput,
-	"stream" | "generateImage" | "webSearch" | "discoverModels" | "rules" | "optionalRules" | "credentials"
+	| "stream"
+	| "generateImage"
+	| "webSearch"
+	| "discoverModels"
+	| "rules"
+	| "optionalRules"
+	| "credentials"
+	| "preferWebsockets"
+	| "strictMode"
+	| "remoteCompaction"
 > {
 	/** Base URL for the API endpoint. Required when defining models. */
 	baseUrl?: string;
@@ -2739,7 +2749,7 @@ export interface ProviderConfig extends Pick<
 }
 
 /** Configuration for a model within a provider. */
-export interface ProviderModelConfig {
+export interface ProviderModelConfig extends CodexGatewayCapabilities {
 	/** Model ID (e.g., "claude-sonnet-4@20250514"). */
 	id: string;
 	/** Display name (e.g., "Claude Sonnet 4 (Vertex)"). */
@@ -2775,6 +2785,8 @@ export interface ProviderModelConfig {
 	sideTurnCache?: Model["sideTurnCache"];
 	/** WebSocket preference within catalog policy; explicit false disables transport selection. */
 	preferWebsockets?: boolean;
+	strictMode?: boolean;
+	remoteCompaction?: Model["remoteCompaction"];
 	/** Custom headers for this model. */
 	headers?: Record<string, string>;
 	/** OpenAI compatibility settings. */

@@ -425,7 +425,7 @@ function finalizeToolOutputGroups(state: SnapshotBuildState): void {
 	for (const group of toolOutputCategory.children) group.entries.sort(chronological);
 }
 
-/** Sample once on open without session hooks, provider transforms, or file I/O. */
+/** Sample once on open. Gateway projections do not advance the live conversation. */
 export function buildSessionContextView(
 	session: AgentSession,
 	breakdown: ContextBreakdown = computeSessionContextBreakdown(session),
@@ -447,14 +447,14 @@ export function buildSessionContextView(
 	appendMessageEntries(session, state);
 	finalizeToolOutputGroups(state);
 
-	return { breakdown, categories, notices };
+	return { breakdown, categories, notices, codexBudget: session.codexBudget ?? undefined };
 }
 
 /** The numbers of the `/context` Overview, without its entries. Undefined when the context window is unknown. */
 export function computeSessionContextCategories(session: AgentSession): ContextCategoryBreakdown | undefined {
 	const contextWindow = session.model?.contextWindow;
 	if (!contextWindow) return undefined;
-	const { breakdown, categories } = buildSessionContextView(session);
+	const { breakdown, categories, codexBudget } = buildSessionContextView(session);
 	const { usedTokens, autoCompactBufferTokens, freeTokens, thresholdTokens } = breakdown;
 	const allocation = allocateUsage(categories, usedTokens);
 	return {
@@ -464,6 +464,7 @@ export function computeSessionContextCategories(session: AgentSession): ContextC
 		autoCompactBufferTokens: Math.ceil(autoCompactBufferTokens),
 		freeTokens: Math.floor(freeTokens),
 		thresholdTokens: thresholdTokens === undefined ? undefined : Math.floor(thresholdTokens),
+		codexBudget,
 		categories: categories.map(category => ({
 			id: category.id,
 			label: category.label,

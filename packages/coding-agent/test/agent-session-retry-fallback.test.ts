@@ -4271,6 +4271,32 @@ describe("AgentSession retry fallback", () => {
 		expect(session.model).toMatchObject({ pricingStatus: "free", cost: { input: 0, output: 0 } });
 	});
 
+	it("applies gateway effort and speed discoveries to the active model without a window change", async () => {
+		const spec = {
+			provider: "gateway",
+			api: "codex-compatible-responses",
+			id: "gpt-6-luna",
+			baseUrl: "https://gateway.example/v1",
+			contextWindow: 128_000,
+		} as const;
+		const model = catalogModel(spec);
+		const { session } = h.fallback({ model, session: { serviceTierByFamily: { openai: "ultrafast" } } });
+		const find = vi.spyOn(h.registry, "find");
+		expect(session.effectiveServiceTier(model)).toBe("priority");
+		find.mockReturnValue(catalogModel({ ...spec, serviceTiers: ["ultrafast"] }));
+		await session.refreshScopedModels();
+		expect(session.model && session.effectiveServiceTier(session.model)).toBe("ultrafast");
+		find.mockReturnValue(catalogModel({ ...spec, serviceTiers: ["ultrafast"], supportPersistent: true }));
+		await session.refreshScopedModels();
+		expect(session.getAvailableEffortSelectors()).toContain(Effort.Persistent);
+		session.setThinkingLevel(Effort.Persistent);
+		find.mockReturnValue(model);
+		await session.refreshScopedModels();
+		expect(session.thinkingLevel).toBe(Effort.Medium);
+		expect(session.serviceTierByFamily.openai).toBe("ultrafast");
+		expect(session.model && session.effectiveServiceTier(session.model)).toBe("priority");
+	});
+
 	it("revokes a pass speed on discovery even when the selected model and window stay the same", async () => {
 		const model = catalogModel({
 			provider: "stencil",

@@ -788,6 +788,7 @@ V2_MESSAGES_SERVER = textwrap.dedent(
         request_id = command["id"]
         command_type = command["type"]
         if command_type == "negotiate_protocol":
+            assert command.get("supportsUltra") is True
             emit(
                 {
                     "id": request_id,

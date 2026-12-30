@@ -148,6 +148,16 @@ jobs:
               archive=$(npm pack --ignore-scripts --silent "@oh-my-pi/pi-natives-${{ matrix.target }}@$NATIVE_VERSION")
               tar xzf "$archive" -C packages/natives/native --strip-components=1 "package/$name"
               test -s "packages/natives/native/$name"
+         - name: Check retry, gateway, session and RPC contracts
+           if: matrix.target == 'linux-x64'
+           run: |
+              bun test ./packages/ai/test/codex-compatible-responses.test.ts ./packages/ai/test/codex-compatible-rejected-audio.test.ts
+              bun test ./packages/agent/test/compaction-cut-point.test.ts
+              tests=./packages/coding-agent/test
+              bun test "$tests"/{agent-session-manual-retry,agent-session-retry-cap,agent-session-retry-fallback,advisor-cyclic-retry-fallback}.test.ts
+              bun test "$tests"/{codex-session-policy,compaction-speculation,model-registry,sdk-model-selection}.test.ts
+              bun test "$tests"/{rpc-wire/generated,modes/rpc-mode-state,tools/output-schema-validator,task/executor-steps}.test.ts
+              bun test "$tests"/cli/{aot-update,update-cli,fork-release}.test.ts
          # npm's Linux addons use glibc. Extract only the addon from the verified musl binary.
          - name: Extract the matching musl addon in an isolated Alpine container
            if: matrix.smoke == 'alpine'
@@ -274,6 +284,8 @@ jobs:
                 --target "$GITHUB_SHA" --title "omp $GITHUB_REF_NAME — PuerNya fork" \
                 binaries/omp-* LICENSE SHA256SUMS.txt --notes-file - <<NOTES
               Independent fork of [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) with per-model retries and fallback rounds, **Open with OMP** in Windows File Explorer, and optional local AOT conversion. The fork installer preserves detected AOT mode.
+
+              **Codex gateways:** configure the [gateway adapter](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/models.md#codex-gateways) for session rotation, input limits, Ultra delegation or Persistent reasoning. Gateways use OMP identity by default; set \`strictMode: true\` to keep Codex headers and the instruction prefix. Use \`:ultrafast\` for speed; \`:ultra\` selects reasoning. Check \`/context\` for input items and request slots.
 
               **Upgrading to 19.9:** Media generation now uses \`eval\` and defaults to enabled. Replace image and speech tool approval rules with \`media\`. Set \`media.enabled: false\` to disable it.
 

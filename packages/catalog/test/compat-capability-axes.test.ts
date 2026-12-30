@@ -11,7 +11,8 @@ import { buildModel } from "@oh-my-pi/pi-catalog/build";
 import { requiresNativeTools, requiresToolFreeHistoryForToolOptOut } from "@oh-my-pi/pi-catalog/compat/tools";
 import { fetchPiNativeModels, toPiNativeModelSpec } from "@oh-my-pi/pi-catalog/discovery/pi-native";
 import { getBundledModel, getBundledModels, type GeneratedProvider } from "@oh-my-pi/pi-catalog/models";
-import type { Model } from "@oh-my-pi/pi-catalog/types";
+import { servedKinds, type Model } from "@oh-my-pi/pi-catalog/types";
+import { spec } from "./helpers/ucatalog2";
 
 function fixture(provider: GeneratedProvider, predicate?: (candidate: Model) => boolean): Model {
 	const models = getBundledModels(provider);
@@ -19,6 +20,18 @@ function fixture(provider: GeneratedProvider, predicate?: (candidate: Model) => 
 	if (!found) throw new Error(`missing bundled fixture for ${provider}`);
 	return found;
 }
+
+test("Codex-compatible gateways inherit Codex wire policy without extending upstream overrides", () => {
+	const extraBody = { route: "fast" };
+	const options = { baseUrl: "https://gateway.example/v1", compat: { extraBody } };
+	const upstream = buildModel(spec("openai-codex-responses", "gateway", "gpt-5.4", options));
+	const gateway = buildModel(spec("codex-compatible-responses", "gateway", "gpt-5.4", options));
+	expect(upstream.compat).not.toHaveProperty("extraBody");
+	expect(gateway.compat.extraBody).toEqual(extraBody);
+	expect(gateway.compat.supportsSamplingParams).toBe(false);
+	expect(supportsOutputTokenLimit(gateway)).toBe(false);
+	expect(servedKinds(gateway.api)).toEqual(["chat", "tiny"]);
+});
 
 test("transports that cannot encode output limits are omitted", () => {
 	expect(supportsOutputTokenLimit(fixture("openai-codex", m => m.api === "openai-codex-responses"))).toBe(false);

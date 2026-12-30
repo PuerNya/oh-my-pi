@@ -91,7 +91,7 @@ test("compact automatic thinking distinguishes pending, low and high in the mode
 	});
 });
 
-test.each(["high", "persistent"])("compact pinned %s keeps its icon separated from the model name", level => {
+test.each(["high", "ultra", "persistent"])("compact pinned %s keeps its icon separated from the model name", level => {
 	const env = staticEnvironment(loadThemeSync("dark", { symbolPreset: "nerd" }));
 	const { symbols } = env.theme();
 	const settings: StatusLineSettings = {

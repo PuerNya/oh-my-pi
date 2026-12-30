@@ -4,6 +4,9 @@ import { cfgDefaultThinkingLevel } from "./settings";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { setImmediate } from "node:timers/promises";
+import { type CodexEffortUpdate, isCodexEffortUpdate } from "@oh-my-pi/pi-ai/providers/codex-compatible-history";
+import type { CodexAudioRejections } from "@oh-my-pi/pi-ai/providers/codex-compatible-state";
+import type { CodexGeneration } from "@oh-my-pi/pi-ai/providers/codex-compatible-rotation";
 import type {
 	ImageContent,
 	Message,
@@ -76,6 +79,10 @@ import { isToolArchive } from "./diagnostic-transcript";
 import {
 	type AssistantCacheStatistics,
 	type BranchSummaryEntry,
+	CODEX_EFFORT_CUSTOM_TYPE,
+	CODEX_FRESH_WINDOW_CUSTOM_TYPE,
+	CODEX_GENERATION_CUSTOM_TYPE,
+	CODEX_REJECTED_AUDIO_CUSTOM_TYPE,
 	type CompactionEntry,
 	type CredentialPinEntry,
 	CURRENT_SESSION_VERSION,
@@ -3875,6 +3882,33 @@ export class SessionManager {
 		return this.#withAtomicPersistenceLock(() => this.#appendEntriesAtomicallyLocked(append));
 	}
 
+	/** A request can be interrupted before the first reply opens the lazy session file. */
+	async commitCodexInput(
+		update: CodexEffortUpdate | CodexAudioRejections | CodexGeneration | undefined,
+		assertCurrent: () => void,
+	): Promise<void> {
+		assertCurrent();
+		if (update) {
+			const type =
+				"upstreamId" in update
+					? CODEX_GENERATION_CUSTOM_TYPE
+					: "rejectedAudio" in update
+						? CODEX_REJECTED_AUDIO_CUSTOM_TYPE
+						: CODEX_EFFORT_CUSTOM_TYPE;
+			const data = "upstreamId" in update ? { ...update, owner: this.#sessionId } : update;
+			await this.#withAtomicPersistenceLock(() =>
+				this.#appendEntriesAtomicallyLocked(() => this.appendCustomEntry(type, data), {
+					appendOnly: true,
+					assertCurrent,
+				}),
+			);
+		} else {
+			await this.ensureOnDisk();
+			await this.flush();
+		}
+		assertCurrent();
+	}
+
 	/** Append a shake as one durable record; a failed write leaves the previous model context in effect. */
 	appendShakeDelta(delta: ShakeDelta, assertCurrent?: () => void): Promise<string> {
 		return this.#withAtomicPersistenceLock(() =>
@@ -4987,6 +5021,7 @@ export class SessionManager {
 			method?: CompactionMethod;
 			idle?: CompactionEntry["idle"];
 			providerReplayThroughEntryId?: string;
+			codexWindow?: CompactionEntry["codexWindow"];
 			tokensAfter?: number;
 		} = {},
 	): string {
@@ -5001,6 +5036,7 @@ export class SessionManager {
 			method: options.method,
 			idle: options.idle,
 			providerReplayThroughEntryId: options.providerReplayThroughEntryId,
+			...(options.codexWindow && { codexWindow: options.codexWindow }),
 			details: options.details,
 			fromExtension: options.fromExtension,
 			preserveData: options.preserveData,
@@ -5354,6 +5390,128 @@ export class SessionManager {
 
 	getHeader(): SessionHeader | null {
 		return this.#header;
+	}
+
+	/** Requests spend the session's route budget in journal order, even on abandoned branches. */
+	getCodexGeneration(route: string): CodexGeneration | undefined {
+		for (let i = this.#entries.length - 1; i >= 0; i--) {
+			const entry = this.#entries[i];
+			if (entry.type === "reset_boundary" || entry.id === this.#header.inheritedThroughEntryId) break;
+			if (entry.type !== "custom") continue;
+			if (entry.customType === CODEX_FRESH_WINDOW_CUSTOM_TYPE || entry.customType === TAN_FORK_BOUNDARY_CUSTOM_TYPE)
+				break;
+			if (entry.customType !== CODEX_GENERATION_CUSTOM_TYPE) continue;
+			const data = entry.data;
+			if (!isRecord(data) || data.owner !== this.#sessionId || data.route !== route) continue;
+			if (
+				typeof data.upstreamId !== "string" ||
+				!data.upstreamId ||
+				typeof data.requests !== "number" ||
+				!Number.isSafeInteger(data.requests) ||
+				data.requests < 0
+			)
+				throw new Error("Invalid Codex generation receipt");
+			return {
+				route,
+				upstreamId: data.upstreamId,
+				requests: data.requests,
+				...(data.retire === true && { retire: true }),
+			};
+		}
+		return undefined;
+	}
+
+	*#codexJournal(type: string): Generator<unknown> {
+		const branch = this.getModelBranchView();
+		for (let i = branch.length - 1; i >= 0; i--) {
+			const entry = branch[i];
+			if (
+				entry.type === "reset_boundary" ||
+				entry.type === "compaction" ||
+				entry.id === this.#header.inheritedThroughEntryId
+			)
+				break;
+			if (entry.type !== "custom") continue;
+			if (entry.customType === CODEX_FRESH_WINDOW_CUSTOM_TYPE || entry.customType === TAN_FORK_BOUNDARY_CUSTOM_TYPE)
+				break;
+			if (entry.customType === type) yield entry.data;
+		}
+	}
+
+	/** Adjacent retries replace the wire selection at one input, never the records on disk. */
+	getCodexEffortUpdates(
+		provider: string,
+		window: number | string | undefined,
+	): ReadonlyMap<string, CodexEffortUpdate> | undefined {
+		let updates: Map<string, CodexEffortUpdate> | undefined;
+		for (const saved of this.#codexJournal(CODEX_EFFORT_CUSTOM_TYPE)) {
+			if (!isCodexEffortUpdate(saved)) continue;
+			if (saved.provider !== provider || saved.window !== window || updates?.has(saved.anchor)) continue;
+			(updates ??= new Map()).set(saved.anchor, saved);
+		}
+		return updates;
+	}
+
+	getCodexRejectedAudio(provider: string): readonly CodexAudioRejections[] | undefined {
+		let batches: CodexAudioRejections[] | undefined;
+		for (const data of this.#codexJournal(CODEX_REJECTED_AUDIO_CUSTOM_TYPE)) {
+			if (!isRecord(data)) continue;
+			const { provider: owner, rejectedAudio } = data;
+			if (
+				owner !== provider ||
+				!Array.isArray(rejectedAudio) ||
+				!rejectedAudio.every(
+					edit =>
+						isRecord(edit) &&
+						typeof edit.id === "string" &&
+						typeof edit.digest === "string" &&
+						Number.isSafeInteger(edit.ordinal) &&
+						(edit.reason === "combined" || edit.reason === "recording" || edit.reason === "file"),
+				)
+			)
+				continue;
+			(batches ??= []).push({ provider, rejectedAudio });
+		}
+		return batches?.reverse();
+	}
+
+	/** Restore the active branch, excluding history borrowed by a child agent. */
+	getCodexWindow(): NonNullable<CompactionEntry["codexWindow"]> {
+		const branch = this.getBranchView();
+		const inherited = this.#header.inheritedThroughEntryId;
+		let boundary: SessionEntry | SessionHeader = this.#header;
+		let count = 0;
+		for (let i = branch.length - 1; i >= 0; i--) {
+			const entry = branch[i];
+			const customType = entry.type === "custom" ? entry.customType : undefined;
+			if (entry.id === inherited || customType === TAN_FORK_BOUNDARY_CUSTOM_TYPE) {
+				break;
+			}
+			if (entry.type === "reset_boundary" || customType === CODEX_FRESH_WINDOW_CUSTOM_TYPE) {
+				if (!count) boundary = entry;
+				break;
+			}
+			if (entry.type !== "compaction") continue;
+			const saved = entry.codexWindow;
+			if (saved && Number.isSafeInteger(saved.windowNumber) && saved.windowNumber >= 0) {
+				if (
+					count === 0 &&
+					/^[\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(saved.contextWindowId)
+				) {
+					return saved;
+				}
+				if (!count) boundary = entry;
+				count += saved.windowNumber;
+				break;
+			}
+			if (!count) boundary = entry;
+			count++;
+		}
+		// Initial windows and legacy checkpoints have no separate UUID. Use their immutable log identity.
+		const timestamp = Date.parse(boundary.timestamp);
+		const time = (timestamp >= 0 && timestamp <= 0xffffffffffff ? timestamp : 0).toString(16).padStart(12, "0");
+		const suffix = Bun.randomUUIDv5(`codex-window:${boundary.id}:${boundary.timestamp}`, "oid").slice(15);
+		return { windowNumber: count, contextWindowId: `${time.slice(0, 8)}-${time.slice(8)}-7${suffix}` };
 	}
 
 	static getInheritedProviderPromptCacheKey(header: SessionHeader | undefined): string | undefined {

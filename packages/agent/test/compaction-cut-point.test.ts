@@ -63,6 +63,107 @@ function executionEntry(role: "bashExecution" | "pythonExecution", excludeFromCo
 	};
 }
 
+describe("Codex input item cuts", () => {
+	const model = { ...getBundledModel("openai", "gpt-5"), api: "codex-compatible-responses" as const, maxMessages: 6 };
+	const settings = { ...DEFAULT_COMPACTION_SETTINGS, keepRecentTokens: 20_000 };
+	const call = (...ids: string[]) =>
+		message(
+			createAssistantMessage(
+				ids.map(id => ({ type: "toolCall", name: "read", id, arguments: {} })),
+				"toolUse",
+			),
+		);
+	const result = (toolCallId: string) =>
+		message({
+			role: "toolResult",
+			toolCallId,
+			toolName: "read",
+			content: [{ type: "text", text: "ok" }],
+			isError: false,
+			timestamp: 1,
+		});
+
+	test.each([3, 6])("chooses the closest complete tail under target %i without retaining everything", target => {
+		const middle = userEntry("middle");
+		const latest = userEntry("latest");
+		const entries = [
+			userEntry("first"),
+			assistantEntry("a"),
+			middle,
+			assistantEntry("b"),
+			latest,
+			assistantEntry("c"),
+		];
+		const prepared = prepareCompaction(entries, settings, model, tokenizer, { target, maximum: 6 });
+		expect(prepared?.firstKeptEntryId).toBe(target === 3 ? latest.id : middle.id);
+	});
+
+	test("keeps the complete current request at the retention ceiling even below the token budget", () => {
+		const request = userEntry("current");
+		const entries = [userEntry("old"), assistantEntry("done"), request, call("a", "b"), result("a"), result("b")];
+		expect(prepareCompaction(entries, settings, model, tokenizer)).toBeUndefined();
+		const prepared = prepareCompaction(entries, settings, model, tokenizer, { target: 2, maximum: 5 });
+		expect(prepared?.firstKeptEntryId).toBe(request.id);
+		expect(prepared?.isSplitTurn).toBe(false);
+	});
+
+	test("splits oversized tool turns before a whole parallel batch, counting each call and result", () => {
+		const request = userEntry("current");
+		const batch = call("a", "b");
+		const entries = [request, call("old"), result("old"), batch, result("a"), result("b")];
+		const prepared = prepareCompaction(entries, settings, model, tokenizer, { target: 3, maximum: 5 });
+		expect(prepared?.firstKeptEntryId).toBe(batch.id);
+		expect(prepared?.turnPrefixMessages[0]).toEqual(request.message);
+		expect(prepared?.recentMessages.map(m => m.role)).toEqual(["assistant", "toolResult", "toolResult"]);
+	});
+
+	test("only a fully completed final batch may leave no raw tail", () => {
+		const request = userEntry("continue this exact task");
+		const batch = call("a", "b");
+		const entries = [request, batch, result("a")];
+		const budget = { target: 1, maximum: 2 };
+		const pending = prepareCompaction(entries, settings, model, tokenizer, budget);
+		expect(pending?.firstKeptEntryId).toBe(batch.id);
+		const completed = prepareCompaction([...entries, result("b")], settings, model, tokenizer, budget);
+		expect(completed?.firstKeptEntryId).toBe("");
+		expect(completed?.turnPrefixMessages.map(m => m.role)).toEqual(["user", "assistant", "toolResult", "toolResult"]);
+	});
+
+	test.each([{ codexSplitTurn: true }, { kind: "codex-rotation", splitTurn: true }])(
+		"continues an empty-tail split only after the next batch completes (%j)",
+		details => {
+			const previous = {
+				...base("compaction"),
+				type: "compaction" as const,
+				firstKeptEntryId: "",
+				summary: "first batch",
+				tokensBefore: 100,
+				details,
+			};
+			const entries = [userEntry("current"), call("a"), result("a"), previous, call("b", "c"), result("b")];
+			const budget = { target: 1, maximum: 2 };
+			expect(prepareCompaction(entries, settings, model, tokenizer, budget)).toBeUndefined();
+			const next = prepareCompaction([...entries, result("c")], settings, model, tokenizer, budget);
+			expect(next?.firstKeptEntryId).toBe("");
+			expect(next?.turnPrefixMessages.map(m => m.role)).toEqual(["assistant", "toolResult", "toolResult"]);
+		},
+	);
+
+	test("never summarizes a pending parallel call to retain a later notice", () => {
+		const batch = call("a", "b");
+		const entries = [
+			userEntry("current"),
+			call("old"),
+			result("old"),
+			batch,
+			result("a"),
+			customMessageEntry("notice"),
+		];
+		const prepared = prepareCompaction(entries, settings, model, tokenizer, { target: 1, maximum: 4 });
+		expect(prepared?.firstKeptEntryId).toBe(batch.id);
+	});
+});
+
 describe("findCutPoint backward scan boundaries", () => {
 	test.each([
 		["custom_message", () => customMessageEntry("x".repeat(100_000))],

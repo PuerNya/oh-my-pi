@@ -106,6 +106,7 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
 	high: "High",
 	xhigh: "XHigh",
 	max: "Max",
+	ultra: "Ultra",
 	persistent: "Persistent",
 };
 
@@ -281,7 +282,9 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 	/** A pending opt-in only applies on rows that offer it; it never becomes a request to switch thinking off. */
 	const pendingLevel = (model: Model): ConfiguredThinkingLevel | undefined => {
 		const level = thinking();
-		return level === Effort.Persistent && !getSupportedEfforts(model).includes(level) ? undefined : level;
+		return (level === Effort.Ultra || level === Effort.Persistent) && !getSupportedEfforts(model).includes(level)
+			? undefined
+			: level;
 	};
 
 	/** The highlighted model's slider; session mode only. */

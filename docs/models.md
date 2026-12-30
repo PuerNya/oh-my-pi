@@ -116,7 +116,7 @@ providers:
                  controller: mlx
 ```
 
-A `modelOverrides` key may contain `*`, which matches any run of characters (including `/`): `gpt-6*` or `*/gpt-6*`. Every matching key applies: wildcard keys layer in file order, then the model's exact key on top. `compat`, `headers`, `cost`, `promptCache`, and `remoteCompaction` merge field by field; every other field, including `thinking`, replaces as a whole.
+A `modelOverrides` key may contain `*`, which matches any run of characters (including `/`): `gpt-6*` or `*/gpt-6*`. Every matching key applies: wildcard keys layer in file order, then the model's exact key on top. `compat`, `headers`, `cost`, `promptCache`, and `remoteCompaction` merge field by field; the [Codex gateway capability switches](#codex-gateways) only add support. Other fields, including `thinking`, replace as a whole.
 
 `maxContextWindow` is available on both `models` entries and `modelOverrides`.
 
@@ -440,6 +440,7 @@ override matching model tags. These fields do not configure the Anthropic Messag
 - `openai-completions`
 - `openai-responses`
 - `openai-codex-responses`
+- `codex-compatible-responses` (separate [Codex gateway adapter](#codex-gateways))
 - `azure-openai-responses`
 - `anthropic-messages`
 - `bedrock-converse-stream`
@@ -538,7 +539,7 @@ Loading models.yml checks a `modelOverrides` `kind` only against an api the file
 - `type`: an engine or gateway id from the [Endpoint type](#endpoint-type-type) table.
 - `discovery.type`: `ollama`, `llama.cpp`, `lm-studio`, `openai-models-list`, `proxy`, `litellm`, `openrouter`, or `apple-foundation-models`. Apple's transport is registered implicitly on supported Macs; `apple-foundation-models` is not an allowed `api` value in this YAML schema.
 - `discovery.injectV1`: optional boolean, default `true`, for `openai-models-list`. Set `false` to fetch the model list from `{baseUrl}/models` without injecting `/v1` — for gateways that root their OpenAI-compatible surface at a versioned path (e.g. `https://api.opper.ai/v3/compat`) where the forced `/v1/models` returns a different, smaller model list. Query strings in `baseUrl` are ignored, matching the default mode.
-- `discovery.advertisedReasoning`: optional boolean, default `true`, for `openai-models-list`, `lm-studio`, and `proxy`. Discovery reads what a `/v1/models` row states about its own reasoning surface (`supported_reasoning_levels` / `default_reasoning_level`, or the OpenRouter-style `reasoning: { supported_efforts, default_effort, mandatory }` object, plus a boolean `reasoning`, top-level or under `metadata`; a row sending both ladder shapes keeps the flat ladder and its default) and lets it outrank the bundled-reference guess, so a gateway that dispatches with its own catalog offers exactly the tiers its route accepts. A row that lists `none` gets `reasoningDisableMode: none-effort`, so a thinking-off request sends the off-switch instead of being clamped to the lowest tier. An advertised ladder also pins `defaultLevel` inside itself, so catalog policy cannot inject a tier the row omits. A row reporting `reasoning: false` overrides a reasoning-enabled reference for that id. Set the flag to `false` when an endpoint advertises levels its route rejects: discovery then builds each model's thinking surface from the bundled reference alone. A row that says nothing about reasoning is unaffected either way. Explicit `modelOverrides.<id>.thinking` and `compat.supportsReasoningEffort` still win over both. `litellm` does not accept the flag: its authoritative reasoning metadata comes from `/model_group/info`, so the setting would only apply to its `/v1/models` fallback.
+- `discovery.advertisedReasoning`: optional boolean, default `true`, for `openai-models-list`, `lm-studio`, and `proxy`. Discovery reads what a `/v1/models` row states about its own reasoning surface (`supported_reasoning_levels` / `default_reasoning_level`, or the OpenRouter-style `reasoning: { supported_efforts, default_effort, mandatory }` object, plus a boolean `reasoning`, top-level or under `metadata`; a row sending both ladder shapes keeps the flat ladder and its default) and lets it outrank the bundled-reference guess, so the advertised ordinary depths replace the inferred ladder. On [Codex gateways](#codex-gateways), special modes are additive and `none` is not a reasoning depth. On other OpenAI-compatible routes, a row that lists `none` gets `reasoningDisableMode: none-effort`, so a thinking-off request sends the off-switch instead of being clamped to the lowest tier. An advertised ladder also pins `defaultLevel` inside itself, so catalog policy cannot inject a tier the row omits. A row reporting `reasoning: false` overrides a reasoning-enabled reference for that id. Set the flag to `false` when an endpoint advertises levels its route rejects: discovery then builds each model's thinking surface from the bundled reference alone. A row that says nothing about reasoning is unaffected either way. Explicit `modelOverrides.<id>.thinking` and `compat.supportsReasoningEffort` still win over both. `litellm` does not accept the flag: its authoritative reasoning metadata comes from `/model_group/info`, so the setting would only apply to its `/v1/models` fallback.
 - `transport`: `pi-native` only. When set, every model under that provider is sent to an `omp auth-gateway` compatible `baseUrl` via `POST /v1/pi/stream`; `apiKey` is the gateway bearer. The provider's model list is the gateway's: omp reads it from `GET /v1/pi/models`, so models the gateway discovered at runtime are selectable and models it cannot route disappear. A gateway without that route leaves the provider on the bundled list. Session turns ride the gateway's [delta tunnel](#delta-tunnel) (`GET /v1/tunnel`) unless `providers.deltaTunnel` is off.
 - `imageInputDecoder`: `stb` only. Set this on a custom model or `modelOverrides` entry when the serving backend uses an STB-compatible image decoder that cannot accept WebP; OMP converts attached and historical WebP images before provider dispatch.
 - `imageCountBudget`: positive integer. Set this on a custom model or `modelOverrides` entry to state how many images one request to its host may carry. It replaces the catalog budget, which is `fallbackImageCountBudget` (default 5) for a provider no catalog rule names. A gateway in front of a vendor with a higher limit needs it: once a session holds more images than the budget, OMP drops the oldest ones, which changes the cached prompt prefix.
@@ -570,6 +571,7 @@ Must define at least one of:
 - non-empty `modelOverrides`
 - `discovery`
 - `remoteCompaction`
+- `preferWebsockets` (Codex gateways)
 
 ### Discovery
 
@@ -662,6 +664,8 @@ Remote rows can supply current limits, pricing, modalities, and capability flags
 
 Fresh cached snapshots avoid a network request. If refresh fails, OMP keeps the last usable cached snapshot and marks it stale; without a cache, it falls back to the bundled catalog. Provider discovery state records `source` (`bundled`, `models.dev`, `provider`, or `cache`) and `fetchedAt` so callers can distinguish current remote data from an offline fallback.
 
+Configured OpenAI model lists, proxy and LiteLLM discovery keep separate caches for each deployment path, API and credential scope. After upgrading, refresh online once: older entries cannot establish which account supplied them. A stable OAuth identity can reuse its list after token renewal. An offline start does not run a credential command to unlock the cache.
+
 ## Provider and model identity
 
 The registry retains concrete `provider` + `id` identities. Use an exact
@@ -671,6 +675,7 @@ and transcripts record the concrete provider/model that executed the turn.
 Provider defaults vs per-model overrides:
 
 - Provider `headers`, `compat`, and `remoteCompaction` are baselines.
+- [Codex gateway settings](#codex-gateways), including both limits, retention ratios, rotation format and notices, also inherit from the provider. A model or `modelOverrides` entry can override them, including with `0`, `false` or `off`.
 - Model `headers` override provider header keys.
 - `modelOverrides` can override model metadata (`name`, `api`, `kind`, `reasoning`, `thinking`, `input`,
   `imageInputDecoder`, `imageCountBudget`, `snapcompactShape`, `tokenizer`, `supportsTools`, `cost`, `promptCache`, `premiumMultiplier`, `voice`, `speechFormats`, `contextWindow`,
@@ -1040,7 +1045,7 @@ fail when resolved for a request.
 - exact model id (provider inferred)
 - fuzzy/substring matching for bare ids (`opus`, `gpt-5.2`); a `provider/modelId` selector must match exactly
 - glob scope patterns in `--models` (e.g. `openai/*`, `*sonnet*`)
-- optional `:thinkingLevel` suffix (`off|minimal|low|medium|high|xhigh|max|persistent|auto|inherit`)
+- optional `:thinkingLevel` suffix (`off|minimal|low|medium|high|xhigh|max|ultra|persistent|auto|inherit`)
 - optional `:speed` suffix on `--model`, `/model`, `/switch` and `^` mentions (`fast|ultrafast|slow|std`), before or after the thinking suffix (`opus:high:fast`): sets the model family's service tier to priority, ultrafast, or flex, or clears it with `std`; a speed the model cannot run is refused, and an exact literal model id still wins
 - `@upstream` routing suffix on OpenRouter and Vercel Gateway selectors (for example, `openrouter/anthropic/claude-sonnet-5@anthropic:high`); an exact literal model id still wins
 
@@ -1326,12 +1331,15 @@ Reasoning / thinking:
 Custom models and overrides may define `thinking` with required `mode` and `efforts`, plus
 `defaultLevel`, `effortMap`, `supportsDisplay`, and `requiresEffort`. Modes are `effort`, `budget`,
 `google-level`, `anthropic-adaptive`, and `anthropic-budget-effort`. Efforts are ordered
-`minimal|low|medium|high|xhigh|max`. Supported Codex models can also list `persistent` explicitly;
-a depth range never enables it. Legacy `levels` or `minLevel`/`maxLevel` shapes are normalized to
+`minimal|low|medium|high|xhigh|max`. Supported Codex models can also list `persistent` explicitly,
+and Codex gateways can list `ultra`. Neither mode is implied by a depth range.
+Legacy `levels` or `minLevel`/`maxLevel` shapes are normalized to
 `efforts`; explicit `efforts` wins over either.
 `requiresEffort` defaults to auto-detection; set it to `false` only when the
 configured backend has been verified to accept an explicit reasoning-off
 request. This keeps the `:off` selector from being clamped to the lowest effort.
+[Codex gateways](#codex-gateways) with ordinary reasoning levels always require
+an effort, even when `requiresEffort: false` is set.
 
 For a custom model with the default `thinkingFormat: openai`, `--thinking off`
 has no explicit off payload on `openai-completions`: when `reasoning_effort` is
@@ -1347,7 +1355,7 @@ the serving engine, or pick the dialect directly; for example,
 - `supportsReasoningParams` — whether request shaping may send reasoning params at all. Default: auto (off for GitHub Copilot chat-completions).
 - `supportsReasoningSummary` — allow Responses reasoning summaries. Default: endpoint/model policy; set `false` for endpoints that reject `reasoning.summary`.
 - `encryptedReasoningTrace` — treat `rt1.<version>.<base64>` reasoning-field payloads as encrypted traces: hold them out of thinking text, store them as redacted thinking, and replay them on the reasoning field (`reasoningContentField`). Only the first trace of a turn replays, and on a turn that also carries plain reasoning the trace wins: it replaces the plain content on that field and the other reasoning fields are dropped, so no second channel carries different text (the same with or without `replayReasoningContent`). A field's reasoning run (up to the answer, a tool call, or the stream's end) is a trace only when its whole text is one; any other run streams as thinking. Default: off, except for SubQ.
-- `reasoningEffortMap` — partial map from internal effort levels (`minimal|low|medium|high|xhigh|max|persistent`) to provider-specific strings (e.g. Fireworks GLM maps `minimal -> "none"`).
+- `reasoningEffortMap` — partial map from internal effort levels (`minimal|low|medium|high|xhigh|max|ultra|persistent`) to provider-specific strings (e.g. Fireworks GLM maps `minimal -> "none"`).
 - `thinkingFormat` — request shape for thinking: `"openai"` (`reasoning_effort`), `"openrouter"` (`reasoning: { effort }`), `"zai"` (`thinking: { type: "enabled" }`), `"kimi"` (`thinking: { type: "enabled", effort }`), `"qwen"` (top-level `enable_thinking`), `"qwen-chat-template"` (`chat_template_kwargs.enable_thinking`), or `"chat-template"` (the vLLM/SGLang template dialect: `chat_template_kwargs.thinking` and `chat_template_kwargs.enable_thinking` together, plus `chat_template_kwargs.reasoning_effort` for the selected effort). Default: endpoint/model policy including the provider `type`, normally `"openai"`.
 - `reasoningDisableMode` — escape hatch for the request `--thinking off` sends, when the one `thinkingFormat` implies does not turn the server's thinking off: `"omit"` or `"lowest-effort"` (no off payload; see above), `"none-effort"` (`reasoning_effort: "none"`), `"openrouter-enabled-false"` / `"cline-enabled-false"` (`reasoning: { enabled: false }`), `"venice-disable-thinking"` (`venice_parameters.disable_thinking`), `"zai-thinking-disabled"` (`thinking: { type: "disabled" }`), `"qwen-enable-thinking-false"` (top-level `enable_thinking: false`), `"qwen-template-false"` (`chat_template_kwargs.enable_thinking: false`), or `"chat-template-thinking-false"` (`chat_template_kwargs: { thinking: false, enable_thinking: false }`). Default: derived from `thinkingFormat`.
 - `qwenTemplateReasoningEffort` — route the selected effort onto the Qwen 3.8+ chat template's `reasoning_effort` kwarg (`chat_template_kwargs.reasoning_effort`, plus the top-level field on the `qwen` dialect). Default: catalog policy (enabled for Qwen 3.8+ on LM Studio, llama.cpp discovery, and vLLM). Set `false` for strict servers that reject unknown `chat_template_kwargs`; effort selections are then not sent for the Qwen dialects and the template runs at its own default.
@@ -1374,6 +1382,143 @@ Gateway routing (only applied when `baseUrl` matches the gateway):
 
 Provider-level `compat` is the baseline; per-model `compat` is deep-merged on top, with
 `openRouterRouting`, `vercelGatewayRouting`, `extraBody`, and `whenThinking` merged as nested objects.
+
+### Codex gateways
+
+Select `codex-compatible-responses` for a separate Codex-compatible chat transport. `openai-codex-responses` keeps its original OMP identity, connections and request format. Even with the same model ID and endpoint, the two adapters do not share WebSockets or continuation IDs.
+
+```yaml
+providers:
+   workbench:
+      api: codex-compatible-responses
+      baseUrl: https://gateway.example.com/v1
+      apiKey: WORKBENCH_API_KEY
+      preferWebsockets: false
+      remoteCompaction:
+         enabled: false
+      compat:
+         extraBody:
+            gateway_route: local
+      models:
+         - id: gpt-5.4-mini
+```
+
+Set `baseUrl` to the provider prefix, **not** the full Responses endpoint. As in [Codex](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/codex-client/src/provider.rs#L58-L68), OMP trims trailing slashes and appends `/responses` for chat, WebSocket prewarm and V2 compaction, or `/responses/compact` for V1. The example sends chat to `/v1/responses`. Include `/codex` or `/v1` yourself if required. Explicit [compaction endpoints](#compaction-options) remain complete URLs.
+
+A gateway stream interrupted by `upstream_stream_break` can retry before output. Once text or a tool call has been delivered, the adapter does not replay it. A missing cache-read count is unknown, not a reported zero. `omp` keeps the gateway’s own cache expiry policy; a reported read does not imply permanent retention.
+
+Gateways with ordinary reasoning levels do not offer `/effort off`. A saved `off` uses the lowest supported depth. For long tasks, select `/effort persistent` on a supporting gateway. The main agent sends time and deadline reminders, and the gateway receives `reasoning.effort: disabled`, not the reasoning-off setting. For proactive delegation, select `/effort ultra`. The main agent can split independent work when the task tool is available. It still respects your restrictions. `ultra` is not a speed: use `:ultrafast` or `/fast ultra` for that. To combine Ultra with Fast, use `/model workbench/gpt-6.3-astra:ultra:fast` on a route offering both.
+
+`/restart` restores the saved effort and speed separately. `service_tiers` and `metadata.service_tiers` add speeds to the model’s defaults. Both accept strings or objects with an `id`; `priority` means Fast and `ultrafast` means Ultrafast. A partial or empty list does not remove Fast from a recognized model. A saved Ultrafast selection falls back to Fast when only Fast is available.
+
+The [bundled Codex catalog](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/models-manager/models.json) sets these defaults for visible models. All start at `low` or `medium`, offer Fast, and require an explicit grant for Ultrafast.
+
+| Model | Default | Highest ordinary depth | Ultra uses | Persistent |
+|---|---|---|---|---|
+| GPT-6.3 Astra | `low` | `max` | `xhigh` | Yes |
+| GPT-6.2 Sol / Astra, GPT-6.1 Sol / Terra, GPT-6 Astra | `low` | `max` | `xhigh` | No |
+| GPT-6 Sol, GPT-5.6 Terra | `medium` | `max` | `max` | No |
+| GPT-5.6 Sol | `low` | `max` | `max` | No |
+| GPT-6 Luna, GPT-5.6 Luna | `medium` | `max` | — | No |
+| GPT-5.5 | `medium` | `xhigh` | — | No |
+
+Set `supportPersistent`, `supportUltra` or `supportUltraFast` on a `models` entry or in `modelOverrides`, not at provider level. Only `true` adds the corresponding capability. Omitting a switch or setting it to `false` keeps the catalog, server and other matching configuration grants. A switch makes the mode available; it does not select it, change the account’s plan or guarantee that a relay will honor it. Unknown aliases do not get Persistent or Ultrafast by default.
+
+```yaml
+providers:
+  workbench:
+    api: codex-compatible-responses
+    baseUrl: https://gateway.example.com/v1
+    apiKey: WORKBENCH_API_KEY
+    discovery: { type: openai-models-list }
+    modelOverrides:
+      gpt-6.3-astra:
+        supportUltraFast: true
+      private-chat:
+        supportPersistent: true
+        supportUltra: true
+```
+
+An advertised `supported_reasoning_levels` list or an explicit `thinking.efforts` list can narrow ordinary depths. Listing `ultra` or `persistent` also adds that mode without withdrawing the other. To set your own ladder and Ultra depth, use a model entry like this:
+
+```yaml
+- id: my-codex-model
+  reasoning: true
+  thinking:
+    mode: effort
+    efforts: [low, medium, high, xhigh, max, ultra, persistent]
+    effortMap: { ultra: xhigh }
+```
+
+Only list modes your gateway supports. For Ultra, omp sends the supported ordinary depth from `thinking.effortMap.ultra` or the model's `multi_agent_reasoning_effort`. Without a usable preference, it favors `max`, then the highest available ordinary depth, or `medium` if none is listed. Switching back to an ordinary effort ends the active mode.
+
+Set the following options on the provider, on a `models` entry or in `modelOverrides`. A model's explicit value takes precedence over the provider default.
+
+- `remoteCompaction.enabled` must be `true` to use remote compaction. Omitting it or setting it to `false` skips V2, V1 and the global `compaction.remoteEndpoint`, even for an OpenAI provider name. Other [compaction methods](./compaction.md) remain available. Enabling it selects streaming V2 first unless only a V1 `endpoint` is configured. Set `v2StreamingEnabled: false` to disable V2, or `true` to try it before a configured V1 endpoint.
+- Gateways default to HTTP/SSE without a WebSocket handshake or prewarm. Set `preferWebsockets: true`, `providers.openaiWebsockets: on` or `PI_CODEX_WEBSOCKET=1` to try WebSocket first and fall back to SSE if the upgrade fails. An explicit `preferWebsockets: false` on the model or request, `providers.openaiWebsockets: off` or `PI_CODEX_WEBSOCKET=0` still disables WebSockets. A custom SDK `fetch` handles HTTP only, not WebSockets.
+
+For gateways that limit requests per session or items per input, add these fields next to `api: codex-compatible-responses`:
+
+```yaml
+maxRequests: 100
+maxMessages: 200
+compactionTargetRatio: 0.2
+maxRetainedRatio: 0.8
+sessionRotationFormat: newSession
+sessionRotationNotice: true
+compactionNotice: true
+```
+
+Both limits are nonnegative integers. Omit either or use `0` to disable it. With either limit enabled, OMP skips remote compaction (including custom endpoints), even with `remoteCompaction.enabled: true`. Text summaries still make ordinary model requests. Neither limit applies to other adapters.
+
+Open `/context` to see input items and the request count for the current gateway generation. The counts include active controls but exclude queued messages. A rotation can be due one slot early if a handoff for an over-limit input needs the last slot. The token meter does not track these limits.
+
+- `maxRequests` rotates the upstream identity before the next call after the budget is spent. It preserves the local transcript and resumes the count per gateway and model. Navigating back with `/tree` does not refund requests. Successful model calls and accepted same-route summary requests consume slots; rejected requests and local tools do not. Rotation starts a new WebSocket chain and may lose prompt-cache hits. Speculative WebSocket prewarming is skipped with this limit.
+- `sessionRotationFormat` defaults to `off`: change identity without summarizing. `dialogue` asks the model for a short user/assistant exchange and can reuse the summary's upstream identity for inference. `newSession` writes a handoff and uses a clean identity for inference. Both can incur an extra call even below the message limit. A failed rebuild leaves the effective history intact; ordinary limits still apply. Neither creates a new local session.
+- `maxMessages` counts effective Responses input items **before** WebSocket delta encoding, including the active reasoning controls, not user turns or tokens. Going over the limit triggers [automatic compaction](./compaction.md) in the configured non-remote order. Token thresholds still apply. A main request that still exceeds the limit is rejected rather than silently truncated.
+- `compactionTargetRatio` (default `0.2`) is the desired retained fraction, not an exact cut. `maxRetainedRatio` (default `0.8`) allows a larger tail when needed to preserve a turn. Use `0 < target ≤ retained ≤ 1`. The example targets 40 items and allows 160 before seeking a smaller safe tail. For rotation alone the fractions use the current item count instead of 200. Current requests and outstanding tool calls take precedence.
+- `sessionRotationNotice` and `compactionNotice` default to `false`. Enable them to report rotations and count-based reductions outside the model input.
+
+By default, the gateway sends OMP’s `User-Agent`, sets `originator` to `omp` in the headers and client metadata, and leaves the first system instruction unchanged. To keep the previous Codex identity, set `strictMode: true` next to `api: codex-compatible-responses`. You can also set it on a model or in `modelOverrides`; an explicit `false` overrides an inherited `true`. This switch is independent of tool schema validation and session limits.
+
+With `strictMode: true`, the adapter prepends a fixed Codex introduction to the first system instruction, if present. It describes the agent as based on GPT-6 even when the gateway routes to a different model. Leave this off if that description is inappropriate for your endpoint.
+
+Strict mode uses the [Codex 0.180.0 client header format](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/login/src/auth/default_client.rs#L154-L181). The interactive CLI uses `codex-tui`, noninteractive CLI runs use `codex_exec`, and SDK calls use `codex_cli_rs`. `User-Agent` includes the OS, architecture and terminal. In both modes the adapter’s identity takes precedence over configured headers. Use `auth: none` only with a keyless gateway; no bearer credential is manufactured.
+
+Provider identity, not the URL, determines which OpenAI fields are sent. A custom provider like `workbench` gets message IDs but no automatic `version`, organization, project or account routing headers, internal message classifications, sampling IDs or concurrent summary options. You can set explicit gateway headers. With the built-in `openai` or `openai-codex` identity, **even a replacement `baseUrl` receives** `version` and nonblank `OPENAI_ORGANIZATION` and `OPENAI_PROJECT` values. OMP sends the direct installation header only on authenticated requests to trusted OpenAI endpoints. This restriction does not remove the installation ID nested in request metadata.
+
+OMP still manages tool execution. Turn metadata reports no Codex-managed sandbox (`sandbox: none`, `sandbox_mode: danger-full-access`) or Codex auto-review. These are wire labels, not permission changes. Turn metadata distinguishes restored history, forks and spawned tasks. Sharing a prompt cache does not give a child its parent's thread ID.
+
+With WebSockets enabled, an idle session can send the base instructions and tool declarations to the gateway before the first turn, using `response.create` with `generate: false`. This uses the selected account and its available service tier without sending user messages. If the gateway accepts the prefix, the first matching request sends only the remaining input. Otherwise the turn sends its full input. A `before_provider_request` hook disables speculative prefix sends.
+
+A matching WebSocket continuation can send an empty `input` array. Changing the service tier requires the full input again. A WebSocket continuation does not by itself make the previous response a sampling predecessor: a new user turn starts a new sampling chain.
+
+The adapter follows the [Codex 0.180.0 model defaults](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/models-manager/models.json). For example, `gpt-6.3-astra:low` uses Responses Lite with `reasoning.context: all_turns`, low verbosity, no reasoning summary by default, and serial tool calls. Lite places tools in `input` rather than the top-level `tools` field. If the gateway only accepts full Responses, set `PI_CODEX_RESPONSES_LITE=0`. Models without advertised verbosity support omit `text.verbosity` even when `textVerbosity` is set.
+
+Tool selection is `auto`. On a custom provider, changing reasoning effort updates `reasoning.effort` directly. On supported OpenAI models, a live session keeps the request effort stable for caching and appends `configuration_update` after the input that triggered the change. Turn metadata reports the selected effort. OMP saves the change before sampling, even if the model never replies. Resuming an unanswered prompt reuses its turn ID. If you change effort before retrying, only the last consecutive update is sent. A new prompt after a cold resume, an ordinary fork or a model change establishes its own baseline; a startup prewarm can establish that baseline before the first turn. A successful compaction retires old overrides. With an OpenAI provider identity, set `PI_CODEX_CONCURRENT_SUMMARIES=0` to disable concurrent summary delivery. `include` always requests encrypted reasoning; only OpenAI providers can additionally request `output.encrypted_content`.
+
+New user and developer messages keep their IDs across restarts and forks, even if other messages shared their timestamp. Tool results carry their own IDs in addition to `call_id`. OMP matches the exact native `call_id` by tool kind, so a function, custom tool and tool search can reuse a call ID. An interrupted function or custom tool gets `aborted`; an interrupted client tool search gets an empty result. A reconstructed result gets a stable ID from a nonempty source item ID, even if that source ID lacks a prefix and is omitted from the request. OMP omits unmatched results without deleting them from the session log.
+
+For older messages without saved IDs, reconstruction still depends on the thread, timestamps and order. OpenAI requests preserve original item turns and creation times when known. Lite also distinguishes the source of each content block, including user media and its harness-generated labels. SDK `clientMetadata` allows 16 entries, with ASCII identifier keys up to 64 bytes and values up to 128 UTF-8 bytes. Reserved keys cannot override session identity.
+
+Resuming a compacted session restores the recorded context window. Ordinary forks keep the inherited compaction window; a new child agent starts its own. Remote compaction can replay a saved effort change even when the turn has no reply. It does not record a new selection. An explicitly configured V1 endpoint uses the account for the current credential and the reasoning and text settings supported by the compaction model.
+
+CLI file arguments keep their order, including text files, images, recordings and notices for attachments that could not be prepared. Local image and audio labels omit the file path. Inline media needs no labels. Tool audio stays in the tool result. A notice replaces each unsupported image or audio block in place.
+
+The decoded audio budget is 64 MiB. OMP protects current uploads and tool recordings the model has not yet seen, then keeps older recordings newest first. The server checks a single oversized recording. If it explicitly rejects the combined size, a turn or V2 compaction can retry up to three times, removing older audio each time. An unambiguous expired audio file reference has a separate one-retry limit. OMP does not retry an unchanged request or replay an answer that has already started for these errors.
+
+With [structured output](./cli-reference.md#structured-output---output-schema), prewarming, sampling and remote compaction use the same `text.format` JSON Schema. A completed JSON answer that passes local validation can finish a print run or a structured task without a `yield` call.
+
+Local agent mail with known sender and recipient paths uses native `agent_message` items. Date and working-directory reminders stay outside the delivered body. On OpenAI requests, `predecessor_response_ids` includes the previous sample in the same turn and the sources of unread mail in the effective input. An unknown source suppresses the entire list. Removing mail in a request hook leaves it unread, as does a failed or interrupted sample. Restored mail for this recipient counts as unknown until a successful sample sees it. A credential retry keeps the sampling ID, but a failed sample that already produced an output item invalidates its predecessor list. Custom providers receive no sampling IDs. See [request body compression](./environment-variables.md#request-body-compression) for the separate HTTP rules.
+
+`compat.extraBody` adds fields to gateway turns and remote compaction requests. The official Codex endpoint does not receive these fields. Overrides of protocol fields such as `model`, `input`, `instructions`, `store`, `stream`, `previous_response_id`, `client_metadata`, and `service_tier` are rejected before sending.
+
+To use a separate prompt, add a provider-qualified [template selector](./system-prompt-customization.md#per-model-templates) in `config.yml`. Keys retain their normal substring semantics:
+
+```yaml
+systemPromptTemplates:
+   "workbench/gpt-5.4-mini": ~/.omp/agent/prompts/workbench.md
+```
 
 ### Anthropic compatibility (`anthropic-messages`)
 

@@ -35,6 +35,7 @@ import {
 import type { ResponseCreateParamsStreaming, ResponseStreamEvent } from "./openai-responses-wire";
 import {
 	applyCommonResponsesSamplingParams,
+	applyResponsesIncludes,
 	applyResponsesReasoningParams,
 	buildResponsesInput,
 	getOpenAIPromptCacheKey,
@@ -366,7 +367,7 @@ export function buildAzureResponsesParams(
 	};
 
 	applyCommonResponsesSamplingParams(params, options, model);
-	if (options?.include?.length) params.include = Array.from(new Set(options.include));
+	applyResponsesIncludes(params, options?.include);
 
 	if (context.tools) {
 		const includeVideoRead = model.compat.supportsVideoRead === true && hasResponsesVideoItems(messages);

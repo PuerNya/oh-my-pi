@@ -8,11 +8,13 @@ import persistentTemplate from "../prompts/system/persistent-thinking.md" with {
 // Codex's bundled Persistent budget. Only the model-visible deadline renews.
 const DEFAULT_BUDGET = { budgetSeconds: 86_400, refreshIntervalSeconds: 43_200 };
 
+type Mode = Effort.Persistent | Effort.Ultra;
+
 interface Control {
 	after: number;
 	role: Message["role"];
 	timestamp: number;
-	active: boolean;
+	mode: Mode | undefined;
 	deadline?: number;
 	message: DeveloperMessage;
 }
@@ -22,7 +24,7 @@ function matchesAnchor(control: Control, messages: Message[]): boolean {
 	return source?.role === control.role && source.timestamp === control.timestamp;
 }
 
-/** Tracks main-loop Persistent controls for wire replay without saving them to the transcript. */
+/** Tracks main-loop reasoning controls for wire replay without saving them to the transcript. */
 export class PersistentThinking {
 	readonly #controls: Control[] = [];
 	#sessionId?: string;
@@ -30,6 +32,18 @@ export class PersistentThinking {
 	#renewedAt?: number;
 
 	constructor(private readonly options: { root: boolean; deadline?: number }) {}
+
+	/** Project a candidate transcript without advancing the live clock or pruning its replay anchors. */
+	preview(context: Context, model: Model, request: SimpleStreamOptions, runStartedAt?: number): Context {
+		if (!this.#controls.length && request.reasoning !== Effort.Persistent && request.reasoning !== Effort.Ultra)
+			return context;
+		const snapshot = new PersistentThinking(this.options);
+		snapshot.#controls.push(...this.#controls);
+		snapshot.#sessionId = this.#sessionId;
+		snapshot.#startedAt = this.#startedAt;
+		snapshot.#renewedAt = this.#renewedAt;
+		return snapshot.transform(context, model, request, runStartedAt);
+	}
 
 	/** Keep earlier control bytes in place for encrypted reasoning replay; reissue the mode after compaction. */
 	transform(
@@ -40,14 +54,25 @@ export class PersistentThinking {
 		now?: number,
 	): Context {
 		const controls = this.#controls;
-		const active = request.reasoning === Effort.Persistent && !request.disableReasoning && !request.forceReasoningOff;
-		if (!active && !controls.length) return context;
+		const requested = request.disableReasoning || request.forceReasoningOff ? undefined : request.reasoning;
+		const active = requested === Effort.Persistent;
+		const ultra =
+			requested === Effort.Ultra &&
+			this.options.root &&
+			model.api === "codex-compatible-responses" &&
+			context.tools?.some(tool => tool.name === "task");
+		const mode = active ? Effort.Persistent : ultra ? Effort.Ultra : undefined;
+		if (!mode && !controls.length) return context;
 		if (this.#sessionId !== request.sessionId) {
 			this.#sessionId = request.sessionId;
 			this.#startedAt = undefined;
 			controls.length = 0;
 		}
-		if (!getSupportedEfforts(model).includes(Effort.Persistent)) {
+		const supported = getSupportedEfforts(model);
+		if (
+			(mode && !supported.includes(mode)) ||
+			(!supported.includes(Effort.Persistent) && !supported.includes(Effort.Ultra))
+		) {
 			controls.length = 0;
 			return context;
 		}
@@ -60,8 +85,9 @@ export class PersistentThinking {
 		// Controls before a rewrite (a branch switch, a cut fork) still describe the bytes those turns sent.
 		const stale = controls.findIndex(control => control.after > after || !matchesAnchor(control, messages));
 		if (stale !== -1) controls.length = stale;
+		if (controls.some(control => control.mode && !supported.includes(control.mode))) controls.length = 0;
 		const last = controls.at(-1);
-		if (!active && !last) return context;
+		if (!mode && !last) return context;
 
 		now ??= Date.now();
 		const start = runStartedAt ?? this.#startedAt ?? now;
@@ -78,7 +104,7 @@ export class PersistentThinking {
 			}
 			deadline = Math.min((this.#renewedAt ?? start) + budgetSeconds * 1000, this.options.deadline ?? Infinity);
 		}
-		const changed = active !== last?.active;
+		const changed = mode !== last?.mode;
 		const budgetChanged = active && (newTurn || deadline !== last?.deadline);
 		const clockDue = active && last && after > last.after && now - last.message.timestamp >= 1000;
 		if (changed || budgetChanged || clockDue) {
@@ -86,6 +112,9 @@ export class PersistentThinking {
 				.render(persistentTemplate, {
 					active,
 					changed,
+					ultra: mode === Effort.Ultra,
+					endUltra: changed && last?.mode === Effort.Ultra,
+					endPersistent: changed && last?.mode === Effort.Persistent,
 					now: new Date(now).toISOString(),
 					deadline: deadline !== undefined && budgetChanged ? new Date(deadline).toISOString() : undefined,
 				})
@@ -94,7 +123,7 @@ export class PersistentThinking {
 				after,
 				role: anchor.role,
 				timestamp: anchor.timestamp,
-				active,
+				mode,
 				deadline,
 				message: { role: "developer", content, synthetic: true, timestamp: now },
 			});
@@ -138,10 +167,16 @@ export class PersistentThinking {
 		const count = this.#replayCount(messages, historyEnd, model);
 		if (!count) return context;
 		const projected = this.#project(messages, historyEnd, count);
-		if (this.#controls[count - 1]!.active) {
+		const mode = this.#controls[count - 1]!.mode;
+		if (mode) {
 			projected.push({
 				role: "developer",
-				content: prompt.render(persistentTemplate, { active: false }).trim(),
+				content: prompt
+					.render(persistentTemplate, {
+						endUltra: mode === Effort.Ultra,
+						endPersistent: mode === Effort.Persistent,
+					})
+					.trim(),
 				synthetic: true,
 				timestamp: messages[historyEnd]!.timestamp,
 			});
@@ -151,10 +186,11 @@ export class PersistentThinking {
 	}
 
 	#replayCount(messages: Message[], lastAnchor: number, model: Model): number {
-		if (!this.#controls.length || !getSupportedEfforts(model).includes(Effort.Persistent)) return 0;
+		if (!this.#controls.length) return 0;
+		const supported = getSupportedEfforts(model);
 		let count = 0;
 		for (const control of this.#controls) {
-			if (control.after > lastAnchor) break;
+			if (control.after > lastAnchor || (control.mode && !supported.includes(control.mode))) break;
 			if (!matchesAnchor(control, messages)) {
 				// A rewritten history (a branch switch before the next main turn) still carries the
 				// controls before it, as the main turn's own validation keeps them.

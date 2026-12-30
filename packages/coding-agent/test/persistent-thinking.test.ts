@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Context, Model, SimpleStreamOptions, UserMessage } from "@oh-my-pi/pi-ai";
+import { buildModel } from "@oh-my-pi/pi-catalog/build";
 import { Effort } from "@oh-my-pi/pi-catalog/effort";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { PersistentThinking } from "@oh-my-pi/pi-coding-agent/session/persistent-thinking";
@@ -18,6 +19,68 @@ function times(context: Context): string[] {
 		return message.content.match(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g) ?? [];
 	});
 }
+
+describe("Codex gateway turn controls", () => {
+	const gateway = buildModel({
+		id: "gpt-6.3-astra",
+		name: "Astra",
+		api: "codex-compatible-responses",
+		provider: "relay",
+		baseUrl: "https://gateway.example/v1",
+		reasoning: true,
+		input: ["text"],
+		cost: model.cost,
+		contextWindow: model.contextWindow,
+		maxTokens: model.maxTokens,
+	});
+	const ultra = { ...persistent, reasoning: Effort.Ultra };
+	const taskContext: Context = {
+		...first,
+		tools: [{ name: "task", description: "Delegate", parameters: { type: "object", properties: {} } }],
+	};
+
+	it("previews mode changes and rewritten prefixes without committing them", () => {
+		const root = new PersistentThinking({ root: true });
+		expect(root.preview(first, gateway, ultra)).toBe(first);
+		expect(root.preview(taskContext, gateway, ultra).messages[1]?.content).toMatch(/task tool proactively/i);
+		expect(root.transform(first, gateway, { sessionId: "root" }, start, start)).toBe(first);
+		const live = root.transform(taskContext, gateway, ultra, start, start);
+		root.preview({ messages: [user(start + hour)] }, gateway, persistent, start + hour);
+		expect(root.transform(taskContext, gateway, ultra, start, start + hour)).toEqual(live);
+	});
+
+	it("enables proactive delegation once per active prefix, not in children or without task", () => {
+		const root = new PersistentThinking({ root: true });
+		const child = new PersistentThinking({ root: false });
+		expect(child.transform(taskContext, gateway, ultra)).toBe(taskContext);
+		expect(root.transform(first, gateway, ultra)).toBe(first);
+		const initial = root.transform(taskContext, gateway, ultra, start, start);
+		expect(initial.messages[1]).toMatchObject({
+			role: "developer",
+			content: expect.stringMatching(/task tool proactively/i),
+		});
+		expect(times(initial)).toEqual([]);
+		expect(root.transform(taskContext, gateway, ultra, start, start + hour)).toEqual(initial);
+		const side = root.replaySideTurn(extended, 1, gateway, "root");
+		expect(side.messages[2]).toMatchObject({
+			role: "developer",
+			content: expect.stringMatching(/Ultra mode is disabled/i),
+		});
+		expect(root.transform(taskContext, gateway, ultra, start, start + hour)).toEqual(initial);
+	});
+
+	it("switches modes without leaking a deadline or leaving proactive delegation enabled", () => {
+		const root = new PersistentThinking({ root: true });
+		const initial = root.transform(first, gateway, persistent, start, start);
+		expect(times(initial)).toEqual(["2026-12-10T04:00:00.000Z", "2026-12-11T04:00:00.000Z"]);
+		const next = root.transform({ ...extended, tools: taskContext.tools }, gateway, ultra, start, start + hour);
+		expect(next.messages.at(-1)?.content).toMatch(/Persistent mode is disabled[\s\S]*Ultra mode is active/);
+		expect(times(next)).toEqual(times(initial));
+		const off = root.transform(extended, gateway, { ...ultra, forceReasoningOff: true }, start, start + hour);
+		expect(off.messages.at(-1)?.content).toMatch(/Ultra mode is disabled/);
+		expect(root.transform(extended, gateway, { ...ultra, reasoning: Effort.High }, start, start + hour)).toEqual(off);
+	});
+});
 
 describe("Persistent turn controls", () => {
 	it("keeps retries and earlier requests byte-stable, renews from the actual wake, and restores the deadline after compaction", () => {

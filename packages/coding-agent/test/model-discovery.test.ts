@@ -420,6 +420,172 @@ describe("ModelRegistry runtime discovery", () => {
 		expect(registry.find("gw", "old-model")).toBeUndefined();
 	});
 
+	test("late gateway results cannot replace a different tenant on the same host, including after restart", async () => {
+		const first = `${GW}/deployments/a`;
+		const second = `${GW}/deployments/b`;
+		const config = (root: string) => ({
+			gw: provider(root, "openai-models-list", { api: "codex-compatible-responses" }),
+		});
+		writeRawModelsJson(config(first));
+		const started = Promise.withResolvers<void>();
+		const response = Promise.withResolvers<Response>();
+		const fetch = routes({
+			[`${first}/v1/models`]: () => {
+				started.resolve();
+				return response.promise;
+			},
+			[`${second}/v1/models`]: { data: [{ id: "second" }] },
+		});
+		const registry = newRegistry(fetch);
+		const old = registry.refreshProvider("gw");
+		await started.promise;
+		rewriteModelsJson(config(second));
+		try {
+			await registry.refreshProvider("gw");
+		} finally {
+			response.resolve(Response.json({ data: [{ id: "first" }] }));
+			await old;
+		}
+		expect(providerIds(registry, "gw")).toEqual(["second"]);
+		expect(registry.getProviderDiscoveryState("gw")?.models).toEqual(["second"]);
+		writeRawModelsJson(config(`${second}/v1/`));
+		expect(providerIds(newRegistry(), "gw")).toEqual(["second"]);
+		for (const other of [
+			config(first).gw,
+			provider(`${second}/v1`, "openai-models-list"),
+			provider(
+				`${second}/v1`,
+				{ type: "openai-models-list", injectV1: false },
+				{ api: "codex-compatible-responses" },
+			),
+		]) {
+			writeRawModelsJson({ gw: other });
+			const offline = newRegistry(fetch);
+			await offline.refreshProvider("gw", "offline");
+			expect(providerIds(offline, "gw")).toEqual([]);
+		}
+		expect(fetch.calls).toHaveLength(2);
+	});
+
+	test("a runtime key change isolates in-flight results and restores only its own offline gateway roster", async () => {
+		writeRawModelsJson({ gw: provider(GW, "openai-models-list", { auth: "apiKey", apiKey: "configured" }) });
+		const started = Promise.withResolvers<void>();
+		const response = Promise.withResolvers<Response>();
+		let first = true;
+		const fetch = routes({
+			[`${GW}/v1/models`]: () => {
+				if (!first) return Response.json({ data: [{ id: "current" }] });
+				first = false;
+				started.resolve();
+				return response.promise;
+			},
+		});
+		const registry = newRegistry(fetch);
+		authStorage.keys.setRuntime("gw", "first-runtime");
+		const old = registry.refreshProvider("gw");
+		await started.promise;
+		authStorage.keys.setRuntime("gw", "next-runtime");
+		try {
+			await registry.refreshProvider("gw");
+		} finally {
+			response.resolve(Response.json({ data: [{ id: "expired" }] }));
+			await old;
+		}
+		expect(auth(fetch.calls)).toEqual(["Bearer first-runtime", "Bearer next-runtime"]);
+		expect(providerIds(registry, "gw")).toEqual(["current"]);
+		authStorage.keys.removeRuntime("gw");
+		await registry.refreshProvider("gw", "offline");
+		expect(providerIds(registry, "gw")).toEqual([]);
+		authStorage.keys.setRuntime("gw", "next-runtime");
+		await registry.refreshProvider("gw", "offline");
+		expect(providerIds(registry, "gw")).toEqual(["current"]);
+		expect(fetch.calls).toHaveLength(2);
+	});
+
+	test("gateway OAuth refresh keeps the account roster but a different login triggers scoped discovery", async () => {
+		writeRawModelsJson({ gw: provider(GW, "openai-models-list", { auth: "apiKey" }) });
+		const login = (accountId: string, access: string) =>
+			authStorage.credentials.set("gw", {
+				type: "oauth",
+				accountId,
+				access,
+				refresh: "refresh-gw",
+				expires: Date.now() + 3_600_000,
+			});
+		await login("a", "initial");
+		const fetch = routes({
+			[`${GW}/v1/models`]: ({ headers }) => ({
+				data: [{ id: headers.get("authorization") === "Bearer next" ? "next-model" : "original-model" }],
+			}),
+		});
+		const registry = newRegistry(fetch);
+		await registry.refreshProvider("gw");
+		await login("a", "refreshed");
+		expect(providerIds(registry, "gw")).toEqual(["original-model"]);
+		expect(providerIds(newRegistry(fetch), "gw")).toEqual(["original-model"]);
+		const landed = Promise.withResolvers<void>();
+		const stop = registry.onCatalogLanded(() => {
+			if (registry.find("gw", "next-model")) landed.resolve();
+		});
+		try {
+			await login("b", "next");
+			await landed.promise;
+		} finally {
+			stop();
+		}
+		expect(auth(fetch.calls)).toEqual(["Bearer initial", "Bearer next"]);
+		expect(providerIds(registry, "gw")).toEqual(["next-model"]);
+		await registry.refreshProvider("gw", "offline");
+		await login("c", "offline");
+		await registry.refreshProvider("gw", "offline");
+		expect(providerIds(registry, "gw")).toEqual([]);
+		expect(fetch.calls).toHaveLength(2);
+	});
+
+	test("changing a gateway key through the same env name drops the old grant even on a failed refetch", async () => {
+		using _env = withEnv("OMP_TEST_DISCOVERY_GRANT", "grant-one");
+		writeRawModelsJson({
+			gw: provider(GW, "openai-models-list", { auth: "apiKey", apiKey: "OMP_TEST_DISCOVERY_GRANT" }),
+		});
+		const fetch = routes({
+			[`${GW}/v1/models`]: ({ headers }) =>
+				headers.get("authorization") === "Bearer grant-one"
+					? { data: [{ id: "private-model" }] }
+					: new Response(null, { status: 503 }),
+		});
+		const registry = newRegistry(fetch);
+		await registry.refreshProvider("gw");
+		expect(providerIds(registry, "gw")).toEqual(["private-model"]);
+		Bun.env.OMP_TEST_DISCOVERY_GRANT = "grant-two";
+		await registry.refreshDiscoverableProviders(["gw"]);
+		expect(providerIds(registry, "gw")).toEqual([]);
+		expect(providerIds(newRegistry(fetch), "gw")).toEqual([]);
+		expect(auth(fetch.calls)).toEqual(["Bearer grant-one", "Bearer grant-two"]);
+	});
+
+	test("gateway cache isolation leaves a declared model's own address and authentication intact", async () => {
+		const baseUrl = `${GW}/tenant`;
+		const direct = `${GW}/other/v1`;
+		const configured = provider(baseUrl, "openai-models-list", {
+			api: "codex-compatible-responses",
+			apiKey: "gateway-key",
+			auth: "apiKey",
+			models: [{ id: "declared", baseUrl: direct }],
+		});
+		writeRawModelsJson({ gw: configured });
+		const fetch = routes({ [`${baseUrl}/v1/models`]: { data: [{ id: "declared" }, { id: "listed" }] } });
+		const registry = newRegistry(fetch);
+		await registry.refreshProvider("gw");
+		expect(registry.find("gw", "declared")?.baseUrl).toBe(direct);
+		expect(registry.find("gw", "listed")).toBeDefined();
+		rewriteModelsJson({ gw: { ...configured, apiKey: "another-key" } });
+		await registry.refreshProvider("gw", "offline");
+		expect(providerIds(registry, "gw")).toEqual(["declared"]);
+		expect(registry.find("gw", "declared")?.baseUrl).toBe(direct);
+		expect(await registry.getApiKeyForProvider("gw")).toBe("another-key");
+		expect(fetch.calls).toHaveLength(1);
+	});
+
 	test("refreshIfStale rebuilds only after models config changes on disk", async () => {
 		const gateway = (ids: string[]) => ({
 			gw: { baseUrl: GW, api: "openai-completions", auth: "none", models: ids.map(id => ({ id })) },
@@ -2008,15 +2174,20 @@ describe("ModelRegistry runtime discovery", () => {
 		expect(registry.getProviderDiscoveryState("vllm-long")?.status).toBe("ok");
 	});
 
-	test.each([true, false])("preserves the proxy offline roster (advertisedReasoning=%s)", advertisedReasoning => {
-		const baseUrl = "https://proxy.example/v1";
-		writeRawModelsJson({ "cached-proxy": provider(baseUrl, { type: "proxy", advertisedReasoning }) });
-		const bundled = getBundledModels("openai")[0];
-		cacheModels(`cached-proxy:proxy-v2-${advertisedReasoning ? "" : "advertised-off-"}context-v8`, [
-			{ ...bundled, provider: "cached-proxy", baseUrl, id: "offline-only" },
-		]);
-		expect(newRegistry().find("cached-proxy", "offline-only")?.baseUrl).toBe(baseUrl);
-	});
+	test.each([true, false])(
+		"preserves the proxy offline roster (advertisedReasoning=%s)",
+		async advertisedReasoning => {
+			const baseUrl = "https://proxy.example/v1";
+			writeRawModelsJson({ "cached-proxy": provider(baseUrl, { type: "proxy", advertisedReasoning }) });
+			const fetch = routes({ [`${baseUrl}/models`]: { data: [{ id: "offline-only" }] } });
+			await newRegistry(fetch).refreshProvider("cached-proxy");
+			expect(newRegistry().find("cached-proxy", "offline-only")?.baseUrl).toBe(baseUrl);
+			writeRawModelsJson({
+				"cached-proxy": provider(baseUrl, { type: "proxy", advertisedReasoning: !advertisedReasoning }),
+			});
+			expect(newRegistry().find("cached-proxy", "offline-only")).toBeUndefined();
+		},
+	);
 
 	test("configured litellm fallback refetches rows cached before a flat context_window was read", async () => {
 		const baseUrl = `${GW}/v1`;
@@ -2567,6 +2738,62 @@ describe("ModelRegistry runtime discovery", () => {
 		},
 	);
 
+	test.each(["openai-models-list", "proxy"] as const)(
+		"%s reads Codex gateway modes without turning them into depths or defaults",
+		async type => {
+			const registry = await discoverGateway(
+				type,
+				[
+					{
+						id: "nested",
+						metadata: {
+							supported_reasoning_levels: ["persistent", "high", { effort: "ultra" }, "low"],
+							default_reasoning_level: "high",
+							multi_agent_reasoning_effort: "low",
+							reasoning_effort_map: { medium: "high" },
+						},
+					},
+					{
+						id: "flat",
+						supported_reasoning_levels: ["ultra", "medium", "max"],
+						default_reasoning_level: "ultra",
+						multi_agent_reasoning_effort: "low",
+					},
+					{ id: "implicit", multi_agent_reasoning_effort: "medium" },
+					{
+						id: "mode-only",
+						reasoning: { supported_efforts: ["persistent"] },
+						multi_agent_reasoning_effort: "high",
+					},
+					{ id: "gpt-6.3-astra", supported_reasoning_levels: [], multi_agent_reasoning_effort: "high" },
+					{ id: "plain", reasoning: false, supported_reasoning_levels: ["low", "ultra"] },
+				],
+				{ api: "codex-compatible-responses" },
+			);
+			const thinking = (id: string) => registry.find("gw", id)?.thinking;
+			expect(thinking("nested")).toMatchObject({
+				efforts: [Effort.Low, Effort.High, Effort.Ultra, Effort.Persistent],
+				defaultLevel: Effort.High,
+				effortMap: { medium: "high", ultra: "low", persistent: "disabled" },
+			});
+			expect(thinking("flat")).toMatchObject({
+				efforts: [Effort.Medium, Effort.Max, Effort.Ultra],
+				effortMap: { ultra: "max" },
+			});
+			expect(thinking("flat")?.defaultLevel).not.toBe(Effort.Ultra);
+			expect(thinking("implicit")?.efforts).toContain(Effort.Ultra);
+			expect(thinking("implicit")?.effortMap?.ultra).toBe(Effort.Medium);
+			expect(thinking("mode-only")?.efforts).toContain(Effort.Medium);
+			expect(thinking("mode-only")?.efforts).toContain(Effort.Persistent);
+			expect(thinking("mode-only")?.efforts).not.toContain(Effort.Ultra);
+			expect(thinking("gpt-6.3-astra")).toMatchObject({
+				defaultLevel: Effort.Low,
+				effortMap: { ultra: "xhigh", persistent: "disabled" },
+			});
+			expect(registry.find("gw", "plain")?.reasoning).toBe(false);
+		},
+	);
+
 	test("discovery respects model-specific minimal support across GPT generations", async () => {
 		const [classic, ...restricted] = await discoverRows(
 			["gpt-5.1", "gpt-5.2", "gpt-5.4", "gpt-5.6", "openai/gpt-6.1-sol"].map(id => ({
@@ -2733,6 +2960,30 @@ describe("ModelRegistry runtime discovery", () => {
 		expect(await sentReasoningEffort(model!, {}, true)).toBe("low");
 		expect(await sentReasoningEffort(optional!, {}, true)).toBeUndefined();
 	});
+
+	test.each(["openai-models-list", "proxy"] as const)(
+		"%s merges flat and nested Codex speed grants without revoking Fast or inventing paid capabilities",
+		async type => {
+			const registry = await discoverGateway(
+				type,
+				[
+					{ id: "gpt-6.3-astra", service_tiers: ["ultrafast"], metadata: { service_tiers: [] } },
+					{ id: "gpt-6.2-sol", service_tiers: [], metadata: { service_tiers: [{ id: "ultrafast" }] } },
+					{
+						id: "chat",
+						service_tiers: ["priority"],
+						metadata: { service_tiers: [{ id: "priority" }, "ultrafast"] },
+					},
+					{ id: "quiet", service_tiers: [null, {}, ""], metadata: { service_tiers: "ultrafast" } },
+				],
+				{ api: "codex-compatible-responses" },
+			);
+			for (const id of ["gpt-6.3-astra", "gpt-6.2-sol", "chat"]) {
+				expect(registry.find("gw", id)?.serviceTiers).toEqual(["priority", "ultrafast"]);
+			}
+			expect(registry.find("gw", "quiet")?.serviceTiers).toEqual([]);
+		},
+	);
 
 	test("openai-models-list discovery reads relay rows' advertised service tiers", async () => {
 		// Relays republish Codex tiers as bare ids, or (codex-lb) as `{ id }` objects nested under `metadata`.

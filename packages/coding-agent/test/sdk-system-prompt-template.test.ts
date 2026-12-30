@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import * as fs from "node:fs/promises";
 import { resolveDelegationBias } from "@oh-my-pi/pi-catalog/compat/delegation";
 import { createMockModel } from "@oh-my-pi/pi-ai/providers/mock";
+import { buildModel } from "@oh-my-pi/pi-catalog/build";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
@@ -201,6 +202,37 @@ describe("SDK per-model system prompt templates", () => {
 		expect(session.agent.state.systemPrompt[0]).not.toContain("MINI TEMPLATE");
 		await session.setModel(mini);
 		expect(session.agent.state.systemPrompt[0]).toBe("MINI TEMPLATE");
+	});
+
+	it("selects the compatible provider's template without changing the native Codex prompt", async () => {
+		const shared = {
+			id: "gpt-5.4-mini",
+			name: "Mini",
+			baseUrl: "https://gateway.example/backend-api",
+			preferWebsockets: false,
+			input: ["text" as const],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 128000,
+			maxTokens: 16384,
+		};
+		const compatible = buildModel({ ...shared, api: "codex-compatible-responses", provider: "workbench" });
+		const native = buildModel({ ...shared, api: "openai-codex-responses", provider: "native" });
+		for (const provider of [compatible.provider, native.provider])
+			kit.authStorage.keys.setRuntime(provider, "test-key");
+		const file = kit.dir.join("workbench.md");
+		await Bun.write(file, "WORKBENCH TEMPLATE");
+		const session = await start({
+			model: compatible,
+			settings: Settings.isolated({
+				includeModelInPrompt: false,
+				systemPromptTemplates: { "workbench/gpt-5.4-mini": file },
+			}),
+		});
+		expect(session.systemPrompt[0]).toBe("WORKBENCH TEMPLATE");
+		await session.setModel(native);
+		expect(session.systemPrompt[0]).not.toContain("WORKBENCH TEMPLATE");
+		await session.setModel(compatible);
+		expect(session.systemPrompt[0]).toBe("WORKBENCH TEMPLATE");
 	});
 
 	it("rebuilds the prompt when systemPromptTemplates changes mid-session", async () => {

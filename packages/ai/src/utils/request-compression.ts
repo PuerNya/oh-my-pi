@@ -86,6 +86,23 @@ function compress(body: string | ArrayBufferView, encoding: RequestBodyEncoding)
 	return encoding === "zstd" ? Bun.zstdCompress(bytes, { level: ZSTD_LEVEL }) : gzip(bytes, { level: GZIP_LEVEL });
 }
 
+/**
+ * Prepare one Responses JSON upload before HTTP retries. Pass the account resolved by
+ * `codexBackendAccount`, not a caller-supplied account header. Codex compresses even
+ * small bodies and propagates encoding failures instead of resending plain JSON.
+ */
+export async function prepareCodexHttpBody(
+	headers: RequestHeaders,
+	body: string,
+	accountId: string | undefined,
+): Promise<{ headers: RequestHeaders; body: string | Uint8Array }> {
+	if (!accountId || !$flag("PI_REQUEST_COMPRESSION", true)) return { headers, body };
+	if (hasContentEncoding(headers)) {
+		throw new Error("request compression was requested but content-encoding is already set");
+	}
+	return { headers: withContentEncoding(headers, "zstd"), body: await compress(body, "zstd") };
+}
+
 /** Reads a clone of {@link response}'s body; `undefined` when it cannot be read. */
 async function bodyText(response: Response): Promise<string | undefined> {
 	try {

@@ -32,7 +32,7 @@
 import { Effort } from "@oh-my-pi/pi-catalog/effort";
 import { clampThinkingLevelForModel, getSupportedEfforts } from "@oh-my-pi/pi-catalog/model-thinking";
 import { type PiNativeModelsResponse, toPiNativeModelSpec } from "@oh-my-pi/pi-catalog/discovery/pi-native";
-import { type ModelKind, modelKind } from "@oh-my-pi/pi-catalog/types";
+import { isCodexResponsesApi, type ModelKind, modelKind } from "@oh-my-pi/pi-catalog/types";
 import { logger } from "@oh-my-pi/pi-utils";
 import { STENCIL_SPEED_HEADER } from "@oh-my-pi/pi-wire";
 import * as AIError from "../error";
@@ -246,6 +246,9 @@ function buildStreamOptions(parsed: ParsedFormatRequest, model: Model<Api>, sign
 	if (options.serviceTier !== undefined) opts.serviceTier = options.serviceTier;
 	if (options.cacheRetention !== undefined) opts.cacheRetention = options.cacheRetention;
 	if (options.include !== undefined) opts.include = options.include;
+	if (model.api === "codex-compatible-responses" && options.parallelToolCalls !== undefined) {
+		opts.providerOptions = { ...opts.providerOptions, parallelToolCalls: options.parallelToolCalls };
+	}
 	// Client-supplied `prompt_cache_key` wins; otherwise derive a stable
 	// key from the model + system + tools so prefix caching engages on
 	// Codex-class backends across turns of the same logical conversation.
@@ -286,7 +289,7 @@ function buildStreamOptions(parsed: ParsedFormatRequest, model: Model<Api>, sign
 	// re-implement the typed parse to read them back out.
 	// TODO(pi-ai): land first-class fields and replace these blocks.
 	if (
-		options.parallelToolCalls !== undefined ||
+		(model.api !== "codex-compatible-responses" && options.parallelToolCalls !== undefined) ||
 		options.previousResponseId !== undefined ||
 		options.seed !== undefined ||
 		options.logitBias !== undefined ||
@@ -559,9 +562,7 @@ async function handleFormatEndpoint(
 	}
 
 	const supportsOpenAIImageFileReferences =
-		model.api === "openai-responses" ||
-		model.api === "azure-openai-responses" ||
-		model.api === "openai-codex-responses";
+		model.api === "openai-responses" || model.api === "azure-openai-responses" || isCodexResponsesApi(model.api);
 	if (
 		route.label === "openai-responses" &&
 		!supportsOpenAIImageFileReferences &&

@@ -151,11 +151,12 @@ func (v RedactedThinkingContent) MarshalJSON() ([]byte, error) {
 // Inline image; also the shape hosts send with prompts.
 type ImageContent struct {
 	// Base64-encoded image bytes.
-	Data         string                     `json:"data"`
-	MimeType     string                     `json:"mimeType"`
-	Detail       *ImageContentDetail        `json:"detail,omitempty"`
-	URL          *string                    `json:"url,omitempty"`
-	ProviderFile map[string]json.RawMessage `json:"providerFile,omitempty"`
+	Data            string                     `json:"data"`
+	MimeType        string                     `json:"mimeType"`
+	Detail          *ImageContentDetail        `json:"detail,omitempty"`
+	URL             *string                    `json:"url,omitempty"`
+	ProviderFile    map[string]json.RawMessage `json:"providerFile,omitempty"`
+	CodexLocalImage *bool                      `json:"codexLocalImage,omitempty"`
 	// Extra holds undeclared keys and declared keys whose value did not decode (that field stays zero).
 	// Encoding writes them back, over a declared field with the same key.
 	Extra map[string]json.RawMessage `json:"-"`
@@ -174,6 +175,7 @@ func (v *ImageContent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("detail", &out.Detail)
 	d.optional("url", &out.URL)
 	d.optional("providerFile", &out.ProviderFile)
+	d.optional("codexLocalImage", &out.CodexLocalImage)
 	out.Extra = d.rest()
 	if d.err != nil {
 		return d.err
@@ -218,6 +220,7 @@ type AudioContent struct {
 	SampleRate      *float64 `json:"sampleRate,omitempty"`
 	DurationSeconds *float64 `json:"durationSeconds,omitempty"`
 	SourcePath      *string  `json:"sourcePath,omitempty"`
+	CodexLocalAudio *bool    `json:"codexLocalAudio,omitempty"`
 	// Extra holds undeclared keys and declared keys whose value did not decode (that field stays zero).
 	// Encoding writes them back, over a declared field with the same key.
 	Extra map[string]json.RawMessage `json:"-"`
@@ -237,6 +240,7 @@ func (v *AudioContent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("sampleRate", &out.SampleRate)
 	d.optional("durationSeconds", &out.DurationSeconds)
 	d.optional("sourcePath", &out.SourcePath)
+	d.optional("codexLocalAudio", &out.CodexLocalAudio)
 	out.Extra = d.rest()
 	if d.err != nil {
 		return d.err
@@ -1757,6 +1761,7 @@ const (
 	EffortHigh       Effort = "high"
 	EffortXhigh      Effort = "xhigh"
 	EffortMax        Effort = "max"
+	EffortUltra      Effort = "ultra"
 	EffortPersistent Effort = "persistent"
 )
 
@@ -1766,7 +1771,7 @@ func (v *Effort) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch value := Effort(s); value {
-	case EffortMinimal, EffortLow, EffortMedium, EffortHigh, EffortXhigh, EffortMax, EffortPersistent:
+	case EffortMinimal, EffortLow, EffortMedium, EffortHigh, EffortXhigh, EffortMax, EffortUltra, EffortPersistent:
 		*v = value
 		return nil
 	}
@@ -1785,6 +1790,7 @@ const (
 	ThinkingLevelHigh       ThinkingLevel = "high"
 	ThinkingLevelXhigh      ThinkingLevel = "xhigh"
 	ThinkingLevelMax        ThinkingLevel = "max"
+	ThinkingLevelUltra      ThinkingLevel = "ultra"
 	ThinkingLevelPersistent ThinkingLevel = "persistent"
 )
 
@@ -1794,7 +1800,7 @@ func (v *ThinkingLevel) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch value := ThinkingLevel(s); value {
-	case ThinkingLevelInherit, ThinkingLevelOff, ThinkingLevelMinimal, ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh, ThinkingLevelXhigh, ThinkingLevelMax, ThinkingLevelPersistent:
+	case ThinkingLevelInherit, ThinkingLevelOff, ThinkingLevelMinimal, ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh, ThinkingLevelXhigh, ThinkingLevelMax, ThinkingLevelUltra, ThinkingLevelPersistent:
 		*v = value
 		return nil
 	}
@@ -1814,6 +1820,7 @@ const (
 	ConfiguredThinkingLevelHigh       ConfiguredThinkingLevel = "high"
 	ConfiguredThinkingLevelXhigh      ConfiguredThinkingLevel = "xhigh"
 	ConfiguredThinkingLevelMax        ConfiguredThinkingLevel = "max"
+	ConfiguredThinkingLevelUltra      ConfiguredThinkingLevel = "ultra"
 	ConfiguredThinkingLevelPersistent ConfiguredThinkingLevel = "persistent"
 )
 
@@ -1823,7 +1830,7 @@ func (v *ConfiguredThinkingLevel) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch value := ConfiguredThinkingLevel(s); value {
-	case ConfiguredThinkingLevelAuto, ConfiguredThinkingLevelInherit, ConfiguredThinkingLevelOff, ConfiguredThinkingLevelMinimal, ConfiguredThinkingLevelLow, ConfiguredThinkingLevelMedium, ConfiguredThinkingLevelHigh, ConfiguredThinkingLevelXhigh, ConfiguredThinkingLevelMax, ConfiguredThinkingLevelPersistent:
+	case ConfiguredThinkingLevelAuto, ConfiguredThinkingLevelInherit, ConfiguredThinkingLevelOff, ConfiguredThinkingLevelMinimal, ConfiguredThinkingLevelLow, ConfiguredThinkingLevelMedium, ConfiguredThinkingLevelHigh, ConfiguredThinkingLevelXhigh, ConfiguredThinkingLevelMax, ConfiguredThinkingLevelUltra, ConfiguredThinkingLevelPersistent:
 		*v = value
 		return nil
 	}
@@ -1911,6 +1918,7 @@ type ModelInfo struct {
 	Headers                map[string]string          `json:"headers,omitempty"`
 	PremiumMultiplier      *float64                   `json:"premiumMultiplier,omitempty"`
 	PreferWebsockets       *bool                      `json:"preferWebsockets,omitempty"`
+	StrictMode             *bool                      `json:"strictMode,omitempty"`
 	ContextPromotionTarget *string                    `json:"contextPromotionTarget,omitempty"`
 	Priority               *int64                     `json:"priority,omitempty"`
 	Thinking               *ThinkingConfig            `json:"thinking,omitempty"`
@@ -1937,6 +1945,7 @@ func (v *ModelInfo) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("headers", &out.Headers)
 	d.optional("premiumMultiplier", &out.PremiumMultiplier)
 	d.optional("preferWebsockets", &out.PreferWebsockets)
+	d.optional("strictMode", &out.StrictMode)
 	d.optional("contextPromotionTarget", &out.ContextPromotionTarget)
 	d.optional("priority", &out.Priority)
 	d.optional("thinking", &out.Thinking)
@@ -2290,6 +2299,60 @@ func (v *ContextUsage) decodeFrom(raw map[string]json.RawMessage) error {
 	d.required("tokens", &out.Tokens)
 	d.required("contextWindow", &out.ContextWindow)
 	d.required("percent", &out.Percent)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+type CodexBudgetAction string
+
+const (
+	CodexBudgetActionNone    CodexBudgetAction = "none"
+	CodexBudgetActionCompact CodexBudgetAction = "compact"
+	CodexBudgetActionRotate  CodexBudgetAction = "rotate"
+)
+
+func (v *CodexBudgetAction) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "CodexBudgetAction")
+	if err != nil {
+		return err
+	}
+	switch value := CodexBudgetAction(s); value {
+	case CodexBudgetActionNone, CodexBudgetActionCompact, CodexBudgetActionRotate:
+		*v = value
+		return nil
+	}
+	return unknownValue("CodexBudgetAction", s)
+}
+
+// Codex gateway limits, independent of context-window token usage.
+type CodexBudgetSnapshot struct {
+	// Full input items before WebSocket deltas, including pinned instructions and reasoning controls.
+	InputItems int64 `json:"inputItems"`
+	// Gateway maintenance due for the current history, before adding any queued prompt.
+	NextAction CodexBudgetAction `json:"nextAction"`
+	// Input item limit, omitted when disabled.
+	MaxMessages *int64 `json:"maxMessages,omitempty"`
+	// Requests used in this generation, omitted when request counting is disabled.
+	Requests *int64 `json:"requests,omitempty"`
+	// Generation request limit, omitted when disabled.
+	MaxRequests *int64 `json:"maxRequests,omitempty"`
+}
+
+func (v *CodexBudgetSnapshot) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "CodexBudgetSnapshot", v.decodeFrom)
+}
+
+func (v *CodexBudgetSnapshot) decodeFrom(raw map[string]json.RawMessage) error {
+	var out CodexBudgetSnapshot
+	d := fieldDecoder{raw: raw, owner: "CodexBudgetSnapshot"}
+	d.required("inputItems", &out.InputItems)
+	d.required("nextAction", &out.NextAction)
+	d.optional("maxMessages", &out.MaxMessages)
+	d.optional("requests", &out.Requests)
+	d.optional("maxRequests", &out.MaxRequests)
 	if d.err != nil {
 		return d.err
 	}
@@ -2881,7 +2944,7 @@ type SessionState struct {
 	ThinkingLevel *ThinkingLevel `json:"thinkingLevel,omitempty"`
 	// The user's thinking selector: `auto` while auto mode picks the effort, else `thinkingLevel`.
 	ConfiguredThinkingLevel *ConfiguredThinkingLevel `json:"configuredThinkingLevel,omitempty"`
-	// Selectors the active model accepts, as omp's thinking selector lists them: `off`, `auto`, then its efforts.
+	// Selectors in cycle order for a reasoning model: `off` if supported, `auto`, then its efforts. Empty otherwise.
 	ThinkingLevels []ConfiguredThinkingLevel `json:"thinkingLevels,omitempty"`
 	IsStreaming    bool                      `json:"isStreaming"`
 	IsCompacting   bool                      `json:"isCompacting"`
@@ -2932,6 +2995,8 @@ type SessionState struct {
 	ContextUsage *ContextUsage    `json:"contextUsage,omitempty"`
 	// Saved model presets and the active one; `active` is `null` when none.
 	ModelPresets ModelPresetsState `json:"modelPresets"`
+	// Current gateway budget, or null without active limits.
+	CodexBudget *CodexBudgetSnapshot `json:"codexBudget"`
 	// Where automatic compaction runs; null when no automatic compaction would run or the window is unknown.
 	CompactionBoundaries *CompactionBoundaries `json:"compactionBoundaries"`
 	// Current goal mode; null when the session has no goal.
@@ -2986,6 +3051,7 @@ func (v *SessionState) decodeFrom(raw map[string]json.RawMessage) error {
 	d.defaulted("dumpTools", &out.DumpTools, `[]`)
 	d.optional("contextUsage", &out.ContextUsage)
 	d.defaulted("modelPresets", &out.ModelPresets, `{"names":[],"active":null}`)
+	d.defaulted("codexBudget", &out.CodexBudget, `null`)
 	d.defaulted("compactionBoundaries", &out.CompactionBoundaries, `null`)
 	d.defaulted("goal", &out.Goal, `null`)
 	d.defaulted("loop", &out.Loop, `null`)
@@ -3244,7 +3310,7 @@ type ModelPickerRow struct {
 	Role *string `json:"role,omitempty"`
 	// Visible roles the model holds, built-in order first.
 	Roles []ModelPickerRole `json:"roles,omitempty"`
-	// Steps of the model's thinking slider, low to high: `auto`, `off`, then its efforts. Absent when it has no effort to pick.
+	// Steps of the model's thinking slider, low to high: `auto`, `off` if supported, then its efforts. Absent when it has no effort to pick.
 	Thinking []ConfiguredThinkingLevel `json:"thinking,omitempty"`
 	// Model rows: the session's level as this model would run it (the untouched slider). Quick-role rows: the role's explicit level, which `set_model` should carry.
 	ThinkingLevel *ConfiguredThinkingLevel `json:"thinkingLevel,omitempty"`
@@ -3741,7 +3807,8 @@ type ContextCategoryBreakdown struct {
 	// What is left of the window after the used tokens and the buffer.
 	FreeTokens int64 `json:"freeTokens"`
 	// Every category in display order, empty ones included. Their estimates are scaled to add up to `usedTokens`.
-	Categories []ContextCategoryUsage `json:"categories"`
+	Categories  []ContextCategoryUsage `json:"categories"`
+	CodexBudget *CodexBudgetSnapshot   `json:"codexBudget,omitempty"`
 	// The configured compaction threshold; absent when `compaction.enabled` is off. Automatic compaction also needs a method that works with the active model, or notes-based rollover.
 	ThresholdTokens *int64 `json:"thresholdTokens,omitempty"`
 }
@@ -3758,6 +3825,7 @@ func (v *ContextCategoryBreakdown) decodeFrom(raw map[string]json.RawMessage) er
 	d.required("autoCompactBufferTokens", &out.AutoCompactBufferTokens)
 	d.required("freeTokens", &out.FreeTokens)
 	d.required("categories", &out.Categories)
+	d.optional("codexBudget", &out.CodexBudget)
 	d.optional("thresholdTokens", &out.ThresholdTokens)
 	if d.err != nil {
 		return d.err
@@ -8185,6 +8253,8 @@ func (v *RpcServerFrame) UnmarshalJSON(data []byte) error {
 
 type NegotiateProtocolResult struct {
 	ProtocolVersion int64 `json:"protocolVersion"`
+	// True when the server accepted the client's Ultra capability.
+	SupportsUltra *bool `json:"supportsUltra,omitempty"`
 }
 
 func (v *NegotiateProtocolResult) UnmarshalJSON(data []byte) error {
@@ -8195,6 +8265,7 @@ func (v *NegotiateProtocolResult) decodeFrom(raw map[string]json.RawMessage) err
 	var out NegotiateProtocolResult
 	d := fieldDecoder{raw: raw, owner: "NegotiateProtocolResult"}
 	d.required("protocolVersion", &out.ProtocolVersion)
+	d.optional("supportsUltra", &out.SupportsUltra)
 	if d.err != nil {
 		return d.err
 	}
@@ -8821,6 +8892,8 @@ func (v *GetBtwHistoryResult) decodeFrom(raw map[string]json.RawMessage) error {
 // NegotiateProtocolCommand holds the parameters of "negotiate_protocol".
 type NegotiateProtocolCommand struct {
 	ProtocolVersion int64 `json:"protocolVersion"`
+	// Accept `ultra` in thinking and effort fields. Version 2 alone enables chunking only.
+	SupportsUltra *bool `json:"supportsUltra,omitempty"`
 }
 
 // NegotiateProtocol sends "negotiate_protocol": Switch the connection to a protocol version advertised by `ready`.
@@ -9279,7 +9352,7 @@ func (c Commands) CycleThinkingLevel(ctx context.Context) (*ThinkingLevelCycleRe
 	return out, err
 }
 
-// GetAvailableThinkingLevels sends "get_available_thinking_levels": Selectable thinking levels for the live model, `"off"` first.
+// GetAvailableThinkingLevels sends "get_available_thinking_levels": Live model efforts, prefixed with `"off"` only when thinking can be disabled. Unlike `get_state.thinkingLevels`, excludes `auto`; never includes `inherit`.
 func (c Commands) GetAvailableThinkingLevels(ctx context.Context) ([]ThinkingLevel, error) {
 	var out GetAvailableThinkingLevelsResult
 	err := c.call(ctx, "get_available_thinking_levels", nil, 0, &out)

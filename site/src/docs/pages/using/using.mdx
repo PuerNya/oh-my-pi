@@ -215,7 +215,7 @@ A successful `! cd <path>` also updates omp's working directory. Press <Kbd>Esca
 
 - **Exit cleanly**: `/exit`, `/quit`, `/q`, or <Kbd>Ctrl</Kbd>+<Kbd>D</Kbd>. <Kbd>Ctrl</Kbd>+<Kbd>D</Kbd> saves any unsent draft in the composer and restores it when you resume. On a brand-new empty session, typing bare `exit`, `quit`, or `q` also exits (`input.bareExitOnEmptySession`, default `true`).
 - **Clear or double-press exit**: <Kbd>Ctrl</Kbd>+<Kbd>C</Kbd> clears the composer; pressing it again within half a second exits.
-- **Restart in place**: `/restart` relaunches omp with the same launch flags and resumes the current session and its running subagents.
+- **Restart in place**: `/restart` relaunches omp and restores the saved session, including its model, effort, speed and running subagents.
 - **Record the screen**: `/record` starts or stops recording to a replayable file you can play back with `omp play`.
 - **Return later**: Run `omp -c` in the same project directory to continue the latest session, or `omp -r` to open the session picker.
 

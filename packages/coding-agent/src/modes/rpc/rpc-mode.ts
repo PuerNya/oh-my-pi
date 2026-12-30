@@ -91,7 +91,7 @@ import { isDictationAvailable } from "../../stt/stt-controller";
 import { canTurnThinkingOff } from "../../thinking/levels";
 import { defaultLoadModeForToolName } from "../../tools/essential-tools";
 import type { EventBus } from "../../utils/event-bus";
-import { selectRpcEntries } from "./rpc-compat";
+import { legacyThinkingFrame, selectRpcEntries } from "./rpc-compat";
 import { calculateTokensPerSecond } from "../../utils/token-rate";
 import {
 	formatPersistenceDurabilityFailure,
@@ -1805,12 +1805,15 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 		}),
 	);
 	const encodeFrames = (frame: object) => frameEncoder.encodeFrames(frame);
+	let supportsUltra = false;
 	const output = (obj: RpcResponse | RpcExtensionUIRequest | object) => {
 		const delta = streamDeltaOf(obj, encodeFrames);
 		if (delta) outputWriter.writeDelta(delta);
-		else outputWriter.write(frameEncoder.encodeFrames(obj));
-		if (isRecord(obj) && obj.type === "response" && obj.command === "negotiate_protocol" && obj.success === true)
+		else outputWriter.write(frameEncoder.encodeFrames(supportsUltra ? obj : legacyThinkingFrame(obj, session.model)));
+		if (isRecord(obj) && obj.type === "response" && obj.command === "negotiate_protocol" && obj.success === true) {
 			frameEncoder.setProtocolVersion(2);
+			supportsUltra = isRecord(obj.data) && obj.data.supportsUltra === true;
+		}
 	};
 	const emitRpcTitles = shouldEmitRpcTitles();
 
@@ -2530,7 +2533,10 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "negotiate_protocol": {
 				if (command.protocolVersion !== 2)
 					return error(id, "negotiate_protocol", `Unsupported RPC protocol version: ${command.protocolVersion}`);
-				return success(id, "negotiate_protocol", { protocolVersion: 2 });
+				return success(id, "negotiate_protocol", {
+					protocolVersion: 2,
+					...(command.supportsUltra === true && { supportsUltra: true }),
+				});
 			}
 
 			// =================================================================
@@ -2905,6 +2911,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					contextUsage: session.getContextUsage(),
 					modelPresets: modelPresetsState(session.settings),
 					compactionBoundaries: session.compactionBoundaries,
+					codexBudget: session.codexBudget,
 					goal: session.getGoalModeState() ?? null,
 					loop: loopController.state,
 				};

@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import type { CacheRetention } from "@oh-my-pi/pi-ai";
+import type { Api, CacheRetention } from "@oh-my-pi/pi-ai";
 import { isRecord } from "@oh-my-pi/pi-utils";
 import { CACHE_RETENTION_SETTING_VALUES } from "../config/cache-retention";
 import { combine, effect, register, type ScopeLike, type Setting, type SettingValueOf } from "../config/registry";
@@ -763,6 +763,12 @@ export const cfgTextVerbosity = register({
 	},
 });
 
+/** Leave the gateway's verbosity to Codex unless the user explicitly selected a level. */
+export function configuredTextVerbosity(scope: ScopeLike, api: Api): "low" | "medium" | "high" | undefined {
+	if (api === "codex-compatible-responses" && !cfgTextVerbosity.isConfigured(scope)) return undefined;
+	return cfgTextVerbosity.get(scope);
+}
+
 export const cfgTierOpenai = register({
 	id: "tier.openai",
 	type: "enum",
@@ -1365,11 +1371,11 @@ export const cfgProvidersOpenaiWebsockets = register({
 		tab: "providers",
 		group: "Protocol",
 		label: "OpenAI Codex WebSockets",
-		description: "WebSocket policy for OpenAI Codex models only",
+		description: "WebSocket policy for OpenAI Codex and compatible gateways",
 		options: [
-			{ value: "auto", label: "Auto", description: "Use Codex model defaults" },
-			{ value: "off", label: "Off", description: "Disable WebSockets for OpenAI Codex models" },
-			{ value: "on", label: "On", description: "Force websockets for OpenAI Codex models" },
+			{ value: "auto", label: "Auto", description: "Use Codex defaults; gateways use HTTP/SSE unless opted in" },
+			{ value: "off", label: "Off", description: "Disable WebSockets for Codex and compatible gateways" },
+			{ value: "on", label: "On", description: "Prefer WebSockets unless explicitly disabled" },
 		],
 	},
 });

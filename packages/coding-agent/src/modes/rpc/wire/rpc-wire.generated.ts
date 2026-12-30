@@ -34,6 +34,7 @@ export interface ImageContent {
 	detail?: "auto" | "low" | "high" | "original";
 	url?: string;
 	providerFile?: Record<string, unknown>;
+	codexLocalImage?: boolean;
 }
 
 /** Inline audio attachment carried in user or tool-result messages. */
@@ -46,6 +47,7 @@ export interface AudioContent {
 	sampleRate?: number;
 	durationSeconds?: number;
 	sourcePath?: string;
+	codexLocalAudio?: boolean;
 }
 
 export interface ToolCall {
@@ -345,13 +347,13 @@ export interface AssistantErrorEvent {
 /** Streaming update for one assistant message, discriminated by `type`. */
 export type AssistantMessageEvent = AssistantStartEvent | AssistantTextStartEvent | AssistantTextDeltaEvent | AssistantTextEndEvent | AssistantThinkingStartEvent | AssistantThinkingDeltaEvent | AssistantThinkingEndEvent | AssistantImageEndEvent | AssistantToolCallStartEvent | AssistantToolCallDeltaEvent | AssistantToolCallEndEvent | AssistantDoneEvent | AssistantErrorEvent;
 
-export type Effort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent";
+export type Effort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
 
 /** Thinking selector; `inherit` defers to a higher-level selector. */
-export type ThinkingLevel = "inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent";
+export type ThinkingLevel = "inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
 
 /** User-configured thinking selector, including automatic selection. */
-export type ConfiguredThinkingLevel = "auto" | "inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent";
+export type ConfiguredThinkingLevel = "auto" | "inherit" | "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
 
 /** Per-million-token USD rates. */
 export interface ModelCost {
@@ -392,6 +394,7 @@ export interface ModelInfo {
 	headers?: Record<string, string>;
 	premiumMultiplier?: number;
 	preferWebsockets?: boolean;
+	strictMode?: boolean;
 	contextPromotionTarget?: string;
 	priority?: number;
 	thinking?: ThinkingConfig;
@@ -442,6 +445,22 @@ export interface ContextUsage {
 	tokens: number;
 	contextWindow: number;
 	percent: number;
+}
+
+export type CodexBudgetAction = "none" | "compact" | "rotate";
+
+/** Codex gateway limits, independent of context-window token usage. */
+export interface CodexBudgetSnapshot {
+	/** Full input items before WebSocket deltas, including pinned instructions and reasoning controls. */
+	inputItems: number;
+	/** Gateway maintenance due for the current history, before adding any queued prompt. */
+	nextAction: CodexBudgetAction;
+	/** Input item limit, omitted when disabled. */
+	maxMessages?: number;
+	/** Requests used in this generation, omitted when request counting is disabled. */
+	requests?: number;
+	/** Generation request limit, omitted when disabled. */
+	maxRequests?: number;
 }
 
 /** Automatic compaction positions, in percent (0-100) of the context window. */
@@ -576,7 +595,7 @@ export interface SessionState {
 	thinkingLevel?: ThinkingLevel;
 	/** The user's thinking selector: `auto` while auto mode picks the effort, else `thinkingLevel`. */
 	configuredThinkingLevel?: ConfiguredThinkingLevel;
-	/** Selectors the active model accepts, as omp's thinking selector lists them: `off`, `auto`, then its efforts. */
+	/** Selectors in cycle order for a reasoning model: `off` if supported, `auto`, then its efforts. Empty otherwise. */
 	thinkingLevels?: ConfiguredThinkingLevel[];
 	isStreaming?: boolean;
 	isCompacting?: boolean;
@@ -627,6 +646,8 @@ export interface SessionState {
 	contextUsage?: ContextUsage;
 	/** Saved model presets and the active one; `active` is `null` when none. */
 	modelPresets?: ModelPresetsState;
+	/** Current gateway budget, or null without active limits. */
+	codexBudget?: CodexBudgetSnapshot | null;
 	/** Where automatic compaction runs; null when no automatic compaction would run or the window is unknown. */
 	compactionBoundaries?: CompactionBoundaries | null;
 	/** Current goal mode; null when the session has no goal. */
@@ -734,7 +755,7 @@ export interface ModelPickerRow {
 	role?: string;
 	/** Visible roles the model holds, built-in order first. */
 	roles?: ModelPickerRole[];
-	/** Steps of the model's thinking slider, low to high: `auto`, `off`, then its efforts. Absent when it has no effort to pick. */
+	/** Steps of the model's thinking slider, low to high: `auto`, `off` if supported, then its efforts. Absent when it has no effort to pick. */
 	thinking?: ConfiguredThinkingLevel[];
 	/** Model rows: the session's level as this model would run it (the untouched slider). Quick-role rows: the role's explicit level, which `set_model` should carry. */
 	thinkingLevel?: ConfiguredThinkingLevel;
@@ -884,6 +905,7 @@ export interface ContextCategoryBreakdown {
 	freeTokens: number;
 	/** Every category in display order, empty ones included. Their estimates are scaled to add up to `usedTokens`. */
 	categories: ContextCategoryUsage[];
+	codexBudget?: CodexBudgetSnapshot;
 	/** The configured compaction threshold; absent when `compaction.enabled` is off. Automatic compaction also needs a method that works with the active model, or notes-based rollover. */
 	thresholdTokens?: number;
 }
@@ -1841,10 +1863,14 @@ export type RpcServerFrame = RpcResponse | RpcHostRequest | RpcNotification;
 
 export interface NegotiateProtocolParams {
 	protocolVersion: number;
+	/** Accept `ultra` in thinking and effort fields. Version 2 alone enables chunking only. */
+	supportsUltra?: boolean;
 }
 
 export interface NegotiateProtocolResult {
 	protocolVersion: number;
+	/** True when the server accepted the client's Ultra capability. */
+	supportsUltra?: boolean;
 }
 
 export interface PromptParams {

@@ -223,7 +223,7 @@ func (c *Client) handshake(ctx context.Context) error {
 		ready.MaxReassembledFrameBytes != nil && *ready.MaxReassembledFrameBytes == maxReassembledFrameBytes {
 		// Chunks may follow the negotiation response immediately.
 		c.v2.Store(true)
-		result, err := c.NegotiateProtocol(ctx, NegotiateProtocolCommand{ProtocolVersion: 2})
+		result, err := c.NegotiateProtocol(ctx, NegotiateProtocolCommand{ProtocolVersion: 2, SupportsUltra: Ptr(true)})
 		if err != nil {
 			return err
 		}

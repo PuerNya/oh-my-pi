@@ -276,6 +276,7 @@ export type State = Assert<
 		contextUsage: Outbound<ContextUsage, Wire.ContextUsage>;
 		modelPresets: Outbound<RpcSessionState["modelPresets"], Wire.ModelPresetsState>;
 		compactionBoundaries: Outbound<CompactionBoundaries, Wire.CompactionBoundaries>;
+		codexBudget: Outbound<NonNullable<RpcSessionState["codexBudget"]>, Wire.CodexBudgetSnapshot>;
 		todoPhase: Outbound<TodoPhase, Wire.TodoPhase>;
 		todoItem: Outbound<TodoItem, Wire.TodoItem>;
 		todoPhaseInbound: Inbound<Wire.TodoPhase, TodoPhase>;

@@ -12,7 +12,7 @@ import {
 import { effect, register } from "../config/registry";
 import type { Settings } from "../config/settings";
 import { type ServiceTierInheritSettingValue, validateAgentServiceTierOverrides } from "../config/service-tier";
-import { Effort, STANDARD_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
+import { isStandardEffort, STANDARD_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
 import { $which, isRecord, logger, setWorktreesDir } from "@oh-my-pi/pi-utils";
 import { getThinkingLevelMetadata, parseEffort, type ThinkingLevelCeiling } from "../thinking/levels";
 import { compileModelPatterns, matchModelPattern } from "../utils/model-patterns";
@@ -722,7 +722,7 @@ export const cfgTaskMaxEffort = register({
 		group: "Subagents",
 		label: "Maximum Per-Spawn Effort",
 		description:
-			"Maximum reasoning effort allowed for the task tool's per-spawn effort hint or a per-call model. An explicit `:level` is mapped through the model's effort aliases and clamped to the highest supported effort at or below this ceiling, and an omitted `:level` inherits the agent's thinking level capped at this value; cold revival re-applies the cap. Unset, `:inherit` and `:off` keep their existing meaning. A per-call model must support an effort at or below this ceiling; even `max` excludes persistent mode.",
+			"Maximum reasoning effort allowed for the task tool's per-spawn effort hint or a per-call model. An explicit `:level` is mapped through the model's effort aliases and clamped to the highest supported effort at or below this ceiling, and an omitted `:level` inherits the agent's thinking level capped at this value; cold revival re-applies the cap. Unset, `:inherit` and `:off` keep their existing meaning. A per-call model must support an effort at or below this ceiling; even `max` excludes ultra and persistent modes.",
 		options: STANDARD_EFFORTS.map(getThinkingLevelMetadata),
 	},
 });
@@ -747,11 +747,11 @@ export const cfgTaskMaxEffortByModel = register({
 	default: EMPTY_EFFORT_RECORD,
 });
 
-/** Only reasoning depths can cap a spawn; persistent is a separate, opt-in mode. */
+/** Only reasoning depths can cap a spawn, not opt-in modes. */
 const taskMaxEffortByModel = cfgTaskMaxEffortByModel.map(ceilings =>
 	compileModelPatterns(ceilings, value => {
 		const effort = parseEffort(value);
-		return effort === Effort.Persistent ? undefined : effort;
+		return effort !== undefined && isStandardEffort(effort) ? effort : undefined;
 	}),
 );
 

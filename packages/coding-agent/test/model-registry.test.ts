@@ -17,7 +17,7 @@ import { resolveWireModelId } from "@oh-my-pi/pi-catalog/model-thinking";
 import * as catalogModels from "@oh-my-pi/pi-catalog/models";
 import { calculateUsageCost, getBundledModels } from "@oh-my-pi/pi-catalog/models";
 import { writeThinkingCapability } from "@oh-my-pi/pi-catalog/thinking-capability";
-import { type Api, type ModelSpec, modelKind } from "@oh-my-pi/pi-catalog/types";
+import { type Api, type ModelSpec, modelKind, resolveCodexSessionPolicy } from "@oh-my-pi/pi-catalog/types";
 import { finalizeCustomModel } from "@oh-my-pi/pi-coding-agent/config/custom-models";
 import { applyModelPatch, mergeDiscoveredModel } from "@oh-my-pi/pi-coding-agent/config/model-patch";
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
@@ -27,6 +27,7 @@ import { resetSettingsForTest, Settings, settings } from "@oh-my-pi/pi-coding-ag
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { cfgCompactionModelThresholds, cfgExtendedContext } from "@oh-my-pi/pi-coding-agent/session/context-settings";
 import { removeSyncWithRetries, Snowflake } from "@oh-my-pi/pi-utils";
+import { captureFetch, createCodexTestContext } from "../../ai/test/helpers/tai5";
 
 const PROXY = "https://my-proxy.example.com/v1";
 const GATEWAY = "http://localhost:4000";
@@ -635,6 +636,383 @@ describe("ModelRegistry", () => {
 			expect(registry.find("cliproxy", sol.id)).toMatchObject({ int: 60.9, tps: 70.4 });
 		});
 
+		test("Codex gateway provider switches apply only to the selected route and yield to explicit model settings", async () => {
+			const [replacement, rerouted] = getBundledModels("openai-codex").filter(
+				model => model.api === "openai-codex-responses" && model.remoteCompaction?.enabled,
+			);
+			const registry = await createFromYaml({
+				gateway: {
+					...customProvider(
+						"codex-compatible-responses",
+						GATEWAY,
+						"inherited",
+						{ id: "local", preferWebsockets: true, remoteCompaction: { enabled: false } },
+						{ id: "native", api: "openai-codex-responses" },
+						{ id: "private", api: "openai-responses", baseUrl: PROXY },
+					),
+					preferWebsockets: false,
+					remoteCompaction: { enabled: true },
+					modelOverrides: {
+						inherited: { remoteCompaction: { v2StreamingEnabled: false } },
+						private: { api: "codex-compatible-responses" },
+					},
+				},
+				"openai-codex": {
+					...customProvider("codex-compatible-responses", GATEWAY, replacement.id),
+					modelOverrides: { [rerouted.id]: { api: "codex-compatible-responses" } },
+				},
+			});
+			expect(registry.getError()).toBeUndefined();
+			expect(registry.find("gateway", "inherited")).toMatchObject({
+				preferWebsockets: false,
+				remoteCompaction: { enabled: true, v2StreamingEnabled: false },
+			});
+			expect(registry.find("gateway", "local")).toMatchObject({
+				preferWebsockets: true,
+				remoteCompaction: { enabled: false },
+			});
+			expect(registry.find("gateway", "native")?.preferWebsockets).toBeUndefined();
+			expect(registry.find("gateway", "private")).toMatchObject({
+				api: "codex-compatible-responses",
+				baseUrl: PROXY,
+			});
+			for (const { id } of [replacement, rerouted]) {
+				const model = registry.find("openai-codex", id);
+				expect(model?.api).toBe("codex-compatible-responses");
+				expect(model?.baseUrl).toBe(GATEWAY);
+				expect(model?.remoteCompaction?.enabled).not.toBe(true);
+			}
+		});
+
+		test("Codex strictMode respects explicit model and override values without session limits", () => {
+			const registry = create({
+				gateway: {
+					...customProvider(
+						"codex-compatible-responses",
+						GATEWAY,
+						"inherited",
+						{ id: "off", strictMode: false },
+						{ id: "on", strictMode: false },
+						{ id: "native", strictMode: true },
+					),
+					strictMode: true,
+					modelOverrides: {
+						on: { strictMode: true },
+						native: { api: "openai-codex-responses", strictMode: true },
+					},
+				},
+			});
+			expect(registry.getError()).toBeUndefined();
+			expect(registry.find("gateway", "inherited")?.strictMode).toBe(true);
+			expect(registry.find("gateway", "off")?.strictMode).toBe(false);
+			expect(registry.find("gateway", "on")?.strictMode).toBe(true);
+			expect(registry.find("gateway", "native")?.strictMode).toBeUndefined();
+		});
+
+		test("Codex session limits follow the final route and explicit zero, false and off override inherited settings", async () => {
+			const modelsPath = path.join(tempDir, "models.yml");
+			await Bun.write(
+				modelsPath,
+				`providers:
+  gateway:
+    baseUrl: ${GATEWAY}
+    api: codex-compatible-responses
+    auth: none
+    maxRequests: 10
+    compactionTargetRatio: 0.6
+    sessionRotationNotice: true
+    sessionRotationFormat: dialogue
+    models:
+      - id: chat
+        maxMessages: 40
+        maxRetainedRatio: 0.9
+      - id: disabled
+        maxRequests: 0
+      - id: native
+      - id: moved
+        api: openai-responses
+        maxRequests: 5
+    modelOverrides:
+      chat:
+        maxRequests: 0
+        sessionRotationNotice: false
+        sessionRotationFormat: off
+      ch*:
+        compactionTargetRatio: 0.9
+        sessionRotationFormat: newSession
+        compactionNotice: true
+      native:
+        api: openai-codex-responses
+      moved:
+        api: codex-compatible-responses
+`,
+			);
+			const registry = new ModelRegistry(authStorage, modelsPath);
+			expect(registry.getError()).toBeUndefined();
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "chat"))).toEqual({
+				maxRequests: 0,
+				maxMessages: 40,
+				compactionTargetRatio: 0.9,
+				maxRetainedRatio: 0.9,
+				sessionRotationFormat: "off",
+				sessionRotationNotice: false,
+				compactionNotice: true,
+			});
+			const disabled = registry.find("gateway", "disabled");
+			expect(disabled?.api).toBe("codex-compatible-responses");
+			expect(resolveCodexSessionPolicy(disabled)).toBeUndefined();
+			const native = registry.find("gateway", "native");
+			expect(native?.api).toBe("openai-codex-responses");
+			expect(native?.maxRequests).toBeUndefined();
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "moved"))).toMatchObject({
+				maxRequests: 5,
+				sessionRotationFormat: "dialogue",
+			});
+		});
+
+		test("Codex strictMode follows the final route and current config across discovery cache loads", async () => {
+			const { fetch } = routes({ [`${PROXY}/models`]: listing("first", "second") });
+			const provider = discoveryProvider("openai-models-list", PROXY, "codex-compatible-responses");
+			const options = { fetch, cacheDbPath: cacheDb };
+			const registry = create(
+				{ gateway: { ...provider, strictMode: true, modelOverrides: { first: { strictMode: false } } } },
+				options,
+			);
+			await registry.refresh("online");
+			expect(registry.find("gateway", "first")?.strictMode).toBe(false);
+			expect(registry.find("gateway", "second")?.strictMode).toBe(true);
+			const cached = create({ gateway: provider }, options);
+			for (const id of ["first", "second"]) {
+				expect(cached.find("gateway", id)).toMatchObject({ api: "codex-compatible-responses" });
+				expect(cached.find("gateway", id)?.strictMode).toBeUndefined();
+			}
+		});
+
+		test("discovered gateway switches follow current model overrides and provider defaults offline", async () => {
+			const { fetch } = routes({ [`${PROXY}/models`]: listing("first") });
+			const provider = {
+				...discoveryProvider("openai-models-list", PROXY, "codex-compatible-responses"),
+				preferWebsockets: false,
+				remoteCompaction: { enabled: false },
+			};
+			const options = { fetch, cacheDbPath: cacheDb };
+			const first = { preferWebsockets: true, remoteCompaction: { enabled: true }, strictMode: true };
+			const registry = create({ gateway: { ...provider, modelOverrides: { first } } }, options);
+			await registry.refresh("online");
+			expect(registry.find("gateway", "first")).toMatchObject(first);
+			const cached = create({ gateway: provider }, options).find("gateway", "first");
+			expect(cached).toMatchObject({ preferWebsockets: false, remoteCompaction: { enabled: false } });
+			expect(cached?.strictMode).toBeUndefined();
+		});
+
+		test("rerouted private models keep explicit switches and additive grants through wildcard and exact overrides", () => {
+			const disabled = { preferWebsockets: false, remoteCompaction: { enabled: false } };
+			const enabled = { preferWebsockets: true, remoteCompaction: { enabled: true } };
+			const off = { supportPersistent: false, supportUltra: false, supportUltraFast: false };
+			const route = { api: "codex-compatible-responses" };
+			const registry = create({
+				gateway: {
+					...customProvider(
+						"openai-responses",
+						PROXY,
+						{ id: "private", ...disabled, supportPersistent: true, supportUltra: true, supportUltraFast: true },
+						{ id: "layered", ...disabled, supportPersistent: true },
+						{ id: "plain", ...disabled, supportUltra: true, supportUltraFast: true },
+					),
+					...enabled,
+					modelOverrides: {
+						"*": { ...route, ...off },
+						"lay*": { ...enabled, supportUltra: true, supportUltraFast: true },
+						layered: { ...off, preferWebsockets: false },
+						private: { ...off, thinking: { mode: "effort", efforts: ["low", "high"] } },
+						plain: { api: "openai-responses" },
+					},
+				},
+			});
+			expect(registry.getError()).toBeUndefined();
+			const modes = {
+				thinking: { effortMap: { persistent: "disabled", ultra: "high" } },
+				serviceTiers: ["ultrafast"],
+			};
+			expect(registry.find("gateway", "private")).toMatchObject({ ...route, ...disabled, ...modes });
+			expect(registry.find("gateway", "layered")).toMatchObject({
+				...route,
+				...enabled,
+				preferWebsockets: false,
+				thinking: { effortMap: { persistent: "disabled", ultra: "xhigh" } },
+				serviceTiers: ["ultrafast"],
+			});
+			const plain = registry.find("gateway", "plain");
+			expect(plain?.api).toBe("openai-responses");
+			expect(plain?.thinking?.efforts ?? []).not.toContain(Effort.Ultra);
+			expect(plain?.serviceTiers).toBeUndefined();
+		});
+
+		test("rerouted discovery keeps split tiers and modes online and offline without changing the ordinary route", async () => {
+			const provider = discoveryProvider("openai-models-list", PROXY, "openai-responses");
+			const { fetch, urls } = routes({
+				[`${PROXY}/models`]: {
+					data: [
+						{
+							id: "private",
+							service_tiers: ["ultrafast", "priority"],
+							metadata: {
+								service_tiers: ["priority", "flex"],
+								supported_reasoning_levels: ["medium", "ultra", "persistent"],
+							},
+						},
+					],
+				},
+			});
+			const options = { fetch, cacheDbPath: cacheDb };
+			const gateway = {
+				...provider,
+				modelOverrides: {
+					private: {
+						api: "codex-compatible-responses",
+						supportPersistent: false,
+						supportUltra: false,
+						supportUltraFast: false,
+						thinking: { mode: "effort", efforts: ["low", "high"] },
+					},
+				},
+			};
+			const live = create({ gateway }, options);
+			await live.refreshProvider("gateway");
+			const cached = create({ gateway }, options);
+			const expectGateway = (registry: ModelRegistry) => {
+				expect(registry.find("gateway", "private")).toMatchObject({
+					api: "codex-compatible-responses",
+					serviceTiers: ["ultrafast", "priority", "flex"],
+					thinking: {
+						efforts: ["low", "high", "ultra", "persistent"],
+						effortMap: { ultra: "high", persistent: "disabled" },
+					},
+				});
+			};
+			expectGateway(live);
+			expectGateway(cached);
+			await cached.refreshProvider("gateway", "offline");
+			expectGateway(cached);
+			const plain = create({ gateway: provider }, options).find("gateway", "private");
+			expect(plain).toMatchObject({
+				api: "openai-responses",
+				serviceTiers: ["priority", "flex"],
+				thinking: { efforts: ["medium"] },
+			});
+			expect(plain?.supportUltra).toBeUndefined();
+			expect(plain?.supportPersistent).toBeUndefined();
+			expect(urls()).toEqual([`${PROXY}/models`]);
+		});
+
+		test("a gateway rereads local mode grants offline without caching them as advertised capabilities", async () => {
+			const provider = discoveryProvider("openai-models-list", PROXY, "codex-compatible-responses");
+			const { fetch, urls } = routes({
+				[`${PROXY}/models`]: {
+					data: [
+						{ id: "chat", service_tiers: ["priority"] },
+						{
+							id: "other",
+							metadata: { service_tiers: ["ultrafast"], supported_reasoning_levels: ["medium", "persistent"] },
+						},
+					],
+				},
+			});
+			const options = { fetch, cacheDbPath: cacheDb };
+			const enabled = { supportPersistent: true, supportUltra: true, supportUltraFast: true };
+			const disabled = { supportPersistent: false, supportUltra: false, supportUltraFast: false };
+			const live = create({ gateway: { ...provider, modelOverrides: { chat: enabled } } }, options);
+			await live.refreshProvider("gateway");
+			expect(live.find("gateway", "chat")).toMatchObject({
+				thinking: { effortMap: { persistent: "disabled", ultra: "xhigh" } },
+				serviceTiers: ["priority", "ultrafast"],
+			});
+			const cold = create({ gateway: { ...provider, modelOverrides: { "*": disabled } } }, options);
+			const chat = cold.find("gateway", "chat");
+			expect(chat?.thinking?.efforts ?? []).not.toContain(Effort.Persistent);
+			expect(chat?.thinking?.efforts ?? []).not.toContain(Effort.Ultra);
+			expect(chat?.serviceTiers).toEqual(["priority"]);
+			expect(cold.find("gateway", "other")).toMatchObject({
+				thinking: { efforts: ["medium", "persistent"] },
+				serviceTiers: ["ultrafast"],
+			});
+			expect(urls()).toEqual([`${PROXY}/models`]);
+		});
+
+		test("a scoped gateway cache drops stale switches without losing model metadata", async () => {
+			const gateway = discoveryProvider("openai-models-list", PROXY, "codex-compatible-responses");
+			const { fetch } = routes({ [`${PROXY}/models`]: listing("legacy") });
+			await create({ gateway }, { fetch }).refreshProvider("gateway");
+			using db = new Database(cacheDb);
+			const namespace = db
+				.query<{ provider_id: string }, []>(
+					"SELECT provider_id FROM model_cache WHERE provider_id LIKE 'gateway:%'",
+				)
+				.get();
+			if (!namespace) throw new Error("Expected a scoped gateway cache");
+			expect(namespace.provider_id).not.toContain(gateway.apiKey);
+			const cached = row("gateway", "legacy", "codex-compatible-responses", PROXY, {
+				preferWebsockets: true,
+				remoteCompaction: { enabled: true },
+				maxTokens: 8192,
+				strictMode: true,
+				maxRequests: 6,
+			});
+			writeModelCache(namespace.provider_id, Date.now(), [cached], true, "", cacheDb);
+			const model = create({ gateway }, { cacheDbPath: cacheDb }).find("gateway", "legacy");
+			expect(model?.maxTokens).toBe(8192);
+			expect(model?.preferWebsockets).toBeUndefined();
+			expect(model?.remoteCompaction).toBeUndefined();
+			expect(model?.strictMode).toBeUndefined();
+			expect(resolveCodexSessionPolicy(model)).toBeUndefined();
+		});
+
+		test("unscoped legacy gateway rows cannot establish the current account even on a matching route", async () => {
+			const cached = row("gateway", "legacy", "codex-compatible-responses", PROXY);
+			writeModelCache("gateway:openai-models-list-codex-modes-context-v10", Date.now(), [cached], true, "", cacheDb);
+			const gateway = discoveryProvider("openai-models-list", PROXY, "codex-compatible-responses");
+			const registry = create({ gateway });
+			expect(registry.find("gateway", "legacy")).toBeUndefined();
+			await registry.refreshProvider("gateway", "offline");
+			expect(registry.find("gateway", "legacy")).toBeUndefined();
+		});
+
+		test("discovered Codex models use current session limits rather than cached overrides", async () => {
+			const { fetch } = routes({ [`${PROXY}/models`]: listing("first", "second") });
+			const provider = discoveryProvider("openai-models-list", PROXY, "codex-compatible-responses");
+			const registry = create(
+				{ gateway: { ...provider, maxRequests: 6, modelOverrides: { first: { maxMessages: 22 } } } },
+				{ fetch, cacheDbPath: cacheDb },
+			);
+			await registry.refresh("online");
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "first"))).toMatchObject({
+				maxRequests: 6,
+				maxMessages: 22,
+			});
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "second"))?.maxRequests).toBe(6);
+			const cached = create({ gateway: { ...provider, maxRequests: 3 } }, { fetch, cacheDbPath: cacheDb });
+			expect(resolveCodexSessionPolicy(cached.find("gateway", "first"))).toMatchObject({
+				maxRequests: 3,
+				maxMessages: 0,
+			});
+		});
+
+		test("Codex session ratios are ordered after provider, model and override inheritance", () => {
+			const registry = create({
+				gateway: {
+					...customProvider("codex-compatible-responses", GATEWAY, "invalid", {
+						id: "valid",
+						maxRetainedRatio: 1,
+					}),
+					maxRequests: 5,
+					maxRetainedRatio: 0.4,
+					modelOverrides: { invalid: { compactionTargetRatio: 0.5 }, valid: { compactionTargetRatio: 0.95 } },
+				},
+			});
+			expect(registry.getError()?.message).toMatch(/invalid.*compactionTargetRatio.*maxRetainedRatio/);
+			expect(resolveCodexSessionPolicy(registry.find("gateway", "valid"))?.compactionTargetRatio).toBe(0.95);
+		});
+
 		test("custom Codex Responses providers keep compat and merge remote compaction config", () => {
 			const base = "http://127.0.0.1:8080/v1";
 			const providerCompaction = {
@@ -1135,6 +1513,120 @@ describe("ModelRegistry", () => {
 			expect(learned?.thinking).toEqual(unknown.thinking);
 		});
 
+		test("Codex gateway config maps Ultra to a standard depth and keeps modes off other transports", () => {
+			const thinking = {
+				mode: "effort",
+				efforts: ["low", "high", "ultra", "persistent"],
+				effortMap: { ultra: "low" },
+				defaultLevel: "high",
+			};
+			const registry = create({
+				gateway: customProvider("codex-compatible-responses", PROXY, { id: "custom", reasoning: true, thinking }),
+				anthropic: {
+					modelOverrides: {
+						"claude-opus-5-5": { thinking: { ...thinking, efforts: ["low", "high", "ultra"] } },
+					},
+				},
+			});
+			expect(registry.find("gateway", "custom")?.thinking).toMatchObject({
+				...thinking,
+				effortMap: { ultra: "low", persistent: "disabled" },
+			});
+			expect(registry.find("anthropic", "claude-opus-5-5")?.thinking?.efforts).toEqual([Effort.Low, Effort.High]);
+		});
+
+		test("gateway switches add only their own modes across declaration, wildcard and exact overrides", async () => {
+			const off = { supportPersistent: false, supportUltra: false, supportUltraFast: false };
+			const registry = await createFromYaml({
+				gateway: {
+					...customProvider(
+						"codex-compatible-responses",
+						PROXY,
+						{ id: "gpt-6.3-astra", ...off },
+						{ id: "gpt-6-luna", supportUltra: true },
+						{
+							id: "private-chat",
+							supportPersistent: true,
+							thinking: { mode: "effort", efforts: ["low", "high"] },
+						},
+						{ id: "private-fast", supportUltraFast: true },
+						{ id: "unknown", reasoning: true },
+						{
+							id: "native",
+							api: "openai-codex-responses",
+							reasoning: true,
+							supportUltraFast: true,
+							supportPersistent: true,
+						},
+					),
+					modelOverrides: {
+						"private-c*": { supportUltra: true, supportUltraFast: true },
+						"private-chat": off,
+						"gpt-6.3-astra": { supportUltraFast: true },
+					},
+				},
+			});
+			expect(registry.getError()).toBeUndefined();
+			const find = (id: string) => {
+				const model = registry.find("gateway", id);
+				if (!model) throw new Error(`Missing gateway/${id}`);
+				return model;
+			};
+			expect(find("gpt-6.3-astra")).toMatchObject({
+				thinking: { defaultLevel: "low", effortMap: { ultra: "xhigh", persistent: "disabled" } },
+				serviceTiers: ["priority", "ultrafast"],
+			});
+			expect(find("gpt-6-luna")).toMatchObject({
+				thinking: { defaultLevel: "medium", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
+				serviceTiers: ["priority"],
+			});
+			const privateChat = find("private-chat");
+			expect(privateChat.thinking?.efforts).toEqual([Effort.Low, Effort.High, Effort.Ultra, Effort.Persistent]);
+			const fetch = captureFetch();
+			await streamSimple(find("gpt-6-luna"), createCodexTestContext(), {
+				apiKey: "test",
+				fetch,
+				preferWebsockets: false,
+			}).result();
+			for (const reasoning of [Effort.Ultra, Effort.Persistent]) {
+				await streamSimple(privateChat, createCodexTestContext(), {
+					apiKey: "test",
+					fetch,
+					reasoning,
+					serviceTier: "ultrafast",
+					preferWebsockets: false,
+				}).result();
+			}
+			expect(fetch.requests[0].body).not.toHaveProperty("service_tier");
+			expect(fetch.requests.map(({ body }) => body)).toMatchObject([
+				{ reasoning: { effort: "medium" } },
+				{ reasoning: { effort: "high" }, service_tier: "ultrafast" },
+				{ reasoning: { effort: "disabled" }, service_tier: "ultrafast" },
+			]);
+			expect(find("private-fast").serviceTiers).toEqual(["ultrafast"]);
+			expect(find("private-fast").thinking).toBeUndefined();
+			for (const id of ["native", "unknown"]) {
+				const model = find(id);
+				expect(model.thinking?.efforts ?? []).not.toContain(Effort.Persistent);
+				expect(model.serviceTiers ?? []).not.toContain("ultrafast");
+			}
+		});
+
+		test("an ordinary gateway ladder override cannot re-enable off", () => {
+			const registry = create({
+				gateway: {
+					...customProvider("codex-compatible-responses", PROXY, { id: "custom", reasoning: true }),
+					modelOverrides: {
+						custom: { thinking: { mode: "effort", efforts: ["medium", "high"], requiresEffort: false } },
+					},
+				},
+			});
+			expect(registry.find("gateway", "custom")?.thinking).toMatchObject({
+				efforts: ["medium", "high"],
+				requiresEffort: true,
+			});
+		});
+
 		test("thinking overrides keep persistent's Codex mapping but cannot enable it on another transport", () => {
 			const thinking = { mode: "effort", efforts: [Effort.Low, Effort.Persistent] };
 			const registry = create({
@@ -1267,6 +1759,50 @@ describe("ModelRegistry", () => {
 			expect(opus?.baseUrl).toBe(PROXY);
 			expect(opus?.name).not.toBe("Proxied Sonnet");
 			expect(resolvedCompat(opus)?.openRouterRouting).toEqual({ only: ["anthropic"] });
+		});
+
+		test("only the compatible adapter sends Codex gateway fields when both routes share one provider", async () => {
+			const registry = await createFromYaml({
+				gateway: {
+					...customProvider(
+						"codex-compatible-responses",
+						GATEWAY,
+						"chat",
+						{ id: "strict", strictMode: true },
+						{ id: "native", api: "openai-codex-responses", strictMode: true },
+					),
+					maxRequests: 4,
+					sessionRotationFormat: "dialogue",
+					headers: { originator: "ignored" },
+					compat: { extraBody: { lane: "main", region: "local" } },
+					modelOverrides: { chat: { compat: { extraBody: { lane: "secondary" } } } },
+				},
+			});
+			expect(registry.getError()).toBeUndefined();
+			for (const [id, api, originator] of [
+				["chat", "codex-compatible-responses", "omp"],
+				["strict", "codex-compatible-responses", "codex_cli_rs"],
+				["native", "openai-codex-responses", "omp"],
+			] as const) {
+				const model = registry.find("gateway", id);
+				if (!model) throw new Error(`Missing gateway/${id}`);
+				const fetch = captureFetch();
+				const response = await streamSimple(model, createCodexTestContext(), {
+					apiKey: "k",
+					fetch,
+					preferWebsockets: false,
+				}).result();
+				expect(response.stopReason).toBe("stop");
+				expect(response.api).toBe(api);
+				const [{ headers, body }] = fetch.requests;
+				expect(headers.get("originator")).toBe(originator);
+				expect(body).not.toHaveProperty("maxRequests");
+				expect(body).not.toHaveProperty("sessionRotationFormat");
+				expect(body).not.toHaveProperty("strictMode");
+				if (id === "chat") expect(body).toMatchObject({ region: "local", lane: "secondary" });
+				else if (id === "strict") expect(body).toMatchObject({ region: "local", lane: "main" });
+				else expect(body).not.toHaveProperty("lane");
+			}
 		});
 
 		test("invalid models config exposes schema errors instead of silently dropping providers", () => {
@@ -2103,7 +2639,7 @@ describe("ModelRegistry", () => {
 			});
 		});
 
-		test("applies provider remoteCompaction to cached configured discovery models", () => {
+		test("applies provider remoteCompaction to cached configured discovery models", async () => {
 			const base = "https://compact-proxy.example.com/v1";
 			const remoteCompaction = {
 				enabled: true,
@@ -2111,18 +2647,13 @@ describe("ModelRegistry", () => {
 				endpoint: `${base}/responses/provider-compact`,
 				model: "provider-compact",
 			};
-			const cached = row("cached-compact-proxy", "cached-compact-model", "openai-responses", base);
-			writeModelCache(
-				"cached-compact-proxy:openai-models-list-context-v10",
-				Date.now(),
-				[cached],
-				true,
-				"",
-				cacheDb,
+			const provider = discoveryProvider("openai-models-list", base, "openai-responses");
+			const { fetch } = routes({ [`${base}/models`]: listing("cached-compact-model") });
+			await create({ "cached-compact-proxy": provider }, { fetch }).refreshProvider("cached-compact-proxy");
+			const registry = create({ "cached-compact-proxy": { ...provider, remoteCompaction } });
+			expect(registry.find("cached-compact-proxy", "cached-compact-model")?.remoteCompaction).toEqual(
+				remoteCompaction,
 			);
-			const provider = { ...discoveryProvider("openai-models-list", base, "openai-responses"), remoteCompaction };
-			const registry = create({ "cached-compact-proxy": provider });
-			expect(registry.find("cached-compact-proxy", cached.id)?.remoteCompaction).toEqual(remoteCompaction);
 		});
 
 		test.each([
@@ -2151,12 +2682,15 @@ describe("ModelRegistry", () => {
 			expect(providerModels(registry, provider)).toHaveLength(0);
 		});
 
-		test("restores LiteLLM backend session policy from rich-v11 alias rows without changing their API", () => {
+		test("restores LiteLLM backend session policy from cached alias rows without changing their API", async () => {
 			const baseUrl = "http://litellm-proxy.example:4000/v1";
-			const cached = row("litellm-proxy", "minimax/minimax-m3", "openai-responses", baseUrl, { name: "MiniMax-M3" });
-			writeModelCache("litellm-proxy:litellm-rich-v11", Date.now(), [cached], true, "", cacheDb);
-			const registry = create({ "litellm-proxy": discoveryProvider("litellm", baseUrl) });
-			const model = registry.find("litellm-proxy", cached.id);
+			const provider = discoveryProvider("litellm", baseUrl, "openai-responses");
+			const { fetch } = routes({
+				[`${baseUrl}/models`]: { data: [{ id: "minimax/minimax-m3", metadata: { display_name: "MiniMax-M3" } }] },
+			});
+			await create({ "litellm-proxy": provider }, { fetch }).refreshProvider("litellm-proxy");
+			const registry = create();
+			const model = registry.find("litellm-proxy", "minimax/minimax-m3");
 			expect(model).toMatchObject({ name: "MiniMax-M3", api: "openai-responses", providerType: "litellm" });
 			if (model?.api !== "openai-responses") throw new Error("Expected cached Responses API");
 			const request = { apiKey: "test", messages: [], sessionId: "cached-alias-session" };

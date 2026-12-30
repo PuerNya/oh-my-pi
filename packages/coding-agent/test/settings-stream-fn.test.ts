@@ -27,6 +27,7 @@ import {
 	createSettingsAwareStreamFn,
 	resolveWebsocketPreference,
 } from "@oh-my-pi/pi-coding-agent/session/settings-stream-fn";
+import { withEnv } from "./helpers/Ucodingagen4";
 
 /** Settings whose global (persisted) layer holds `storeResponses`; a runtime override would outrank the env var. */
 function persistedStore(value: boolean | undefined): Settings {
@@ -46,6 +47,7 @@ function captureBase(): { fn: StreamFn; calls: Array<{ options?: SimpleStreamOpt
 
 const stubModel = {} as unknown as Model;
 const stubCodexModel = { api: "openai-codex-responses" } as unknown as Model;
+const stubCompatibleModel: Model = { ...stubCodexModel, api: "codex-compatible-responses" };
 const stubResponsesModel = { api: "openai-responses" } as unknown as Model;
 const stubContext = { messages: [], tools: [], systemPrompt: [] } as unknown as Context;
 
@@ -199,6 +201,27 @@ describe("createSettingsAwareStreamFn", () => {
 		}
 	});
 
+	it("uses HTTP on gateways unless the model, request, environment or setting opts in", async () => {
+		const enabled = { ...stubCompatibleModel, preferWebsockets: true };
+		const disabled = { ...stubCompatibleModel, preferWebsockets: false };
+		const off = Settings.isolated({ "providers.openaiWebsockets": "off" });
+		const on = Settings.isolated({ "providers.openaiWebsockets": "on" });
+		const auto = Settings.isolated();
+		await withEnv({ PI_CODEX_WEBSOCKET: undefined }, () => {
+			expect(resolveWebsocketPreference(auto, stubCompatibleModel)).toBe(false);
+			expect(resolveWebsocketPreference(auto, enabled)).toBe(true);
+			expect(resolveWebsocketPreference(auto, stubCompatibleModel, true)).toBe(true);
+			expect(resolveWebsocketPreference(on, stubCompatibleModel)).toBe(true);
+		});
+		await withEnv({ PI_CODEX_WEBSOCKET: "1" }, () => {
+			expect(resolveWebsocketPreference(auto, stubCompatibleModel)).toBe(true);
+			expect(resolveWebsocketPreference(off, enabled, true)).toBe(false);
+			expect(resolveWebsocketPreference(on, disabled, true)).toBe(false);
+			expect(resolveWebsocketPreference(on, enabled, false)).toBe(false);
+		});
+		expect(resolveWebsocketPreference(off, stubCodexModel, true)).toBe(true);
+	});
+
 	it("treats standard Responses settings, model and request false as independent vetoes", () => {
 		const enabled = Settings.isolated({ "providers.openaiResponsesWebsockets": true });
 		const disabled = Settings.isolated({ "providers.openaiResponsesWebsockets": false });
@@ -256,10 +279,16 @@ describe("createSettingsAwareStreamFn", () => {
 		expect(options?.cacheRetention).toBeUndefined();
 	});
 
-	it.each([stubCodexModel, stubResponsesModel])(
+	it.each([stubCodexModel, stubCompatibleModel, stubResponsesModel])(
 		"sets text verbosity for $api with caller and session precedence",
 		model => {
-			expect(captureOptions()(undefined, model)?.textVerbosity).toBe("low");
+			const unset = captureOptions()(undefined, model)?.textVerbosity;
+			if (model.api === "codex-compatible-responses") {
+				expect(unset).toBeUndefined();
+				const configured = captureOptions({ textVerbosity: "low" });
+				expect(configured(undefined, model)?.textVerbosity).toBe("low");
+				expect(configured({ cursorRole: "main", textVerbosity: undefined }, model)?.textVerbosity).toBeUndefined();
+			} else expect(unset).toBe("low");
 			const send = captureOptions({ textVerbosity: "medium" });
 			expect(send(undefined, model)?.textVerbosity).toBe("medium");
 			expect(send({ textVerbosity: "high" }, model)?.textVerbosity).toBe("high");

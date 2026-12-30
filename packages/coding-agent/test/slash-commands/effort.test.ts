@@ -116,6 +116,16 @@ describe("/effort slash command", () => {
 		expect(h.effort?.getInlineHint?.("low")).toBeNull();
 	});
 
+	it("offers ultra only on models exposing multi-agent reasoning", async () => {
+		const h = harness({ efforts: [Effort.High, Effort.Ultra], effortMap: { ultra: "high" } });
+		expect(await h.completions("ul")).toEqual(["ultra"]);
+		await h.tui("/effort ultra");
+		expect(h.level()).toBe(ThinkingLevel.Ultra);
+		const regular = harness();
+		await regular.run("ultra");
+		expect(regular.outputs).toEqual([expect.stringContaining("Unknown thinking level: ultra")]);
+	});
+
 	it("offers persistent as an explicit mode only when the model exposes it", async () => {
 		const h = harness({ efforts: [Effort.High, Effort.Max, Effort.Persistent] });
 		expect(await h.completions("per")).toEqual(["persistent"]);

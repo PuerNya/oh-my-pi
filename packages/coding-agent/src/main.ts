@@ -54,7 +54,7 @@ import {
 	startupSessionModelPreset,
 	unsavedModelPresetWarning,
 } from "./config/model-presets";
-import { formatModelSelectorValue } from "./config/model-selector";
+import { formatModelSelectorValue, MAX_THINKING_SUFFIX_OPTIONS, splitThinkingSuffix } from "./config/model-selector";
 import { registerDebugSignal } from "./debug/debug-request";
 import { sanitizeDisplayWarnings } from "./utils/render-utils";
 import {
@@ -735,6 +735,7 @@ async function runInteractiveMode(
 	startupRestore?: () => Promise<RestoreOutcome>,
 	modelFallbackMessage?: string,
 	initialAudios?: AudioContent[],
+	codexInput?: FileProcessor.ProcessedFiles["codex"],
 ): Promise<void> {
 	// Captured before setup: the setup wizard may replace the model the fallback warning describes.
 	const modelBeforeSetup = session.model;
@@ -938,6 +939,7 @@ async function runInteractiveMode(
 			submitCliPrompt(cliPromptHost, initialMessage, {
 				images: initialImages,
 				audios: initialAudios,
+				codexInput,
 				streamingBehavior: "steer",
 				commandStart: initialCommandStart,
 			}),
@@ -1555,7 +1557,33 @@ export async function buildSessionOptions(
 		modelPreset: parsed.preset,
 	};
 	const restoringSession = Boolean(parsed.continue || parsed.resume || isForeignSessionImport(parsed));
-	if (parsed.serviceTier !== undefined) {
+	// /restart and terminal recovery replay the original argv. A later choice on the
+	// active branch wins over those flags; explicit --resume overrides still win.
+	const restoreBranch = parsed.restore ? sessionManager?.getBranchView() : undefined;
+	const restoreTier =
+		(parsed.serviceTier !== undefined || parsed.model !== undefined) &&
+		restoreBranch?.some(entry => entry.type === "service_tier_change");
+	const restoreThinking =
+		(parsed.thinking !== undefined || parsed.model !== undefined) &&
+		restoreBranch?.some(entry => entry.type === "thinking_level_change");
+	// An explicit API key must stay bound to its launch provider.
+	const restoreModel =
+		parsed.model && !parsed.apiKey && restoreBranch && sessionManager?.getLastModelChangeRole() !== undefined;
+	if (restoreModel && parsed.model && !restoreThinking && !parsed.thinking) {
+		const { base } = splitCliModelSpeed(parsed.model, () => modelRegistry.getAll());
+		if (!modelRegistry.getAll().some(model => model.id === base || formatModelStringWithRouting(model) === base)) {
+			options.thinkingLevel = splitThinkingSuffix(base, -1, MAX_THINKING_SUFFIX_OPTIONS).level;
+		}
+	}
+	if (restoreModel || restoreThinking) {
+		parsed = {
+			...parsed,
+			model: restoreModel ? undefined : parsed.model,
+			thinking: restoreThinking ? undefined : parsed.thinking,
+		};
+	}
+	if (restoringSession && !parsed.restore && (parsed.model || parsed.thinking)) options.recordResumeOverrides = true;
+	if (parsed.serviceTier !== undefined && !restoreTier) {
 		options.openAIServiceTier = serviceTierSettingToTier(parsed.serviceTier) ?? null;
 	}
 	const cliDirs = parsed.addDir ?? [];
@@ -1622,7 +1650,8 @@ export async function buildSessionOptions(
 	if (parsed.model) {
 		const provider = parsed.provider?.trim().toLowerCase() || modelSelectorProviderHint(parsed.model);
 		if (provider) await hydrateModelCaches(new Set([provider]));
-		const { base: selector, speed } = splitCliModelSpeed(parsed.model, () => modelRegistry.getAll());
+		const { base: selector, speed: launchSpeed } = splitCliModelSpeed(parsed.model, () => modelRegistry.getAll());
+		const speed = restoreTier ? undefined : launchSpeed;
 		if (speed) options.modelSpeed = speed;
 		const exact = provider
 			? tryResolveExplicitProviderCliModel(parsed.provider, selector, modelRegistry, disabledProviders)
@@ -1675,7 +1704,8 @@ export async function buildSessionOptions(
 					parsed.thinking ?? resolved.thinkingLevel,
 				),
 			});
-			if (!parsed.thinking && resolved.thinkingLevel) options.thinkingLevel = resolved.thinkingLevel;
+			if (!restoreThinking && !parsed.thinking && resolved.thinkingLevel)
+				options.thinkingLevel = resolved.thinkingLevel;
 		}
 	}
 
@@ -2416,18 +2446,6 @@ export async function runRootCommand(
 						});
 					})
 				: undefined;
-		const {
-			initialMessage,
-			initialImages,
-			initialAudios,
-			commandStart: initialCommandStart,
-		} = buildInitialMessage({
-			parsed: initialArgs,
-			fileText: processedFiles?.text,
-			fileImages: processedFiles?.images,
-			fileAudios: processedFiles?.audios,
-			stdinContent: pipedInput,
-		});
 
 		const showStartupSplash = shouldShowStartupSplash({
 			configured: cfgStartupShowSplash.get(settingsInstance),
@@ -2685,6 +2703,23 @@ export async function runRootCommand(
 			process.exit(1);
 		}
 
+		const codexFiles =
+			session.model?.api === "codex-compatible-responses" ? (processedFiles?.codex ?? []) : undefined;
+		const {
+			initialMessage,
+			codexInput,
+			initialImages,
+			initialAudios,
+			commandStart: initialCommandStart,
+		} = buildInitialMessage({
+			parsed: initialArgs,
+			codexFiles,
+			fileText: processedFiles?.text,
+			fileImages: processedFiles?.images,
+			fileAudios: processedFiles?.audios,
+			stdinContent: pipedInput,
+		});
+
 		if (isRpcMode(mode) || isInteractive) {
 			// Long-lived hosts apply on-disk config edits live (no-op unless this is the persisting global instance).
 			settingsInstance.startWatching();
@@ -2752,6 +2787,7 @@ export async function runRootCommand(
 						: undefined,
 					modelFallbackMessage,
 					initialAudios,
+					codexInput,
 				);
 			} finally {
 				startupLease?.dispose();
@@ -2768,6 +2804,7 @@ export async function runRootCommand(
 				initialImages,
 				initialAudios,
 				initialCommandStart,
+				codexInput,
 				printThoughts: initialArgs.printThoughts,
 				planYolo: parsedArgs.planYolo,
 				mcpManager,

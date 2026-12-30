@@ -77,6 +77,8 @@ import { buildSkillPromptMessage, filterSkillsByAllowlist, type Skill } from "..
 import type { HindsightSessionStateApi } from "../hindsight/state";
 import type { LocalProtocolOptions } from "../internal-urls";
 import { IrcBus } from "../irc/bus";
+import { acceptedMailSource } from "../irc/codex-mail";
+import type { IrcMessage } from "../irc/irc-types";
 import { parseAgentMcp } from "../discovery/helpers";
 import type { MCPManagerApi, MCPToolGrant, MCPToolScope } from "../mcp/manager";
 import { intersectMCPServers, scopeMCPManager, unscopeMCPManager } from "../mcp/server-scope";
@@ -142,6 +144,7 @@ import { DEFAULT_PEER_ROSTER_LIMIT } from "../irc/irc-types";
 import { normalizeSchema } from "../tools/jtd-to-json-schema";
 import {
 	buildOutputValidator,
+	codexFinalOutput,
 	type OutputValidator,
 	summarizeValidationFailure,
 } from "../tools/output-schema-validator";
@@ -755,6 +758,7 @@ export interface ExecutorOptions {
 	parentAgentId?: string;
 	/** Runtime identity of the spawning session; names alone can collide across roots. */
 	parentSessionKey?: string;
+	codexParent?: CreateAgentSessionOptions["codexParent"];
 	/**
 	 * Id of the main session whose subagent tree this spawn joins: the spawning session's own when it is the main
 	 * one, else the root it was spawned under. Recorded on the agent's registry record (`history.rootSessionId`), where
@@ -1619,6 +1623,7 @@ export interface SubagentToolResult {
 /** Inputs for the run monitor driving one subagent assignment. */
 interface RunMonitorArgs {
 	index: number;
+	outputSchema?: unknown;
 	id: string;
 	agent: Pick<AgentDefinition, "name" | "source">;
 	task: string;
@@ -1670,6 +1675,9 @@ interface SubagentRunMonitor {
 	readonly accumulatedUsage: Usage;
 	hasUsage(): boolean;
 	yieldCalled(): boolean;
+	readonly nativeResult?: { data: unknown };
+	/** Charge a native answer only if another prompt would follow it. */
+	checkNativeContinuationBudget(): boolean;
 	/** Epoch ms when the run's terminal `yield` was recorded; undefined while none is latched. */
 	yieldAcceptedAt(): number | undefined;
 	runtimeLimitExceeded(): boolean;
@@ -1827,6 +1835,7 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 	let activeSession: AgentSession | null = null;
 	let completionProbeStarted = false;
 	let yieldCalled = false;
+	let nativeResult: { data: unknown } | undefined;
 	let yieldCallPending = false;
 	/**
 	 * A `yield` awaiting validation suppresses the soft-budget check for its
@@ -2404,6 +2413,12 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 			});
 	};
 
+	const checkNativeContinuationBudget = () => {
+		if (!nativeResult) return true;
+		if (!budgetStopRequested) evaluateSoftRequestBudget();
+		return !budgetStopRequested && !abortSent;
+	};
+
 	const processEvent = (event: MonitoredEvent) => {
 		if (resolved) return;
 		const now = Date.now();
@@ -2411,6 +2426,8 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 
 		switch (event.type) {
 			case "message_start":
+				if (nativeResult && (event.message?.role === "assistant" || supersedesYield(event.message)))
+					nativeResult = undefined;
 				if (event.message?.role === "assistant") {
 					assistantStreaming = true;
 					setStreaming(undefined);
@@ -2766,12 +2783,21 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 							else if (completedServerWork) lastReportTurnText = undefined;
 						}
 					}
+					if (
+						event.message.api === "codex-compatible-responses" &&
+						args.outputSchema !== undefined &&
+						!yieldCalled &&
+						!activeSession?.getWorkPoolYieldItems().length
+					) {
+						nativeResult = codexFinalOutput(event.message, args.outputSchema);
+						if (nativeResult) yieldInvalidatedByAsync = false;
+					}
 					// A yield awaiting validation suppresses the budget check for
 					// its own turn (#5006). Defer it rather than drop it: every
 					// yield turn latches the pending flag, so dropping the check
 					// lets a run of yield-only turns never account for a request.
 					if (yieldCallPending) budgetCheckDeferred = true;
-					else evaluateSoftRequestBudget();
+					else if (!nativeResult) evaluateSoftRequestBudget();
 				} else if (role === "toolResult") {
 					awaitingToolReply = true;
 				} else if (role === "user" || role === "custom" || (role === "developer" && !loopAnswered)) {
@@ -2824,11 +2850,13 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 			}
 
 			case "agent_start":
+				nativeResult = undefined;
 				pausedLoopCollected = false;
 				loopAnswered = false;
 				break;
 
 			case "todo_reminder":
+				if (!checkNativeContinuationBudget()) break;
 				endTodoReminderReply();
 				answeringTodoReminder = true;
 				break;
@@ -3002,6 +3030,10 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 		accumulatedUsage,
 		hasUsage: () => hasUsage,
 		yieldCalled: () => yieldCalled,
+		checkNativeContinuationBudget,
+		get nativeResult() {
+			return nativeResult;
+		},
 		yieldAcceptedAt: () => yieldAcceptedAt,
 		runtimeLimitExceeded: () => runtimeLimitExceeded,
 		terminalError: () => terminalError,
@@ -3043,6 +3075,7 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 		},
 		beginStep: () => {
 			yieldCalled = false;
+			nativeResult = undefined;
 			yieldFailed = false;
 			yieldAcceptedAt = undefined;
 			yieldInvalidatedByAsync = false;
@@ -3130,7 +3163,10 @@ interface DriveOutcome {
  * the caller can mark the registry ref accepted.
  */
 function resultDelivered(outcome: DriveOutcome, monitor: SubagentRunMonitor, structured: boolean): boolean {
-	if (structured) return monitor.yieldCalled();
+	if (structured)
+		return (
+			monitor.yieldCalled() || (monitor.nativeResult !== undefined && outcome.exitCode === 0 && !outcome.aborted)
+		);
 	return outcome.exitCode === 0 && !outcome.aborted && monitor.lastReportTurnText() !== undefined;
 }
 
@@ -3146,6 +3182,7 @@ function recordedYields(progress: AgentProgress): YieldItem[] {
  */
 function stepReport(monitor: SubagentRunMonitor, structured: boolean, firstYield: number): string | undefined {
 	if (!structured) return monitor.lastReportTurnText();
+	if (monitor.nativeResult) return JSON.stringify(monitor.nativeResult.data, null, 2);
 	const assembled = assembleYieldResult(recordedYields(monitor.progress).slice(firstYield));
 	if (!assembled || assembled.missingData) return undefined;
 	return typeof assembled.data === "string" ? assembled.data : JSON.stringify(assembled.data, null, 2);
@@ -3339,11 +3376,12 @@ async function driveSessionToResult(
 			}
 		});
 
+		const resultReady = () => monitor.yieldCalled() || monitor.nativeResult !== undefined;
 		const runYieldLadder = (): Promise<void> =>
 			remindUntilYield({
 				session,
 				structured,
-				yielded: () => monitor.yieldCalled(),
+				yielded: resultReady,
 				stopped: () => abortSignal.aborted,
 				budgetStop: { requested: () => monitor.budgetStopRequested(), wait: () => monitor.waitForBudgetStop() },
 				send: async (reminder, promptOptions, final) => {
@@ -3436,10 +3474,10 @@ async function driveSessionToResult(
 		const settle = async (): Promise<void> => {
 			let asyncPendingNoticeSent = false;
 			while (!abortSignal.aborted) {
-				if (!monitor.yieldCalled()) {
+				if (!resultReady()) {
 					await runYieldLadder();
 					if (
-						!monitor.yieldCalled() &&
+						!resultReady() &&
 						(monitor.budgetStopRequested() || session.getLastAssistantMessage()?.stopReason === "error")
 					)
 						break;
@@ -3447,7 +3485,7 @@ async function driveSessionToResult(
 				// Let the parked yield's turn-stop session abort settle before
 				// prompting again (mirrors waitForBudgetStop).
 				await awaitAbortable(monitor.waitForYieldTurnStop());
-				const yielded = monitor.yieldCalled();
+				const yielded = resultReady();
 				// A turn that failed would fail the reminder too: leave the jobs to settle passively.
 				if (pendingJobs?.mode === "block" && session.getLastAssistantMessage()?.stopReason !== "error") {
 					const running = session.getAsyncJobSnapshot?.()?.running ?? [];
@@ -3460,6 +3498,7 @@ async function driveSessionToResult(
 							yielded,
 							workPool: session.getWorkPoolYieldItems().length > 0,
 						});
+						if (!monitor.checkNativeContinuationBudget()) break;
 						await sendNotice(reminder, "pending-jobs reminder");
 						continue;
 					}
@@ -3504,6 +3543,7 @@ async function driveSessionToResult(
 							jobs: formatJobList(running),
 							workPool: session.getWorkPoolYieldItems().length > 0,
 						});
+						if (!monitor.checkNativeContinuationBudget()) break;
 						await sendNotice(notice, "async-pending notice");
 						// Re-evaluate: the notice turn may have cancelled, watched, or
 						// absorbed the jobs — or already re-yielded.
@@ -3522,12 +3562,11 @@ async function driveSessionToResult(
 		// failed, was cut short by a budget stop, or ended the run (a failed
 		// yield terminates it) ends the chain with its result as the run's.
 		for (let next = steps?.sent ?? 0; steps && next < steps.prompts.length; next++) {
-			const delivered = structured
-				? monitor.yieldCalled()
-				: session.getLastAssistantMessage()?.stopReason === "stop";
+			const delivered = structured ? resultReady() : session.getLastAssistantMessage()?.stopReason === "stop";
 			if (!delivered || monitor.hasUnansweredToolResult() || abortSignal.aborted || monitor.budgetStopRequested()) {
 				break;
 			}
+			if (!monitor.checkNativeContinuationBudget()) break;
 			if (stepReports) {
 				const report = stepReport(monitor, structured, stepYieldStart);
 				if (report?.trim()) await awaitAbortable(sendStepReport(stepReports, report));
@@ -3575,7 +3614,7 @@ async function driveSessionToResult(
 		// clean final message) is a budget abort: surface the precise reason
 		// instead of a generic missing-result failure.
 		const delivered = structured
-			? monitor.yieldCalled()
+			? resultReady()
 			: lastAssistant?.stopReason === "stop" && !monitor.hasUnansweredToolResult();
 		if (!delivered && monitor.budgetStopRequested() && !aborted) {
 			aborted = true;
@@ -3713,25 +3752,47 @@ async function finalizeRunResult(args: FinalizeRunArgs): Promise<SingleResult> {
 	// output); a message-result run is exactly its final report turn, never
 	// the narration of earlier turns.
 	const structured = usesYield(args.outputSchema);
-	let rawOutput = structured ? monitor.rawOutput() : (monitor.lastReportTurnText() ?? "");
+	const native =
+		!done.aborted && !signal?.aborted && !monitor.runtimeLimitExceeded() && exitCode === 0 && !monitor.yieldCalled()
+			? monitor.nativeResult
+			: undefined;
+	let rawOutput = native
+		? JSON.stringify(native.data, null, 2)
+		: structured
+			? monitor.rawOutput()
+			: (monitor.lastReportTurnText() ?? "");
 	const yieldItems = args.discardSupersededYield && monitor.yieldInvalidatedByAsync() ? [] : recordedYields(progress);
 	// Breadcrumb the synchronous yield-payload shaping (O(rawOutput)) so a block
 	// here is attributed to this subagent rather than logged as "unknown".
 	pushLoopPhase(`subagent:${id}`);
 	let finalized: FinalizeSubprocessOutputResult;
 	try {
-		finalized = finalizeSubprocessOutput({
-			rawOutput,
-			exitCode,
-			stderr,
-			doneAborted: Boolean(done.aborted),
-			signalAborted: Boolean(signal?.aborted),
-			yieldItems,
-			outputSchema: args.outputSchema,
-			outputSchemaMode: args.outputSchemaMode,
-			outputSchemaSource: args.outputSchemaSource,
-			undriven: args.undriven,
-		});
+		finalized = native
+			? {
+					rawOutput,
+					exitCode,
+					stderr,
+					hasYield: false,
+					abortedViaYield: false,
+					structuredOutput: {
+						source: args.outputSchemaSource ?? "session",
+						mode: args.outputSchemaMode ?? "permissive",
+						status: "valid",
+						data: native.data,
+					},
+				}
+			: finalizeSubprocessOutput({
+					rawOutput,
+					exitCode,
+					stderr,
+					doneAborted: Boolean(done.aborted),
+					signalAborted: Boolean(signal?.aborted),
+					yieldItems,
+					outputSchema: args.outputSchema,
+					outputSchemaMode: args.outputSchemaMode,
+					outputSchemaSource: args.outputSchemaSource,
+					undriven: args.undriven,
+				});
 	} finally {
 		popLoopPhase();
 	}
@@ -3760,9 +3821,7 @@ async function finalizeRunResult(args: FinalizeRunArgs): Promise<SingleResult> {
 	// Write output artifact (input and jsonl already written in real-time).
 	// Compute output metadata for agent:// URL integration.
 	//
-	// Structured follow-ups need a real yield so a turn that did not yield (a
-	// conversational wake, or a driven follow-up that ended without one) cannot
-	// replace the accepted artifact (issue #9518).
+	// Only a submitted or schema-validated result can replace a structured artifact on follow-up.
 	// Message-result agents publish successful reports the parent or the user
 	// asked for, not conversational replies to peers or cancelled follow-ups.
 	let outputMeta: { lineCount: number; charCount: number } | undefined;
@@ -3776,7 +3835,7 @@ async function finalizeRunResult(args: FinalizeRunArgs): Promise<SingleResult> {
 		!monitor.runtimeLimitExceeded() &&
 		rawOutput.trim().length > 0;
 	// A launch that never held its id writes no `<id>.md` or `<id>.json`: they are the owner's.
-	if (args.artifactsDir && !done.refused && (!args.followUpTurn || hasYield || hasMessageResult)) {
+	if (args.artifactsDir && !done.refused && (!args.followUpTurn || hasYield || native || hasMessageResult)) {
 		const candidatePath = path.join(args.artifactsDir, `${id}.md`);
 		try {
 			await writeArtifact(candidatePath, rawOutput);
@@ -4006,6 +4065,7 @@ function wakeSources(records: AgentMessage[], selfId: string): WakeSource[] {
  */
 async function relayWakeTurnOutput(args: {
 	id: string;
+	codexSource?: IrcMessage["codexSource"];
 	records: AgentMessage[];
 	turnStartTime: number;
 	yielded: boolean;
@@ -4049,6 +4109,7 @@ async function relayWakeTurnOutput(args: {
 			body,
 			replyTo: source.messageId,
 			wakeRelay: true,
+			...(!failed && args.codexSource ? { codexSource: args.codexSource } : {}),
 		});
 		if (receipt.outcome === "failed") {
 			logger.warn("IRC wake-turn relay failed", { from: args.id, to: source.from, error: receipt.error });
@@ -4424,8 +4485,11 @@ export function attachIrcWakeTurnMonitor(session: AgentSession, options: IrcWake
 		// Only a message_end from the agent loop proves the queued parent steer
 		// entered this turn. Receipt alone cannot claim a peer's earlier answer.
 		let ownerPrompted = false;
+		let wakeResponse: Extract<AgentMessage, { role: "assistant" }> | undefined;
 		const unsubscribeParentSteer = session.subscribe(event => {
-			if (event.type !== "message_end" || !session.isParentIrcSteer(event.message)) return;
+			if (event.type !== "message_end") return;
+			if (event.message.role === "assistant") wakeResponse = event.message;
+			if (!session.isParentIrcSteer(event.message)) return;
 			ownerPrompted = true;
 			registerWakeJob();
 		});
@@ -4594,8 +4658,18 @@ export function attachIrcWakeTurnMonitor(session: AgentSession, options: IrcWake
 				// wake turn must still tell whoever woke it, or a `send await:true`
 				// waiter mistakes a dead peer for a healthy-but-silent one.
 				try {
+					// A wake may finish on an empty turn while relaying prose saved from a prior one.
+					const source = wakeResponse === lastAssistant ? acceptedMailSource(wakeResponse) : undefined;
+					const producedAnswer =
+						source &&
+						wakeResponse?.content.some(block =>
+							yielded
+								? block.type === "toolCall" && block.name === "yield"
+								: block.type === "text" && block.text.trim() && turnText.trim(),
+						);
 					await relayWakeTurnOutput({
 						id,
+						codexSource: producedAnswer ? source : undefined,
 						records,
 						turnStartTime,
 						yielded,
@@ -4938,6 +5012,7 @@ async function driveFollowUpTurn(
 		id,
 		agent,
 		task: message,
+		outputSchema: options.outputSchema,
 		description: options.description,
 		modelRole: options.modelRole,
 		signal,
@@ -5769,6 +5844,7 @@ async function runSubprocessOnThisThread(options: ExecutorOptions): Promise<Sing
 		agent,
 		task,
 		assignment,
+		outputSchema,
 		description: options.description,
 		modelRegistry: options.modelRegistry,
 		settings,
@@ -6286,6 +6362,7 @@ async function runSubprocessOnThisThread(options: ExecutorOptions): Promise<Sing
 					asyncJobManager: options.asyncJobManager,
 					parentAgentId: options.parentAgentId,
 					parentSessionKey: options.parentSessionKey,
+					codexParent: options.codexParent,
 					// The child's own spawns join the same main session's tree; a warm revive builds from this spec too.
 					rootSessionId: options.rootSessionId,
 					agentId: id,

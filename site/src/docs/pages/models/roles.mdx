@@ -61,6 +61,8 @@ Running `/effort` with no argument opens the thinking selector in the TUI (or pr
 
 On supported Codex models, use `/effort persistent` or `omp --model openai-codex/gpt-6.3-astra:persistent` for long-running tasks. Persistent asks the agent to follow work through to a verified result. The main agent gets time reminders and a task deadline (by default 24 hours, renewed after 12 hours of work). This does not extend a hard timeout or override a stop request. Neither `max` nor `auto` selects Persistent.
 
+On a supporting [Codex gateway](/docs/custom-models#codex-gateways), `/effort ultra` enables proactive delegation. Use `:ultrafast` for speed, or `:ultra:fast` to combine Ultra reasoning with Fast service.
+
 You can also set effort per launch or pin it to a role:
 
 - Launch flag: `omp --thinking xhigh`
@@ -217,7 +219,7 @@ With retries enabled, `retry.maxRetries: 0` and a positive `retry.retriesBeforeF
 |---|---|---|
 | `modelRoles` | `{}` | Map of role names to model selectors, comma lists, or `@role` aliases. |
 | `modelRoleStorage` | `global` | `global` saves hub edits to the active profile; `project` prompts between global and `.omp/config.yml`; `session` keeps role edits and preset switches local to the session. |
-| `defaultThinkingLevel` | `high` | Default reasoning effort (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `persistent`, `auto`). |
+| `defaultThinkingLevel` | `high` | Default reasoning effort (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent`, `auto`). |
 | `cycleOrder` | `[smol, default, slow]` | Role order for <Kbd>Ctrl</Kbd>+<Kbd>P</Kbd> / <Kbd>Shift</Kbd>+<Kbd>Ctrl</Kbd>+<Kbd>P</Kbd>. |
 | `modelPresets` | `{}` | Named snapshots of `modelRoles` and `defaultThinkingLevel`, managed by `/modelpreset`. |
 | `modelTags` | `{}` | Display metadata (`name`, `color`, `hidden`) for built-in or custom roles. |

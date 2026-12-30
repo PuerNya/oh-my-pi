@@ -182,6 +182,51 @@ describe("runSubprocess incremental yield loops", () => {
 		turn.emit(yieldEnd(data, id, type));
 	}
 
+	it("replaces incremental sections with the complete native report", async () => {
+		const id = "NativeReplacement";
+		const handle = runningSession(id, turn => {
+			emitYield(turn, "progress", 1);
+			emitMessage(turn, { ...assistantStop('{"report":"done"}'), api: "codex-compatible-responses" });
+		});
+		const result = await drive(
+			runSubprocess({ ...baseOptions(id, 0), outputSchema: { properties: { report: { type: "string" } } } }),
+		);
+		expect(handle.prompts).toHaveLength(1);
+		expect(result.structuredOutput?.data).toEqual({ report: "done" });
+	});
+
+	it("stops a todo reminder at the budget threshold without losing the native result", async () => {
+		const id = "NativeTodoBudget";
+		const handle = runningSession(id, turn => {
+			say(turn);
+			emitMessage(turn, { ...assistantStop('{"report":"done"}'), api: "codex-compatible-responses" });
+			turn.emit({ type: "todo_reminder", todos: [], attempt: 1, maxAttempts: 3 });
+		});
+		const result = await drive(
+			runSubprocess({ ...baseOptions(id, 1), outputSchema: { properties: { report: { type: "string" } } } }),
+		);
+		expect(handle.abortCalls()).toBe(1);
+		expect(result.exitCode).toBe(0);
+		expect(result.structuredOutput?.data).toEqual({ report: "done" });
+	});
+
+	it("accepts a validated native Codex report without another yield request or unwrapping its data field", async () => {
+		const id = "NativeCodexAnswer";
+		const handle = runningSession(id, turn => {
+			emitMessage(turn, { ...assistantStop('{"data":"answer"}'), api: "codex-compatible-responses" });
+		});
+		const result = await drive(
+			runSubprocess({
+				...baseOptions(id, 0),
+				outputSchema: { type: "object", properties: { data: { type: "string" } }, required: ["data"] },
+				outputSchemaMode: "strict",
+			}),
+		);
+		expect(handle.prompts).toHaveLength(1);
+		expect(result.exitCode).toBe(0);
+		expect(result.structuredOutput).toMatchObject({ status: "valid", data: { data: "answer" } });
+	});
+
 	it.each([true, false])("stops retrying a dropped assignment after four attempts (delivered=%s)", async delivered => {
 		const id = "RetryAssignment";
 		const handle = runningSession(id, turn => {

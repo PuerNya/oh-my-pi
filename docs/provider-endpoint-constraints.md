@@ -84,6 +84,8 @@ The catalog's `openrouter` API is a routing API, not another wire schema.
 
 ### OpenAI Codex Responses
 
+For [`codex-compatible-responses`](./models.md#codex-gateways), configure the provider prefix, including `/v1` or `/codex` if needed. The adapter appends `/responses` for inference and V2 compaction, or `/responses/compact` for V1. Explicit compaction endpoints remain complete URLs.
+
 Codex is not plain Responses with a different URL. Keep these as Codex transport
 policy:
 
