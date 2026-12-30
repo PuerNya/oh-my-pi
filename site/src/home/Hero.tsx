@@ -1,6 +1,6 @@
 import { InstallTabs, LinkButton, Masthead } from '@stencil-hq/ui';
 import { createSignal, onMount, Show } from 'solid-js';
-import { INSTALL_METHODS } from './install.data';
+import { INSTALL_METHODS } from '../site/install';
 import './opening.css';
 
 /**

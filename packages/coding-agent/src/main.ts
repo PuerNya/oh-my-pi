@@ -41,7 +41,7 @@ import { buildInitialMessage } from "./cli/initial-message";
 import { KeybindingsManager } from "./config/keybindings/keybindings";
 import { formatKeyHint } from "./ui/keys/hints";
 import type { SessionPickerOptions } from "./modes/view-model/apps/session-picker";
-import type * as BuildService from "./cli/build-service";
+import type * as ForkRelease from "./cli/fork-release";
 import type * as AutoUpdate from "./cli/auto-update";
 import type * as UpdateCli from "./cli/update-cli";
 import { applyStartupCwd } from "./cli/startup-cwd";
@@ -323,18 +323,17 @@ async function checkForNewVersion(currentVersion: string): Promise<string | unde
 		// Checkouts update through git and a manager (Tern) updates its own omp.
 		if (isSourceCheckout() || (await managedInstallName(process.execPath))) return;
 		const channel = cfgUpdateChannel.get(settings);
-		// Naming the running version lets the build service prepare the patch `omp update` will use.
 		let version: string;
 		if (isCompiledBinary()) {
-			const { fetchBuild } = require("./cli/build-service") as typeof BuildService;
-			({ version } = await fetchBuild({ channel }, { timeoutMs: 5_000, fromVersion: currentVersion }));
+			const { getForkRelease } = require("./cli/fork-release") as typeof ForkRelease;
+			({ version } = await getForkRelease(channel, 5_000));
 		} else {
 			const { getLatestRelease } = require("./cli/update-cli") as typeof UpdateCli;
 			({ version } = await getLatestRelease({ timeoutMs: 5_000, channel }));
 		}
 		return Bun.semver.order(version, currentVersion) > 0 ? version : undefined;
 	} catch (error) {
-		// Offline or a refused (unsigned, forged) build: no notice, but leave a trace.
+		// Failed or invalid release lookup: no notice, but leave a trace.
 		logger.warn("Update check failed", { error: error instanceof Error ? error.message : String(error) });
 		return undefined;
 	}

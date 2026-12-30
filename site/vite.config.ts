@@ -64,5 +64,8 @@ function docsMdx(): Plugin {
 }
 
 export default defineConfig({
+   define: {
+      'import.meta.env.VITE_SITE_URL': JSON.stringify(process.env.VITE_SITE_URL || process.env.CF_PAGES_URL || ''),
+   },
    plugins: [docsMdx(), solid({ extensions: ['.mdx'], ssr: true })],
 });

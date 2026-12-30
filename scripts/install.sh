@@ -2,13 +2,13 @@
 set -e
 
 # OMP Coding Agent Installer
-# Usage: curl -fsSL https://omp.sh/install | sh
-#        curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v18.8.9
-#        curl -fsSL https://omp.sh/install | sh -s -- --uninstall
+# Usage: curl -fsSL https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh | sh
+#        Append -s -- --source, -s -- --binary --ref v<version>, or -s -- --uninstall to sh.
 #
 # Options:
 #   --source       Install via bun (installs bun if needed)
 #   --binary       Install the prebuilt binary (default)
+#   --aot          Convert the prebuilt binary to AOT, even on a fresh install
 #   --ref <ref>    Install specific tag/commit/branch (source mode); binary
 #                  mode takes a release tag (v<version>)
 #   -r <ref>       Shorthand for --ref
@@ -18,27 +18,31 @@ set -e
 #   --purge        Uninstall and also delete omp's state directory (~/.omp, or
 #                  $HOME/$PI_CONFIG_DIR) without asking
 #
-# Prebuilt binaries come from the build service (PI_BUILD_URL, default
-# https://build.stencil.so) and are checked against the sha256 in the release's
-# signed manifest (openssl verifies the signature) before install.
+# Prebuilt binaries come only from this fork's GitHub Releases. gh verifies
+# the checksum file's provenance against the release commit before installation.
 
-REPO="can1357/oh-my-pi"
+REPO="PuerNya/oh-my-pi"
 PACKAGE="@oh-my-pi/pi-coding-agent"
 INSTALL_DIR="${PI_INSTALL_DIR:-$HOME/.local/bin}"
-BUILD_URL="${PI_BUILD_URL:-https://build.stencil.so}"
-while [ "${BUILD_URL%/}" != "$BUILD_URL" ]; do
-    BUILD_URL="${BUILD_URL%/}"
-done
+SOURCE_REF="main"
 MIN_BUN_VERSION="1.4.4"
 
 # Parse arguments
 MODE=""
+AOT=""
+SOURCE=""
 REF=""
 UNINSTALL=""
 PURGE=""
 while [ $# -gt 0 ]; do
     case "$1" in
+        --aot)
+            AOT=1
+            MODE="binary"
+            shift
+            ;;
         --source)
+            SOURCE=1
             MODE="source"
             shift
             ;;
@@ -88,14 +92,16 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+if [ -n "$AOT" ] && [ -n "$SOURCE" ]; then
+    echo "--source and --aot are mutually exclusive" >&2
+    exit 1
+fi
 if [ -n "$UNINSTALL" ] && { [ -n "$MODE" ] || [ -n "$REF" ]; }; then
-    echo "--uninstall and --purge do not combine with --source, --binary or --ref"
+    echo "--uninstall and --purge do not combine with --source, --binary, --aot or --ref"
     exit 1
 fi
 
-# The prebuilt binary is the default: it updates itself with delta patches,
-# which a bun package install cannot. A ref can name a branch or commit, which
-# only a source install can build, so a bare --ref selects source.
+# A bare --ref selects source so it can name a branch or commit.
 if [ -z "$MODE" ]; then
     if [ -n "$REF" ]; then
         MODE="source"
@@ -204,78 +210,59 @@ install_bun() {
     require_bun_version
 }
 
+is_musl() {
+    [ -f /etc/alpine-release ] || { command -v ldd >/dev/null 2>&1 && ldd --version 2>&1 | grep -qi musl; }
+}
+
 # Install via bun
 install_via_bun() {
-    echo "Installing via bun..."
-    if [ -n "$REF" ]; then
-        if ! has_git; then
-            echo "git is required for --ref when installing from source"
-            exit 1
-        fi
-
-        TMP_DIR="$(mktemp -d)"
-        trap 'rm -rf "$TMP_DIR"' EXIT
-
-        if git clone --depth 1 --branch "$REF" "https://github.com/${REPO}.git" "$TMP_DIR" >/dev/null 2>&1; then
-            :
-        else
-            git clone "https://github.com/${REPO}.git" "$TMP_DIR"
-            (cd "$TMP_DIR" && git checkout "$REF")
-        fi
-
-        if [ ! -d "$TMP_DIR/packages/coding-agent" ]; then
-            echo "Expected package at ${TMP_DIR}/packages/coding-agent"
-            exit 1
-        fi
-
-        bun install -g "$TMP_DIR/packages/coding-agent" || {
-            echo "Failed to install from source"
-            exit 1
-        }
-    else
-        bun install -g "$PACKAGE" || {
-            echo "Failed to install $PACKAGE"
-            exit 1
-        }
+    if ! has_git; then
+        echo "git is required to install $REPO from source" >&2
+        exit 1
     fi
-    echo ""
-    echo "✓ Installed omp via bun"
-    echo "Run 'omp' to get started!"
+    if [ "$(uname -s)" = Linux ] && is_musl; then
+        echo 'No musl native addon is published for source installs. Use --binary instead.' >&2
+        exit 1
+    fi
+    ref=${REF:-$SOURCE_REF}
+    # bun link needs the checkout after installation. Never reuse a user's working tree.
+    source_root="${BUN_INSTALL:-$HOME/.bun}/omp-sources"
+    mkdir -p "$source_root"
+    checkout=$(mktemp -d "$source_root/omp-XXXXXXXX")
+    trap 'rm -rf "$checkout"' EXIT
+    echo "Installing $REPO at $ref from $checkout"
+    git -C "$checkout" init -q
+    git -C "$checkout" fetch --depth 1 -- "https://github.com/$REPO.git" "$ref"
+    git -C "$checkout" checkout --detach FETCH_HEAD
+    (
+        cd "$checkout"
+        bun install --frozen-lockfile
+        target=$(bun -e 'console.log(`${process.platform}-${process.arch}`)')
+        version=$(bun -e 'console.log(require("./packages/natives/package.json").version)')
+        addon="@oh-my-pi/pi-natives-$target"
+        # The release's exact native leaf can be newer than the workspace's age floor.
+        bun install --no-save --ignore-scripts "$addon@$version" --minimum-release-age-excludes="$addon"
+        # Workspace loads bypass node_modules. Validate the installed leaf before linking.
+        installed=$(ADDON="$addon" bun -e 'const leaf = require(`./node_modules/${process.env.ADDON}/package.json`); console.log(`${leaf.name}@${leaf.version}`)')
+        if [ "$installed" != "$addon@$version" ]; then
+            echo "Unexpected native package: $installed (expected $addon@$version)" >&2
+            exit 1
+        fi
+        file="pi_natives.$target.node"
+        cp "node_modules/$addon/$file" "packages/natives/native/$file"
+        if [ "$(bun scripts/install-tests/native-version.ts "$PWD/packages/natives/native/$file")" != "$version" ]; then
+            echo "Expected native addon version $version" >&2
+            exit 1
+        fi
+        bun packages/coding-agent/src/cli.ts --smoke-test </dev/null
+    )
+    # A failed link may already point at the checkout.
+    trap - EXIT
+    bun --cwd="$checkout/packages/coding-agent" link
+    echo "Installed omp from $checkout. Keep this directory while the link is in use."
 }
 
-# The string value of field "$1" in the one-line JSON on stdin (last
-# occurrence). Escaped quotes inside JSON strings never end in `"<key>"`, so
-# string contents cannot fake a key.
-json_string() {
-    sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p"
-}
-
-# The members of the build service answer's top-level `file` object (the
-# requested target's file). `build.files[]` lists every target's file under the
-# `files` key, so its sha256s never match here.
-json_file_object() {
-    sed -n 's/.*"file"[[:space:]]*:[[:space:]]*{\([^}]*\)}.*/\1/p'
-}
-
-# Stencil Labs, Inc.'s release signing key; the same key omp pins
-# (STENCIL_RELEASE_KEYS in packages/coding-agent/src/cli/build-manifest.ts).
-STENCIL_RELEASE_KEY='-----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA2TicY6aI2WCeyXRkWzQi
-GpiMU4R7kFR0bF2oj1zlZaG8zlftHHxmlAuJix+AUsalrkBKrJhmsjI3nr1c9aWb
-vVhDJsiSh7z9u3BEoiGjgqFOp9XwkcCjKeG8MkkoMlWXLEsAk0XqeI3U+7j1CU+0
-nKabtTHUM1yF/gh2MAOW1p/4Gi1JH+GaB+RR6u0WfxRDxvdNNlgeZ6GW/xGDn/9N
-eEzFcf6ZH40E4NYrlxDsQrxJvX3Q6pwA47MH1k0cbzOMWp5JK/UC6wDDPtZoCgkS
-KM3+qMdfOJS5J0CoALTRm4caW5iecqPB/CA+aTY+MM9iRGvcWbWndcUZnMr9Ux+1
-K94E5/tVkTnCsPUwaYHEpB2tsXjfqLldV4XTeEzI1RXt0xf7cgdmDOyvze49ub6Q
-DpC9u9oPwOa+sAeydeYpBuFPC9PL53xMtmrsfYCTo0OgJJaDdNxM1tLPf4BPxGoQ
-c6riTAkyoC9llu8ohDNiAp5oZsvM+cAk/3QK/ZsLUD97AgMBAAE=
------END PUBLIC KEY-----'
-
-# Lowest version a latest install accepts, so a compromised build service cannot
-# hand fresh installs an older (validly signed) release. Set by hand to the first
-# release with a signed manifest when that release ships (a placeholder until
-# then: nothing older is signed); after that scripts/release.ts raises it to the
-# newest release of an earlier minor line whenever it cuts a stable one.
+# Minimum accepted stable version for an unpinned installation.
 OMP_VERSION_FLOOR="19.8.16"
 
 # Whether version $1 is at least $2, comparing major.minor.patch numerically.
@@ -292,48 +279,6 @@ version_at_least() {
     [ "$3" -ge "$6" ]
 }
 
-# The sha256 the signed manifest of omp $1 lists for file $2 on target $3,
-# with channel $4 required when non-empty. Downloads the manifest and its
-# signature into directory $5 and checks the signature with openssl against
-# STENCIL_RELEASE_KEY; prints nothing (and fails) when anything does not match.
-signed_sha256() {
-    base="${BUILD_URL}/web/omp/$1"
-    # `head` caps what lands on disk even when the server sends no length; a
-    # failed or oversized download leaves nothing the signature check accepts.
-    curl -fsSL --connect-timeout 10 --max-time 60 "${base}/omp-build-manifest.txt" | head -c 65537 > "$5/manifest"
-    curl -fsSL --connect-timeout 10 --max-time 60 "${base}/omp-build-manifest.txt.sig" | head -c 1025 > "$5/signature"
-    [ "$(wc -c < "$5/manifest")" -le 65536 ] && [ "$(wc -c < "$5/signature")" -le 1024 ] || return 1
-    printf '%s\n' "$STENCIL_RELEASE_KEY" > "$5/key.pem"
-    { printf 'stencil.build-manifest.v1\n'; cat "$5/manifest"; } > "$5/message"
-    openssl dgst -sha256 -verify "$5/key.pem" -signature "$5/signature" "$5/message" >/dev/null 2>&1 || return 1
-    # One `key value…` line each, LF-terminated (packages/coding-agent/src/cli/build-manifest.ts);
-    # unknown keys are later additions and are skipped.
-    product="" version="" channel="" sha="" seen=""
-    # shellcheck disable=SC2034 # `file` lines carry the size in $b; the download check uses the hash
-    while IFS=' ' read -r key a b c d rest; do
-        case "$key" in
-            product | version | channel | source)
-                case "$seen " in *" $key "*) return 1 ;; esac
-                seen="$seen $key"
-                ;;
-        esac
-        case "$key" in
-            product) product=$a ;;
-            version) version=$a ;;
-            channel) channel=$a ;;
-            file)
-                if [ "$c" = "$3" ] && [ "$d" = "$2" ] && [ -z "$rest" ]; then
-                    [ -z "$sha" ] || return 1
-                    sha=$a
-                fi
-                ;;
-        esac
-    done < "$5/manifest"
-    [ "$product" = "omp" ] && [ "$version" = "$1" ] || return 1
-    [ -z "$4" ] || [ "$channel" = "$4" ] || return 1
-    printf '%s\n' "$sha"
-}
-
 # Hex sha256 of file "$1".
 sha256_of() {
     if command -v sha256sum >/dev/null 2>&1; then
@@ -343,14 +288,176 @@ sha256_of() {
     fi
 }
 
-# Install binary from the build service
+omp_version_output() {
+    if command -v timeout >/dev/null 2>&1; then
+        timeout 10 "$1" --version "$2" </dev/null 2>/dev/null
+    else
+        "$1" --version "$2" </dev/null 2>/dev/null
+    fi
+}
+
+native_executable() {
+    [ -f "$1" ] && [ -x "$1" ] && [ ! -L "$1" ] || return 1
+    case "$(od -An -tx1 -N4 "$1" | tr -d '[:space:]')" in
+        7f454c46|feedface|feedfacf|cefaedfe|cffaedfe|cafebabe|bebafeca|cafebabf|bfbafeca) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Probe only the launcher being replaced. Older CLIs ignore --json and return
+# the plain version; accept their verbose mode only for that exact version.
+omp_build_info() {
+    native_executable "$1" || return 1
+    report=$(omp_version_output "$1" --json) || return 1
+    case "$report" in
+        *'
+'*) return 1 ;;
+        omp/*)
+            printf '%s\n' "$report" | grep -Eq '^omp/[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || return 1
+            verbose=$(omp_version_output "$1" --verbose) || return 1
+            case "$verbose" in
+                "$report (AOT)") echo "aot/${report#omp/}" ;;
+                "$report (Bytecode)") echo "bytecode/${report#omp/}" ;;
+                *) return 1 ;;
+            esac
+            ;;
+        *)
+            # The version protocol is a single flat object of strings and booleans.
+            # Reject partial or nested output without requiring jq for installation.
+            printf '%s\n' "$report" | awk -F, '
+                NR != 1 || $0 !~ /^[[:space:]]*\{.*\}[[:space:]]*$/ { bad=1; exit }
+                {
+                    sub(/^[[:space:]]*\{/, ""); sub(/\}[[:space:]]*$/, "")
+                    for (i=1; i<=NF; i++) {
+                        if ($i !~ /^[[:space:]]*"[a-zA-Z]+"[[:space:]]*:[[:space:]]*("[a-zA-Z0-9_.+-]+"|true|false)[[:space:]]*$/) { bad=1; exit }
+                        gsub(/[[:space:]]/, "", $i)
+                        split($i, pair, ":")
+                        gsub(/"/, "", pair[1])
+                        if (pair[1] in info) { bad=1; exit }
+                        info[pair[1]]=pair[2]
+                    }
+                }
+                END {
+                    v=info["version"]; mode=info["buildMode"]
+                    if (bad || info["name"] != "\"omp\"" || v !~ /^"[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?"$/) exit 1
+                    if (mode != "\"aot\"" && mode != "\"bytecode\"") exit 1
+                    gsub(/"/, "", v); gsub(/"/, "", mode)
+                    print mode "/" v (mode == "bytecode" && info["canConvertAot"] == "true" ? "/convert" : "")
+                }'
+            ;;
+    esac
+}
+
+file_identity() {
+    if ! path_exists "$1"; then
+        echo absent
+    elif [ -d "$1" ]; then
+        echo "Refusing to replace a directory at $1" >&2
+        return 1
+    elif [ "$(uname -s)" = Darwin ]; then
+        stat -f '%d:%i:%z:%m:%c' "$1"
+    else
+        stat -c '%d:%i:%s:%y:%z' "$1"
+    fi
+}
+
+install_verified_binary() (
+    launcher="$INSTALL_DIR/omp"
+    lock="$INSTALL_DIR/.omp-install.lock"
+    mkdir "$lock" || { echo "Cannot acquire installation lock at $lock" >&2; exit 1; }
+    owner="$lock/${VERIFY_DIR##*/}"
+    mkdir "$owner" || { rmdir "$lock"; exit 1; }
+    trap 'rmdir "$owner" && rmdir "$lock" || echo "Warning: could not release $lock" >&2' EXIT
+    trap 'exit 1' HUP INT TERM
+    original=$(file_identity "$launcher")
+    if [ -z "$AOT" ]; then
+        previous=absent
+        if [ "$original" != absent ]; then
+            previous=$(omp_build_info "$launcher") || {
+                echo "Refusing to replace an unrecognized launcher at $launcher. Move it aside and retry." >&2
+                exit 1
+            }
+        fi
+        case "$previous" in
+            aot/*) ;;
+            *)
+                [ "$(file_identity "$launcher")" = "$original" ] || { echo 'Launcher changed during installation' >&2; exit 1; }
+                mv -f "$DOWNLOAD_PATH" "$launcher"
+                return ;;
+        esac
+    fi
+
+    # An older release may interpret an unknown subcommand as a prompt.
+    if [ "$(omp_build_info "$DOWNLOAD_PATH" || :)" != "bytecode/$VERSION/convert" ]; then
+        echo "omp $VERSION does not report support for convert-aot; installation unchanged." >&2
+        exit 1
+    fi
+    bytecode="$INSTALL_DIR/omp-bytecode"
+    sibling=$(file_identity "$bytecode")
+    if [ "$sibling" != absent ] && [ -z "$AOT" ]; then
+        companion=$(omp_build_info "$bytecode" || :)
+        if [ "${companion%/convert}" != "bytecode/${previous#aot/}" ]; then
+            echo "Refusing to replace an unrelated $bytecode. Move it aside and retry." >&2
+            exit 1
+        fi
+    fi
+
+    staged="$VERIFY_DIR/omp"
+    echo 'Converting the staged binary to AOT...'
+    "$DOWNLOAD_PATH" convert-aot --out "$staged" </dev/null
+    if [ "$(omp_build_info "$staged" || :)" != "aot/$VERSION" ] || [ "$(sha256_of "$DOWNLOAD_PATH")" != "$EXPECTED_SHA256" ]; then
+        echo "Expected a verified AOT pair for omp $VERSION" >&2
+        exit 1
+    fi
+    if [ "$(file_identity "$launcher")" != "$original" ] || [ "$(file_identity "$bytecode")" != "$sibling" ]; then
+        echo 'Installation changed during AOT conversion; refusing to overwrite it.' >&2
+        exit 1
+    fi
+
+    # Publish the launcher last. Keep a hard link to identify our companion on rollback.
+    saved=$(mktemp -d "$INSTALL_DIR/.omp-previous-XXXXXXXX")
+    trap '' HUP INT TERM
+    if [ -n "$AOT" ] && [ "$original" != absent ]; then
+        ln -P "$launcher" "$saved/omp"
+        original=$(file_identity "$launcher")
+        echo "Previous launcher kept at $saved/omp"
+    fi
+    if [ "$sibling" != absent ] && ! mv "$bytecode" "$saved/omp-bytecode"; then
+        [ -n "$AOT" ] || rmdir "$saved"
+        exit 1
+    fi
+    published=""
+    if ln "$DOWNLOAD_PATH" "$bytecode"; then published=1; fi
+    if [ -n "$published" ] && [ "$(file_identity "$launcher")" = "$original" ] &&
+        [ ! -L "$bytecode" ] && [ "$bytecode" -ef "$DOWNLOAD_PATH" ] && mv -f "$staged" "$launcher"; then
+        if [ -n "$AOT" ] && { [ "$sibling" != absent ] || [ "$original" != absent ]; }; then
+            echo "Previous files kept in $saved"
+        else
+            rm -f "$saved/omp-bytecode" && rmdir "$saved" || echo "Warning: previous files remain in $saved" >&2
+        fi
+        return 0
+    fi
+    echo 'Failed to publish the staged AOT pair.' >&2
+    if [ -n "$published" ] && [ ! -L "$bytecode" ] && [ "$bytecode" -ef "$DOWNLOAD_PATH" ]; then
+        rm "$bytecode"
+    fi
+    if path_exists "$saved/omp-bytecode" && { path_exists "$bytecode" || ! mv -n "$saved/omp-bytecode" "$bytecode" || path_exists "$saved/omp-bytecode"; }; then
+        echo "Recovery incomplete; previous bytecode retained at $saved/omp-bytecode" >&2
+        exit 1
+    fi
+    if path_exists "$saved/omp" && [ "$saved/omp" -ef "$launcher" ]; then rm "$saved/omp"; fi
+    rmdir "$saved" || echo "Warning: check previous files in $saved" >&2
+    exit 1
+)
+
+# Install a prebuilt release from the fork.
 install_binary() {
     if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
         echo "sha256sum or shasum is required to verify the downloaded binary"
         exit 1
     fi
-    if ! command -v openssl >/dev/null 2>&1; then
-        echo "openssl is required to verify the release signature; install it, or use --source to install with bun"
+    if ! command -v gh >/dev/null 2>&1; then
+        echo "Install and authenticate GitHub CLI (gh) to verify $REPO releases, or use --source" >&2
         exit 1
     fi
 
@@ -365,86 +472,72 @@ install_binary() {
     esac
 
     case "$ARCH" in
-        x64)   TARGET_ARCH="x86_64" ;;
-        arm64) TARGET_ARCH="arm64" ;;
+        x64|arm64) ;;
         *)     echo "Unsupported architecture: $ARCH"; exit 1 ;;
     esac
 
     if [ "$PLATFORM" = "linux" ]; then
-        if [ -f /etc/alpine-release ] || { command -v ldd >/dev/null 2>&1 && ldd --version 2>&1 | grep -qi musl; }; then
+        if is_musl; then
             PLATFORM="linux-musl"
         fi
     fi
 
-    TARGET="${PLATFORM}-${TARGET_ARCH}"
     case "$PLATFORM" in
-        macos) EXPECTED_BINARY="omp-darwin-${ARCH}" ;;
-        *)     EXPECTED_BINARY="omp-${PLATFORM}-${ARCH}" ;;
+        macos) BINARY="omp-darwin-${ARCH}" ;;
+        *)     BINARY="omp-${PLATFORM}-${ARCH}" ;;
     esac
+    release=latest
     if [ -n "$REF" ]; then
-        if ! printf '%s\n' "$REF" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "Binary installs take a release tag (v<version>) for --ref, got: $REF"
-            echo "For branch/commit installs, use --source with --ref."
+        if ! printf '%s' "$REF" | awk 'NR != 1 || !/^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/ { exit 1 }'; then
+            echo "Binary installs take a release tag (v<version>), got: $REF" >&2
             exit 1
         fi
-        echo "Fetching omp ${REF#v}..."
-        API_URL="${BUILD_URL}/api/products/omp/versions/${REF#v}/${TARGET}"
-    else
-        echo "Fetching latest release..."
-        API_URL="${BUILD_URL}/api/products/omp/latest/${TARGET}?channel=stable"
+        release="tags/$REF"
     fi
-    if ! BUILD_JSON=$(curl -fsSL --connect-timeout 10 --max-time 60 "$API_URL"); then
-        echo "Failed to resolve an omp build for ${TARGET} from ${API_URL}"
+    if ! tag=$(gh api --hostname github.com "repos/$REPO/releases/$release" --jq 'select(.draft == false) | .tag_name') || [ -z "$tag" ]; then
+        echo "No accessible release ($release) in $REPO. Check gh auth status or use --source." >&2
         exit 1
     fi
-    BUILD_JSON=$(printf '%s' "$BUILD_JSON" | tr -d '\r\n')
-
-    VERSION=$(printf '%s\n' "$BUILD_JSON" | json_string version)
-    FILE_JSON=$(printf '%s\n' "$BUILD_JSON" | json_file_object)
-    BINARY=$(printf '%s\n' "$FILE_JSON" | json_string name)
-    # Go's JSON encoder writes `&` in the presigned URL as \u0026.
-    DOWNLOAD_URL=$(printf '%s\n' "$BUILD_JSON" | json_string download | sed 's/\\u0026/\&/g')
-    if ! printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' ||
-        [ "$BINARY" != "$EXPECTED_BINARY" ] || [ -z "$DOWNLOAD_URL" ]; then
-        echo "Unexpected answer from ${API_URL}"
+    if [ -n "$REF" ]; then
+        [ "$tag" = "$REF" ] || { echo "Expected $REF, got $tag" >&2; exit 1; }
+    elif ! printf '%s' "$tag" | awk 'NR != 1 || !/^v[0-9]+\.[0-9]+\.[0-9]+$/ { exit 1 }'; then
+        echo "Expected a stable release in $REPO, got $tag" >&2
         exit 1
     fi
-    if [ -n "$REF" ] && [ "$VERSION" != "${REF#v}" ]; then
-        echo "${API_URL} answered version ${VERSION}, not ${REF#v}"
-        exit 1
-    fi
+    VERSION=${tag#v}
     if [ -z "$REF" ] && ! version_at_least "$VERSION" "$OMP_VERSION_FLOOR"; then
-        echo "${API_URL} answered ${VERSION}, older than this installer accepts (${OMP_VERSION_FLOOR}); refusing it"
+        echo "Refusing $tag, older than the minimum $OMP_VERSION_FLOOR" >&2
         exit 1
     fi
-
-    # The build service is not trusted with the checksum: it comes from the
-    # release's signed manifest. Latest installs only accept a stable build.
-    VERIFY_DIR=$(mktemp -d)
-    DOWNLOAD_PATH=""
-    trap 'rm -rf "$VERIFY_DIR"; [ -z "$DOWNLOAD_PATH" ] || rm -f "$DOWNLOAD_PATH"' EXIT
-    REQUIRED_CHANNEL=""
-    [ -n "$REF" ] || REQUIRED_CHANNEL="stable"
-    EXPECTED_SHA256=$(signed_sha256 "$VERSION" "$BINARY" "$TARGET" "$REQUIRED_CHANNEL" "$VERIFY_DIR" || true)
-    if ! printf '%s\n' "$EXPECTED_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
-        echo "omp ${VERSION} has no valid release signature for ${BINARY} (${TARGET}); refusing to install it"
+    commit=$(gh api --hostname github.com "repos/$REPO/commits/tags/$tag" --jq .sha)
+    if [ "${#commit}" -ne 40 ] || ! printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
+        echo "Could not resolve $REPO $tag" >&2
         exit 1
     fi
-    echo "Using version: $VERSION (signature verified)"
-
     mkdir -p "$INSTALL_DIR"
-    # Download next to the destination and move it into place only once the
-    # checksum matches, so a bad download never replaces a working omp.
-    DOWNLOAD_PATH="${INSTALL_DIR}/.omp.download.$$"
-    echo "Downloading ${BINARY}..."
-    curl -fsSL --connect-timeout 10 --speed-limit 1024 --speed-time 30 "$DOWNLOAD_URL" -o "$DOWNLOAD_PATH"
+    VERIFY_DIR=$(mktemp -d "$INSTALL_DIR/.omp-install-XXXXXXXX")
+    trap 'rm -rf "$VERIFY_DIR" || echo "Warning: could not remove $VERIFY_DIR" >&2' EXIT
+    sums="$VERIFY_DIR/SHA256SUMS.txt"
+    gh release download "$tag" --repo "github.com/$REPO" --pattern SHA256SUMS.txt --output "$sums"
+    gh attestation verify "$sums" --hostname github.com --repo "$REPO" \
+        --signer-workflow "$REPO/.github/workflows/fork-compile.yml" --source-ref "refs/tags/$tag" --source-digest "$commit"
+    if ! EXPECTED_SHA256=$(awk -v file="$BINARY" '
+        $2 == file { count++; hash=$1; if ($0 != hash "  " file) exit 1 }
+        END { if (count != 1 || length(hash) != 64 || hash !~ /^[0-9a-f]+$/) exit 1; print hash }
+    ' "$sums"); then
+        echo "Missing or ambiguous checksum for $BINARY in $REPO $tag" >&2
+        exit 1
+    fi
+    DOWNLOAD_PATH="$VERIFY_DIR/$BINARY"
+    echo "Downloading $BINARY from $REPO $tag..."
+    gh release download "$tag" --repo "github.com/$REPO" --pattern "$BINARY" --output "$DOWNLOAD_PATH"
     ACTUAL_SHA256="$(sha256_of "$DOWNLOAD_PATH")"
     if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
         echo "Checksum mismatch for ${BINARY}: expected ${EXPECTED_SHA256}, got ${ACTUAL_SHA256}"
         exit 1
     fi
     chmod +x "$DOWNLOAD_PATH"
-    mv -f "$DOWNLOAD_PATH" "${INSTALL_DIR}/omp"
+    install_verified_binary
 
     # Verify the freshly installed binary can actually start before reporting
     # success. Bun's musl-target binaries link libstdc++/libgcc dynamically,

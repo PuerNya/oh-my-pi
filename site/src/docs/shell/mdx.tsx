@@ -11,7 +11,7 @@ import {
    type Tone,
 } from '@stencil-hq/ui';
 import { type JSX, splitProps } from 'solid-js';
-import { INSTALL_METHODS } from './install';
+import { INSTALL_METHODS } from '../../site/install';
 import './mdx.css';
 
 /** Props of the docs `<Callout>`: the tone picks the rail, `lead` is the bold opening word. */

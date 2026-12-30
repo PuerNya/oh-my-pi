@@ -1,6 +1,7 @@
 import { type LoadedPage, pageForPath } from './docs/shell/pages';
 import { SITE } from './site/links';
 
+const PREVIEW_IMAGE = SITE ? `${SITE}/og-image.png` : 'https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/site/public/og-image.png';
 const HOME_TITLE = 'omp — a coding agent with the IDE wired in';
 const HOME_DESCRIPTION =
    'omp is a coding agent for the terminal: subagents, plan mode, LSP, DAP, hindsight memory, hashline edits, and time-traveling rules — with a native Rust engine doing the heavy lifting. Built by Stencil Labs.';
@@ -48,6 +49,8 @@ export function routeHead(pathname: string, loaded?: LoadedPage): string {
 <meta data-omp-head name="description" content="${escapeHtml(description)}" />
 <meta data-omp-head name="robots" content="${robots}" />
 <meta data-omp-head property="og:title" content="${escapedTitle}" />
+<meta data-omp-head property="og:image" content="${PREVIEW_IMAGE}" />
+<meta data-omp-head name="twitter:image" content="${PREVIEW_IMAGE}" />
 <meta data-omp-head property="og:description" content="${social}" />
 <meta data-omp-head name="twitter:title" content="${escapedTitle}" />
 <meta data-omp-head name="twitter:description" content="${social}" />${canonical ? `

@@ -6,12 +6,24 @@ import {
 	shouldStartWorker,
 } from "@oh-my-pi/pi-coding-agent/cli/auto-update";
 import type { VersionUpdate } from "@oh-my-pi/pi-coding-agent/modes/view-model/prompt/welcome";
-import { VERSION } from "@oh-my-pi/pi-utils";
+import { isActiveLauncher } from "@oh-my-pi/pi-coding-agent/cli/update-cli";
+import { TempDir, VERSION } from "@oh-my-pi/pi-utils";
 
 /** A version newer than the running build. */
 const NEWER = "999.0.0";
 
 describe("auto-update retry hold-off", () => {
+	it("reserves the retry window for the PATH launcher, not its companion or separate AOT output", async () => {
+		await using dir = await TempDir.create();
+		const launcher = dir.join("omp.exe");
+		await Bun.write(launcher, "installed");
+		for (const other of [dir.join("omp-bytecode.exe"), dir.join("custom.exe")]) {
+			await Bun.write(other, "other");
+			expect(isActiveLauncher(other, launcher)).toBe(false);
+		}
+		expect(isActiveLauncher(launcher, launcher)).toBe(true);
+	});
+
 	const finished: AutoUpdateState = { phase: "failed", target: NEWER, at: 1_000 };
 
 	it("starts a worker without a previous run or for a newly offered version", () => {

@@ -1,5 +1,5 @@
 import { SITE } from '../../site/links';
-import { INSTALL_METHODS } from './install';
+import { INSTALL_METHODS } from '../../site/install';
 import type { DocsMeta } from './pages';
 
 const FRONTMATTER = /^---\n[\s\S]*?\n---\n/;

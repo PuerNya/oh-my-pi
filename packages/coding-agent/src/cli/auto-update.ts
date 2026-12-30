@@ -19,6 +19,7 @@ import {
 	APP_NAME,
 	compareVersions,
 	getUpdateStateDir,
+	isCompiledBinary,
 	isEnoent,
 	isFileLockHeld,
 	isRecord,
@@ -27,10 +28,13 @@ import {
 	VERSION,
 } from "@oh-my-pi/pi-utils";
 import type { Subprocess } from "bun";
+import { settings } from "../config/settings";
+import { cfgUpdateChannel } from "../modes/settings";
 import { spawnDetached } from "../subprocess/detached";
 import { resolveWorkerSpawnCmd, workerEnvFromParent } from "../subprocess/worker-client";
 import {
 	canSelfUpdate,
+	isActiveLauncher,
 	runUpdateCommand,
 	syncRelayAfterVerifiedUpdate,
 	type UpdateOutcome,
@@ -41,6 +45,7 @@ import { AUTO_UPDATE_WORKER_ARG } from "./worker-selectors";
 
 /** Env var carrying the version the spawning launch's check offered. */
 const TARGET_ENV = "OMP_AUTO_UPDATE_TARGET";
+const CHANNEL_ENV = "OMP_AUTO_UPDATE_CHANNEL";
 
 /** How often a launch re-reads the status file while a worker runs. */
 const POLL_MS = 250;
@@ -181,7 +186,7 @@ export function shouldStartWorker(last: AutoUpdateState | undefined, target: str
  */
 export async function runAutoUpdate(check: Promise<string | undefined>, sinks: AutoUpdateSinks): Promise<void> {
 	try {
-		if (!(await canSelfUpdate())) {
+		if (!(await canSelfUpdate()) || (isCompiledBinary() && !isActiveLauncher(process.execPath))) {
 			const version = await check;
 			if (version) sinks.notify(version);
 			return;
@@ -202,9 +207,8 @@ export async function runAutoUpdate(check: Promise<string | undefined>, sinks: A
 		await fs.mkdir(path.dirname(file), { recursive: true });
 		const { cmd, cwd } = resolveWorkerSpawnCmd(AUTO_UPDATE_WORKER_ARG);
 		// Appending: a worker that loses the start race to a live one must not clobber its log.
-		const { proc } = spawnDetached(cmd, cwd, workerEnvFromParent({ [TARGET_ENV]: target }), logPath(), {
-			append: true,
-		});
+		const env = workerEnvFromParent({ [TARGET_ENV]: target, [CHANNEL_ENV]: cfgUpdateChannel.get(settings) });
+		const { proc } = spawnDetached(cmd, cwd, env, logPath(), { append: true });
 		await follow(file, sinks, { target, worker: proc });
 	} catch (err) {
 		logger.warn("auto-update: stopped", { error: err instanceof Error ? err.message : String(err) });
@@ -297,6 +301,7 @@ async function settle(outcome: UpdateOutcome): Promise<StateUpdate> {
  * the outcome. Exits at once when another worker holds the status lock.
  */
 export async function runAutoUpdateWorker(): Promise<never> {
+	if (isCompiledBinary() && !isActiveLauncher(process.execPath)) process.exit(0);
 	const file = statePath();
 	await fs.mkdir(path.dirname(file), { recursive: true });
 	const lock = tryAcquireFileLock(file);
@@ -346,7 +351,14 @@ export async function runAutoUpdateWorker(): Promise<never> {
 	await put({ phase: "checking" });
 	let final: StateUpdate;
 	try {
-		final = await settle(await runUpdateCommand({ force: false, check: false, onProgress }));
+		const channel = process.env[CHANNEL_ENV] === "canary" ? "canary" : "stable";
+		const outcome = await runUpdateCommand({
+			force: false,
+			check: false,
+			standaloneChannel: isCompiledBinary() ? channel : undefined,
+			onProgress,
+		});
+		final = await settle(outcome);
 	} catch (err) {
 		final = { phase: "failed", version, error: err instanceof Error ? err.message : String(err) };
 	}

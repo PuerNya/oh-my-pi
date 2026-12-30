@@ -3,8 +3,9 @@ import * as nodeFs from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import { prepareAotInstall } from "@oh-my-pi/pi-coding-agent/cli/aot-install";
 import type { BuildAnswer, BuildPatch, Fetch } from "@oh-my-pi/pi-coding-agent/cli/build-service";
-import * as buildService from "@oh-my-pi/pi-coding-agent/cli/build-service";
+import * as forkRelease from "@oh-my-pi/pi-coding-agent/cli/fork-release";
 import * as pluginCli from "@oh-my-pi/pi-coding-agent/cli/plugin-cli";
 import * as updateCli from "@oh-my-pi/pi-coding-agent/cli/update-cli";
 import Update from "@oh-my-pi/pi-coding-agent/commands/update";
@@ -12,6 +13,7 @@ import { cfgUpdateChannel } from "@oh-my-pi/pi-coding-agent/modes/settings";
 import { AgentStorage } from "@oh-my-pi/pi-coding-agent/session/agent-storage";
 import { $which, ptree, removeWithRetries, setAgentDir, setProjectDir } from "@oh-my-pi/pi-utils";
 import type { CliConfig } from "@oh-my-pi/pi-utils/cli";
+import { TempDir } from "@oh-my-pi/pi-utils/temp";
 import { asGlobalFetch } from "./helpers/fetch-mock";
 import { beginSettingsTest, restoreSettingsTestState, type SettingsTestState } from "./helpers/settings-test-state";
 
@@ -896,6 +898,77 @@ describe("update-cli binary download and patches", () => {
 		expect(await residue(dir)).toEqual([]);
 	});
 
+	it.each([true, false])(
+		"reports the stage path without changing the publication outcome (verified: %p)",
+		async ok => {
+			const dir = await makeTempDir();
+			const target = path.join(dir, "omp.exe");
+			const payload = "MZ-incoming";
+			const build = buildAnswer("19.8.16", payload);
+			await Bun.write(target, "MZ-current");
+			using _exec = spyOn(ptree, "exec").mockResolvedValue({
+				stdout: JSON.stringify({ name: "omp", version: "19.8.15", buildMode: "bytecode" }),
+				stderr: "",
+				exitCode: 0,
+				ok: true,
+			});
+			using _remove = spyOn(TempDir.prototype, "remove").mockRejectedValueOnce(new Error("stage busy"));
+			using warnings = spyOn(process.stderr, "write").mockReturnValue(true);
+			const update = updateCli.updateViaBinaryAt(target, build, {
+				preserveAot: true,
+				fetchImpl: serveDownload(build, payload),
+				verifyInstalledVersion: async () => ({ ok, actual: ok ? build.version : "0.0.0", path: target }),
+			});
+			if (ok) await update;
+			else await expect(update).rejects.toThrow("restored previous omp binary");
+			expect(await Bun.file(target).text()).toBe(ok ? payload : "MZ-current");
+			const [stage] = (await fs.readdir(dir)).filter(name => name.startsWith(".omp-update-"));
+			expect(
+				warnings.mock.calls.some(
+					([text]) => String(text).includes(path.join(dir, stage)) && String(text).includes("stage busy"),
+				),
+			).toBe(true);
+		},
+	);
+
+	it("restores the AOT pair when the staged release passes but the installed launcher fails verification", async () => {
+		const dir = await makeTempDir();
+		const target = path.join(dir, "omp.exe");
+		const companion = path.join(dir, "omp-bytecode.exe");
+		await Bun.write(target, "MZ-old-aot");
+		await Bun.write(companion, "MZ-old-bytecode");
+		const payload = "MZ-new-bytecode";
+		const build = buildAnswer("19.8.16", payload);
+		spyOn(ptree, "exec").mockImplementation(async ([file, command, , output]) => {
+			const data = await Bun.file(file).text();
+			if (command === "convert-aot") {
+				expect(data).toBe(payload);
+				await Bun.write(output, "MZ-new-aot");
+				return { stdout: output, stderr: "", exitCode: 0, ok: true };
+			}
+			const stdout = JSON.stringify({
+				name: "omp",
+				version: data.startsWith("MZ-new-") ? build.version : "19.8.15",
+				buildMode: data.endsWith("-aot") ? "aot" : "bytecode",
+				canConvertAot: data === payload,
+			});
+			return { stdout, stderr: "", exitCode: 0, ok: true };
+		});
+		const update = updateCli.updateViaBinaryAt(target, build, {
+			preserveAot: true,
+			fetchImpl: serveDownload(build, payload),
+			verifyInstalledVersion: async () => {
+				expect(await Bun.file(target).text()).toBe("MZ-new-aot");
+				expect(await Bun.file(companion).text()).toBe("MZ-old-bytecode");
+				return { ok: false, actual: "0.0.0", path: target };
+			},
+		});
+		await expect(update).rejects.toThrow("restored previous omp binary");
+		expect(await Bun.file(target).text()).toBe("MZ-old-aot");
+		expect(await Bun.file(companion).text()).toBe("MZ-old-bytecode");
+		expect((await fs.readdir(dir)).filter(name => name.startsWith(".omp-update-"))).toEqual([]);
+	});
+
 	it("builds the new binary from the patch when the installed file is its base", async () => {
 		const applyPatch = applier();
 
@@ -957,6 +1030,74 @@ describe("update-cli binary replacement", () => {
 		expect(await Bun.file(targetPath).text()).toBe(finalContent);
 		expect(await Bun.file(tempPath).exists()).toBe(false);
 		expect(await Bun.file(backupPath).exists()).toBe(false);
+	});
+
+	it.each(["existing", "absent", "changed", "appeared"])(
+		"commits a verified AOT launcher and its bytecode together (companion: %s)",
+		async state => {
+			const dir = await makeTempDir();
+			const targetPath = path.join(dir, "omp.exe");
+			const tempPath = path.join(dir, "candidate.exe");
+			const backupPath = path.join(dir, "previous.exe");
+			const source = path.join(dir, "bytecode.exe");
+			const companion = path.join(dir, "omp-bytecode.exe");
+			await Bun.write(targetPath, "original AOT");
+			await Bun.write(tempPath, "next AOT");
+			await Bun.write(source, "next bytecode");
+			let original: nodeFs.BigIntStats | undefined;
+			if (state === "existing" || state === "changed") {
+				await Bun.write(companion, "original bytecode");
+				original = await fs.lstat(companion, { bigint: true });
+			}
+			const race = state === "changed" || state === "appeared";
+			const result = updateCli.replaceBinaryForUpdate({
+				targetPath,
+				tempPath,
+				backupPath,
+				expectedVersion: "19.8.16",
+				bytecode: {
+					source,
+					path: companion,
+					backupPath: `${companion}.bak`,
+					launcher: await fs.lstat(targetPath, { bigint: true }),
+					original,
+				},
+				verifyInstalledVersion: async actual => {
+					if (race) await Bun.write(companion, "unrelated file");
+					return { ok: true, actual };
+				},
+			});
+			if (race) await expect(result).rejects.toThrow(/changed|EEXIST/);
+			else expect((await result).ok).toBe(true);
+			expect(await Bun.file(targetPath).text()).toBe(race ? "original AOT" : "next AOT");
+			expect(await Bun.file(companion).text()).toBe(race ? "unrelated file" : "next bytecode");
+			expect(await Bun.file(backupPath).exists()).toBe(false);
+			expect(await Bun.file(`${companion}.bak`).exists()).toBe(false);
+		},
+	);
+
+	it("keeps a replacement made during verification and reports where the original can be recovered", async () => {
+		const dir = await makeTempDir();
+		const targetPath = path.join(dir, "omp.exe");
+		const tempPath = path.join(dir, "incoming");
+		const backupPath = path.join(dir, "restore.exe");
+		await Bun.write(targetPath, "old");
+		await Bun.write(tempPath, "candidate");
+		await expect(
+			updateCli.replaceBinaryForUpdate({
+				targetPath,
+				tempPath,
+				backupPath,
+				expectedVersion: "20.0.0",
+				verifyInstalledVersion: async () => {
+					await fs.rename(targetPath, tempPath);
+					await Bun.write(targetPath, "external");
+					return { ok: false };
+				},
+			}),
+		).rejects.toThrow(backupPath);
+		expect(await Bun.file(targetPath).text()).toBe("external");
+		expect(await Bun.file(backupPath).text()).toBe("old");
 	});
 
 	it("treats an EPERM on backup cleanup as a successful, completed update (#845)", async () => {
@@ -1292,10 +1433,14 @@ esac`,
 		spyOn(cfgUpdateChannel, "get").mockReturnValue("stable");
 		spyOn(globalThis, "fetch").mockImplementation(asGlobalFetch(() => Response.json({ version: "999.0.0" })));
 		if (appOmp) {
-			// A downloadable build, so a binary update that reaches the app's omp really
-			// replaces it. The build check is stubbed: its manifest must be signed.
+			// Offer a verified download so a regression would really replace the managed launcher.
 			const build = buildAnswer("999.0.0", exeFor("999.0.0"));
-			spyOn(buildService, "fetchBuild").mockResolvedValue(build);
+			spyOn(forkRelease, "getForkRelease").mockResolvedValue({
+				version: build.version,
+				size: build.file.size,
+				checksumSize: 90,
+			});
+			spyOn(forkRelease, "verifyForkRelease").mockResolvedValue(build);
 			spyOn(globalThis, "fetch").mockImplementation(asGlobalFetch(serveDownload(build, exeFor("999.0.0"))));
 		}
 
@@ -1386,6 +1531,26 @@ describe("update-cli concurrent binary updates", () => {
 		await Bun.write(targetPath, "old binary");
 		return { dir, targetPath };
 	}
+
+	it("excludes convert-aot publication in the live directory while allowing private staging", async () => {
+		const { dir, targetPath } = await prepare();
+		const input = path.join(dir, "omp-bytecode");
+		const candidate = path.join(dir, "compiled");
+		const output = path.join(dir, "custom");
+		await Bun.write(input, "bytecode");
+		await Bun.write(candidate, "converted");
+		const install = await prepareAotInstall(input, output);
+		await update(targetPath, fastFetch, async () => {
+			const staged = await prepareAotInstall(input, path.join(dir, "private", "omp"));
+			await fs.mkdir(path.dirname(staged.destination));
+			await staged.publish(candidate);
+			await expect(install.publish(candidate)).rejects.toThrow(".omp-install.lock");
+			expect(await Bun.file(output).exists()).toBe(false);
+			return verify();
+		});
+		await install.publish(candidate);
+		expect(await Bun.file(output).text()).toBe("converted");
+	});
 
 	// With a fixed `<binary>.new` temp, run B's pre-download unlink deleted slow run A's temp,
 	// so A's chmod failed with ENOENT despite a valid digest.

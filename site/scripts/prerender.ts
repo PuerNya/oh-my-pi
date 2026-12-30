@@ -47,7 +47,7 @@ await Promise.all([
    Bun.write(path.join(DIST, '_headers'), `${headers.join('\n\n')}\n`),
    Bun.write(path.join(DIST, 'llms.txt'), `${llms.join('\n')}\n`),
    Bun.write(path.join(DIST, 'llms-full.txt'), llmsFull.join('\n---\n\n')),
-   Bun.write(path.join(DIST, 'sitemap.xml'),
+   canonicalFor('/').startsWith('http') && Bun.write(path.join(DIST, 'sitemap.xml'),
       `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(url => `  <url><loc>${url}</loc></url>`).join('\n')}\n</urlset>\n`),
 ]);
 await fs.rm(path.join(ROOT, 'dist-server'), { recursive: true, force: true });

@@ -1,7 +1,7 @@
-/install       https://raw.githubusercontent.com/can1357/oh-my-pi/main/scripts/install.sh    302
-/install.sh    https://raw.githubusercontent.com/can1357/oh-my-pi/main/scripts/install.sh    302
-/install.ps1   https://raw.githubusercontent.com/can1357/oh-my-pi/main/scripts/install.ps1   302
-/changelog     https://github.com/can1357/oh-my-pi/blob/main/packages/coding-agent/CHANGELOG.md   302
+/install       https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh    302
+/install.sh    https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.sh    302
+/install.ps1   https://raw.githubusercontent.com/PuerNya/oh-my-pi/main/scripts/install.ps1   302
+/changelog     https://github.com/PuerNya/oh-my-pi/blob/main/packages/coding-agent/CHANGELOG.md   302
 /vs            /                                                                             301
 /vs/*          /                                                                             301
 /clips/*       https://cdn.stencil.so/omp/clips/:splat                                       301
