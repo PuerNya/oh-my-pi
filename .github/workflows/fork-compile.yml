@@ -137,6 +137,10 @@ jobs:
            if: runner.os == 'Windows'
            shell: pwsh
            run: ./scripts/install-tests/installer.ps1
+         - name: Check Explorer integration with isolated registry keys
+           if: runner.os == 'Windows'
+           shell: pwsh
+           run: ./scripts/install-tests/explorer-menu.ps1
          - name: Install the matching published native addon
            if: matrix.smoke != 'alpine'
            run: |
@@ -269,7 +273,7 @@ jobs:
               gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
                 --target "$GITHUB_SHA" --title "omp $GITHUB_REF_NAME — PuerNya fork" \
                 binaries/omp-* LICENSE SHA256SUMS.txt --notes-file - <<NOTES
-              Independent fork of [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) with per-model retries and fallback rounds and optional local AOT conversion. The fork installer preserves detected AOT mode.
+              Independent fork of [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) with per-model retries and fallback rounds, **Open with OMP** in Windows File Explorer, and optional local AOT conversion. The fork installer preserves detected AOT mode.
 
               **Upgrading to 19.9:** Media generation now uses \`eval\` and defaults to enabled. Replace image and speech tool approval rules with \`media\`. Set \`media.enabled: false\` to disable it.
 
