@@ -12,6 +12,7 @@
  * While collapsed, a pending task a running subagent's description matches reads as active
  * ({@link setActiveTodoDescriptions}), as the dock's todo HUD lights it.
  */
+import { cardText } from "./card-text";
 import { signal } from "@oh-my-pi/pi-tui";
 import type { TspChecklistItem, TspChecklistPhase } from "@oh-my-pi/pi-wire";
 import { todoMatchesAnyDescription, todoTaskTargets } from "../../tools/details/todo";
@@ -147,7 +148,7 @@ export const todoPresenter: ToolPresenter<TodoArgs, TodoDetails> = {
 		const ops = todoOps(args).map(describeOp);
 		return {
 			head: {
-				title: "Todo",
+				title: cardText("toolCard.todo"),
 				target: ops.length === 0 ? "update" : ops.join(", "),
 				targetKind: "text",
 			},
@@ -157,9 +158,9 @@ export const todoPresenter: ToolPresenter<TodoArgs, TodoDetails> = {
 	result(result, state, args): ToolView {
 		if (result.isError) {
 			return {
-				head: { title: "Todo" },
+				head: { title: cardText("toolCard.todo") },
 				tone: "error",
-				body: <ErrorText message={resultText(result) || "Todo operation failed"} />,
+				body: <ErrorText message={resultText(result) || cardText("toolCard.todoFailed")} />,
 			};
 		}
 		const details = result.details ?? {};
@@ -167,8 +168,8 @@ export const todoPresenter: ToolPresenter<TodoArgs, TodoDetails> = {
 		const total = phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
 		if (total === 0)
 			return {
-				head: { title: "Todo" },
-				body: <NoteText message={resultText(result) || "No todos"} />,
+				head: { title: cardText("toolCard.todo") },
+				body: <NoteText message={resultText(result) || cardText("toolCard.noTodos")} />,
 			};
 		const closed = phases.reduce((sum, phase) => sum + phase.tasks.filter(isClosed).length, 0);
 		const struck: string[] = [];
@@ -181,7 +182,7 @@ export const todoPresenter: ToolPresenter<TodoArgs, TodoDetails> = {
 			});
 		}
 		return {
-			head: { title: "Todo", target: `${closed}/${total}`, targetKind: "text" },
+			head: { title: cardText("toolCard.todo"), target: `${closed}/${total}`, targetKind: "text" },
 			body: (
 				<checklist
 					key="checklist"

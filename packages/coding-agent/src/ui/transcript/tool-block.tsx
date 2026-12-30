@@ -13,6 +13,7 @@
  * Merged presenters (`merge`) show the result view in place of the call's;
  * others stack the result body under the call body.
  */
+import { cardText } from "../tools/card-text";
 import {
 	type Accessor,
 	batch,
@@ -46,6 +47,7 @@ import { registerBlob } from "@oh-my-pi/pi-tui/native/blobs";
 import { truncate } from "@oh-my-pi/pi-tui/text/width";
 import { isRecord, logger } from "@oh-my-pi/pi-utils";
 import type { SecretObfuscator } from "../../secrets/obfuscator";
+import { toolDisplayName } from "../../i18n/tool-names";
 import { type AgentActivityStatus, toolCallSummary } from "../../modes/view-model/overlays/agent-activity";
 import { readImageHeaderDimensions } from "../../utils/image-resize";
 import { asyncJobId, readMediaPath } from "../../session/transcript/tool-execution";
@@ -127,6 +129,8 @@ export interface ToolCallOptions {
 	readonly name: string;
 	/** The tool's display label ("Bash", "Custom Tool"); defaults to the name. */
 	readonly label?: string;
+	/** False for an extension, even when it replaces a built-in of the same name. */
+	readonly builtIn?: boolean;
 	/** The call's args as first seen (they may still stream). */
 	readonly args?: unknown;
 	/** The displayed session's secret identities; remote or archived calls can mask anonymously. */
@@ -215,7 +219,11 @@ interface ToolRenderContext extends Readonly<Record<string, unknown>> {
 export class ToolCall {
 	readonly #id: Signal<string>;
 	readonly name: string;
-	readonly label: string;
+	readonly builtIn: boolean;
+	readonly #label: string;
+	get label(): string {
+		return this.builtIn ? toolDisplayName(this.name, this.#label) : this.#label;
+	}
 	readonly presenter: ToolPresenter;
 	/** Wall-clock ms the model made the call (the concise row's clock). */
 	readonly #calledAt: Signal<number>;
@@ -278,10 +286,11 @@ export class ToolCall {
 	constructor(options: ToolCallOptions) {
 		this.#id = signal(options.id);
 		this.name = options.name;
-		this.label = options.label ?? options.name;
+		this.builtIn = options.builtIn ?? true;
+		this.#label = options.label ?? options.name;
 		this.presenter =
 			options.presenter ??
-			toolPresenter(options.name) ??
+			(this.builtIn ? toolPresenter(options.name) : undefined) ??
 			(options.name.startsWith(MCP_PREFIX)
 				? (mcpPresenter(this.label, {
 						markdown: options.mcpMarkdown,
@@ -723,7 +732,8 @@ export class ToolCall {
 		} catch (error) {
 			this.#presenterFailed(error);
 		}
-		if (summary) return summary.detail || !running ? summary : { ...summary, detail: "running" };
+		if (summary)
+			return summary.detail || !running ? summary : { ...summary, detail: cardText("toolCard.state.running") };
 		if (args !== null && typeof args === "object") {
 			for (const key of ["command", "path", "input"] as const) {
 				const value = (args as Record<string, unknown>)[key];
@@ -731,7 +741,7 @@ export class ToolCall {
 					return { label: this.label, detail: value.split("\n", 1)[0] };
 			}
 		}
-		return running ? { label: this.label, detail: "running" } : { label: this.label };
+		return running ? { label: this.label, detail: cardText("toolCard.state.running") } : { label: this.label };
 	};
 
 	/** The call's status. */
@@ -834,7 +844,7 @@ function withImagesAsText(result: ToolCallResult): ToolCallResult {
 export function imagePlaceholder(block: { readonly data?: string; readonly mimeType?: string }): string {
 	const mime = block.mimeType ?? "image";
 	const size = block.data ? imageSize(Buffer.from(block.data, "base64")) : undefined;
-	return `[Image: [${mime}]${size ? ` ${size.w}x${size.h}` : ""}]`;
+	return `[${cardText("toolCard.image")}: [${mime}]${size ? ` ${size.w}x${size.h}` : ""}]`;
 }
 
 /** Pixel size of decoded PNG/JPEG/GIF/WebP bytes, when the header says. */
@@ -1038,7 +1048,7 @@ export function toolNodeProps(input: ToolNodeInput): ToolNodeProps {
 		age: status === "running" ? (input.elapsedMs ?? 0) : undefined,
 		took: settled && input.elapsedMs !== undefined ? input.elapsedMs : undefined,
 		exit: head?.exit,
-		note: input.sealedWithoutResult ? "cancelled" : head?.note,
+		note: input.sealedWithoutResult ? cardText("toolCard.state.cancelled") : head?.note,
 		collapsed,
 		preview,
 		tone,
@@ -1239,6 +1249,7 @@ const CONCISE_ERROR_SUMMARY_WIDTH = 48;
 /** What a concise row shows of a call. */
 export interface ConciseCall {
 	readonly name: string;
+	readonly toolLabel?: string;
 	readonly args: unknown;
 	/** Wall-clock ms the model made the call. */
 	readonly timestamp: number;
@@ -1259,6 +1270,7 @@ export function conciseActivityLine(call: ConciseCall): HubRecentLine {
 		status: call.status,
 		title: call.name,
 		toolName: call.name,
+		toolLabel: call.toolLabel,
 		...toolCallSummary(call.name, providerDisplayData(call.args)),
 	});
 	const text = call.status === "error" ? providerDisplayText(call.error?.trimEnd() ?? "") : "";
@@ -1278,6 +1290,7 @@ function conciseLine(call: ToolCall): HubRecentLine {
 	const result = call.facts.result();
 	return conciseActivityLine({
 		name: call.name,
+		toolLabel: call.builtIn ? undefined : call.label,
 		args: call.facts.args(),
 		timestamp: call.calledAt,
 		status,

@@ -44,6 +44,22 @@ export function disambiguateDisplayLabels(rawLabels: string[], reservedLabels: r
 	});
 }
 
+/** Bind a label-only selector to its original values, even if the language changes while it is open. */
+export function bindChoiceLabels<const T extends { readonly label: string; readonly description?: string }>(
+	choices: readonly T[],
+) {
+	const labels = disambiguateDisplayLabels(
+		choices.map(choice => choice.label),
+		[],
+	);
+	return {
+		labels,
+		items: () => choices.map(({ description }, i) => ({ label: labels[i]!, description })),
+		resolve: (answer: string | undefined): T | undefined =>
+			answer === undefined ? undefined : choices[labels.indexOf(answer)],
+	};
+}
+
 /** Preview limits for collapsed/expanded views */
 export const PREVIEW_LIMITS = {
 	/** Lines shown in collapsed view */

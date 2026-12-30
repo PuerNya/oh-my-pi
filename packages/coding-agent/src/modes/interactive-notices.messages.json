@@ -1,0 +1,232 @@
+{
+	"interactive.stopHost": ["Stopping a turn runs on the host's own session.", "只能在主机自己的会话中停止当前轮次。"],
+	"interactive.externalAgent": [
+		"Agent {id} runs outside this session, so its turn cannot be stopped. Use Kill to end it.",
+		"智能体 {id} 在此会话之外运行，无法停止其当前轮次。请使用 Kill 终止它。"
+	],
+	"interactive.retryHost": [
+		"Retrying an agent runs on the host's own session.",
+		"只能在主机自己的会话中重试智能体任务。"
+	],
+	"interactive.noCommand": ["Job {id} has no command to run again.", "作业 {id} 没有可重新执行的命令。"],
+	"interactive.workerCommand": [
+		"That command is unavailable for a subagent running on a worker thread",
+		"此命令不适用于在工作线程中运行的子智能体"
+	],
+	"interactive.textOnly": [
+		"Agent {id} runs outside this session and takes text only.",
+		"智能体 {id} 在此会话之外运行，只接受文本。"
+	],
+	"interactive.otherThread": [
+		"Agent {id} is homed on another thread: open it to message it.",
+		"智能体 {id} 位于其他线程，请先打开它再发送消息。"
+	],
+	"interactive.tangentCopied": ["Copied the tangent's report to clipboard", "已将支线报告复制到剪贴板"],
+	"interactive.copied": ["Copied to clipboard", "已复制到剪贴板"],
+	"interactive.copyError": ["Copy failed: {error}", "复制失败：{error}"],
+	"interactive.mcpCancelled": ["MCP connections cancelled.", "已取消 MCP 连接。"],
+	"interactive.persistence": [
+		"Session persistence failed: {detail}. Unsaved entries remain in memory; persistence will retry on the next entry.",
+		"会话保存失败：{detail}。未保存的条目仍在内存中，写入下一条记录时将重试。"
+	],
+	"interactive.cwdError": [
+		"Cannot change working directory to {newCwd}: {error}",
+		"无法将工作目录切换到 {newCwd}：{error}"
+	],
+	"interactive.rollbackError": [
+		"Failed to switch to {newCwd} ({error}), and restoring the previous workspace failed: {restoreError}",
+		"切换到 {newCwd} 失败（{error}），恢复原工作区也失败了：{restoreError}"
+	],
+	"interactive.goalOff": ["Goal mode disabled.", "已关闭目标模式。"],
+	"interactive.loopTimeout": ["Loop time limit reached. Loop mode disabled.", "已达到循环时间上限，循环模式已关闭。"],
+	"interactive.loopReset": [
+		"Exit vibe mode before using reset loops. Loop mode disabled.",
+		"请先退出 Vibe 模式再使用重置循环。循环模式已关闭。"
+	],
+	"interactive.loopLimit": ["Loop limit reached. Loop mode disabled.", "已达到循环次数上限，循环模式已关闭。"],
+	"interactive.loopOff": ["Loop mode disabled.", "已关闭循环模式。"],
+	"interactive.loopOn": ["Loop mode enabled.", "已开启循环模式。"],
+	"interactive.noLinks": ["No extension links in the transcript", "对话记录中没有扩展链接"],
+	"interactive.planModel": [
+		"Failed to switch to plan model for plan mode: {error}",
+		"切换到计划模式的模型失败：{error}"
+	],
+	"interactive.streamModel": [
+		"Failed to switch model after streaming: {error}",
+		"流式输出结束后切换模型失败：{error}"
+	],
+	"interactive.exitGoal": ["Exit goal mode first.", "请先退出目标模式。"],
+	"interactive.exitVibe": ["Exit vibe mode first.", "请先退出 Vibe 模式。"],
+	"interactive.exitPrecise": ["Exit precise mode first.", "请先退出精确模式。"],
+	"interactive.planNoTools": [
+		"Plan mode is unavailable in a --no-tools session.",
+		"使用 --no-tools 启动的会话无法使用计划模式。"
+	],
+	"interactive.planWrite": [
+		"Plan mode: the `write` tool is provided by an extension and stays disabled while planning.",
+		"计划模式：工具 `write` 由扩展提供，制定计划期间将保持禁用。"
+	],
+	"interactive.planOn": ["Plan mode enabled. Plan file: {planFilePath}", "已开启计划模式。计划文件：{planFilePath}"],
+	"interactive.planOff": ["Plan mode disabled.", "已关闭计划模式。"],
+	"interactive.exitPlan": ["Exit plan mode first.", "请先退出计划模式。"],
+	"interactive.goalNoTools": [
+		"Goal mode is unavailable in a --no-tools session.",
+		"使用 --no-tools 启动的会话无法使用目标模式。"
+	],
+	"interactive.goalResumed": ["Goal mode resumed.", "已恢复目标模式。"],
+	"interactive.goalOn": ["Goal mode enabled.", "已开启目标模式。"],
+	"interactive.goalComplete": ["Goal mode completed.", "目标模式已完成。"],
+	"interactive.goalDropped": ["Goal dropped.", "已放弃目标。"],
+	"interactive.goalPaused": ["Goal mode paused.", "已暂停目标模式。"],
+	"interactive.planReady": ["Plan ready for approval", "计划已就绪，等待批准"],
+	"interactive.planCopied": ["Copied plan to clipboard", "已将计划复制到剪贴板"],
+	"interactive.planCopyError": ["Failed to copy plan to clipboard: {error}", "将计划复制到剪贴板失败：{error}"],
+	"interactive.invalidPath": ["Invalid plan save path: {error}", "计划保存路径无效：{error}"],
+	"interactive.savePathError": ["Failed to save plan to {path}: {error}", "将计划保存到 {path} 失败：{error}"],
+	"interactive.planSaved": ["Saved plan to {path}", "已将计划保存到 {path}"],
+	"interactive.noEditor": [
+		"No editor configured. Set $VISUAL or $EDITOR environment variable.",
+		"未配置编辑器。请设置环境变量 $VISUAL 或 $EDITOR。"
+	],
+	"interactive.planMissing": ["Plan file not found at {planFilePath}", "在 {planFilePath} 找不到计划文件"],
+	"interactive.editorError": ["Failed to open external editor: {error}", "打开外部编辑器失败：{error}"],
+	"interactive.roleError": ["Could not switch to the {role} model: {error}", "无法切换到 {role} 模型：{error}"],
+	"interactive.autosaved": ["Saved plan to {displayPath}.", "已将计划保存到 {displayPath}。"],
+	"interactive.autosaveError": ["Failed to autosave plan: {detail}", "自动保存计划失败：{detail}"],
+	"interactive.compactCancelled": [
+		"Plan approved, but compaction was cancelled — execution not dispatched. Submit a turn to continue.",
+		"计划已获批准，但上下文压缩已取消，尚未开始执行。请发送消息以继续。"
+	],
+	"security.interactive.exitPlan": ["Exit plan mode?", "要退出计划模式吗？"],
+	"security.interactive.exitPlanDetail": [
+		"This exits plan mode without approving a plan.",
+		"退出计划模式不会批准计划。"
+	],
+	"interactive.planDisabled": [
+		"Plan mode is disabled. Enable it in settings (plan.enabled).",
+		"已禁用计划模式。请在设置中启用 plan.enabled。"
+	],
+	"interactive.vibeOn": ["Vibe mode enabled.", "已开启 Vibe 模式。"],
+	"interactive.vibeOff": ["Vibe mode disabled.", "已关闭 Vibe 模式。"],
+	"interactive.preciseOn": ["Precise mode enabled.", "已开启精确模式。"],
+	"interactive.preciseOff": ["Precise mode disabled.", "已关闭精确模式。"],
+	"interactive.noGoal": ["No active goal.", "当前没有进行中的目标。"],
+	"interactive.alreadyComplete": ["Goal is already complete.", "目标已完成。"],
+	"interactive.budgetCleared": ["Goal budget cleared.", "已清除目标预算。"],
+	"interactive.budgetSet": ["Goal budget set to {nextBudget}.", "目标预算已设为 {nextBudget}。"],
+	"interactive.goalDisabled": [
+		"Goal mode is disabled. Enable it in settings (goal.enabled).",
+		"已禁用目标模式。请在设置中启用 goal.enabled。"
+	],
+	"interactive.objective": ["Goal objective", "目标内容"],
+	"interactive.resumeBudget": ["Resume the goal before adjusting the budget.", "请先恢复目标再调整预算。"],
+	"interactive.unset": ["No goal set.", "尚未设置目标。"],
+	"interactive.budgetInput": [
+		"Goal budget (number, `off`, or empty to cancel)",
+		"目标预算（输入数字、`off`，或留空取消）"
+	],
+	"interactive.noPause": ["No active goal to pause.", "没有可暂停的活动目标。"],
+	"interactive.noResume": ["No paused goal to resume.", "没有可恢复的暂停目标。"],
+	"interactive.noDrop": ["No goal to drop.", "没有可放弃的目标。"],
+	"security.interactive.dropGoal": ["Drop goal?", "要放弃目标吗？"],
+	"security.interactive.dropGoalDetail": [
+		"This removes the goal record. Accumulated usage stays in the session log.",
+		"此操作会移除目标记录。累计用量仍保留在会话日志中。"
+	],
+	"interactive.planInactive": ["Plan mode is not active.", "当前未开启计划模式。"],
+	"interactive.noPlan": [
+		"No plan to review yet — write one to a local://<slug>-plan.md file first.",
+		"尚无可审核的计划。请先将计划写入 local://<slug>-plan.md 文件。"
+	],
+	"interactive.reviewError": ["Plan review failed: {message}", "审核计划失败：{message}"],
+	"interactive.openReviewError": ["Failed to open plan review: {message}", "打开计划审核失败：{message}"],
+	"interactive.saveError": ["Failed to save plan: {error}", "保存计划失败：{error}"],
+	"interactive.emptyPlan": ["Plan file empty or missing at {planFilePath}", "计划文件为空或不存在：{planFilePath}"],
+	"interactive.readError": ["Failed to read plan: {error}", "读取计划失败：{error}"],
+	"interactive.finalizeError": ["Failed to finalize approved plan: {error}", "未能完成已批准计划的最终处理：{error}"],
+	"interactive.refineError": ["Failed to refine plan: {error}", "完善计划失败：{error}"],
+	"interactive.resume": ["Resume this session with", "使用以下命令恢复此会话"],
+	"interactive.kept": [
+		"Kept worktree {path}: its post-checkout hook is still running.",
+		"已保留工作树 {path}：其 post-checkout 钩子仍在运行。"
+	],
+	"interactive.missingDir": [
+		"Could not restart: the working directory no longer exists. Run /move <dir> first.",
+		"无法重启：工作目录已不存在。请先运行 /move <dir>。"
+	],
+	"interactive.handoffError": ["Restart handoff failed: {error}", "重启交接失败：{error}"],
+	"interactive.execError": ["Restart exec failed: {error}", "重启时替换进程失败：{error}"],
+	"interactive.spawnError": ["Restart spawn failed: {error}", "重启时创建进程失败：{error}"],
+	"interactive.closing": [
+		"Still closing… (flushing memory backend / network)",
+		"仍在关闭中…（正在刷新内存后端或网络缓冲区）"
+	],
+	"interactive.shutdownError": ["Shutdown failed: {error}", "关闭失败：{error}"],
+	"interactive.originalGone": ["The original of this result is gone ({url}).", "此结果的原文已丢失（{url}）。"],
+	"interactive.heldGone": [
+		"The would-be text of this held-out result is gone ({url}).",
+		"此保留结果原本要显示的文本已丢失（{url}）。"
+	],
+	"interactive.clipboardError": ["Failed to copy: {error}", "无法复制：{error}"],
+	"interactive.jobsUnavailable": [
+		"Async background jobs are unavailable in this session.",
+		"此会话不支持异步后台作业。"
+	],
+	"interactive.lspError": [
+		"LSP startup failed: {error}. It will retry lazily on write.",
+		"LSP 启动失败：{error}。下次写入时将重试。"
+	],
+	"interactive.lspServers": [
+		"LSP startup failed for {names}{detail}. It will retry lazily on write.",
+		"以下服务的 LSP 启动失败：{names}{detail}。下次写入时将重试。"
+	],
+	"interactive.themeError": [
+		"Theme \"{name}\" could not load; using \"dark\". {error}",
+		"无法加载主题“{name}”，已改用“dark”。{error}"
+	],
+	"security.interactive.worktree": ["Create a worktree for this session?", "要为此会话创建工作树吗？"],
+	"security.interactive.worktreeDetail": [
+		"Work happens on a new wt/* branch; this checkout stays untouched.",
+		"将在新的 wt/* 分支上工作，当前检出目录保持不变。"
+	],
+	"interactive.worktreeError": ["Worktree not created: {error}", "未创建工作树：{error}"],
+	"interactive.endLive": [
+		"End live mode before using push-to-talk speech input.",
+		"请先结束实时模式再使用按住说话功能。"
+	],
+	"interactive.sttDisabled": [
+		"Speech-to-text is disabled. Enable it in settings: stt.enabled",
+		"已禁用语音转文字。请在设置中启用 stt.enabled"
+	],
+	"interactive.recorded": [
+		"Saved {duration} recording to {path} · replay: omp play · share: omp clip",
+		"已将时长 {duration} 的录制保存到 {path} · 回放：omp play · 分享：omp clip"
+	],
+	"interactive.recordError": ["Could not start recording: {error}", "无法开始录制：{error}"],
+	"interactive.recording": [
+		"Recording to {path} · /record again to stop",
+		"正在录制到 {path} · 再次运行 /record 停止录制"
+	],
+	"interactive.endStt": [
+		"Finish the current speech-to-text capture before starting live mode.",
+		"请先结束当前的语音转文字采集，再启动实时模式。"
+	],
+	"interactive.branchFile": ["Branched /btw to {file}", "已从 /btw 创建分支：{file}"],
+	"interactive.branch": ["Branched /btw", "已从 /btw 创建分支"],
+	"interactive.branchError": ["Cannot branch /btw: {error}", "无法从 /btw 创建分支：{error}"],
+	"interactive.neverSaved": ["never saved", "从未保存"],
+	"interactive.workerKilled": [
+		"Vibe mode disabled. Killed {killed} worker session.",
+		"已关闭 Vibe 模式，已终止 {killed} 个工作会话。"
+	],
+	"interactive.workersKilled": [
+		"Vibe mode disabled. Killed {killed} worker sessions.",
+		"已关闭 Vibe 模式，已终止 {killed} 个工作会话。"
+	],
+	"interactive.closeError": ["Could not close session: {detail}", "无法关闭会话：{detail}"],
+	"interactive.restartError": ["Could not restart session: {detail}", "无法重启会话：{detail}"],
+	"interactive.forceExit": [
+		"{message}\nPress {key} again to exit without saving the session log.",
+		"{message}\n再次按 {key} 可退出而不保存会话日志。"
+	]
+}

@@ -29,7 +29,7 @@ import {
 	untrack,
 } from "@oh-my-pi/pi-tui";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
-import { formatAge, formatNumber } from "@oh-my-pi/pi-utils";
+import { formatAge, formatDuration, formatNumber } from "@oh-my-pi/pi-utils";
 import type {
 	TspKvProps,
 	TspPickerColumn,
@@ -102,6 +102,10 @@ import { stableKey } from "./format";
 import { confirmKbd } from "../../keys/hints";
 import { closeAction } from "./select-sheet";
 import { matchesSelectCancel, selectKeyId } from "../../../config/keybindings/matchers";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./agent-hub.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 export type AgentHubSection = "agents" | "activity";
 type ActivityFilter = "all" | "errors" | "responses" | "tools";
@@ -177,37 +181,182 @@ export interface AgentHubHandle {
 }
 
 const STATUS_SCOPES: readonly { id: StatusScope; label: string; icon: string; status?: AgentStatus }[] = [
-	{ id: "all", label: "All", icon: "list" },
-	{ id: "running", label: "Running", icon: "play", status: "running" },
-	{ id: "done", label: "Done", icon: "check", status: "idle" },
-	{ id: "parked", label: "Parked", icon: "pause", status: "parked" },
+	{
+		id: "all",
+		get label() {
+			return t("hubView.All");
+		},
+		icon: "list",
+	},
+	{
+		id: "running",
+		get label() {
+			return t("hubView.Running");
+		},
+		icon: "play",
+		status: "running",
+	},
+	{
+		id: "done",
+		get label() {
+			return t("hubView.Done");
+		},
+		icon: "check",
+		status: "idle",
+	},
+	{
+		id: "parked",
+		get label() {
+			return t("hubView.Parked");
+		},
+		icon: "pause",
+		status: "parked",
+	},
 ];
 const PICKER_TABS = [
-	{ id: "agents", label: "Agents" },
-	{ id: "activity", label: "Activity" },
+	{
+		id: "agents",
+		get label() {
+			return t("hubView.Agents");
+		},
+	},
+	{
+		id: "activity",
+		get label() {
+			return t("hubView.Activity");
+		},
+	},
 ];
 const AGENT_COLUMNS: readonly TspPickerColumn[] = [
-	{ id: "cost", head: "Cost", format: "price", priority: 6 },
-	{ id: "time", head: "Time", format: "elapsed", priority: 5 },
-	{ id: "req", head: "Req", format: "num", priority: 2 },
-	{ id: "tools", head: "Tools", format: "num", priority: 1 },
-	{ id: "tok", head: "Tok", format: "num", priority: 3 },
-	{ id: "ctx", head: "Ctx", format: "bar", priority: 4 },
+	{
+		id: "cost",
+		get head() {
+			return t("hubView.Cost");
+		},
+		format: "price",
+		priority: 6,
+	},
+	{
+		id: "time",
+		get head() {
+			return t("hubView.Time");
+		},
+		format: "elapsed",
+		priority: 5,
+	},
+	{
+		id: "req",
+		get head() {
+			return t("hubView.Req");
+		},
+		format: "num",
+		priority: 2,
+	},
+	{
+		id: "tools",
+		get head() {
+			return t("hubView.Tools");
+		},
+		format: "num",
+		priority: 1,
+	},
+	{
+		id: "tok",
+		get head() {
+			return t("hubView.Tok");
+		},
+		format: "num",
+		priority: 3,
+	},
+	{
+		id: "ctx",
+		get head() {
+			return t("hubView.Ctx");
+		},
+		format: "bar",
+		priority: 4,
+	},
 ];
 const ACTIVITY_COLUMNS: readonly TspPickerColumn[] = [
-	{ id: "agent", head: "Agent", format: "text", priority: 2 },
-	{ id: "at", head: "Time", format: "dim", priority: 1 },
+	{
+		id: "agent",
+		get head() {
+			return t("hubView.Agent");
+		},
+		format: "text",
+		priority: 2,
+	},
+	{
+		id: "at",
+		get head() {
+			return t("hubView.Time");
+		},
+		format: "dim",
+		priority: 1,
+	},
 ];
 const ACTIVITY_FILTERS: readonly ActivityFilter[] = ["all", "errors", "responses", "tools"];
-const ACTIVITY_FILTER_SCOPES: readonly TspPickerScope[] = [
-	{ id: "all", label: "All", icon: "list", group: "Show" },
-	{ id: "errors", label: "Errors", icon: "x-circle", group: "Show" },
-	{ id: "responses", label: "Responses", icon: "message", group: "Show" },
-	{ id: "tools", label: "Tools", icon: "wrench", group: "Show" },
-];
+const ACTIVITY_FILTER_SCOPES = [
+	{
+		id: "all",
+		get label() {
+			return t("hubView.All");
+		},
+		icon: "list",
+		get group() {
+			return t("hubView.Show");
+		},
+	},
+	{
+		id: "errors",
+		get label() {
+			return t("hubView.Errors");
+		},
+		icon: "x-circle",
+		get group() {
+			return t("hubView.Show");
+		},
+	},
+	{
+		id: "responses",
+		get label() {
+			return t("hubView.Responses");
+		},
+		icon: "message",
+		get group() {
+			return t("hubView.Show");
+		},
+	},
+	{
+		id: "tools",
+		get label() {
+			return t("hubView.Tools");
+		},
+		icon: "wrench",
+		get group() {
+			return t("hubView.Show");
+		},
+	},
+] satisfies readonly TspPickerScope[];
 const ACTIVITY_SCOPES: readonly ActivityScope[] = ["all", "agent", "subtree"];
-const EMPTY_AGENTS =
-	"No agents in this session. Finished, parked and killed subagents stay with the session that created them.";
+function statusLabel(status: string): string {
+	switch (status) {
+		case "running":
+			return t("hubView.status_running");
+		case "idle":
+			return t("hubView.status_idle");
+		case "parked":
+			return t("hubView.status_parked");
+		case "aborted":
+			return t("hubView.status_aborted");
+		default:
+			return status;
+	}
+}
+function agentDescription(session: ObservableSession | undefined) {
+	const text = session?.description?.trim() || session?.progress?.description?.trim();
+	return text ? sanitizeDisplaySingleLine(text) : undefined;
+}
 const SEP = " · ";
 
 /** Recent-activity entries the preview lists for the selected agent. */
@@ -450,7 +599,7 @@ export function AgentHub<T extends AgentRecordLike>(
 		const matched = query
 			? refs.filter(ref => {
 					if (fuzzyMatch(query, `${ref.id} ${ref.displayName ?? ""}`).matches) return true;
-					const task = agentTask(ref, observedById.get(ref.id));
+					const task = agentDescription(observedById.get(ref.id)) ?? agentTask(ref, observedById.get(ref.id));
 					return !!task && fuzzyMatch(query, taskSummary(task)).matches;
 				})
 			: refs;
@@ -562,14 +711,14 @@ export function AgentHub<T extends AgentRecordLike>(
 	const revive = (): void => {
 		const ref = rows[selectedRow];
 		if (!ref) return;
-		if (ref.kind === "advisor") notice = `"${ref.id}" is a read-only advisor transcript — nothing to revive.`;
+		if (ref.kind === "advisor") notice = t("hubView.advisor", { id: ref.id });
 		else if (ref.runsElsewhere)
 			notice =
 				ref.status === "running" || ref.status === "idle"
-					? `"${ref.id}" runs outside this session and cannot be revived — message it instead.`
-					: `"${ref.id}" ran outside this session and cannot be revived — its extension can start a new one.`;
+					? t("hubView.external", { id: ref.id })
+					: t("hubView.externalEnded", { id: ref.id });
 		else if (ref.status !== "parked" && ref.status !== "aborted")
-			notice = `Agent "${ref.id}" is ${ref.status} — only parked or killed agents can be revived.`;
+			notice = t("hubView.notParked", { id: ref.id, status: statusLabel(ref.status) });
 		else {
 			notice = undefined;
 			if (props.remote) props.remote.revive(ref.id);
@@ -589,7 +738,7 @@ export function AgentHub<T extends AgentRecordLike>(
 		const ref = rows[selectedRow];
 		if (!ref) return;
 		if (ref.kind === "advisor") {
-			notice = `"${ref.id}" is a read-only advisor transcript — cannot be killed.`;
+			notice = t("hubView.readOnly", { id: ref.id });
 			touch();
 			return;
 		}
@@ -933,30 +1082,35 @@ export function AgentHub<T extends AgentRecordLike>(
 		const session = observed(ref.id);
 		const metrics = metricsFor(ref, session);
 		const task = agentTask(ref, session);
+		const description = agentDescription(session);
 		const badges: NonNullable<TspPickerItem["badges"]>[number][] = [];
 		const role = session?.progress?.modelRole ?? ref.history?.modelRole;
 		if (role && props.getRoleInfo)
-			badges.push({ text: roleBadge(role, props.getRoleInfo(role)).text, title: "Model role" });
-		if (ref.kind === "advisor") badges.push({ text: "read-only", tone: "warning" });
+			badges.push({ text: roleBadge(role, props.getRoleInfo(role)).text, title: t("hubView.Model_role") });
+		if (ref.kind === "advisor") badges.push({ text: t("hubView.read_only"), tone: "warning" });
 		const unread = props.irc.unreadCount(ref.id);
-		if (unread > 0) badges.push({ text: `${unread} unread`, tone: "warning" });
+		if (unread > 0) badges.push({ text: t("hubView.unread", { count: unread }), tone: "warning" });
 		if (viewMode === "roster" && ref.parentId && ref.parentId !== MAIN_AGENT_ID)
-			badges.push({ text: `↳ ${sanitizeDisplaySingleLine(ref.parentId)}`, tone: "muted", title: "Spawned by" });
+			badges.push({
+				text: `↳ ${sanitizeDisplaySingleLine(ref.parentId)}`,
+				tone: "muted",
+				title: t("hubView.Spawned_by"),
+			});
 		const model = hubModel(ref, session);
 		let item: TspPickerItem = {
 			id: ref.id,
-			label: sanitizeDisplaySingleLine(ref.id),
-			mono: true,
+			label: description || sanitizeDisplaySingleLine(ref.id),
+			mono: !description,
 			dot: STATUS_DOT[ref.status],
-			detail: task ? taskSummary(task) : undefined,
+			detail: description ? sanitizeDisplaySingleLine(ref.id) : task ? taskSummary(task) : undefined,
 			chips: model
 				? [
 						{
 							text: model.fallback
-								? `fallback → ${model.text}`
+								? t("hubView.fallbackModel", { model: model.text })
 								: model.was === undefined
 									? model.text
-									: `${model.text} (was ${model.was})`,
+									: t("hubView.was", { name: model.text, previous: model.was }),
 							dot: model.levelColor,
 						},
 					]
@@ -985,7 +1139,10 @@ export function AgentHub<T extends AgentRecordLike>(
 		let title: string | undefined;
 		if (metrics.contextTokens !== undefined && metrics.contextWindow) {
 			facts.ctx = Math.max(0, Math.min(1, metrics.contextTokens / metrics.contextWindow));
-			title = `Context ${formatNumber(metrics.contextTokens)} / ${formatNumber(metrics.contextWindow)}`;
+			title = t("hubView.context", {
+				used: formatNumber(metrics.contextTokens),
+				total: formatNumber(metrics.contextWindow),
+			});
 		}
 		return { ...item, facts, title };
 	};
@@ -1003,34 +1160,59 @@ export function AgentHub<T extends AgentRecordLike>(
 		const children = childrenByParent.get(ref.id) ?? [];
 		const facts: { k: string; v: TspSpan[] | string }[] = [];
 		const task = agentTask(ref, session);
-		if (task) facts.push({ k: "Task", v: taskSummary(task) });
+		if (task) facts.push({ k: t("hubView.Task"), v: taskSummary(task) });
+		const model = hubModel(ref, session);
+		if (model) {
+			const value: TspSpan[] = [];
+			if (model.fallback) value.push(span(t("hubView.fallback"), "warning"));
+			value.push(span(model.text, "mono"));
+			if (model.level && model.levelColor) value.push(span(SEP, "dim"), span(model.level, model.levelColor));
+			if (model.was !== undefined) value.push(span(t("hubView.previous", { previous: model.was }), "dim"));
+			const role = session?.progress?.modelRole ?? ref.history?.modelRole;
+			if (role && props.getRoleInfo) {
+				const badge = roleBadge(role, props.getRoleInfo(role));
+				value.push(span(SEP, "dim"), span(badge.text, badge.color));
+			}
+			facts.push({ k: t("hubView.Model"), v: value });
+		}
 		const current = agentCurrent(ref, session, SEP, now());
 		if (current) {
 			const value = [span(sanitizeDisplaySingleLine(current))];
 			if (progress?.retryState && !progress.retryState.progress)
 				value.push(
-					span(`${SEP}retry ${progress.retryState.attempt}/${progress.retryState.maxAttempts}`, "warning"),
+					span(
+						SEP +
+							t("hubView.retry", { attempt: progress.retryState.attempt, max: progress.retryState.maxAttempts }),
+						"warning",
+					),
 				);
-			facts.push({ k: "Current", v: value });
+			facts.push({ k: t("hubView.Current"), v: value });
 		}
-		facts.push({ k: "Usage", v: metrics ? metricsText(metrics, SEP) : [span("usage —", "dim")] });
+		facts.push({ k: t("hubView.Usage"), v: metrics ? metricsText(metrics, SEP) : [span(t("hubView.usage"), "dim")] });
 		facts.push({
-			k: "Lineage",
-			v: `Spawned by ${sanitizeDisplaySingleLine(ref.parentId ?? MAIN_AGENT_ID)}${children.length > 0 ? `${SEP}${children.length} ${children.length === 1 ? "child" : "children"}` : ""}`,
+			k: t("hubView.Lineage"),
+			v:
+				t("hubView.spawnedBy", { parent: sanitizeDisplaySingleLine(ref.parentId ?? MAIN_AGENT_ID) }) +
+				(children.length
+					? SEP + (children.length === 1 ? t("hubView.child") : t("hubView.children", { count: children.length }))
+					: ""),
 		});
 		if (children.length > 0) {
 			const named = children.slice(0, NATIVE_CHILD_IDS).map(child => sanitizeDisplaySingleLine(child.id));
 			const more = children.length - named.length;
-			facts.push({ k: "Children", v: [span(`${named.join(", ")}${more > 0 ? `, … +${more}` : ""}`, "dim")] });
+			facts.push({
+				k: t("hubView.Children"),
+				v: [span(`${named.join(", ")}${more > 0 ? `, … +${more}` : ""}`, "dim")],
+			});
 		}
-		facts.push({ k: "Registered", v: [span(localDateTime(ref.createdAt), "dim")] });
+		facts.push({ k: t("hubView.Registered"), v: [span(localDateTime(ref.createdAt), "dim")] });
 		facts.push({
-			k: "Changes",
+			k: t("hubView.Changes"),
 			v: [
 				span(
 					ref.kind === "advisor" || ref.history?.readOnly
-						? "Read-only · 0 LoC"
-						: "Shared workspace · per-agent LoC not attributable",
+						? t("hubView.Read_only_0_LoC")
+						: t("hubView.Shared_workspace_per_agent_LoC_not"),
 					"dim",
 				),
 			],
@@ -1038,13 +1220,15 @@ export function AgentHub<T extends AgentRecordLike>(
 		const artifacts = ref.history;
 		if (artifacts?.outputPath)
 			facts.push({
-				k: "Output",
+				k: t("hubView.Output"),
 				v: [{ t: shortenPath(artifacts.outputPath), s: "path", href: `file://${artifacts.outputPath}` }],
 			});
-		if (artifacts?.patchPath) facts.push({ k: "Patch", v: [span(shortenPath(artifacts.patchPath), "path")] });
+		if (artifacts?.patchPath)
+			facts.push({ k: t("hubView.Patch"), v: [span(shortenPath(artifacts.patchPath), "path")] });
 		for (const nested of artifacts?.nestedPatchPaths ?? [])
-			facts.push({ k: "Nested patch", v: [span(shortenPath(nested), "path")] });
-		if (artifacts?.branchName) facts.push({ k: "Worktree branch", v: [span(artifacts.branchName, "code")] });
+			facts.push({ k: t("hubView.Nested_patch"), v: [span(shortenPath(nested), "path")] });
+		if (artifacts?.branchName)
+			facts.push({ k: t("hubView.Worktree_branch"), v: [span(artifacts.branchName, "code")] });
 		return facts;
 	};
 
@@ -1054,24 +1238,17 @@ export function AgentHub<T extends AgentRecordLike>(
 		const session = observed(ref.id);
 		const metrics = metricsFor(ref, session);
 		const facts = detailFacts(ref, session, metrics);
-		const model = hubModel(ref, session);
-		if (model) {
-			const value: TspSpan[] = [];
-			if (model.fallback) value.push(span("fallback → ", "warning"));
-			value.push(span(model.text, "mono"));
-			if (model.level && model.levelColor) value.push(span(SEP, "dim"), span(model.level, model.levelColor));
-			if (model.was !== undefined) value.push(span(` (was ${model.was})`, "dim"));
-			const role = session?.progress?.modelRole ?? ref.history?.modelRole;
-			if (role && props.getRoleInfo) {
-				const badge = roleBadge(role, props.getRoleInfo(role));
-				value.push(span(SEP, "dim"), span(badge.text, badge.color));
-			}
-			facts.splice(facts[0]?.k === "Task" ? 1 : 0, 0, { k: "Model", v: value });
-		}
 		const out: JSXNode[] = [
 			<row key="title" role="omp.hub.title" gap="sm" align="center">
-				<text role="omp.picker.title" text={sanitizeDisplaySingleLine(ref.displayName || ref.id)} truncate="end" />
-				<badge text={ref.status} tone={STATUS_DOT[ref.status]} />
+				<text
+					role="omp.picker.title"
+					text={agentDescription(session) || sanitizeDisplaySingleLine(ref.id)}
+					truncate="end"
+				/>
+				{agentDescription(session) && (
+					<text text={sanitizeDisplaySingleLine(ref.id)} tone="muted" truncate="middle" />
+				)}
+				<badge text={statusLabel(ref.status)} tone={STATUS_DOT[ref.status]} />
 			</row>,
 		];
 		if (notice) out.push(<text key="notice" text={notice} tone="error" wrap="word" />);
@@ -1100,7 +1277,7 @@ export function AgentHub<T extends AgentRecordLike>(
 					gap="sm"
 					align="baseline"
 					actions={{ click: "transcript" }}
-					title="Open in transcript"
+					title={t("hubView.Open_in_transcript")}
 				>
 					<text spans={[span(activityClock(row.timestamp), "mono dim")]} />
 					<text
@@ -1112,8 +1289,8 @@ export function AgentHub<T extends AgentRecordLike>(
 			);
 		});
 		out.push(
-			<section key="recentActivity" head="Recent activity" role="omp.hub.activity">
-				{recent.length > 0 ? recent : <text spans={[span("No response or tool activity yet", "dim")]} />}
+			<section key="recentActivity" head={t("hubView.Recent_activity")} role="omp.hub.activity">
+				{recent.length > 0 ? recent : <text spans={[span(t("hubView.No_response_or_tool_activity_yet"), "dim")]} />}
 			</section>,
 		);
 		return out;
@@ -1133,24 +1310,25 @@ export function AgentHub<T extends AgentRecordLike>(
 
 	const activityScopeLabel = (capitalized: boolean): string => {
 		const agent = rows[selectedRow]?.id;
-		if (activityScope === "all") return capitalized ? "All agents" : "all agents";
-		if (activityScope === "agent") return agent ?? (capitalized ? "Selected agent" : "selected agent");
-		return `${agent ?? (capitalized ? "Selected" : "selected")} subtree`;
+		if (activityScope === "all") return capitalized ? t("hubView.All_agents") : t("hubView.all_agents");
+		if (activityScope === "agent")
+			return agent ?? (capitalized ? t("hubView.Selected_agent") : t("hubView.selected_agent"));
+		return t("hubView.subtree", { name: agent ?? (capitalized ? t("hubView.Selected") : t("hubView.selected")) });
 	};
 
 	const pickerProps = computed((): TspPickerProps => {
 		revision();
 		const at = untrack(now);
 		const head: TspPickerProps = {
-			title: "Agents",
+			title: t("hubView.Agents"),
 			subtitle:
 				aggregate.reportedAgents === 0
-					? "No usage reported yet"
+					? t("hubView.No_usage_reported_yet")
 					: [
 							formatCost(aggregate.cost),
-							...(aggregate.durationMs > 0 ? [formatMetricDuration(aggregate)!.replace(/ \w+$/, "")] : []),
-							`${formatNumber(aggregate.requests)} req`,
-							`${formatNumber(aggregate.tokens)} tok`,
+							...(aggregate.durationMs > 0 ? [formatDuration(aggregate.durationMs)] : []),
+							t("hubView.requests", { count: formatNumber(aggregate.requests) }),
+							t("hubView.tokens", { count: formatNumber(aggregate.tokens) }),
 						].join(SEP),
 			icon: "users",
 			size: "lg",
@@ -1161,43 +1339,43 @@ export function AgentHub<T extends AgentRecordLike>(
 			const selected = activityRows[selectedActivity];
 			return {
 				...head,
-				noun: "events",
+				noun: t("hubView.events"),
 				layout: "rows",
 				preview: "none",
 				...pickerQuery(search),
-				placeholder: "Search activity…",
+				placeholder: t("hubView.Search_activity"),
 				scopes: ACTIVITY_FILTER_SCOPES,
 				scope: activityFilter,
 				columns: ACTIVITY_COLUMNS,
 				items: activityRows.map(activityItem),
 				selected: selected?.id ?? null,
-				empty: "No agent activity recorded yet",
+				empty: t("hubView.No_agent_activity_recorded_yet"),
 				actions: [
 					{
 						id: "open",
-						label: "Open transcript",
+						label: t("hubView.Open_transcript"),
 						keys: confirmKbd(),
 						primary: true,
 						disabled: selected ? undefined : true,
 					},
-					{ id: "follow", label: "Follow", keys: ["space"], on: follow },
+					{ id: "follow", label: t("hubView.Follow"), keys: ["space"], on: follow },
 					{ id: "agents", label: sanitizeDisplaySingleLine(activityScopeLabel(true)), keys: ["s"] },
-					{ id: "filter", label: "Search", keys: ["/"] },
+					{ id: "filter", label: t("hubView.Search"), keys: ["/"] },
 					closeAction(),
 				],
 				focus: "list",
 			};
 		}
 		const selected = rows[selectedRow];
-		const readOnly = selected?.kind === "advisor" ? "Read-only advisor transcript" : undefined;
+		const readOnly = selected?.kind === "advisor" ? t("hubView.Read_only_advisor_transcript") : undefined;
 		const refs = sessionRefs();
 		return {
 			...head,
-			noun: "agents",
+			noun: t("hubView.agents"),
 			layout: viewMode === "tree" ? "tree" : "rows",
 			preview: "side",
 			...pickerQuery(filter),
-			placeholder: "Filter agents…",
+			placeholder: t("hubView.Filter_agents"),
 			scopes: STATUS_SCOPES.map(scope => ({
 				id: scope.id,
 				label: scope.label,
@@ -1210,34 +1388,34 @@ export function AgentHub<T extends AgentRecordLike>(
 			selected: selected?.id ?? null,
 			total: sessionCount,
 			state: rows.length === 0 && loading ? "loading" : "ready",
-			empty: EMPTY_AGENTS,
+			empty: t("hubView.empty"),
 			actions: [
 				{
 					id: "open",
-					label: "Open transcript",
+					label: t("hubView.Open_transcript"),
 					keys: confirmKbd(),
 					primary: true,
 					disabled: selected ? undefined : true,
 				},
 				{
 					id: "revive",
-					label: "Revive",
+					label: t("hubView.Revive"),
 					keys: ["r"],
 					disabled:
 						readOnly ??
 						(selected?.status === "parked" || selected?.status === "aborted"
 							? undefined
-							: "Only parked or killed agents can be revived"),
+							: t("hubView.Only_parked_or_killed_agents_can")),
 				},
 				{
 					id: "kill",
-					label: "Kill",
+					label: t("hubView.Kill"),
 					keys: ["x"],
 					danger: true,
 					disabled: readOnly ?? (selected ? undefined : true),
 				},
-				{ id: "view", label: "By parent", keys: ["t"], on: viewMode === "tree" },
-				{ id: "filter", label: "Filter", keys: ["/"] },
+				{ id: "view", label: t("hubView.By_parent"), keys: ["t"], on: viewMode === "tree" },
+				{ id: "filter", label: t("hubView.Filter"), keys: ["/"] },
 				closeAction(),
 			],
 			focus: "list",
@@ -1252,6 +1430,7 @@ export function AgentHub<T extends AgentRecordLike>(
 		const task = agentTask(ref, session);
 		return {
 			id: ref.id,
+			title: agentDescription(session),
 			status: ref.status,
 			parent: viewMode === "roster" && ref.parentId && ref.parentId !== MAIN_AGENT_ID ? ref.parentId : undefined,
 			readOnly: ref.kind === "advisor",
@@ -1291,7 +1470,7 @@ export function AgentHub<T extends AgentRecordLike>(
 		const artifacts = ref.history;
 		return {
 			id: ref.id,
-			name: ref.displayName,
+			name: agentDescription(session) || ref.id,
 			status: ref.status,
 			duration: metrics ? formatMetricDuration(metrics) : undefined,
 			active: formatAge(Math.max(1, Math.round((at - ref.lastActivity) / 1000))),
@@ -1299,19 +1478,20 @@ export function AgentHub<T extends AgentRecordLike>(
 			model: hubModel(ref, session),
 			task: agentTask(ref, session),
 			current: agentCurrent(ref, session, SEP, at),
-			retry: progress?.retryState
-				? `retry ${progress.retryState.attempt}/${progress.retryState.maxAttempts}`
-				: undefined,
+			retry:
+				progress?.retryState && !progress.retryState.progress
+					? t("hubView.retry", { attempt: progress.retryState.attempt, max: progress.retryState.maxAttempts })
+					: undefined,
 			metrics,
 			parent: ref.parentId ?? MAIN_AGENT_ID,
 			children: (childrenByParent.get(ref.id) ?? []).map(child => child.id),
 			registered: localDateTime(ref.createdAt),
 			readOnly: ref.kind === "advisor" || ref.history?.readOnly === true,
 			artifacts: [
-				...(artifacts?.outputPath ? [`Output ${shortenPath(artifacts.outputPath)}`] : []),
-				...(artifacts?.patchPath ? [`Patch ${shortenPath(artifacts.patchPath)}`] : []),
-				...(artifacts?.nestedPatchPaths ?? []).map(nested => `Nested patch ${shortenPath(nested)}`),
-				...(artifacts?.branchName ? [`Worktree branch ${artifacts.branchName}`] : []),
+				...(artifacts?.outputPath ? [`${t("hubView.Output")} ${shortenPath(artifacts.outputPath)}`] : []),
+				...(artifacts?.patchPath ? [`${t("hubView.Patch")} ${shortenPath(artifacts.patchPath)}`] : []),
+				...(artifacts?.nestedPatchPaths ?? []).map(nested => `${t("hubView.Nested_patch")} ${shortenPath(nested)}`),
+				...(artifacts?.branchName ? [`${t("hubView.Worktree_branch")} ${artifacts.branchName}`] : []),
 			],
 			recent: props.activity.recent(ref.id, Math.max(1, props.rows())).map(recentActivityLine),
 		};
@@ -1336,7 +1516,7 @@ export function AgentHub<T extends AgentRecordLike>(
 		if (section === "activity") {
 			const view: HubActivityView = {
 				scope: activityScopeLabel(false),
-				filter: activityFilter,
+				filter: t(`hubView.filter.${activityFilter}`),
 				follow,
 				search: { ...search },
 				rows: activityRows.map(activityLine),
@@ -1363,7 +1543,7 @@ export function AgentHub<T extends AgentRecordLike>(
 
 	return (
 		<picker
-			title="Agents"
+			title={t("hubView.Agents")}
 			subtitle={() => pickerProps().subtitle}
 			icon="users"
 			size="lg"

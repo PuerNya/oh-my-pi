@@ -1,0 +1,57 @@
+{
+	"rpc.client.started": ["Client already started", "客户端已启动"],
+	"rpc.client.earlyChunk": ["RPC chunk received before protocol negotiation", "在协议协商前收到了 RPC 分块"],
+	"rpc.client.earlyEnd": [
+		"Agent output stream ended before ready. Stderr: {stderr}",
+		"智能体就绪前输出流已结束。标准错误：{stderr}"
+	],
+	"rpc.client.unexpectedEnd": [
+		"Agent output stream ended unexpectedly. Stderr: {stderr}",
+		"智能体输出流意外结束。标准错误：{stderr}"
+	],
+	"rpc.client.exit": [
+		"Agent process exited with code {exitCode}. Stderr: {stderr}",
+		"智能体进程已退出，退出码为 {exitCode}。标准错误：{stderr}"
+	],
+	"rpc.client.end": ["Agent output stream ended. Stderr: {stderr}", "智能体输出流已结束。标准错误：{stderr}"],
+	"rpc.client.reader": ["Agent output reader failed: {error}", "读取智能体输出失败：{error}"],
+	"rpc.client.earlyExit": [
+		"Agent process exited before ready. Stderr: {stderr}",
+		"智能体进程在就绪前已退出。标准错误：{stderr}"
+	],
+	"rpc.client.readyTimeout": [
+		"Timeout waiting for agent to become ready. Stderr: {stderr}",
+		"等待智能体就绪超时。标准错误：{stderr}"
+	],
+	"rpc.client.protocol": ["RPC protocol v2 negotiation failed", "RPC 协议 v2 协商失败"],
+	"rpc.client.stopped": ["Client stopped", "客户端已停止"],
+	"rpc.client.bashExclusion": [
+		"RPC runtime does not support bash context exclusion",
+		"RPC 运行时不支持从上下文中排除 bash 内容"
+	],
+	"rpc.client.total": ["RPC message pagination returned an inconsistent total", "RPC 消息分页返回的总数不一致"],
+	"rpc.client.cursor": ["RPC message pagination repeated a cursor", "RPC 消息分页返回了重复的游标"],
+	"rpc.client.incomplete": [
+		"RPC message pagination ended before the advertised total",
+		"RPC 消息分页在达到声明的总数前就已结束"
+	],
+	"rpc.client.idleTimeout": [
+		"Timeout waiting for agent to become idle. Stderr: {stderr}",
+		"等待智能体空闲超时。标准错误：{stderr}"
+	],
+	"rpc.client.eventsTimeout": ["Timeout collecting events. Stderr: {stderr}", "收集事件超时。标准错误：{stderr}"],
+	"rpc.client.settleTimeout": [
+		"Timeout waiting for session_settled. Stderr: {stderr}",
+		"等待 session_settled 超时。标准错误：{stderr}"
+	],
+	"rpc.client.prompt": ["Prompt failed", "提示词处理失败"],
+	"rpc.client.promptTimeout": [
+		"Timeout waiting for prompt_result. Stderr: {stderr}",
+		"等待 prompt_result 超时。标准错误：{stderr}"
+	],
+	"rpc.client.inactive": ["Client not started", "客户端尚未启动"],
+	"rpc.client.responseTimeout": [
+		"Timeout waiting for response to {command}. Stderr: {stderr}",
+		"等待 {command} 的响应超时。标准错误：{stderr}"
+	]
+}

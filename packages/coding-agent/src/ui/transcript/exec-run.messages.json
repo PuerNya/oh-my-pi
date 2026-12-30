@@ -1,0 +1,8 @@
+{
+	"execCard.minimizedNotice": ["Minimized: {detail}", "已精简：{detail}"],
+	"execCard.minimized": ["Minimized {detail}", "已精简 {detail}"],
+	"execCard.user": ["you", "你"],
+	"execCard.excluded": ["not sent", "未发送"],
+	"execCard.excludedTitle": ["Not sent to the model", "未发送给模型"],
+	"execCard.cancelled": ["cancelled", "已取消"]
+}

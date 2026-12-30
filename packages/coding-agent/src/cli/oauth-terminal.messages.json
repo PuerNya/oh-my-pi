@@ -1,0 +1,20 @@
+{
+	"onboarding.terminal.cancel": ["Login cancelled", "登录已取消"],
+	"onboarding.terminal.stopped": ["Login input cancelled", "登录输入已取消"],
+	"onboarding.terminal.closed": ["Login cancelled: stdin closed", "登录已取消：标准输入已关闭"],
+	"onboarding.terminal.empty": ["No OAuth providers registered", "尚未注册 OAuth 服务商"],
+	"onboarding.terminal.select": ["Select a provider:", "选择服务商："],
+	"onboarding.terminal.paste": [
+		"Paste the address from your browser (or the code it shows):",
+		"粘贴浏览器中的地址或显示的代码："
+	],
+	"onboarding.terminal.number": ["Enter number (1-{max}): ", "输入编号（1 至 {max}）："],
+	"onboarding.terminal.invalid": ["Invalid selection: {choice}", "选择无效：{choice}"],
+	"onboarding.terminal.local": ["Local shortcut (this machine only): {url}\n", "快捷链接（仅本机可用）：{url}\n"],
+	"onboarding.terminal.off": [
+		"{provider} is off: the sign-in did not grant it. Run {command} to turn it on.",
+		"{provider} 已关闭：本次登录未授予相应权限。运行 {command} 可启用。"
+	],
+	"onboarding.terminal.manage": ["Manage {app}'s access: {url}", "管理 {app} 的访问权限：{url}"],
+	"onboarding.terminal.open": ["\nOpen this URL in your browser:\n", "\n请在浏览器中打开此网址：\n"]
+}

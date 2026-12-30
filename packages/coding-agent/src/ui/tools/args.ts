@@ -5,6 +5,7 @@
  * layout; the terminal truncates it again), and a cell budget for terminal
  * rows, which shrinks long values first so later keys still show.
  */
+import { cardText } from "./card-text";
 import { truncate, truncateEscaped, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { INTENT_FIELD } from "@oh-my-pi/pi-wire";
 
@@ -23,8 +24,8 @@ export function formatArgValue(value: unknown, maxLen: number): string {
 	if (value === null) return "null";
 	if (value === undefined) return "undefined";
 	if (typeof value === "string") return `"${truncateEscaped(value, maxLen)}"`;
-	if (Array.isArray(value)) return `[${value.length} items]`;
-	if (typeof value === "object") return `{${Object.keys(value).length} keys}`;
+	if (Array.isArray(value)) return cardText("toolCard.array", { count: value.length });
+	if (typeof value === "object") return `{${cardText("toolCard.object", { count: Object.keys(value).length })}}`;
 	return String(value);
 }
 

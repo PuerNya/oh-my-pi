@@ -38,6 +38,10 @@ describe("stripCodeBlocks", () => {
 		const message = "```python\ndef merge_sort(a):\n    return a\n```";
 		expect(stripCodeBlocks(message)).toBe(message);
 	});
+
+	it("omits a code-only message when natural-language evidence is required", () => {
+		expect(stripCodeBlocks("```python\nprint(1)\n```", { keepCodeOnly: false })).toBe("");
+	});
 });
 
 describe("preprocessTinyMessage", () => {

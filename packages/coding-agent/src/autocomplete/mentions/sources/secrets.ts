@@ -1,4 +1,5 @@
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { mentionText as t } from "../labels";
 import { numberedChipLabel } from "../../../atoms/format";
 import type { StoredSecretMeta } from "../../../secrets/store";
 import {
@@ -122,7 +123,10 @@ export class SecretsMentionSource implements MentionSource {
 			for (let i = 0, end = Math.min(matches.length, MAX_SECRET_ITEMS); i < end; i++) {
 				const { id, tier, n } = matches[i]!;
 				const token = `@s:${id}`;
-				const detail = n === undefined ? "saved secret" : `session secret · ${numberedChipLabel(chip, n)}`;
+				const detail =
+					n === undefined
+						? t("security.mention.secret.saved")
+						: t("security.mention.secret.session", { chip: numberedChipLabel(chip, n) });
 				items.push({
 					category: this.id,
 					tier,

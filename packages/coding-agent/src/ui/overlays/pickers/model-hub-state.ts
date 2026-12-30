@@ -51,13 +51,18 @@ import type {
 	ModelRoleSelectionScope,
 	ScopedModelItem,
 } from "../../../modes/view-model/overlays/model-hub";
-import { AUTO_THINKING, canTurnThinkingOff, getConfiguredThinkingLevelMetadata } from "../../../thinking/levels";
+import { AUTO_THINKING, canTurnThinkingOff } from "../../../thinking/levels";
+import { thinkingLabel } from "./model-labels";
 import { END_SLICE, runSlicedWork, type SlicedWork } from "../../../utils/sliced-work";
 import type { ConfiguredThinkingLevel } from "../../../utils/render-utils";
 import { hubGeometry } from "../../styles/pickers/hub-frame";
 import { editLine, type LineState } from "../settings/line-edit";
 import { glyph, ModelBrowserState, thinkingGlyph } from "./model-browser-state";
 import { matchesSelectCancel, selectKeyId } from "../../../config/keybindings/matchers";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./model-hub-state.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** A Roles-view row: a role, a model/wildcard chain header, a chain entry, or a "+ New …" row. */
 export type RolesRow =
@@ -165,17 +170,39 @@ export type RoleTab = (typeof ROLE_TABS)[number];
 
 /** Kind tab labels. */
 export const MODEL_KIND_LABELS: Readonly<Record<"all" | ModelKind, string>> = {
-	all: "All",
-	chat: "Chat",
-	tiny: "Tiny",
-	image: "Image",
-	tts: "TTS",
-	stt: "STT",
-	search: "Search",
-	judge: "Judge",
-	embedding: "Embedding",
-	rerank: "Rerank",
-	video: "Video",
+	get all() {
+		return t("ui.model-hub-state.all");
+	},
+	get chat() {
+		return t("ui.model-hub-state.chat");
+	},
+	get tiny() {
+		return t("ui.model-hub-state.tiny");
+	},
+	get image() {
+		return t("ui.model-hub-state.image");
+	},
+	get tts() {
+		return t("ui.model-hub-state.tts");
+	},
+	get stt() {
+		return t("ui.model-hub-state.stt");
+	},
+	get search() {
+		return t("ui.model-hub-state.search");
+	},
+	get judge() {
+		return t("ui.model-hub-state.judge");
+	},
+	get embedding() {
+		return t("ui.model-hub-state.embedding");
+	},
+	get rerank() {
+		return t("ui.model-hub-state.rerank");
+	},
+	get video() {
+		return t("ui.model-hub-state.video");
+	},
 };
 
 /** Accepted compaction-limit input, shown beside the field. */
@@ -604,33 +631,31 @@ export class ModelHubState {
 	emptyStateMessage(): string | undefined {
 		if (this.#configError) return `  ${this.#configError}`;
 		const entry = this.activeEntry();
-		if (entry.kind === "recent") return "  No recently used models yet";
+		if (entry.kind === "recent") return t("ui.model-hub-state.emptyRecent");
 		if (entry.kind !== "provider" || entry.locked) return undefined;
 		if (this.browser.query.trim()) {
-			return `  No matching models in ${entry.label}. Switch to All models to search every provider.`;
+			return t("ui.model-hub-state.noMatch", { provider: entry.label });
 		}
 		const state = this.registry.getProviderDiscoveryState(entry.providerId ?? "");
 		if (!state) return undefined;
 		const age = discoveryAge(state.fetchedAt);
 		switch (state.status) {
 			case "cached":
-				return age
-					? `  Using cached model list from ${age}. Live refresh is still pending.`
-					: "  Using cached model list. Live refresh is still pending.";
+				return age ? t("ui.model-hub-state.cached", { age }) : t("ui.model-hub-state.pending");
 			case "unavailable": {
 				const http = state.error?.match(/^HTTP (\d+) from (.+)$/);
 				if (http?.[1] === "404") {
-					return `  Discovery endpoint ${http[2]} returned 404. Point baseUrl at the host that serves /models (usually .../v1).`;
+					return t("ui.model-hub-state.missing", { url: String(http[2]) });
 				}
-				if (state.error) return `  Discovery failed: ${state.error}`;
-				return age ? `  Provider unavailable. Using cached model list from ${age}.` : "  Provider unavailable.";
+				if (state.error) return t("ui.model-hub-state.failed", { error: state.error });
+				return age ? t("ui.model-hub-state.cachedOffline", { age }) : t("ui.model-hub-state.unavailable");
 			}
 			case "unauthenticated":
-				return "  Provider requires authentication before models can be discovered.";
+				return t("ui.model-hub-state.auth");
 			case "idle":
-				return "  Provider has not been refreshed yet.";
+				return t("ui.model-hub-state.idle");
 			case "empty":
-				return "  Discovery succeeded but returned 0 models. Check that /models returns { data: [{ id }] }.";
+				return t("ui.model-hub-state.noModels");
 			case "ok":
 				return undefined;
 		}
@@ -659,9 +684,9 @@ export class ModelHubState {
 		const envVars = entry.providerId ? (providerEntry(entry.providerId)?.envVars ?? []) : [];
 		const how =
 			envVars.length > 0
-				? `Set ${envVars.join(" or ")} in your environment, or add a key in config.`
-				: "Add an API key for this provider in config.";
-		return `${entry.label} has no credentials configured. ${how}`;
+				? t("ui.model-hub-state.env", { vars: envVars.join(t("ui.model-hub-state.or")) })
+				: t("ui.model-hub-state.addKey");
+		return t("ui.model-hub-state.credentials", { provider: entry.label, how });
 	}
 
 	/** Env vars that sign a provider in. */
@@ -695,7 +720,7 @@ export class ModelHubState {
 				return level ? [{ s: "accent", t: level }, { t: ` ${chip.label}` }] : [{ t: chip.label }];
 			}
 			default:
-				return [{ s: "muted", t: chip.action === "fallback" ? "retry-fallback" : chip.label }];
+				return [{ s: "muted", t: chip.action === "fallback" ? t("ui.model-hub-state.retryFallback") : chip.label }];
 		}
 	}
 
@@ -786,7 +811,7 @@ export class ModelHubState {
 		const providerEntryOf = (providerId: string, isLocked: boolean): SidebarEntry => ({
 			id: `provider:${providerId}`,
 			kind: "provider",
-			label: `${providerDisplayName(providerId)}${!isLocked && this.accessOff(providerId) ? " (off)" : ""}`,
+			label: `${providerDisplayName(providerId)}${!isLocked && this.accessOff(providerId) ? t("ui.model-hub-state.off") : ""}`,
 			providerId,
 			locked: isLocked,
 			...(isLocked ? {} : { annotation: String(available.get(providerId) ?? 0) }),
@@ -801,8 +826,13 @@ export class ModelHubState {
 		}
 		// Roles leads, so downward hops head into model scopes.
 		this.#fixedEntries = [
-			{ id: "roles", kind: "roles", label: "Roles", annotation: `${assigned}/${visibleRoles.length}` },
-			{ id: "all", kind: "all", label: "All models", annotation: String(availableItems.length) },
+			{
+				id: "roles",
+				kind: "roles",
+				label: t("ui.model-hub-state.roles"),
+				annotation: `${assigned}/${visibleRoles.length}`,
+			},
+			{ id: "all", kind: "all", label: t("ui.model-hub-state.models"), annotation: String(availableItems.length) },
 		];
 		this.#unlockedProviders = [...unlocked].sort((a, b) => a.localeCompare(b)).map(id => providerEntryOf(id, false));
 		this.#lockedProviders = [...locked].sort((a, b) => a.localeCompare(b)).map(id => providerEntryOf(id, true));
@@ -1164,8 +1194,8 @@ export class ModelHubState {
 				item,
 				role,
 				chips: [
-					{ label: "project", action: "scope", scope: "project" },
-					{ label: "global", action: "scope", scope: "global" },
+					{ label: t("ui.model-hub-state.project"), action: "scope", scope: "project" },
+					{ label: t("ui.model-hub-state.global"), action: "scope", scope: "global" },
 				],
 				index: 0,
 				returnToRoles,
@@ -1223,7 +1253,10 @@ export class ModelHubState {
 							: undefined;
 				const here = !!model && model.provider === item.model.provider && model.id === item.model.id;
 				chips.push({
-					label: storage === "global" ? roleLabel : `${scope ?? "session"} ${roleLabel}`,
+					label:
+						storage === "global"
+							? roleLabel
+							: `${scope === "project" ? t("ui.model-hub-state.project") : scope === "global" ? t("ui.model-hub-state.global") : t("ui.model-hub-state.session")} ${roleLabel}`,
 					role,
 					scope,
 					action: here ? "unassign" : "assign",
@@ -1237,12 +1270,16 @@ export class ModelHubState {
 		// Regression: #20897.
 		if (this.#acceptedByChatSectionRole(item.model)) {
 			chips.push(
-				{ label: `fallbacks:${item.model.id}`, action: "fallbackModel" },
-				{ label: `fallbacks:${item.model.provider}/*`, action: "fallbackProvider" },
+				{ label: t("ui.model-hub-state.fallbackModel", { model: item.model.id }), action: "fallbackModel" },
+				{
+					label: t("ui.model-hub-state.fallbackProvider", { provider: item.model.provider }),
+					action: "fallbackProvider",
+				},
 			);
 		}
 		// `retry-fallback` appends to the default chain: only models `default` accepts.
-		if (this.source.getRoleInfo("default").accepts(item.model)) chips.push({ label: "fallback", action: "fallback" });
+		if (this.source.getRoleInfo("default").accepts(item.model))
+			chips.push({ label: t("ui.model-hub-state.fallback"), action: "fallback" });
 		this.#strip = { kind: "role", item, chips, index: 0, returnToRoles: false };
 	}
 
@@ -1457,8 +1494,11 @@ export class ModelHubState {
 			kind: "role",
 			item,
 			chips: [
-				{ label: `for ${item.selector}`, action: "fallbackModel" },
-				{ label: `for ${item.model.provider}/*`, action: "fallbackProvider" },
+				{ label: t("ui.model-hub-state.forModel", { model: item.selector }), action: "fallbackModel" },
+				{
+					label: t("ui.model-hub-state.forProvider", { provider: item.model.provider }),
+					action: "fallbackProvider",
+				},
 			],
 			index: 0,
 			returnToRoles: false,
@@ -2167,11 +2207,12 @@ export class ModelHubState {
 
 /** Why `name` can't be used for a new role or preset (`taken` lists names already in use), else `undefined`. */
 function nameError(name: string, taken: readonly string[]): string | undefined {
-	if (name.length === 0) return "Enter a name";
-	if (isValidModelPresetName(name)) return taken.includes(name) ? `Role "${name}" already exists` : undefined;
-	if (/\s/.test(name)) return "No spaces: use - or _ between words";
-	if (!/^[a-zA-Z]/.test(name)) return "Start with a letter";
-	return `Use only ${NAME_INPUT_HINT}`;
+	if (name.length === 0) return t("ui.model-hub-state.name");
+	if (isValidModelPresetName(name))
+		return taken.includes(name) ? t("ui.model-hub-state.duplicate", { name }) : undefined;
+	if (/\s/.test(name)) return t("ui.model-hub-state.spaces");
+	if (!/^[a-zA-Z]/.test(name)) return t("ui.model-hub-state.letter");
+	return t("ui.model-hub-state.characters");
 }
 
 /** A browser row for `model`. */
@@ -2182,7 +2223,7 @@ function itemOf(model: Model): ModelBrowserItem {
 /** Thinking strip chips for `options`. */
 function thinkingChips(options: readonly ConfiguredThinkingLevel[]): StripChip[] {
 	return options.map(level => ({
-		label: getConfiguredThinkingLevelMetadata(level).label,
+		label: thinkingLabel(level),
 		action: "thinking",
 		thinkingLevel: level,
 	}));
@@ -2192,5 +2233,7 @@ function thinkingChips(options: readonly ConfiguredThinkingLevel[]): StripChip[]
 function discoveryAge(fetchedAt: number | undefined): string | undefined {
 	if (!fetchedAt) return undefined;
 	const ms = Math.max(0, Date.now() - fetchedAt);
-	return ms < 60_000 ? "less than a minute ago" : `${Math.round(ms / 60_000)}m ago`;
+	return ms < 60_000
+		? t("ui.model-hub-state.recent")
+		: t("ui.model-hub-state.minutes", { count: Math.round(ms / 60_000) });
 }

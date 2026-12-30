@@ -6,6 +6,7 @@ import type { MnemopiLlmCompleteOptions } from "@oh-my-pi/pi-mnemopi/core/runtim
 import type * as MnemopiDiagnoseNs from "@oh-my-pi/pi-mnemopi/diagnose";
 import type { DiagnosticSummary } from "@oh-my-pi/pi-mnemopi/diagnose";
 import { logger, withLoopPhase } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import { cfgOffline } from "../config/auxiliary-model-policy";
 import type { ModelRegistry } from "../config/model-registry";
 import { roleCandidatePool } from "../config/model-roles";
@@ -49,6 +50,9 @@ import {
 
 import { cfgMemoryBackend } from "../memory-backend/settings";
 import { cfgMnemopiInjectionTokenLimit } from "./settings";
+import copy from "./notices.messages.json" with { type: "json" };
+
+const noticeText = defineMessages(copy);
 
 // `/diagnose` is the only user of this subpath; load it lazily alongside the
 // loaders in ./module to keep mnemopi off the CLI startup module graph.
@@ -264,7 +268,7 @@ export const mnemopiBackend: MemoryBackend = {
 				active: false,
 				writable: false,
 				searchable: false,
-				message: "Mnemopi backend is not initialised for this session.",
+				message: noticeText("mnemopi.backend.inactive"),
 			};
 		}
 
@@ -275,7 +279,7 @@ export const mnemopiBackend: MemoryBackend = {
 				active: false,
 				writable: false,
 				searchable: false,
-				message: "Mnemopi backend is configured but not initialised for this session.",
+				message: noticeText("mnemopi.backend.configuredInactive"),
 			};
 		}
 		return summarizeMnemopiStatus(banks, session);
@@ -290,16 +294,16 @@ export const mnemopiBackend: MemoryBackend = {
 				query,
 				count: 0,
 				items: [],
-				message: "Mnemopi backend is not initialised for this session.",
+				message: noticeText("mnemopi.backend.inactive"),
 			};
 		}
 		if (options?.signal?.aborted) {
-			return { backend: "mnemopi", query, count: 0, items: [], message: "Search aborted." };
+			return { backend: "mnemopi", query, count: 0, items: [], message: noticeText("mnemopi.search.aborted") };
 		}
 		const limit = clampLimit(options?.limit);
 		const results = (await primary.recallResultsScoped(query)).slice(0, limit);
 		if (options?.signal?.aborted) {
-			return { backend: "mnemopi", query, count: 0, items: [], message: "Search aborted." };
+			return { backend: "mnemopi", query, count: 0, items: [], message: noticeText("mnemopi.search.aborted") };
 		}
 		const items: MemoryBackendSearchItem[] = results.map(result => ({
 			id: result.id,
@@ -318,11 +322,11 @@ export const mnemopiBackend: MemoryBackend = {
 			return {
 				backend: "mnemopi",
 				stored: 0,
-				message: "Mnemopi backend is not initialised for this session.",
+				message: noticeText("mnemopi.backend.inactive"),
 			};
 		}
 		const content = input.content.trim();
-		if (!content) return { backend: "mnemopi", stored: 0, message: "Memory content is empty." };
+		if (!content) return { backend: "mnemopi", stored: 0, message: noticeText("mnemopi.save.empty") };
 		let id: string;
 		try {
 			id = await primary.rememberScoped(content, {
@@ -342,7 +346,7 @@ export const mnemopiBackend: MemoryBackend = {
 			});
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
-			return { backend: "mnemopi", stored: 0, ids: [], message: `Mnemopi did not store the memory: ${reason}` };
+			return { backend: "mnemopi", stored: 0, ids: [], message: noticeText("mnemopi.save.failed", { reason }) };
 		}
 		return { backend: "mnemopi", stored: 1, ids: [id] };
 	},

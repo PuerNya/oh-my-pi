@@ -142,6 +142,7 @@ function spawnPrintCli(home: string, args: string[], env: Record<string, string>
 				PATH: process.env.PATH,
 				HOME: home,
 				USERPROFILE: home,
+				OMP_LANG: "en-US",
 				TMPDIR: process.env.TMPDIR,
 				NO_COLOR: "1",
 				HTTP_PROXY: DEAD_PROXY,

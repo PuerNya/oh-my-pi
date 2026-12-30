@@ -9,6 +9,7 @@ import {
 	shouldSendServiceTier,
 } from "@oh-my-pi/pi-ai/types";
 import type { SubmenuOption } from "./settings-defs";
+import { sessionText } from "../i18n/session-feedback";
 
 /** Service tiers that the session displays as Fast or Ultrafast. */
 export type FastServiceTier = "priority" | "ultrafast";
@@ -245,7 +246,7 @@ export function supportedModelSpeeds(model: Model): ModelSpeed[] {
 /** Why `model` cannot run `speed`, or `undefined` when it can. */
 export function modelSpeedError(model: Model, speed: ModelSpeed): string | undefined {
 	if (supportedModelSpeeds(model).includes(speed)) return undefined;
-	return `${model.provider}/${model.id} cannot run at the "${speed}" speed.`;
+	return sessionText("sessionUI.model.speedInvalid", { model: `${model.provider}/${model.id}`, speed });
 }
 
 /**

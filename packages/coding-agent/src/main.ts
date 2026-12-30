@@ -1,4 +1,7 @@
 import * as fsSync from "node:fs";
+import { sessionText } from "./i18n/session-feedback";
+import { activityText } from "./i18n/activity";
+import { uiText } from "./i18n/interactive-feedback";
 import * as path from "node:path";
 import * as os from "node:os";
 import * as tty from "node:tty";
@@ -169,6 +172,7 @@ import { cfgGoalEnabled } from "./goals/settings";
 import { cfgPlanDefaultOnStartup, cfgPlanEnabled } from "./plan-mode/settings";
 
 import { cfgAdvisorEnabled } from "./advisor/settings";
+import { refreshLanguage } from "./i18n/service";
 import { syncRelayInstallsOnStartup } from "./tools/browser/relay/installs";
 import { claimTerminal } from "./tools/browser/terminal-owner";
 import { cfgAsyncPrintWake, cfgLaunchPersist, cfgToolsApprovalMode } from "./tools/settings";
@@ -282,7 +286,7 @@ async function writeRpcModelRestoreNotice(message: string): Promise<void> {
 
 /** Print a non-fatal startup warning to stderr, for launches (and `omp render-system`) without a UI to show it in. */
 export function writeStartupWarning(warning: string): void {
-	process.stderr.write(`${chalk.yellow(`Warning: ${warning}`)}\n`);
+	process.stderr.write(`${chalk.yellow(activityText("activity.warning", { message: warning }))}\n`);
 }
 
 function exitWithError(message: string, code = 1): never {
@@ -349,14 +353,13 @@ function applyProtocolDefaults(host: ProtocolHost, targetSettings: Settings): vo
 
 /** `--no-ui` only applies to RPC modes; reject it elsewhere (exit 1). */
 function rejectNoUiWithoutRpc(args: Pick<Args, "noUi" | "mode">): void {
-	if (args.noUi && !isRpcMode(args.mode)) exitWithError("Error: --no-ui requires --mode rpc or --mode rpc-ui");
+	if (args.noUi && !isRpcMode(args.mode)) exitWithError(sessionText("sessionUI.startup.noUi"));
 }
 
 /** Fail an interactive launch whose stdin is not a terminal: the TUI cannot run there. */
 function exitWithoutTerminal(): never {
 	process.stderr.write(
-		`${chalk.red("Error: interactive mode requires a terminal, but stdin is not a TTY.")}\n` +
-			`Pass a prompt (\`${APP_NAME} -p "…"\`), pipe one on stdin, or use \`--mode rpc\`.\n`,
+		`${chalk.red(sessionText("sessionUI.startup.tty"))}\n${sessionText("sessionUI.startup.ttyHint", { name: APP_NAME })}\n`,
 	);
 	process.exit(2);
 }
@@ -437,7 +440,10 @@ export function buildModelScopeNotification(
 			explicitThinkingLevel && thinkingLevel ? `${model.id}:${thinkingLevel}` : model.id,
 		)
 		.join(", ");
-	return { kind: "info", message: `Model scope: ${modelList} (${formatKeyHint("ctrl+p")} to cycle)` };
+	return {
+		kind: "info",
+		message: uiText("feedbackUI.startup.scope", { models: modelList, key: formatKeyHint("ctrl+p") }),
+	};
 }
 export async function submitInteractiveInput(
 	mode: Pick<
@@ -527,9 +533,6 @@ interface AcpSessionHandle {
 
 type AcpSessionFactory = (cwd: string, options?: { interactivePrompts?: boolean }) => Promise<AcpSessionHandle>;
 
-const API_KEY_REQUIRES_MODEL =
-	"--api-key requires a model to be specified via --model, --provider/--model, or --models";
-
 export interface AcpSessionFactoryOptions {
 	baseOptions: CreateAgentSessionOptions;
 	settings: Settings;
@@ -568,7 +571,7 @@ async function resolveAcpApiKeyProvider(
 	);
 	if (keyTarget.model) return { provider: keyTarget.model.provider };
 	const declaredScope = parsed.models ?? cfgEnabledModels.get(settings);
-	if (declaredScope.length === 0) return { error: API_KEY_REQUIRES_MODEL };
+	if (declaredScope.length === 0) return { error: sessionText("security.startup.keyTarget") };
 	// Without a stored credential the scope matches nothing available, but it still names its provider.
 	const disabled = disabledProviderIds(settings);
 	const catalog = {
@@ -578,14 +581,14 @@ async function resolveAcpApiKeyProvider(
 	const matches = await resolveModelScope(declaredScope, catalog, getModelMatchPreferences(settings), settings);
 	const [provider, ...others] = new Set(matches.map(entry => entry.model.provider));
 	if (!provider || others.length > 0) {
-		return { error: "--api-key requires exactly one enabled provider in the launch scope" };
+		return { error: sessionText("security.startup.keyProvider") };
 	}
 	return { provider };
 }
 
 function assertTrustedExtensionsLoaded(errors: ReadonlyArray<{ error: string }>): void {
 	if (errors.length > 0) {
-		throw new Error(`Trusted extension failed to load: ${errors.map(item => item.error).join("; ")}`);
+		throw new Error(sessionText("sessionUI.startup.extension", { error: errors.map(item => item.error).join("; ") }));
 	}
 }
 
@@ -599,7 +602,7 @@ export function createAcpSessionFactory(args: AcpSessionFactoryOptions): AcpSess
 	// explicit CLI pattern names it, by the model it resolves to at session creation.
 	let apiKeyProvider = args.apiKeyProvider ?? args.baseOptions.model?.provider;
 	const bindApiKey = (provider: string | undefined, key: string) => {
-		if (!provider) throw new CliUsageError(API_KEY_REQUIRES_MODEL);
+		if (!provider) throw new CliUsageError(sessionText("security.startup.keyTarget"));
 		// Auth storage is shared by every session/new. Never copy one CLI key to a second provider.
 		if (apiKeyProvider && apiKeyProvider !== provider) {
 			throw new CliUsageError(`--api-key is bound to ${apiKeyProvider}, not ${provider}`);
@@ -627,7 +630,8 @@ export function createAcpSessionFactory(args: AcpSessionFactoryOptions): AcpSess
 			applyStartupScopedModels(nextOptions, args.parsedArgs, scope, nextSettings, false);
 		}
 		if (apiKey) {
-			if (!apiKeyProvider && !nextOptions.modelPattern) throw new CliUsageError(API_KEY_REQUIRES_MODEL);
+			if (!apiKeyProvider && !nextOptions.modelPattern)
+				throw new CliUsageError(sessionText("security.startup.keyTarget"));
 			if (nextOptions.model) bindApiKey(nextOptions.model.provider, apiKey);
 		}
 
@@ -887,7 +891,7 @@ async function runInteractiveMode(
 			try {
 				await offerForeignConfigMigration(mode, foreignConfigTools);
 			} catch (error) {
-				mode.showWarning(`Could not offer to keep inherited config: ${errorMessage(error)}`);
+				mode.showWarning(uiText("feedbackUI.migration.offerFailed", { error: errorMessage(error) }));
 			}
 		}
 
@@ -1003,7 +1007,7 @@ async function exitOnSessionResolutionError<T>(fn: () => T | Promise<T>): Promis
 		return await fn();
 	} catch (error: unknown) {
 		if (!(error instanceof SessionResolutionError)) throw error;
-		process.stderr.write(`${chalk.red(`Error: ${error.message}`)}\n`);
+		process.stderr.write(`${chalk.red(activityText("activity.error", { message: error.message }))}\n`);
 		if (error.hint) process.stderr.write(`${chalk.dim(error.hint)}\n`);
 		process.exit(1);
 	}
@@ -1041,15 +1045,12 @@ function isForeignSessionImport(parsed: Pick<Args, "fromClaude" | "fromCodex" | 
 	return parsed.fromClaude === true || parsed.fromCodex === true || parsed.fromAgy === true;
 }
 
-const SESSION_NOT_FOUND_HINT =
-	"Run `omp --resume` without an argument to pick from recent sessions, or `omp` to start a new one.";
-
 function sessionNotFound(sessionArg: string): SessionResolutionError {
-	return new SessionResolutionError(`Session "${sessionArg}" not found.`, SESSION_NOT_FOUND_HINT);
+	return new SessionResolutionError(
+		sessionText("sessionUI.startup.sessionMissing", { id: sessionArg }),
+		sessionText("sessionUI.startup.sessionHint"),
+	);
 }
-
-const SESSION_ID_HINT =
-	"--session-id opens the session carrying a lowercase UUID, or starts one under it; `--fork` and `--no-session` only start one.";
 
 /**
  * Makes `--session-id <id>` naming a saved session a `--resume <id>`, so the launch opens that session as `--resume`
@@ -1065,8 +1066,8 @@ export async function normalizeSessionIdArg(parsed: Args, cwd: string): Promise<
 	if (sessionId === undefined) return;
 	if (parsed.continue || parsed.resume !== undefined) {
 		throw new SessionResolutionError(
-			"--session-id cannot be combined with --continue, --resume, or --restore",
-			SESSION_ID_HINT,
+			sessionText("sessionUI.startup.sessionIdConflict"),
+			sessionText("sessionUI.startup.sessionIdHint"),
 		);
 	}
 	try {
@@ -1079,7 +1080,8 @@ export async function normalizeSessionIdArg(parsed: Args, cwd: string): Promise<
 			parsed.sessionId = undefined;
 		}
 	} catch (err) {
-		if (err instanceof SessionIdError) throw new SessionResolutionError(err.message, SESSION_ID_HINT);
+		if (err instanceof SessionIdError)
+			throw new SessionResolutionError(err.message, sessionText("sessionUI.startup.sessionIdHint"));
 		throw err;
 	}
 }
@@ -1103,7 +1105,7 @@ async function openResumeTarget(
 		if (answer === "keep") return SessionManager.open(session.path, sessionDir);
 		if (answer === "unavailable") {
 			throw new SessionResolutionError(
-				`Session "${sessionArg}" belongs to a directory that no longer exists (${sourceCwd}); run interactively to move it into the current project.`,
+				sessionText("sessionUI.startup.stranded", { session: sessionArg, directory: sourceCwd }),
 			);
 		}
 		if (answer === "declined") return undefined;
@@ -1122,10 +1124,7 @@ async function openRelocatedSession(
 	} catch (err) {
 		if (!(err instanceof SessionMoveRefusedError)) throw err;
 		// Its directory is gone, so it cannot be resumed in place either.
-		throw new SessionResolutionError(
-			err.message,
-			"Close the session in the other omp process, then resume it again.",
-		);
+		throw new SessionResolutionError(err.message, sessionText("sessionUI.startup.sessionInUse"));
 	}
 }
 
@@ -1178,7 +1177,12 @@ async function switchToResumedProject(
 			await activeSettings.reloadForCwd(launchCwd);
 		} catch (rollbackError) {
 			throw new SessionResolutionError(
-				`Could not switch to resumed project ${resumedCwd} (${errorMessage(error)}); failed to restore launch directory ${launchCwd}: ${errorMessage(rollbackError)}`,
+				sessionText("sessionUI.startup.restoreCwd", {
+					resumedCwd,
+					error: errorMessage(error),
+					launchCwd,
+					failure: errorMessage(rollbackError),
+				}),
 			);
 		}
 		return { cwd: launchCwd, chdirFailed: resumedCwd };
@@ -1342,8 +1346,10 @@ export function normalizeContinueSessionArgs(parsed: Args, rawArgs?: readonly st
 
 function validateSessionPersistenceArgs(parsed: Pick<Args, "continue" | "noSession" | "resume">): void {
 	if (!parsed.noSession) return;
-	if (parsed.resume !== undefined) throw new SessionResolutionError("--resume requires session persistence");
-	if (parsed.continue) throw new SessionResolutionError("--continue requires session persistence");
+	if (parsed.resume !== undefined)
+		throw new SessionResolutionError(sessionText("sessionUI.startup.persistence", { flag: "--resume" }));
+	if (parsed.continue)
+		throw new SessionResolutionError(sessionText("sessionUI.startup.persistence", { flag: "--continue" }));
 }
 
 /**
@@ -1365,7 +1371,8 @@ export async function createSessionManager(
 	await normalizeSessionIdArg(parsed, cwd);
 	const { sessionDir, sessionId } = parsed;
 	if (parsed.fork) {
-		if (parsed.noSession) throw new SessionResolutionError("--fork requires session persistence");
+		if (parsed.noSession)
+			throw new SessionResolutionError(sessionText("sessionUI.startup.persistence", { flag: "--fork" }));
 		const forkSource = parsed.fork;
 		const isPath = isSessionPathArg(forkSource);
 		const match = isPath ? undefined : await resolveResumableSession(forkSource, cwd, sessionDir);
@@ -1378,7 +1385,9 @@ export async function createSessionManager(
 			});
 		} catch (err) {
 			if (!(err instanceof ForkSourceNotFoundError)) throw err;
-			throw isPath ? new SessionResolutionError(err.message, SESSION_NOT_FOUND_HINT) : sessionNotFound(forkSource);
+			throw isPath
+				? new SessionResolutionError(err.message, sessionText("sessionUI.startup.sessionHint"))
+				: sessionNotFound(forkSource);
 		}
 	}
 
@@ -1598,7 +1607,7 @@ export async function buildSessionOptions(
 	// Explicit prompt inputs win over discovered SYSTEM_TEMPLATE.md/SYSTEM.md/APPEND_SYSTEM.md. Every
 	// prompt rebuild re-reads both kinds, so file edits apply mid-session (`/reload`).
 	if (parsed.systemPrompt !== undefined && parsed.systemPromptTemplate !== undefined) {
-		throw new Error("--system-prompt and --system-prompt-template cannot be combined");
+		throw new Error(sessionText("sessionUI.startup.promptConflict"));
 	}
 	const [systemPromptFile, appendSystemPromptFile] = await Promise.all([
 		promptFileArg(parsed.systemPrompt),
@@ -1670,7 +1679,10 @@ export async function buildSessionOptions(
 		if (resolved.warning) warn(resolved.warning);
 		// Deferring a disabled pin to post-extension resolution would let it through (#13079).
 		if (resolved.disabledProvider !== undefined) {
-			exitWithError(resolved.error ?? `Provider "${resolved.disabledProvider}" is disabled.`);
+			exitWithError(
+				resolved.error ??
+					sessionText("sessionUI.startup.providerDisabled", { provider: resolved.disabledProvider }),
+			);
 		}
 		if ((resolved.configuredPatternIndex ?? 0) > 0) {
 			// Extensions may register an earlier configured role candidate.
@@ -1710,7 +1722,7 @@ export async function buildSessionOptions(
 	}
 
 	if (parsed.noPrewalk && (parsed.prewalk || parsed.prewalkInto !== undefined)) {
-		throw new Error("--no-prewalk cannot be combined with --prewalk or --prewalk-into");
+		throw new Error(sessionText("sessionUI.startup.prewalkConflict"));
 	}
 	options.suppressAutoPrewalk = parsed.noPrewalk;
 	const explicitPrewalk = parsed.prewalk === true || parsed.prewalkInto !== undefined;
@@ -1755,7 +1767,7 @@ export async function buildSessionOptions(
 	}
 
 	if (parsed.planYoloInto !== undefined && !parsed.planYolo) {
-		throw new Error("--plan-yolo-into requires --plan-yolo");
+		throw new Error(sessionText("sessionUI.startup.planTarget"));
 	}
 	if (parsed.planYolo) {
 		await hydrateModelCaches();
@@ -1763,15 +1775,19 @@ export async function buildSessionOptions(
 		const resolved = resolveCliModel({ cliModel: rolePattern, modelRegistry, preferences: modelMatchPreferences });
 		if (resolved.warning) warn(resolved.warning);
 		if (resolved.error || !resolved.model) {
-			throw new Error(resolved.error ?? `Model "${parsed.planYoloInto ?? "@smol"}" not found`);
+			throw new Error(
+				resolved.error ?? sessionText("sessionUI.startup.planMissing", { model: parsed.planYoloInto ?? "@smol" }),
+			);
 		}
 		if (disabledProviders.has(resolved.model.provider)) {
 			throw new Error(
-				`Provider "${resolved.model.provider}" is disabled. Remove it from disabledProviders to hand off to "${rolePattern}".`,
+				sessionText("sessionUI.startup.planDisabled", { provider: resolved.model.provider, target: rolePattern }),
 			);
 		}
 		if (!modelRegistry.hasConfiguredAuth(resolved.model)) {
-			throw new Error(`No API key for ${resolved.model.provider}/${resolved.model.id}`);
+			throw new Error(
+				sessionText("sessionUI.model.noKey", { provider: resolved.model.provider, model: resolved.model.id }),
+			);
 		}
 		options.planYolo = { target: resolved.model, thinkingLevel: resolved.thinkingLevel };
 	}
@@ -1849,7 +1865,7 @@ export async function runRootCommand(
 		try {
 			await logger.time("applyStartupCwd", applyStartupCwd, parsedArgs);
 		} catch (error: unknown) {
-			exitWithError(`Error: ${errorMessage(error)}`);
+			exitWithError(activityText("activity.error", { message: errorMessage(error) }));
 		}
 
 		const notifs: (InteractiveModeNotify | null)[] = [];
@@ -1874,7 +1890,7 @@ export async function runRootCommand(
 		}
 
 		if (isRpcMode(parsedArgs.mode) && parsedArgs.fileArgs.length > 0) {
-			exitWithError("Error: @file arguments are not supported in RPC mode");
+			exitWithError(sessionText("sessionUI.startup.rpcFile"));
 		}
 		// A pending invalid `--mode` leaves `mode` unset: the post-extension recheck reports it first.
 		if (parsedArgs.invalidFlagValues.length === 0) rejectNoUiWithoutRpc(parsedArgs);
@@ -1947,6 +1963,13 @@ export async function runRootCommand(
 			settingsInstance =
 				deps.settings ??
 				(await logger.time("settings:init", Settings.init, { cwd, configFiles: parsedArgs.config }));
+			if (isInteractive || isProtocolMode || mode === "text") {
+				try {
+					await refreshLanguage(settingsInstance);
+				} catch (error) {
+					logger.warn("Cannot load interface language", { error: String(error) });
+				}
+			}
 			authStorage = await logger.time(
 				"discoverAuthStorage",
 				deps.discoverAuthStorage ?? discoverAuthStorage,
@@ -1956,7 +1979,7 @@ export async function runRootCommand(
 		} catch (error) {
 			const message = await describeAuthBrokerStartupError(error);
 			if (message === null) throw error;
-			exitWithError(`Error: ${message}`);
+			exitWithError(activityText("activity.error", { message }));
 		}
 
 		// Runtime overrides (not persisted). `--auto-approve`/`--yolo` without `--approval-mode` sets yolo so
@@ -1987,8 +2010,11 @@ export async function runRootCommand(
 			if (presetResult.kind !== "found") {
 				const rawMessage =
 					presetResult.kind === "missing"
-						? `Model preset not found: ${parsedArgs.preset}`
-						: `Model preset "${parsedArgs.preset}" is malformed: ${presetResult.reason}`;
+						? sessionText("sessionUI.startup.presetNotFound", { preset: parsedArgs.preset })
+						: sessionText("sessionUI.startup.presetMalformed", {
+								preset: parsedArgs.preset,
+								reason: presetResult.reason,
+							});
 				// The flag value and a malformed project role key reach the terminal verbatim: sanitize them.
 				exitWithError(sanitizeDisplayWarnings([rawMessage])[0] ?? rawMessage);
 			}
@@ -2065,7 +2091,8 @@ export async function runRootCommand(
 		// A resumed session whose conversation went on in another file resumes that file; say so.
 		const resumedContinuations: SessionContinuation[] = [];
 		const importForeignSession = async (source: ForeignSessionSource): Promise<SessionManager> => {
-			if (isProtocolMode) throw new SessionResolutionError(`--from-${source} is not supported in ${mode} mode`);
+			if (isProtocolMode)
+				throw new SessionResolutionError(sessionText("sessionUI.startup.foreign", { source, mode }));
 			const { createForeignSessionStore, foreignSessionListings, foreignSessionSourceName, persistForeignSession } =
 				require("./session/foreign-session-import") as typeof ForeignSessionImport;
 			const sourceName = foreignSessionSourceName(source);
@@ -2074,7 +2101,9 @@ export async function runRootCommand(
 			try {
 				foreignSessions = await logger.time(`list${sourceName}Sessions`, () => store.list());
 			} catch (error) {
-				throw new SessionResolutionError(`Failed to list ${sourceName} sessions: ${errorMessage(error)}`);
+				throw new SessionResolutionError(
+					sessionText("sessionUI.startup.list", { source: sourceName, error: errorMessage(error) }),
+				);
 			}
 			if (foreignSessions.length === 0) exitWithNotice(parsedArgs, `No ${sourceName} sessions found`);
 			if (outputSchema !== undefined) throw schemaLaunchPickerError(`--from-${source}`);
@@ -2098,7 +2127,7 @@ export async function runRootCommand(
 				session => session.id === selected.id && session.path === selected.path,
 			);
 			if (!foreignSession) {
-				throw new SessionResolutionError(`Selected ${sourceName} session is no longer available`);
+				throw new SessionResolutionError(sessionText("sessionUI.startup.disappeared", { source: sourceName }));
 			}
 			try {
 				return await logger.time(`import${sourceName}Session`, persistForeignSession, store, foreignSession, {
@@ -2106,7 +2135,9 @@ export async function runRootCommand(
 					sessionDir: parsedArgs.sessionDir,
 				});
 			} catch (error) {
-				throw new SessionResolutionError(`Failed to import ${sourceName} session: ${errorMessage(error)}`);
+				throw new SessionResolutionError(
+					sessionText("sessionUI.startup.import", { source: sourceName, error: errorMessage(error) }),
+				);
 			}
 		};
 		const foreignSource = await exitOnSessionResolutionError(() => resolveForeignSessionSource(parsedArgs));
@@ -2223,11 +2254,11 @@ export async function runRootCommand(
 			else writeStartupWarning(warning);
 		};
 		for (const continuation of resumedContinuations) {
-			startupNotice(formatSessionContinuationNotice(continuation), { plainNewline: true });
+			startupNotice(formatSessionContinuationNotice(continuation, true), { plainNewline: true });
 		}
 		const resuming = Boolean(parsedArgs.continue || parsedArgs.resume || parsedArgs.fork || foreignSource);
 		if (sessionManager && resuming) {
-			const pendingToolWarning = describePendingToolCalls(sessionManager.getBranch());
+			const pendingToolWarning = describePendingToolCalls(sessionManager.getBranch(), true);
 			if (pendingToolWarning) {
 				logger.warn("Resumed session has pending tool calls", {
 					sessionId: sessionManager.getSessionId(),
@@ -2243,7 +2274,9 @@ export async function runRootCommand(
 		// SQLite runs on OFD locks; without them reading a live store in-process can corrupt it (#15586).
 		if (process.platform === "linux" && !ensureSqliteLockShim()) {
 			startupWarning(
-				"SQLite lock protection is unavailable with this Bun build: reading omp's own databases from inside omp (e.g. `grep -r ~/.omp`, `cp ~/.omp/agent/agent.db`) can corrupt them. Avoid it, and report this with your Bun version (#15586).",
+				isInteractive
+					? uiText("feedbackUI.startup.sqlite")
+					: "SQLite lock protection is unavailable with this Bun build: reading omp's own databases from inside omp (e.g. `grep -r ~/.omp`, `cp ~/.omp/agent/agent.db`) can corrupt them. Avoid it, and report this with your Bun version (#15586).",
 			);
 		}
 		const buildStartupSessionOptions = async (manager: SessionManager | undefined) => {
@@ -2317,7 +2350,7 @@ export async function runRootCommand(
 								settingsInstance,
 								hydrateLaunchModelCaches,
 							)
-						: { error: API_KEY_REQUIRES_MODEL };
+						: { error: sessionText("security.startup.keyTarget") };
 				if ("error" in launchKey) exitWithError(launchKey.error);
 				apiKeyProvider = launchKey.provider;
 			}
@@ -2418,7 +2451,7 @@ export async function runRootCommand(
 		normalizeContinueSessionArgs(initialArgs, rawArgs);
 		await exitOnSessionResolutionError(() => validateSessionPersistenceArgs(initialArgs));
 		if (parsedArgs.trustedExtensions?.length) assertTrustedExtensionsLoaded(extensionsResult.errors);
-		for (const message of formatExtensionLoadNotifications(extensionsResult.errors)) startupNotice(message);
+		for (const message of formatExtensionLoadNotifications(extensionsResult.errors, true)) startupNotice(message);
 		// With the real extension flag set known, fail fast on unknown flags and invalid enum values: an
 		// unrecognized token would otherwise leak a positional as the prompt and start a real session (#2459).
 		const invalidValues = reportInvalidFlagValues(initialArgs);
@@ -2521,7 +2554,7 @@ export async function runRootCommand(
 			createdSession = await createStartupSession();
 			notifs.push({
 				kind: "warn",
-				message: `Auto resume skipped: ${sanitizeDisplayWarnings([error.message])[0]}. Started a new session without the saved history.`,
+				message: sessionText("sessionUI.startup.resume", { reason: sanitizeDisplayWarnings([error.message])[0] }),
 			});
 		}
 		const {
@@ -2670,7 +2703,7 @@ export async function runRootCommand(
 
 		if (!isInteractive && !session.model) {
 			if (modelRegistryError) process.stderr.write(`${chalk.red(modelRegistryError.message)}\n\n`);
-			process.stderr.write(`${chalk.red(modelFallbackMessage || "No models available.")}\n`);
+			process.stderr.write(`${chalk.red(modelFallbackMessage || sessionText("sessionUI.startup.none"))}\n`);
 			const availableModels = modelRegistry.getAvailable();
 			if (parsedArgs.model && availableModels.length > 0) {
 				// Credentials work; the selector failed. A provider-qualified request's message already names
@@ -2689,17 +2722,17 @@ export async function runRootCommand(
 							selector => selector,
 						).slice(0, 5);
 				if (suggestions.length > 0) {
-					process.stderr.write(`${chalk.yellow("\nDid you mean:")}\n`);
+					process.stderr.write(`${chalk.yellow(sessionText("sessionUI.startup.suggestion"))}\n`);
 					for (const selector of suggestions) process.stderr.write(`  ${selector}\n`);
 				}
-				process.stderr.write(
-					`\nRun \`${APP_NAME} models find <pattern>\` to search, or \`${APP_NAME} models\` to list all.\n`,
-				);
+				process.stderr.write(sessionText("sessionUI.startup.find", { name: APP_NAME }));
 				process.exit(1);
 			}
-			process.stderr.write(`${chalk.yellow("\nSet an API key environment variable:")}\n`);
-			process.stderr.write("  ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, etc.\n");
-			process.stderr.write(`${chalk.yellow(`\nOr create ${ModelsConfigFile.path()}`)}\n`);
+			process.stderr.write(`${chalk.yellow(sessionText("security.startup.api"))}\n`);
+			process.stderr.write(sessionText("security.startup.examples"));
+			process.stderr.write(
+				`${chalk.yellow(sessionText("security.startup.models", { path: ModelsConfigFile.path() }))}\n`,
+			);
 			process.exit(1);
 		}
 

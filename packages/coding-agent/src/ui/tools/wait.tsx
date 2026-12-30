@@ -25,10 +25,11 @@
  * Terminal look: `wait` (`src/ui/styles/tools/wait.ts`), from the snapshot
  * on `term.wait`.
  */
+import { cardText, cardCount } from "./card-text";
 import type { TspSpan, TspTone } from "@oh-my-pi/pi-wire";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
-import { formatCount, sanitizeText } from "@oh-my-pi/pi-utils";
+import { sanitizeText } from "@oh-my-pi/pi-utils";
 import { jobDisplayLabel } from "../../async/job-label";
 import type { AsyncNotifyReport } from "../../session/transcript/messages";
 import type { AgentActivitySnapshot, CoordinationDetails, JobSnapshot } from "../../tools/details/wait";
@@ -73,7 +74,7 @@ interface WaitContext {
 
 /** What an `async-notify` notice calls its source. */
 export function notifySourceLabel(report: AsyncNotifyReport): string {
-	return report.type === "service" ? "Supervised process output" : "Background job output";
+	return report.type === "service" ? cardText("toolCard.serviceOutput") : cardText("toolCard.jobOutput");
 }
 
 const RUN_STATE: Record<JobSnapshot["status"], RunState> = {
@@ -133,22 +134,23 @@ export function jobTile(job: JobSnapshot, live: boolean): JobTile {
 /** `waiting on 2 of 5 jobs`, `5 jobs settled`, `2 running agents — no jobs`. */
 export function waitTitle(jobs: readonly JobSnapshot[], agents: readonly unknown[]): string {
 	const running = jobs.filter(job => job.status === "running").length;
-	const noun = jobs.length === 1 ? "job" : "jobs";
-	if (jobs.length === 0) return `${agents.length} running agent${agents.length === 1 ? "" : "s"} — no jobs`;
-	if (running === 0) return `${jobs.length} ${noun} settled`;
+	const noun = jobs.length === 1 ? cardText("toolCard.jobNoun") : cardText("toolCard.jobsNoun");
+	if (jobs.length === 0) return cardCount(agents.length, "running agent") + cardText("toolCard.noJobsSuffix");
+	if (running === 0) return cardText("toolCard.jobsSettled", { count: jobs.length, noun });
 	return running === jobs.length
-		? `waiting on ${jobs.length} ${noun}`
-		: `waiting on ${running} of ${jobs.length} ${noun}`;
+		? cardText("toolCard.waitJobs", { count: jobs.length, noun })
+		: cardText("toolCard.waitSome", { count: running, total: jobs.length, noun });
 }
 
 /** What a click on job `job`'s tile does: a task's opens its agent's chat, any other job's toggles its console. */
 function tileClick(job: JobSnapshot, context: WaitContext): TileClick | undefined {
-	if (job.type === "task") return { act: `fleet.open=${job.agentUrlId ?? job.id}`, title: "Open its chat" };
+	if (job.type === "task")
+		return { act: `fleet.open=${job.agentUrlId ?? job.id}`, title: cardText("toolCard.openChat") };
 	const toggle = context.toggleJob;
 	if (!toggle) return undefined;
 	return {
 		act: `job.output=${job.id}`,
-		title: context.openJob === job.id ? "Hide its output" : "Show its output",
+		title: context.openJob === job.id ? cardText("toolCard.hideOutput") : cardText("toolCard.showOutput"),
 		take: () => toggle(job.id),
 	};
 }
@@ -192,7 +194,9 @@ function JobConsole(props: {
 			{output ? (
 				<RunOutput output={output} role="omp.wait.output" previewLines={CONSOLE_PREVIEW_LINES} />
 			) : (
-				<NoteText text={run.status === "running" ? "No output yet" : "(no output)"} />
+				<NoteText
+					text={run.status === "running" ? cardText("toolCard.noOutputYet") : cardText("toolCard.noOutput")}
+				/>
 			)}
 			{!outputOnly && <RunFoot state={state} exitCode={run.exitCode} elapsedMs={run.durationMs} facts={[job.id]} />}
 		</RunBox>
@@ -211,9 +215,9 @@ function AgentRow(props: { readonly agent: AgentActivitySnapshot; readonly live:
 			role="omp.wait.agent"
 			gap="sm"
 			actions={{ click: `fleet.open=${agent.id}` }}
-			title="Open its chat"
+			title={cardText("toolCard.openChat")}
 		>
-			<badge text={agent.live ? "agent" : "agent · no turn"} tone={agent.live ? "accent" : "warning"} />
+			<badge text={agent.live ? "agent" : cardText("toolCard.noTurn")} tone={agent.live ? "accent" : "warning"} />
 			<text spans={spans} truncate="end" grow={1} />
 			{agent.live && props.live ? (
 				<elapsed age={age} format="short" />
@@ -230,18 +234,21 @@ function plainText(text: string): string {
 }
 
 function waitHead(...parts: (TspSpan | undefined)[]): TspSpan[] {
-	return [{ s: "toolTitle strong", t: "Wait" }, ...parts.filter((part): part is TspSpan => part !== undefined)];
+	return [
+		{ s: "toolTitle strong", t: cardText("toolCard.wait") },
+		...parts.filter((part): part is TspSpan => part !== undefined),
+	];
 }
 
 /** One job's or service's output in a wait run: its latest lines over the source and count. */
 function RunReport(props: { readonly report: AsyncNotifyReport }): JSXNode {
 	const { report } = props;
-	const facts = `${report.id} · ${formatCount("line", report.lines.length + report.omitted)}`;
+	const facts = `${report.id} · ${cardCount(report.lines.length + report.omitted, "line")}`;
 	return (
 		<RunBox nodeKey={`notify:${report.type}:${report.id}`}>
 			<text role="omp.wait.notify" spans={[{ s: "muted", t: `${notifySourceLabel(report)} · ${facts}` }]} />
 			<RunOutput output={report.lines.join("\n")} role="omp.wait.output" previewLines={CONSOLE_PREVIEW_LINES} />
-			{report.stopped ? <NoteText text="Matched too often: notify is off for it" token="warning" /> : undefined}
+			{report.stopped ? <NoteText text={cardText("toolCard.notifyOff")} token="warning" /> : undefined}
 		</RunBox>
 	);
 }
@@ -293,7 +300,7 @@ function jobsView(result: ToolResult<CoordinationDetails>, state: ToolViewState)
 	}
 	if (details?.interrupted) {
 		return {
-			label: waitHead({ t: " " }, { s: "muted", t: "interrupted by message" }),
+			label: waitHead({ t: " " }, { s: "muted", t: cardText("toolCard.interrupted") }),
 			tone: "info",
 			term: { look: "wait", spinning, wait: { kind: "interrupted" } satisfies WaitTerm },
 		};
@@ -329,9 +336,11 @@ function jobsView(result: ToolResult<CoordinationDetails>, state: ToolViewState)
 		};
 	}
 	const head: TspSpan[] = [{ s: "toolTitle strong", t: waitTitle(jobs, agents) }];
-	if (counts.completed > 0) head.push({ s: "success", t: ` ${counts.completed} done` });
-	if (counts.failed > 0) head.push({ s: "error", t: ` ${counts.failed} failed` });
-	if (counts.cancelled > 0) head.push({ s: "warning", t: ` ${counts.cancelled} cancelled` });
+	if (counts.completed > 0)
+		head.push({ s: "success", t: cardText("toolCard.doneCountSpace", { count: counts.completed }) });
+	if (counts.failed > 0) head.push({ s: "error", t: cardText("toolCard.failedCountSpace", { count: counts.failed }) });
+	if (counts.cancelled > 0)
+		head.push({ s: "warning", t: cardText("toolCard.cancelledCountSpace", { count: counts.cancelled }) });
 	const sorted = sortJobs(jobs);
 	const shown = sorted.slice(0, TILES_SHOWN);
 	const rest = sorted.length - TILES_SHOWN;
@@ -358,10 +367,7 @@ function jobsView(result: ToolResult<CoordinationDetails>, state: ToolViewState)
 			) : undefined,
 			open ? <JobConsole job={open} run={jobRun(open, context.fleet)} live={live} /> : undefined,
 			rest > 0 ? (
-				<text
-					role="omp.wait.more"
-					spans={[{ s: "dim", t: `+${rest} more ${rest === 1 ? "job" : "jobs"} · /jobs` }]}
-				/>
+				<text role="omp.wait.more" spans={[{ s: "dim", t: `+${cardCount(rest, "more job")} · /jobs` }]} />
 			) : undefined,
 			...agents.map(agent => <AgentRow agent={agent} live={live} />),
 		],
@@ -382,7 +388,7 @@ function jobsTerm(result: ToolResult<CoordinationDetails>): WaitTerm {
 export const waitPresenter: ToolPresenter<Record<string, unknown>, CoordinationDetails> = {
 	inline: true,
 	merge: true,
-	activity: () => ({ label: "Wait", detail: "Background work or peer message" }),
+	activity: () => ({ label: cardText("toolCard.wait"), detail: cardText("toolCard.waitingFor") }),
 	call: (_args, state) =>
 		withRun({ label: waitHead(), term: { look: "wait" } }, (state.renderContext as WaitContext | undefined)?.run),
 	result: (result, state) => resultView(result, state),

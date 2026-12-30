@@ -1,8 +1,25 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { isEnoent, logger, withFileLock } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages, type MessageValues } from "@oh-my-pi/pi-utils/locale";
 import { writeFileAtomically } from "../utils/atomic-file";
 import { type HindsightClientApi, HindsightError, type OperationStatusResponse, type RetainResponse } from "./client";
+import copy from "./operations.messages.json" with { type: "json" };
+
+const text = defineMessages(copy);
+const original = englishMessages(copy);
+const operationNotices = new WeakMap<FailedRetainOperation, () => string>();
+
+export function operationNoticeError(failure: FailedRetainOperation): string {
+	return operationNotices.get(failure)?.() ?? failure.errorMessage;
+}
+
+function operationFailure(operationId: string, key: keyof typeof copy, values?: MessageValues): FailedRetainOperation {
+	const failure = { operationId, errorMessage: original(key, values) };
+	operationNotices.set(failure, () => text(key, values));
+	return failure;
+}
 
 const OPERATIONS_FILE = "operations.json";
 const OPERATIONS_LOCK = "operations";
@@ -158,8 +175,12 @@ export class HindsightOperationTracker {
 
 	async #check(entry: TrackedOperation, signal: AbortSignal | undefined): Promise<OperationCheck> {
 		const expired = Date.now() - entry.recordedAt > OPERATION_TTL_MS;
-		const expire = (errorMessage: string): OperationCheck =>
-			expired ? { settled: { operationId: entry.id, errorMessage, expired: true } } : "pending";
+		const expire = (key: keyof typeof copy, values: MessageValues): OperationCheck => {
+			if (!expired) return "pending";
+			const failure = operationFailure(entry.id, key, values);
+			failure.expired = true;
+			return { settled: failure };
+		};
 		let operation: OperationStatusResponse | null;
 		try {
 			operation = await this.#client.getOperation(this.#bankId, entry.id, { signal });
@@ -167,7 +188,7 @@ export class HindsightOperationTracker {
 			const message = error instanceof Error ? error.message : String(error);
 			logger.debug("Hindsight: could not check tracked operation", { operationId: entry.id, error: message });
 			if (!isPermanentStatusError(error)) return "unreachable";
-			return expire(`operation status could not be confirmed within 7 days: ${message}`);
+			return expire("hindsight.operation.unconfirmed", { error: message });
 		}
 		if (operation === null) return { settled: null };
 		switch (operation.status) {
@@ -176,11 +197,14 @@ export class HindsightOperationTracker {
 				return { settled: null };
 			case "failed":
 			case "cancelled": {
-				const fallback = operation.status === "cancelled" ? "operation was cancelled" : "operation failed";
-				return { settled: { operationId: entry.id, errorMessage: operation.error_message?.trim() || fallback } };
+				const errorMessage = operation.error_message?.trim();
+				if (errorMessage) return { settled: { operationId: entry.id, errorMessage } };
+				const key =
+					operation.status === "cancelled" ? "hindsight.operation.cancelled" : "hindsight.operation.failed";
+				return { settled: operationFailure(entry.id, key) };
 			}
 			default:
-				return expire(`operation was still ${operation.status} after 7 days`);
+				return expire("hindsight.operation.pending", { status: operation.status });
 		}
 	}
 

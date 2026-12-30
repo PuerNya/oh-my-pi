@@ -27,6 +27,7 @@ import { modelsAreEqual } from "@oh-my-pi/pi-catalog/models";
 import { logger, ptree, Snowflake } from "@oh-my-pi/pi-utils";
 import type { ModelRegistry } from "../../config/model-registry";
 import type { Settings } from "../../config/settings";
+import { originalSessionText, sessionText } from "../../i18n/session-feedback";
 import { obfuscateProviderContext } from "../../secrets/message-transform";
 import type { SecretObfuscator } from "../../secrets/obfuscator";
 import { cfgCompactionHandoffSaveToDisk, cfgCompactionHandoffTimeoutSeconds } from "../context-settings";
@@ -49,7 +50,7 @@ function throwIfHandoffAborted(signal: AbortSignal): void {
  */
 export class HandoffTimeoutError extends Error {
 	constructor(timeoutSeconds: number) {
-		super(`Handoff timed out after ${timeoutSeconds}s (compaction.handoffTimeoutSeconds)`);
+		super(sessionText("sessionUI.handoff.timeout", { seconds: timeoutSeconds }));
 		this.name = "HandoffTimeoutError";
 	}
 }
@@ -155,7 +156,7 @@ export class SessionHandoff {
 				usageOnly: true,
 			});
 			const apiKey = await this.#host.modelRegistry.getApiKey(model, cacheSessionId);
-			if (!apiKey) throw new Error(`No API key for ${model.provider}`);
+			if (!apiKey) throw new Error(sessionText("sessionUI.noKey", { provider: model.provider }));
 			const handoffLlmMessages = await this.#host.convertMessagesToLlm(handoffSnapshot, signal, model);
 			// The live system prompt and request shaping, as the main turn sends them: the handoff is one
 			// more turn over the same prefix.
@@ -207,19 +208,19 @@ export class SessionHandoff {
 			throwIfHandoffAborted(cancelSignal);
 			throwIfHandoffTimedOut(deadline, timeoutSeconds);
 			const failure = !handoffText?.trim()
-				? "no content"
+				? "sessionUI.handoff.empty"
 				: rotationFormat !== "dialogue" && !/^## Goal[ \t]*\r?$/m.test(handoffText)
-					? "an invalid document"
+					? "sessionUI.handoff.invalid"
 					: undefined;
 			if (failure) {
-				logger.warn(`Handoff generation produced ${failure}`, {
+				logger.warn(originalSessionText(failure), {
 					providerSessionId: cacheSessionId,
 					autoTriggered: autoTriggered ?? false,
 				});
 				if (autoTriggered) {
 					return undefined;
 				}
-				throw new Error(`Handoff generation produced ${failure}`);
+				throw new Error(sessionText(failure));
 			}
 
 			if (

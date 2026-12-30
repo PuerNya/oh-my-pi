@@ -22,6 +22,10 @@ import {
 	replacesCompleteResult,
 	type YieldSectionShapes,
 } from "../../../task/yield-sections";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./model.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** Agent rows a collapsed list shows; the rest fold into one `… N more agents` row. */
 export const COLLAPSED_AGENT_LIMIT = 4;
@@ -74,7 +78,9 @@ export function assignmentSource(args: Partial<TaskParams> | undefined): string 
 	else if (Array.isArray(args?.steps)) {
 		brief = args.steps
 			.flatMap((step, index) =>
-				typeof step === "string" ? [`**Step ${index + 1}**\n\n${repairDoubleEncodedJsonString(step)}`] : [],
+				typeof step === "string"
+					? [t("taskBrief.step", { number: index + 1, text: repairDoubleEncodedJsonString(step) })]
+					: [],
 			)
 			.join("\n\n");
 	}

@@ -17,6 +17,10 @@ import type { ChoiceCardTerm } from "../../styles/setup/changed-default";
 import type { SetupScene } from "../types";
 import css from "./changed-default.css" with { type: "text" };
 import { ChoiceModel, keyLabel } from "./choice";
+import { defineMessages, translate } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./changed-default.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export type { ChangedDefaultCopy };
 
@@ -32,11 +36,11 @@ function optionOf(setting: AnySetting, value: unknown): SubmenuOption | undefine
 
 /** A setting's value as the settings panel words it. */
 function valueLabel(setting: AnySetting, value: unknown): string {
-	if (setting.isCredential) return "hidden";
+	if (setting.isCredential) return t("onboarding.defaults.hidden");
 	const option = optionOf(setting, value);
 	if (option) return option.label;
-	if (value === undefined || value === "") return "not set";
-	if (typeof value === "boolean") return value ? "on" : "off";
+	if (value === undefined || value === "") return t("onboarding.defaults.unset");
+	if (typeof value === "boolean") return value ? t("onboarding.defaults.on") : t("onboarding.defaults.off");
 	return typeof value === "string" ? value : JSON.stringify(value);
 }
 
@@ -52,17 +56,46 @@ export function changedDefaultScene(options: {
 	/** Keep the user's own value and mark the change seen (called on Keep and Escape, never Ctrl+C). */
 	readonly keep?: () => Promise<void>;
 }): SetupScene {
-	const { setting, current, previous, copy } = options;
+	const { setting, current, previous } = options;
+	const steering = setting.id === "steeringTarget";
+	const copy = steering
+		? {
+				about: translate(
+					"onboarding.defaults.steering.about",
+					options.copy.about,
+					"omp 工作期间，你发送的消息会如何处理。",
+				),
+				before: translate(
+					"onboarding.defaults.steering.before",
+					options.copy.before,
+					"omp 会额外发起一次请求，单独回复你并继续工作。只有指令会传给当前任务。",
+				),
+				now: translate(
+					"onboarding.defaults.steering.now",
+					options.copy.now,
+					"你的消息会直接传给正在运行的任务，由 omp 接着处理。",
+				),
+				why: translate(
+					"onboarding.defaults.steering.why",
+					options.copy.why,
+					"每条消息都能立即传给任务，无需单独回复或额外请求。",
+				),
+			}
+		: options.copy;
 	const kept = Bun.deepEquals(current, previous)
 		? copy.before
-		: (optionOf(setting, current)?.description ?? "Kept as your configured value.");
-	const name = setting.ui?.label ?? setting.id;
-	const title = `${name} has a new default`;
+		: (optionOf(setting, current)?.description ?? t("onboarding.defaults.kept"));
+	const name = translate(
+		`onboarding.defaults.${setting.id}.label`,
+		setting.ui?.label ?? setting.id,
+		steering ? "消息去向" : undefined,
+	);
+	const title = t("onboarding.defaults.title", { name });
 	const cards: readonly (ChoiceCardTerm & { readonly answer: Answer })[] = [
-		{ answer: "keep", tag: "Your setting", value: valueLabel(setting, current), detail: kept },
+		{ answer: "keep", tag: t("onboarding.defaults.setting"), value: valueLabel(setting, current), detail: kept },
 		{
 			answer: "new",
-			tag: `New default (was ${valueLabel(setting, previous)})`,
+			tag: t("onboarding.defaults.new", { value: valueLabel(setting, previous) }),
 			value: valueLabel(setting, setting.default),
 			detail: copy.now,
 		},
@@ -87,7 +120,8 @@ export function changedDefaultScene(options: {
 				model.move(key.id === "left" ? -1 : 1);
 				return true;
 			};
-			const confirmLabel = (): string => (model.selected() === "new" ? "Try the new default" : "Keep my setting");
+			const confirmLabel = (): string =>
+				model.selected() === "new" ? t("onboarding.defaults.try") : t("onboarding.defaults.keep");
 			return {
 				body: (
 					<col
@@ -106,7 +140,7 @@ export function changedDefaultScene(options: {
 							key="why"
 							role="omp.setup.changed-default.why"
 							wrap="word"
-							spans={[{ s: "strong", t: "Why try it? " }, { t: copy.why }]}
+							spans={[{ s: "strong", t: t("onboarding.defaults.why") }, { t: copy.why }]}
 						/>
 						<row key="cards" role="omp.setup.changed-default.cards">
 							{cards.map(card => (
@@ -140,7 +174,7 @@ export function changedDefaultScene(options: {
 							))}
 						</row>
 						<row key="foot" role="omp.setup.changed-default.foot" align="center">
-							<text key="later" spans={[{ s: "muted", t: "You can change this any time in /settings." }]} />
+							<text key="later" spans={[{ s: "muted", t: t("onboarding.defaults.later") }]} />
 							<ActionButton id="confirm" label={confirmLabel} tone="accent" keys={["enter"]} />
 						</row>
 					</col>

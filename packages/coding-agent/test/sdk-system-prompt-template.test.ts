@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
+import { noticeMessage } from "../src/i18n/session-notices";
+import type { AgentSessionEvent } from "../src/session/agent-session-events";
 import * as fs from "node:fs/promises";
 import { resolveDelegationBias } from "@oh-my-pi/pi-catalog/compat/delegation";
 import { createMockModel } from "@oh-my-pi/pi-ai/providers/mock";
@@ -235,6 +238,45 @@ describe("SDK per-model system prompt templates", () => {
 		expect(session.systemPrompt[0]).toBe("WORKBENCH TEMPLATE");
 	});
 
+	it("reports held settings once per warm prompt in the SDK session language", async () => {
+		const session = await start({ settings: Settings.isolated({ "display.language": "zh-Hans" }) });
+		const model = getBundledModel("openai", "gpt-4o-mini");
+		const mock = createMockModel({
+			id: model.id,
+			provider: model.provider,
+			responses: [{ content: ["ok"], usage: { input: 10, cacheWrite: 100 } }],
+		});
+		session.agent.streamFn = (model, context, options) => mock.stream(model, context, options);
+		await session.prompt("Start the cached conversation");
+		await session.waitForIdle();
+		const notices: Extract<AgentSessionEvent, { type: "notice" }>[] = [];
+		const unsubscribe = session.subscribe(event => {
+			if (event.type === "notice" && event.level === "info") notices.push(event);
+		});
+		const propose = session.proposeHeadRefresh.bind(session);
+		let proposed = Promise.withResolvers<void>();
+		const spy = spyOn(session, "proposeHeadRefresh").mockImplementation(commitIf => {
+			const rebuild = propose(commitIf);
+			proposed.resolve(rebuild);
+			return rebuild;
+		});
+		try {
+			for (const name of ["first", "second"]) {
+				const path = kit.dir.join(name + ".md");
+				await Bun.write(path, name);
+				proposed = Promise.withResolvers<void>();
+				cfgSystemPromptTemplates.override(session.settings, { [model.id]: path });
+				await proposed.promise;
+				expect(session.headChangeHeld).toBe(true);
+			}
+			expect(notices).toHaveLength(1);
+			expect(notices[0].message).toContain("设置变更将在下次刷新模型上下文时生效");
+			expect(withLocale("en-US", () => noticeMessage(notices[0]))).toContain("(cold cache or compaction); /reload");
+		} finally {
+			spy.mockRestore();
+			unsubscribe();
+		}
+	});
 	it("rebuilds the prompt when systemPromptTemplates changes mid-session", async () => {
 		const session = await start({});
 		expect(session.agent.state.systemPrompt[0]).not.toContain("EDITED TEMPLATE");

@@ -1,0 +1,35 @@
+{
+	"onboarding.dialog.retry": [
+		"Couldn't complete sign-in with that. Paste the address from your browser or the code it shows.",
+		"无法完成登录。请粘贴浏览器中的地址或显示的代码。"
+	],
+	"onboarding.dialog.waiting": ["Waiting for you to finish in the browser…", "正在等待你在浏览器中完成登录…"],
+	"onboarding.dialog.open": ["Open sign-in page", "打开登录页面"],
+	"onboarding.dialog.stopped": ["Login input cancelled", "登录输入已取消"],
+	"onboarding.dialog.cancelled": ["Login cancelled", "登录已取消"],
+	"onboarding.dialog.device": [
+		"Enter this code on the sign-in page to connect your account.",
+		"在登录页面输入此代码以连接账号。"
+	],
+	"onboarding.dialog.browser": [
+		"Continue in your browser. If it didn't open, open or copy the link below.",
+		"请在浏览器中继续。如未自动打开，请打开或复制下方链接。"
+	],
+	"onboarding.dialog.copyCode": ["Copy code", "复制代码"],
+	"onboarding.dialog.copy": ["Copy", "复制"],
+	"onboarding.dialog.copyLink": ["Copy the sign-in link", "复制登录链接"],
+	"onboarding.dialog.local": ["On this machine  ", "本机  "],
+	"onboarding.dialog.cancel": ["Cancel", "取消"],
+	"onboarding.dialog.continue": ["Continue", "继续"],
+	"onboarding.dialog.login": ["Login to {name}", "登录 {name}"],
+	"onboarding.dialog.signIn": ["Sign in to {name}", "登录 {name}"],
+	"onboarding.dialog.click": ["{key}+click to open sign-in page", "按住 {key} 并点击以打开登录页面"],
+	"onboarding.dialog.link": ["Sign-in link on this machine: {url}", "本机登录链接：{url}"],
+	"onboarding.dialog.shortcut": ["Local shortcut (this machine only): {url}", "快捷链接（仅本机可用）：{url}"],
+	"onboarding.dialog.escape": ["({key} to cancel)", "（按 {key} 取消）"],
+	"onboarding.dialog.example": ["e.g., {value}", "例如：{value}"],
+	"onboarding.dialog.submit": ["({cancel} to cancel, {submit} to submit)", "（按 {cancel} 取消，按 {submit} 提交）"],
+	"onboarding.dialog.visit": ["Open {url} in your browser", "在浏览器中打开 {url}"],
+	"onboarding.dialog.cancelKey": ["Cancel  {key}", "取消  {key}"],
+	"onboarding.dialog.continueKey": ["Continue  {key}", "继续  {key}"]
+}

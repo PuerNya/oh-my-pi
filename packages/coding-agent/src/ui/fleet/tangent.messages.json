@@ -1,0 +1,16 @@
+{
+	"tangentCard.finished": ["finished", "已完成"],
+	"tangentCard.failed": ["failed", "失败"],
+	"tangentCard.stopped": ["stopped", "已停止"],
+	"tangentCard.thinking": ["Thinking", "思考中"],
+	"tangentCard.writing": ["Writing", "撰写中"],
+	"tangentCard.openChat": ["Open chat", "打开对话"],
+	"tangentCard.copy": ["Copy", "复制"],
+	"tangentCard.retry": ["Retry", "重试"],
+	"tangentCard.show": ["Show this tangent", "显示此分支对话"],
+	"tangentCard.back": ["Back to Main", "返回主对话"],
+	"tangentCard.message": ["Message {id}", "向 {id} 发消息"],
+	"tangentCard.open": ["Open its chat", "打开此对话"],
+	"tangentCard.stop": ["Stop it", "停止运行"],
+	"tangentCard.fold": ["Fold to one line", "折叠为一行"]
+}

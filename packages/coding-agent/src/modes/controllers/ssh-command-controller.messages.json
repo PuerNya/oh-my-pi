@@ -1,0 +1,89 @@
+{
+	"status.sshCommand.unknown": [
+		"Unknown subcommand: {subcommand}. Type /ssh help for usage.",
+		"未知子命令：{subcommand}。输入 /ssh help 查看用法。"
+	],
+	"status.sshCommand.intro": [
+		"Manage SSH host configurations for remote command execution.",
+		"管理用于远程执行命令的 SSH 主机配置。"
+	],
+	"status.sshCommand.commands": ["Commands:", "命令："],
+	"status.sshCommand.helpList": [
+		"  /ssh list             List all configured SSH hosts",
+		"  /ssh list             列出所有已配置的 SSH 主机"
+	],
+	"status.sshCommand.helpHelp": [
+		"  /ssh help             Show this help message",
+		"  /ssh help             显示此帮助信息"
+	],
+	"status.sshCommand.management": ["SSH Host Management", "SSH 主机管理"],
+	"status.sshCommand.portInvalid": [
+		"Invalid --port value. Must be an integer between 1 and 65535.",
+		"--port 的值无效。必须是 1 到 65535 之间的整数。"
+	],
+	"status.sshCommand.unknownOption": ["Unknown option: {argToken}", "未知选项：{argToken}"],
+	"status.sshCommand.nameRequired": [
+		"Host name required. Usage: /ssh add <name> --host <host> ...",
+		"需要主机名称。用法：/ssh add <name> --host <host> ..."
+	],
+	"status.sshCommand.hostRequired": [
+		"--host is required. Usage: /ssh add <name> --host <host> ...",
+		"必须指定 --host。用法：/ssh add <name> --host <host> ..."
+	],
+	"status.sshCommand.added": [
+		"+ Added SSH host \"{name}\" to {scopeLabel} config",
+		"+ 已将 SSH 主机“{name}”添加到{scopeLabel}配置"
+	],
+	"status.sshCommand.host": ["  Host: {host}", "  主机：{host}"],
+	"status.sshCommand.user": ["  User: {username}", "  用户：{username}"],
+	"status.sshCommand.port": ["  Port: {port}", "  端口：{port}"],
+	"status.sshCommand.key": ["  Key:  {keyPath}", "  密钥：{keyPath}"],
+	"status.sshCommand.description": ["  Desc: {description}", "  描述：{description}"],
+	"status.sshCommand.compat": ["  Compat: true", "  兼容模式：true"],
+	"status.sshCommand.listHint": [
+		"Run {command} to see all configured hosts.",
+		"运行 {command} 查看所有已配置的主机。"
+	],
+	"status.sshCommand.removeHint": [
+		"\n\nTip: Use {command} first, or choose a different name.",
+		"\n\n提示：请先使用 {command}，或选择其他名称。"
+	],
+	"status.sshCommand.addFailed": ["Failed to add host: {errorMsg}{helpText}", "添加主机失败：{errorMsg}{helpText}"],
+	"status.sshCommand.hosts": ["SSH Hosts", "SSH 主机"],
+	"status.sshCommand.empty": ["No SSH hosts configured.", "尚未配置 SSH 主机。"],
+	"status.sshCommand.addHint": ["Use {command} to add a host.", "使用 {command} 添加主机。"],
+	"status.sshCommand.readOnly": [" read-only", " 只读"],
+	"status.sshCommand.configured": ["Configured SSH Hosts", "已配置的 SSH 主机"],
+	"status.sshCommand.listFailed": ["Failed to list hosts: {error}", "列出主机失败：{error}"],
+	"status.sshCommand.notFound": [
+		"Host \"{name}\" not found in {scope} config.",
+		"在{scope}配置中找不到主机“{name}”。"
+	],
+	"status.sshCommand.removed": [
+		"- Removed SSH host \"{name}\" from {scope} config",
+		"- 已从{scope}配置中移除 SSH 主机“{name}”"
+	],
+	"status.sshCommand.removeFailed": ["Failed to remove host: {error}", "移除主机失败：{error}"],
+	"status.sshCommand.helpRemove": [
+		"  /ssh remove <name> [--scope project|user]    Remove an SSH host (default: project)",
+		"  /ssh remove <name> [--scope project|user]    移除 SSH 主机（默认：project）"
+	],
+	"status.sshCommand.addUsage": [
+		"Usage: /ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--desc <description>] [--compat] [--scope project|user]",
+		"用法：/ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--desc <description>] [--compat] [--scope project|user]"
+	],
+	"status.sshCommand.removeUsage": [
+		"Host name required. Usage: /ssh remove <name> [--scope project|user]",
+		"需要主机名称。用法：/ssh remove <name> [--scope project|user]"
+	],
+	"status.sshCommand.missingValue": ["Missing value for {flag}.", "缺少 {flag} 的值。"],
+	"status.sshCommand.userLevel": ["User level", "用户级"],
+	"status.sshCommand.projectLevel": ["Project level", "项目级"],
+	"status.sshCommand.discovered": ["Discovered", "自动发现"],
+	"status.sshCommand.userScope": ["user", "用户"],
+	"status.sshCommand.projectScope": ["project", "项目"],
+	"status.sshCommand.invalidScope": [
+		"Invalid --scope value. Use project or user.",
+		"--scope 的值无效。请使用 project 或 user。"
+	]
+}

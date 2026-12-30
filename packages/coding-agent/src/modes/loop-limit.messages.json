@@ -1,0 +1,16 @@
+{
+	"loop.args.usage": [
+		"Usage: /loop [count|duration] [--while|--until '<command>'] [prompt]. Examples: /loop 10, /loop 10m, /loop 20 --until 'bun test' fix the failing tests.",
+		"用法：/loop [count|duration] [--while|--until '<command>'] [prompt]。示例：/loop 10、/loop 10m、/loop 20 --until 'bun test' 修复失败的测试。"
+	],
+	"loop.args.unknown": ["Unknown /loop flag {flag}. {usage}", "未知的 /loop 选项 {flag}。{usage}"],
+	"loop.args.exclusive": ["Use only one of --while or --until.", "--while 和 --until 只能使用其中一个。"],
+	"loop.args.quote": ["{name} has an unterminated quote.", "{name} 的引号未闭合。"],
+	"loop.args.command": [
+		"{name} needs a shell command. Quote it when it contains spaces: /loop {name} 'bun test'.",
+		"{name} 需要一条 shell 命令。若命令包含空格，请用引号括起来：/loop {name} 'bun test'。"
+	],
+	"loop.args.count": ["Loop count must be a positive integer.", "循环次数必须为正整数。"],
+	"loop.args.duration": ["Loop duration must be positive.", "循环时长必须大于零。"],
+	"loop.args.unit": ["Loop duration unit must be seconds, minutes, or hours.", "循环时长单位必须为秒、分钟或小时。"]
+}

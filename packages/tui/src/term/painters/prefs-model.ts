@@ -7,6 +7,9 @@
 import type { TspPrefsControl, TspPrefsProps, TspPrefsRow, TspSpan } from "@oh-my-pi/pi-wire";
 import type { UiNode } from "../../node";
 import type { Theme } from "../../theme/contract";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./prefs.messages.json" with { type: "json" };
+const t = defineMessages(copy);
 
 /** Terminal-only facts a program may put on a `prefs` node's `term` prop. */
 export type PrefsTerm = {
@@ -174,9 +177,9 @@ export function rowValue(row: TspPrefsRow, term: PrefsTerm | undefined): string 
 	const control = row.control;
 	switch (control.k) {
 		case "switch":
-			return control.on ? "true" : "false";
+			return control.on ? t("prefs.enabled") : t("prefs.disabled");
 		case "choice":
-			return control.value;
+			return control.options.find(option => option.value === control.value)?.label ?? control.value;
 		case "number":
 			return control.labels?.[String(control.value)] ?? String(control.value);
 		case "text":
@@ -188,7 +191,7 @@ export function rowValue(row: TspPrefsRow, term: PrefsTerm | undefined): string 
 				const option = control.options.find(candidate => candidate.value === value);
 				return option ? [option.label] : [];
 			});
-			if (labels.length === 0) return control.ordered ? "default" : "none";
+			if (labels.length === 0) return control.ordered ? t("prefs.fallback") : t("prefs.none");
 			return labels.join(control.ordered ? " → " : ", ");
 		}
 		case "action":

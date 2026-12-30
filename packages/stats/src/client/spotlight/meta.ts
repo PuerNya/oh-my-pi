@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * Spotlight vocabulary shared by the page's sections: recovery-kind and
  * tool labels, their colors (CSS variables from `spotlight.css`, so both
@@ -51,25 +52,25 @@ export interface RecoveryKindMeta {
 
 export const RECOVERY_KIND: Record<SpotlightRecoveryKind, RecoveryKindMeta> = {
 	artifact: {
-		label: "Artifact dive",
-		plural: "Artifact dives",
+		label: statsText("stats.meta.ArtifactDive"),
+		plural: statsText("stats.meta.ArtifactDives"),
 		icon: Archive,
 		color: "var(--spot-artifact)",
-		rule: "A later call read or searched an artifact the shortened result named",
+		rule: statsText("stats.meta.ALaterCallReadOrSearchedAn"),
 	},
 	reread: {
-		label: "Re-read",
-		plural: "Re-reads",
+		label: statsText("stats.meta.ReRead"),
+		plural: statsText("stats.meta.ReReads"),
 		icon: FileSearch,
 		color: "var(--spot-reread)",
-		rule: "A later read of the same file overlapping the hidden lines, or the whole file again",
+		rule: statsText("stats.meta.ALaterReadOfTheSameFile"),
 	},
 	rerun: {
-		label: "Rerun",
-		plural: "Reruns",
+		label: statsText("stats.meta.Rerun"),
+		plural: statsText("stats.meta.Reruns"),
 		icon: Repeat2,
 		color: "var(--spot-rerun)",
-		rule: "A call of the same tool within 12 calls repeating the shortened one: a bash command the same, with a pipe or redirect added, or ≥ 60% shared tokens; any other tool with ≥ 60% shared argument tokens",
+		rule: statsText("stats.meta.ACallOfTheSameToolWithin"),
 	},
 };
 
@@ -110,34 +111,34 @@ export interface CutGroupMeta {
  */
 export const CUT_GROUP: Record<SpotlightCutGroup, CutGroupMeta> = {
 	applied: {
-		label: "Shortened",
+		label: statsText("stats.ResultsFeed.Shortened"),
 		color: "var(--spot-applied)",
 		shape: "dot",
-		rule: "Spotlight scored the result, shaping shortened it and the model saw the cut",
+		rule: statsText("stats.meta.SpotlightScoredTheResultShapingShortenedIt"),
 	},
 	scoreFree: {
-		label: "Score-free",
+		label: statsText("stats.meta.ScoreFree"),
 		color: "var(--spot-score-free)",
 		shape: "square",
-		rule: "A random coin skipped Spotlight: the no-score fallback rules shortened it and the model saw the cut",
+		rule: statsText("stats.meta.ARandomCoinSkippedSpotlightTheNo"),
 	},
 	holdout: {
-		label: "Held out",
+		label: statsText("stats.Hero.HeldOut"),
 		color: "var(--spot-holdout)",
 		shape: "ring",
-		rule: "Spotlight would have shortened it, but it was held out at random and the model saw it whole",
+		rule: statsText("stats.meta.SpotlightWouldHaveShortenedItButIt"),
 	},
 	reference: {
-		label: "Unchanged",
+		label: statsText("stats.meta.Unchanged"),
 		color: "var(--spot-reference)",
 		shape: "diamond",
-		rule: "Results shaping left unchanged, re-weighted to the cuts' original-size mix",
+		rule: statsText("stats.meta.ResultsShapingLeftUnchangedReWeightedTo"),
 	},
 	gated: {
-		label: "Gated",
+		label: statsText("stats.meta.Gated"),
 		color: "var(--spot-gated)",
 		shape: "ring",
-		rule: "A read pi's former edit gate (removed) kept whole: the model saw it uncut",
+		rule: statsText("stats.meta.AReadPiSFormerEditGate"),
 	},
 };
 
@@ -172,9 +173,9 @@ export function toolIcon(tool: SpotlightTool): LucideIcon {
 
 /** What one time bucket of the range is called in prose ("hour", "day"). */
 export function bucketNoun(bucketMs: number): string {
-	if (bucketMs >= 86_400_000) return "day";
-	if (bucketMs >= 3_600_000) return "hour";
-	return `${Math.round(bucketMs / 60_000)} minutes`;
+	if (bucketMs >= 86_400_000) return statsText("stats.Models.Day");
+	if (bucketMs >= 3_600_000) return statsText("stats.Models.Hour");
+	return statsText("stats.meta.Minutes", { v0: Math.round(bucketMs / 60_000) });
 }
 
 /** Compact token count with a real minus sign. */

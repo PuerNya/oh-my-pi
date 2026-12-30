@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+
+- Switch the dashboard between English and Simplified Chinese without changing the agent configuration.
+
 
 ## [19.8.15] - 2026-12-27
 

@@ -1,0 +1,16 @@
+{
+	"slashResult.stats.missingPort": ["Missing port. {usage}", "缺少端口。{usage}"],
+	"slashResult.stats.invalidPort": ["Invalid port: {value}", "端口无效：{value}"],
+	"slashResult.stats.missingHost": ["Missing host. {usage}", "缺少主机名。{usage}"],
+	"slashResult.stats.unknown": ["Unknown option: {token}. {usage}", "未知选项：{token}。{usage}"],
+	"slashResult.stats.ignored": [
+		"Dashboard already running at: {url} (requested {host}:{port} ignored)",
+		"统计面板已在 {url} 运行（已忽略请求的 {host}:{port}）"
+	],
+	"slashResult.stats.available": ["Dashboard available at: {url}", "统计面板地址：{url}"],
+	"slashResult.stats.sync": ["{serverLine} (sessions sync in the background)", "{serverLine}（正在后台同步会话）"],
+	"slashResult.stats.usage": [
+		"Usage: /stats [--port <port>] [--host <host>]",
+		"用法：/stats [--port <port>] [--host <host>]"
+	]
+}

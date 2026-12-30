@@ -24,7 +24,7 @@
 import { type JSXNode, nativeRendering, type Reactive, read } from "@oh-my-pi/pi-tui";
 import { replaceTabs, truncate } from "@oh-my-pi/pi-tui/text/width";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
-import { formatCount, formatDuration, sanitizeText } from "@oh-my-pi/pi-utils";
+import { formatDuration, sanitizeText } from "@oh-my-pi/pi-utils";
 import { type TspSpan, toolIntentLabel } from "@oh-my-pi/pi-wire";
 import type { PersistedSnapshot } from "../../../daemon/daemon-types";
 import type { AsyncNotifyDetails } from "../../../session/transcript/messages";
@@ -39,6 +39,10 @@ import { notifySourceLabel } from "../../tools/wait";
 import { type FramedMessage, type FrameRenderer, MessageFrame } from "./frame";
 import { Notice, StatusBlock, type StatusRow } from "./notices";
 import { ToolActivity } from "./panel";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./async-cards.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** A native row's trailing facts: each after a dim ` · `, absent ones skipped. */
 export function statusFacts(values: readonly (string | undefined)[]): TspSpan[] {
@@ -108,7 +112,8 @@ function jobNotes(job: AsyncResultJob, indent: number | undefined): StatusRow[] 
 	const notes: StatusRow[] = [];
 	if (job.meta?.artifactError)
 		notes.push(noteRow(formatArtifactErrorNotice(job.meta.artifactError), "warning", indent));
-	if (job.meta?.minimized) notes.push(noteRow(`Minimized: ${formatMinimized(job.meta.minimized)}`, "info", indent));
+	if (job.meta?.minimized)
+		notes.push(noteRow(t("asyncCards.minimized", { value: formatMinimized(job.meta.minimized) }), "info", indent));
 	return notes;
 }
 
@@ -124,10 +129,28 @@ interface JobOutcome {
 	readonly label: string;
 }
 /** How a finished job's row reads; any other status (or none, from older sessions) reads as completed. */
-const JOB_COMPLETED: JobOutcome = { tone: "success", symbol: "status.success", label: "Background job completed" };
+const JOB_COMPLETED: JobOutcome = {
+	tone: "success",
+	symbol: "status.success",
+	get label() {
+		return t("asyncCards.Background_job_completed");
+	},
+};
 const JOB_OUTCOMES: Readonly<Record<string, JobOutcome>> = {
-	failed: { tone: "error", symbol: "status.error", label: "Background job failed" },
-	cancelled: { tone: "warning", symbol: "status.warning", label: "Background job cancelled" },
+	failed: {
+		tone: "error",
+		symbol: "status.error",
+		get label() {
+			return t("asyncCards.Background_job_failed");
+		},
+	},
+	cancelled: {
+		tone: "warning",
+		symbol: "status.warning",
+		get label() {
+			return t("asyncCards.Background_job_cancelled");
+		},
+	},
 };
 
 /** Rows of an `async-result` message; `indent` pads them (default 1). */
@@ -274,8 +297,8 @@ export function launchCompletionRows(details: LaunchCompletionDetails | undefine
 		const name = "key" in daemon ? daemon.key : daemon.name;
 		const { exitCode, startedAt, exitedAt } = daemon;
 		const failed = daemon.state === "failed" || (exitCode !== undefined && exitCode !== 0);
-		const label = failed ? "Supervised process failed" : "Supervised process completed";
-		const exit = exitCode !== undefined ? `exit ${exitCode}` : undefined;
+		const label = failed ? t("asyncCards.Supervised_process_failed") : t("asyncCards.Supervised_process_completed");
+		const exit = exitCode !== undefined ? t("asyncCards.exit", { code: exitCode }) : undefined;
 		const duration =
 			exitedAt !== undefined && startedAt !== undefined ? formatDuration(exitedAt - startedAt) : undefined;
 		rows.push({
@@ -329,7 +352,7 @@ export function asyncNotifyRows(details: AsyncNotifyDetails | undefined): Status
 	for (const report of details?.reports ?? []) {
 		const label = notifySourceLabel(report);
 		const total = report.lines.length + report.omitted;
-		const tally = formatCount("line", total);
+		const tally = total === 1 ? t("asyncCards.lineOne") : t("asyncCards.lineMany", { count: total });
 		rows.push({
 			parts: [
 				{ text: `${info} ${label}`, color: "accent" },
@@ -355,8 +378,8 @@ export function asyncNotifyRows(details: AsyncNotifyDetails | undefined): Status
 				},
 			});
 		}
-		if (total > shown.length) rows.push(detail(`… ${total - shown.length} more`, "info"));
-		if (report.stopped) rows.push(detail("Matched too often: notify is off for it", "warning"));
+		if (total > shown.length) rows.push(detail(t("asyncCards.more", { count: total - shown.length }), "info"));
+		if (report.stopped) rows.push(detail(t("asyncCards.Matched_too_often_notify_is_off"), "warning"));
 	}
 	return rows;
 }

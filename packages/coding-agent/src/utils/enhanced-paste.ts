@@ -1,5 +1,9 @@
 import type { ImageContent } from "@oh-my-pi/pi-ai";
 import { OMP_RICHTEXT_MIME } from "../atoms/clipboard";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./enhanced-paste.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 const OSC5522_PREFIX = "\x1b]5522;";
 const OSC_TERMINATOR_ST = "\x1b\\";
@@ -161,7 +165,7 @@ export class EnhancedPasteController {
 		}
 		if (status) {
 			this.#abandon();
-			this.#handlers.showStatus(`Enhanced paste failed: ${status}`);
+			this.#handlers.showStatus(t("status.enhancedPaste.failed", { status }));
 		}
 	}
 
@@ -224,7 +228,7 @@ export class EnhancedPasteController {
 		const bytes = Buffer.concat(state.chunks.map(chunk => Buffer.from(chunk, "base64")));
 		if (bytes.byteLength === 0) {
 			state.image?.resolve(null);
-			this.#handlers.showStatus("Clipboard paste was empty");
+			this.#handlers.showStatus(t("status.enhancedPaste.empty"));
 			return;
 		}
 		if (state.kind === "text") {
@@ -252,7 +256,7 @@ export class EnhancedPasteController {
 			this.#state = undefined;
 			// Native readers use the regular clipboard, not the terminal's primary selection.
 			if (state.loc === "primary" || !this.#handlers.pasteNative()) {
-				this.#handlers.showStatus("Clipboard paste has no supported text or image data");
+				this.#handlers.showStatus(t("status.enhancedPaste.unsupported"));
 			}
 			return;
 		}

@@ -41,6 +41,7 @@ async function launchWithoutTerminal(
 		WINDIR: process.env.WINDIR,
 		HOME: home,
 		USERPROFILE: home,
+		OMP_LANG: "en-US",
 		NO_COLOR: "1",
 		// CI can run on EC2 even when no credential variables are inherited.
 		AWS_EC2_METADATA_DISABLED: "true",

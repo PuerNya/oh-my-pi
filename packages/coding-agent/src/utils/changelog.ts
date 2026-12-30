@@ -6,6 +6,10 @@ import bundledChangelogPath from "../../CHANGELOG.md" with { type: "file" };
 import type { SettingValueOf } from "../config/registry";
 
 import type { cfgStartupChangelogMode } from "../modes/settings";
+import { defineMessages, translate } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./changelog.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface ChangelogEntry {
 	major: number;
@@ -38,10 +42,18 @@ export function parseChangelogView(args: string): ChangelogView | { error: strin
 	if (!trimmed) return { kind: "recent", count: RECENT_CHANGELOG_ENTRY_LIMIT };
 	if (trimmed === "full") return { kind: "full" };
 	const match = trimmed.match(/^last(?:\s+(\d+))?$/);
-	if (!match) return { error: CHANGELOG_COMMAND_USAGE };
+	if (!match)
+		return { error: translate("changelog.usage", CHANGELOG_COMMAND_USAGE, "用法：/changelog [full|last [N]]") };
 	if (match[1] === undefined) return { kind: "last", count: DEFAULT_LAST_CHANGELOG_COUNT };
 	const count = Number.parseInt(match[1], 10);
-	if (count < 1) return { error: `${CHANGELOG_COMMAND_USAGE} (N must be a positive integer)` };
+	if (count < 1)
+		return {
+			error: translate(
+				"changelog.invalidCount",
+				`${CHANGELOG_COMMAND_USAGE} (N must be a positive integer)`,
+				"用法：/changelog [full|last [N]]（N 必须是正整数）",
+			),
+		};
 	return { kind: "last", count };
 }
 
@@ -116,7 +128,7 @@ export function groupChangelogEntries(entries: readonly ChangelogEntry[]): Chang
 		let category = UNCATEGORIZED_CHANGELOG_CATEGORY;
 		// Group what the renderer shows: top-level list items per `###` section, straight
 		// from the shared lexer. There is no parallel list grammar left here to drift.
-		for (const token of Lexer.lex(entry.content)) {
+		for (const token of Lexer.lex(releaseNotes(entry))) {
 			if (token.type === "heading" && token.depth === 3) {
 				const name = token.text.trim();
 				category = name === "" ? UNCATEGORIZED_CHANGELOG_CATEGORY : name;
@@ -137,7 +149,36 @@ export function groupChangelogEntries(entries: readonly ChangelogEntry[]): Chang
 		.map(([name, items]) => ({ name, items }));
 }
 
+export function changelogCategory(category: string): string {
+	switch (category) {
+		case "Breaking Changes":
+			return t("onboarding.notes.category.BreakingChanges");
+		case "Added":
+			return t("onboarding.notes.category.Added");
+		case "Changed":
+			return t("onboarding.notes.category.Changed");
+		case "Deprecated":
+			return t("onboarding.notes.category.Deprecated");
+		case "Removed":
+			return t("onboarding.notes.category.Removed");
+		case "Fixed":
+			return t("onboarding.notes.category.Fixed");
+		case "Security":
+			return t("onboarding.notes.category.Security");
+		case "Other":
+			return t("onboarding.notes.category.Other");
+		default:
+			return category;
+	}
+}
+
+function releaseNotes(entry: ChangelogEntry): string {
+	return translate(`changelog.release.${entry.major}.${entry.minor}.${entry.patch}`, entry.content);
+}
+
 function categoryLabel(category: string, count: number): string {
+	const localized = changelogCategory(category);
+	if (localized !== category) return localized;
 	if (category === "Breaking Changes") {
 		return count === 1 ? "breaking change" : "breaking changes";
 	}
@@ -148,26 +189,36 @@ function categoryLabel(category: string, count: number): string {
 export function formatStartupChangelogSummary(selection: StartupChangelogSelection): string {
 	const latestVersion = selection.latestVersion;
 	if (!latestVersion || selection.selectedEntries === 0) {
-		return "Updated omp. Use /changelog for recent changes.";
+		return t("onboarding.notes.updated");
 	}
 
 	const releaseCount = selection.selectedEntries;
 	const changeCount = selection.groups.reduce((count, group) => count + group.items.length, 0);
-	const releaseWord = releaseCount === 1 ? "release" : "releases";
-	const changeWord = changeCount === 1 ? "change" : "changes";
+
 	const firstLine =
 		releaseCount === 1
-			? `Updated to v${latestVersion} · ${changeCount} ${changeWord} in 1 release`
-			: `Updated to v${latestVersion} · ${changeCount} ${changeWord} across ${releaseCount} ${releaseWord}`;
+			? changeCount === 1
+				? t("onboarding.notes.one", { latestVersion })
+				: t("onboarding.notes.several", { latestVersion, changeCount })
+			: changeCount === 1
+				? t("onboarding.notes.acrossOne", { latestVersion, releaseCount })
+				: t("onboarding.notes.across", { latestVersion, changeCount, releaseCount });
 
 	const breakdown = selection.groups
-		.map(group => `${group.items.length} ${categoryLabel(group.name, group.items.length)}`)
+		.map(group =>
+			t("onboarding.notes.breakdown", {
+				count: group.items.length,
+				category: categoryLabel(group.name, group.items.length),
+			}),
+		)
 		.join(" · ");
 	const omittedReleases = selection.totalUnseenEntries - selection.selectedEntries;
 	const detailHint =
 		omittedReleases > 0
-			? `+${omittedReleases} earlier ${omittedReleases === 1 ? "release" : "releases"} · Use /changelog full for history.`
-			: "Use /changelog for details.";
+			? omittedReleases === 1
+				? t("onboarding.notes.earlierOne")
+				: t("onboarding.notes.earlier", { count: omittedReleases })
+			: t("onboarding.notes.details");
 
 	return breakdown ? `${firstLine}\n${breakdown} · ${detailHint}` : `${firstLine}\n${detailHint}`;
 }
@@ -371,12 +422,12 @@ export function renderChangelogEntries(
 	entries: readonly ChangelogEntry[],
 	options: { maxBytes?: number; truncationHint?: string } = {},
 ): RenderedChangelog {
-	const markdown = entries.map(entry => entry.content).join("\n\n");
+	const markdown = entries.map(releaseNotes).join("\n\n");
 	if (options.maxBytes === undefined || Buffer.byteLength(markdown) <= options.maxBytes) {
 		return { markdown, truncated: false };
 	}
 
-	const suffix = `\n\n…\n\n${options.truncationHint ?? STARTUP_CHANGELOG_FULL_HINT}`;
+	const suffix = `\n\n…\n\n${options.truncationHint ?? translate("changelog.fullHint", STARTUP_CHANGELOG_FULL_HINT, "使用 `/changelog full` 查看完整更新日志。")}`;
 	let low = 0;
 	let high = markdown.length;
 	while (low < high) {
@@ -401,7 +452,6 @@ function selectStartupChangelogEntries(
 
 	const rendered = renderChangelogEntries(newEntries, {
 		maxBytes: STARTUP_CHANGELOG_MAX_BYTES,
-		truncationHint: STARTUP_CHANGELOG_FULL_HINT,
 	});
 	const latestEntry = newEntries[0];
 	return {

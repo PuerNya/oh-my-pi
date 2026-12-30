@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /**
  * `generate_media` — an image request's structured prompt plus the produced image(s); speech requests and
  * calls on hosted models (`op` run, models, …) use the generic view. Also draws `generate_image` calls from
@@ -42,21 +43,26 @@ function Summary(props: ToolRenderProps): ReactNode {
 				args.subject !== undefined && <InvalidArg what="subject" />
 			)}{" "}
 			{aspect && <Badge>{aspect}</Badge>}
-			{changes > 0 && <Badge tone="accent">edit ×{changes}</Badge>}
+			{changes > 0 && (
+				<Badge tone="accent">
+					{webText("collab.card.prefix.edit")}
+					{changes}
+				</Badge>
+			)}
 		</>
 	);
 }
 
 const PROMPT_FIELDS = [
-	["subject", "subject"],
-	["action", "action"],
-	["scene", "scene"],
-	["composition", "composition"],
-	["lighting", "lighting"],
-	["style", "style"],
-	["text", "text"],
-	["aspect_ratio", "aspect"],
-	["image_size", "size"],
+	["subject", "collab.card.generate-media.subject"],
+	["action", "collab.card.generate-media.action"],
+	["scene", "collab.card.generate-media.scene"],
+	["composition", "collab.card.generate-media.composition"],
+	["lighting", "collab.card.generate-media.lighting"],
+	["style", "collab.card.generate-media.style"],
+	["text", "collab.card.generate-media.text"],
+	["aspect_ratio", "collab.card.generate-media.aspect"],
+	["image_size", "collab.card.generate-media.size"],
 ] as const;
 
 function Body(props: ToolRenderProps): ReactNode {
@@ -84,8 +90,8 @@ function Body(props: ToolRenderProps): ReactNode {
 				{PROMPT_FIELDS.map(([arg, label]) => {
 					const value = args[arg];
 					return (
-						<Kv key={arg} k={label}>
-							{value === undefined ? null : (str(value) ?? <InvalidArg what={label} />)}
+						<Kv key={arg} k={webText(label)}>
+							{value === undefined ? null : (str(value) ?? <InvalidArg what={webText(label)} />)}
 						</Kv>
 					);
 				})}
@@ -93,7 +99,7 @@ function Body(props: ToolRenderProps): ReactNode {
 			{changes && changes.length > 0 && (
 				<div className="tv-list">
 					{changes.map((change, i) => (
-						<Row key={i} k={i === 0 ? "changes" : undefined}>
+						<Row key={i} k={i === 0 ? webText("collab.card.changes") : undefined}>
 							{typeof change === "string" ? change : <InvalidArg what="change" />}
 						</Row>
 					))}
@@ -105,7 +111,7 @@ function Body(props: ToolRenderProps): ReactNode {
 						const path = isRecord(input) ? str(input.path) : null;
 						const mime = isRecord(input) ? str(input.mime_type) : null;
 						return (
-							<Row key={i} k={i === 0 ? "input" : undefined}>
+							<Row key={i} k={i === 0 ? webText("collab.card.input") : undefined}>
 								{!isRecord(input) ? (
 									<InvalidArg what="input" />
 								) : path ? (
@@ -119,12 +125,17 @@ function Body(props: ToolRenderProps): ReactNode {
 				</div>
 			)}
 			{(provider || model) && <Badges items={[provider, model]} />}
-			{revised && <Note>revised: {truncate(revised, 400)}</Note>}
+			{revised && (
+				<Note>
+					{webText("collab.card.prefix.revised")}
+					{truncate(revised, 400)}
+				</Note>
+			)}
 			<ResultImages result={merged} />
 			{paths.length > 0 && (
 				<div className="tv-list">
 					{paths.map((p, i) => (
-						<Row key={i} k={i === 0 ? "saved" : undefined}>
+						<Row key={i} k={i === 0 ? webText("collab.card.saved") : undefined}>
 							<PathText path={p} />
 						</Row>
 					))}

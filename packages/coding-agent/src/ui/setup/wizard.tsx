@@ -27,6 +27,7 @@ import type { TspTone } from "@oh-my-pi/pi-wire";
 import "../styles/setup";
 import type { OutroTerm, SceneFrameTerm, WizardTerm } from "../styles/setup/wizard";
 import { keyLabel } from "./scenes/choice";
+import { languageScene } from "./scenes/language";
 import { composerScene } from "./scenes/composer";
 import { glyphScene } from "./scenes/glyph";
 import { modelScene } from "./scenes/model";
@@ -38,9 +39,14 @@ import type { SceneResult, SceneView, SetupHost, SetupScene } from "./types";
 import { actionKeyId } from "../keys/hints";
 import { ActionButton } from "../overlays/panels/common";
 import { keyTitle } from "../styles/panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./wizard.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Every onboarding scene, in order. */
 export const ALL_SCENES: readonly SetupScene[] = [
+	languageScene,
 	signInScene,
 	modelScene,
 	glyphScene,
@@ -184,9 +190,17 @@ export function SetupWizard(props: SetupWizardProps & { readonly ref?: (model: S
 	effect(() => {
 		if (model.phase().kind === "done") untrack(() => props.onDone());
 	});
-	const exitHint = model.chrome === "prompt" ? "exit" : "exit setup";
+	const exitHint = () => (model.chrome === "prompt" ? t("onboarding.wizard.exit") : t("onboarding.wizard.exitSetup"));
 	const footer = (): string =>
-		`${model.scenes[model.index()]?.selectKeys ?? `${keyLabel(actionKeyId("tui.select.up", "up"))}/${keyLabel(actionKeyId("tui.select.down", "down"))}`} select · ${keyLabel(actionKeyId("tui.select.confirm", "enter"))} confirm · ${keyLabel(actionKeyId("tui.select.cancel", "escape"))} skip · ${keyLabel("ctrl+c")} ${exitHint}`;
+		t("onboarding.wizard.footer", {
+			move:
+				model.scenes[model.index()]?.selectKeys ??
+				`${keyLabel(actionKeyId("tui.select.up", "up"))}/${keyLabel(actionKeyId("tui.select.down", "down"))}`,
+			confirm: keyLabel(actionKeyId("tui.select.confirm", "enter")),
+			skip: keyLabel(actionKeyId("tui.select.cancel", "escape")),
+			exit: keyLabel("ctrl+c"),
+			hint: exitHint(),
+		});
 	const onKey = (key: KeyEvent): boolean => {
 		const phase = untrack(model.phase);
 		if (phase.kind === "done") return false;
@@ -239,6 +253,7 @@ export function SetupWizard(props: SetupWizardProps & { readonly ref?: (model: S
 							/>
 						);
 					case "scene":
+						if (model.scenes[0]?.id === "language") model.index();
 						return <SceneFrame model={model} body={body} footer={footer} />;
 					case "outro":
 						return <Outro model={model} host={props.host} />;
@@ -273,15 +288,22 @@ function SceneFrame(props: {
 	const model = props.model;
 	const scene = computed(() => model.scenes[model.index()]!);
 	const isPrompt = model.chrome === "prompt";
-	const stepPrefix = isPrompt ? "Step" : "Setup step";
-	const headerLabel = isPrompt ? "Defaults" : "Setup";
-	const exitLabel = isPrompt ? "Exit" : "Exit setup";
+	const stepPrefix = isPrompt ? t("onboarding.wizard.step") : t("onboarding.wizard.setupStep");
+	const headerLabel = isPrompt ? t("onboarding.wizard.defaults") : t("onboarding.wizard.setup");
+	const exitLabel = isPrompt ? t("onboarding.wizard.leave") : t("onboarding.wizard.leaveSetup");
 	const term = (): SceneFrameTerm => {
 		const current = scene();
 		return {
 			title: current.title,
 			subtitle: current.subtitle || undefined,
-			step: model.scenes.length > 1 ? `${stepPrefix} ${model.index() + 1} of ${model.scenes.length}` : "",
+			step:
+				model.scenes.length > 1
+					? t("onboarding.wizard.counter", {
+							prefix: stepPrefix,
+							index: model.index() + 1,
+							total: model.scenes.length,
+						})
+					: "",
 			footer: props.footer(),
 			dissolve: { from: model.dissolveFrom(), ms: model.animate ? DISSOLVE_MS : 0, splashStart: model.start },
 		};
@@ -397,7 +419,12 @@ function Outro(props: { readonly model: SetupWizardModel; readonly host: SetupHo
 		<col key="outro" role="omp.setup.outro" grow={1} align="center" actions={{ click: "continue" }} term={term}>
 			<spacer key="top" grow={1} />
 			<image key="logo" role="omp.setup.outro.mark" builtin="omp" alt="omp" w={72} />
-			<text key="title" role="omp.setup.outro.title" wrap="none" spans={[{ s: "strong", t: "You're all set" }]} />
+			<text
+				key="title"
+				role="omp.setup.outro.title"
+				wrap="none"
+				spans={[{ s: "strong", t: t("onboarding.wizard.done") }]}
+			/>
 			{current ? (
 				<text
 					key="model"
@@ -405,13 +432,18 @@ function Outro(props: { readonly model: SetupWizardModel; readonly host: SetupHo
 					wrap="none"
 					truncate="end"
 					spans={[
-						{ s: "muted", t: "Default model" },
+						{ s: "muted", t: t("onboarding.wizard.default") },
 						{ s: "dim", t: " · " },
 						{ s: "muted", t: current.name },
 					]}
 				/>
 			) : null}
-			<text key="status" role="omp.setup.outro.status" wrap="none" spans={[{ s: "muted", t: "Starting omp…" }]} />
+			<text
+				key="status"
+				role="omp.setup.outro.status"
+				wrap="none"
+				spans={[{ s: "muted", t: t("onboarding.wizard.start") }]}
+			/>
 			<progress key="progress" role="omp.setup.outro.progress" value={null} />
 			<spacer key="bottom" grow={1} />
 		</col>

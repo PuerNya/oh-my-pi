@@ -1,3 +1,6 @@
+import { t } from "./slash-i18n";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import lifecycle from "./lifecycle.messages.json" with { type: "json" };
 import { clearSubmittedText, refuseImages, restoreDetachedDraft, runWithDetachedDraft } from "./helpers/draft";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -19,7 +22,8 @@ import {
 	type ShakeMode,
 } from "../session/compaction";
 import { isInterruptReason, USER_INTERRUPT_LABEL } from "../session/messages";
-import { compactionLabel } from "../session/compaction/labels";
+import { compactionLabel } from "../ui/status/compaction";
+import { uiText } from "../i18n/interactive-feedback";
 import { completedCompactionMethod } from "../session/compaction/presentation";
 import { saveLocalHandoff } from "../session/compaction/local-handoff";
 import type { SessionEntry } from "../session/session-entries";
@@ -50,10 +54,12 @@ import type {
 	TuiSlashCommandRuntime,
 } from "./types";
 
+const localText = defineMessages(lifecycle);
+
 function parseCompactionCommand(command: ParsedSlashCommand): ParsedCompactArgs | { error: string } {
 	return command.name === "handoff"
 		? { mode: "handoff", instructions: command.args || undefined }
-		: parseCompactArgs(command.args);
+		: parseCompactArgs(command.args, true);
 }
 
 async function localHandoffNotice(
@@ -62,8 +68,7 @@ async function localHandoffNotice(
 	manager: SessionManager,
 ): Promise<string> {
 	const file = await saveLocalHandoff(branch, cwd, manager);
-	if (!file) return "No recorded task to hand off.";
-	return `Local handoff: ${file}\nReview it, then use /new in the same workspace and attach that file. No model was called; the original session is unchanged.`;
+	return file ? uiText("feedbackUI.lifecycle.handoff", { file }) : uiText("feedbackUI.lifecycle.noHandoff");
 }
 
 /** `/compact`'s ACP input hint naming `modes`; `available-commands.ts` narrows it to the modes a session can run. */
@@ -103,21 +108,23 @@ async function handleCompact(command: ParsedSlashCommand, runtime: SlashCommandR
 			failed = true;
 			if (err instanceof CompactionCancelledError) {
 				await runtime.output(
-					err.message === "Compaction cancelled" ? `${label} cancelled` : `${label} cancelled: ${err.message}`,
+					err.message === "Compaction cancelled"
+						? localText("lifecycle.compactCancelled", { label })
+						: localText("lifecycle.compactCancelledReason", { label, reason: err.message }),
 				);
 				return;
 			}
 			const message = errorMessage(err);
 			logger.error("Compaction failed", { error: message });
-			await runtime.output(`${label} failed: ${message}`);
+			await runtime.output(localText("lifecycle.compactFailed", { label, error: message }));
 			return;
 		}
 		const after = runtime.session.getContextUsage?.()?.tokens;
 		const label = compactionLabel(completedCompactionMethod(result, mode), "done");
 		await runtime.output(
 			before == null || after == null
-				? `${label}.`
-				: `${label}. Tokens: ${before} -> ${after} (saved ${before - after}).`,
+				? localText("lifecycle.compactDone", { label })
+				: localText("lifecycle.compactTokens", { label, before, after, saved: before - after }),
 		);
 	};
 	if (runtime.runCommandInBackground) {
@@ -147,7 +154,7 @@ async function handleCompactTui(command: ParsedSlashCommand, runtime: TuiSlashCo
 			runtime.input?.images,
 			runtime.input?.imageLinks,
 		);
-		ctx.showWarning(`Conversation changed before /${command.name} ran; returned it to the editor`);
+		ctx.showWarning(localText("lifecycle.draftReturned", { command: command.name }));
 		return;
 	}
 	if (command.name === "handoff" && command.args.trim() === "--local") {
@@ -168,7 +175,9 @@ async function handleCompactTui(command: ParsedSlashCommand, runtime: TuiSlashCo
 		};
 		ctx.updatePendingMessagesDisplay();
 		ctx.showStatus(
-			`${compactionLabel(parsed.mode, "pending", currentTheme().symbols)} queued for when the agent yields`,
+			localText("lifecycle.compactQueued", {
+				label: compactionLabel(parsed.mode, "pending", currentTheme().symbols),
+			}),
 			feedback.state,
 		);
 		ctx.runYieldCompaction();
@@ -229,29 +238,30 @@ function parseShakeMode(args: string): ShakeMode | { error: string } {
 	const verb = args.trim().toLowerCase();
 	if (verb === "" || verb === "elide") return "elide";
 	if (verb === "images" || verb === "thinking") return verb;
-	return { error: `Unknown /shake mode "${verb}". Use elide, images, or thinking.` };
+	return { error: uiText("feedbackUI.lifecycle.shake", { verb }) };
 }
 
 /** The session's workspace directories, the working directory first and marked as such. */
 function workspaceDirectoryLines(runtime: SlashCommandRuntime): string[] {
 	return [
-		`${runtime.sessionManager.getCwd()} (working directory)`,
+		localText("lifecycle.workingDirectory", { path: runtime.sessionManager.getCwd() }),
 		...runtime.sessionManager.getAdditionalDirectories(),
 	];
 }
 
 /** Format the session's workspace directories (cwd + additional) for display. */
 function formatWorkspaceDirectories(runtime: SlashCommandRuntime, note?: string): string {
-	const lines = ["Workspace directories:", ...workspaceDirectoryLines(runtime).map(d => `  ${d}`)];
+	const lines = [localText("lifecycle.directories"), ...workspaceDirectoryLines(runtime).map(d => `  ${d}`)];
 	return note ? `${note}\n${lines.join("\n")}` : lines.join("\n");
 }
 
 /** Fail unless `resolved` is an existing directory. */
 async function requireDirectory(resolved: string, runtime: SlashCommandRuntime): Promise<SlashCommandResult | false> {
 	try {
-		if (!(await fs.stat(resolved)).isDirectory()) return usage(`Not a directory: ${resolved}`, runtime);
+		if (!(await fs.stat(resolved)).isDirectory())
+			return usage(localText("lifecycle.notDirectory", { path: resolved }), runtime);
 	} catch {
-		return usage(`Directory does not exist: ${resolved}`, runtime);
+		return usage(localText("lifecycle.missingDirectory", { path: resolved }), runtime);
 	}
 	return false;
 }
@@ -276,7 +286,7 @@ function workspaceDirectoryHandler(verb: "add" | "remove"): SlashCommandSpec["ha
 	const add = verb === "add";
 	return async (command, runtime) => {
 		const { session, sessionManager } = runtime;
-		if (session.isStreaming) return usage(`Cannot ${verb} a directory while streaming.`, runtime);
+		if (session.isStreaming) return usage(localText(add ? "lifecycle.cannotAdd" : "lifecycle.cannotRemove"), runtime);
 		if (!command.args) {
 			return usage(
 				add ? formatWorkspaceDirectories(runtime, "Usage: /add-dir <path>") : "Usage: /remove-dir <path>",
@@ -288,7 +298,7 @@ function workspaceDirectoryHandler(verb: "add" | "remove"): SlashCommandSpec["ha
 			const missing = await requireDirectory(resolved, runtime);
 			if (missing) return missing;
 		} else if (resolved === path.resolve(runtime.cwd)) {
-			return usage("Cannot remove the working directory; use /move to change it.", runtime);
+			return usage(localText("lifecycle.cwd"), runtime);
 		}
 		let changed: string | null;
 		try {
@@ -299,11 +309,18 @@ function workspaceDirectoryHandler(verb: "add" | "remove"): SlashCommandSpec["ha
 			return usage(errorMessage(err), runtime);
 		}
 		if (changed === null) {
-			await runtime.output(add ? `Already in the workspace: ${resolved}` : `Not a workspace directory: ${resolved}`);
+			await runtime.output(
+				localText(add ? "lifecycle.alreadyAdded" : "lifecycle.notInWorkspace", { path: resolved }),
+			);
 			return;
 		}
 		await session.proposeHeadRefresh();
-		await runtime.output(formatWorkspaceDirectories(runtime, `${add ? "Added" : "Removed"} ${changed}.`));
+		await runtime.output(
+			formatWorkspaceDirectories(
+				runtime,
+				localText(add ? "lifecycle.added" : "lifecycle.removed", { path: changed }),
+			),
+		);
 	};
 }
 
@@ -326,14 +343,12 @@ async function reportFailedRollback(runtime: SlashCommandRuntime, rollbackError:
 	try {
 		memoryWarning = await rescopeHeadlessToCwd(runtime, actual, { restore: true });
 	} catch {
-		await runtime.output(
-			`Move failed and rollback failed: ${errorMessage(rollbackError)} (failed to re-align workspace to ${actual}; process remains at source while session is at ${actual})`,
-		);
+		await runtime.output(localText("lifecycle.rollbackMisaligned", { error: errorMessage(rollbackError), actual }));
 		await runtime.session.dispose();
 		return commandConsumed();
 	}
 	const result = await usage(
-		`Move failed and rollback failed: ${errorMessage(rollbackError)} (workspace remains at ${actual})`,
+		localText("lifecycle.rollbackFailed", { error: errorMessage(rollbackError), actual }),
 		runtime,
 	);
 	if (memoryWarning) await runtime.output(memoryWarning);
@@ -352,13 +367,13 @@ async function relocateHeadlessSession(
 	try {
 		await runtime.settings.flush();
 	} catch (err) {
-		return usage(`Failed to save pending settings: ${errorMessage(err)}`, runtime);
+		return usage(localText("lifecycle.saveFailed", { error: errorMessage(err) }), runtime);
 	}
 	const previousState = runtime.sessionManager.captureState();
 	try {
 		await runtime.session.moveSession(resolvedPath);
 	} catch (err) {
-		return usage(`Move failed: ${errorMessage(err)}`, runtime);
+		return usage(localText("lifecycle.moveFailed", { error: errorMessage(err) }), runtime);
 	}
 	try {
 		setProjectDir(resolvedPath);
@@ -368,7 +383,7 @@ async function relocateHeadlessSession(
 		} catch (rollbackError) {
 			return reportFailedRollback(runtime, rollbackError);
 		}
-		return usage(`Move failed: ${errorMessage(err)}`, runtime);
+		return usage(localText("lifecycle.moveFailed", { error: errorMessage(err) }), runtime);
 	}
 	let memoryWarning: string | undefined;
 	let failure: SlashCommandResult | undefined;
@@ -381,7 +396,7 @@ async function relocateHeadlessSession(
 		} catch (rollbackError) {
 			return reportFailedRollback(runtime, rollbackError);
 		}
-		failure = await usage(`Move failed: ${errorMessage(err)}`, runtime);
+		failure = await usage(localText("lifecycle.moveFailed", { error: errorMessage(err) }), runtime);
 	}
 	if (!failure) {
 		await runtime.notifyConfigChanged?.();
@@ -402,9 +417,12 @@ async function resolvePinTarget(
 		const match = await resolveResumableSession(sessionArg, runtime.cwd, runtime.sessionManager.getSessionDir(), {
 			allowGlobalFallback: true,
 		});
-		return match ? match.session.id : usage(`Session "${sessionArg}" not found.`, runtime);
+		return match ? match.session.id : usage(localText("lifecycle.missingSession", { id: sessionArg }), runtime);
 	}
-	return runtime.sessionManager.getSessionId() || usage(`No active session to ${verb}.`, runtime);
+	return (
+		runtime.sessionManager.getSessionId() ||
+		usage(localText(verb === "pin" ? "lifecycle.noPinTarget" : "lifecycle.noUnpinTarget"), runtime)
+	);
 }
 
 /** `/memory` in ACP mode; the TUI has its own controller. */
@@ -416,24 +434,24 @@ async function handleMemory(command: ParsedSlashCommand, runtime: SlashCommandRu
 	switch (verb) {
 		case "view": {
 			const payload = await backend.buildDeveloperInstructions(agentDir, cwd, settings, session);
-			await runtime.output(payload || "Memory payload is empty.");
+			await runtime.output(payload || localText("lifecycle.memoryEmpty"));
 			return;
 		}
 		case "clear":
 		case "reset":
 			await backend.clear(agentDir, cwd, session);
 			await session.forceHeadFold();
-			await runtime.output("Memory cleared.");
+			await runtime.output(localText("lifecycle.memoryCleared"));
 			return;
 		case "enqueue":
 		case "rebuild":
 		case "sync":
 			await backend.enqueue(agentDir, cwd, session);
-			await runtime.output(verb === "sync" ? "Memory consolidation ran." : "Memory consolidation enqueued.");
+			await runtime.output(localText(verb === "sync" ? "lifecycle.memoryRan" : "lifecycle.memoryEnqueued"));
 			return;
 		case "queue": {
 			const payload = await backend.queuePreview?.({ agentDir, cwd, session });
-			await runtime.output(payload ?? `Memory queue is not available for the ${backend.id} backend.`);
+			await runtime.output(payload ?? localText("lifecycle.memoryNoQueue", { backend: backend.id }));
 			return;
 		}
 		case "stats":
@@ -444,10 +462,7 @@ async function handleMemory(command: ParsedSlashCommand, runtime: SlashCommandRu
 			return;
 		}
 		case "mm":
-			return usage(
-				"Mental-model maintenance via /memory mm is unsupported in ACP mode; use the hindsight HTTP API directly.",
-				runtime,
-			);
+			return usage(localText("lifecycle.memoryNoMm"), runtime);
 		default:
 			return usage("Usage: /memory <view|stats|diagnose|clear|reset|enqueue|rebuild|queue|sync>", runtime);
 	}
@@ -467,14 +482,14 @@ async function handleReload(command: ParsedSlashCommand, runtime: SlashCommandRu
 	const { session } = runtime;
 	const main = session.agentKind !== "sub";
 	if (main && session.reloadWouldWait) {
-		await runtime.output("Reload queued; it runs once the agent yields.");
+		await runtime.output(localText("reload.queued"));
 		if (!runtime.keepTurnOpenUntilIdle) {
 			// Not awaited: a host clears its composer when a command returns, and the user keeps typing meanwhile.
 			const run = async (): Promise<void> => {
 				try {
 					await applyReload(runtime, main, keepCache, tree);
 				} catch (error) {
-					await runtime.output(`Reload failed: ${errorMessage(error)}`);
+					await runtime.output(localText("reload.failed", { error: errorMessage(error) }));
 				}
 			};
 			if (runtime.runCommandInBackground) runtime.runCommandInBackground(run);
@@ -496,33 +511,29 @@ async function applyReload(
 	const { head, errors }: ReloadOutcome = main
 		? await session.reloadAll(() => runtime.reloadPlugins(true), keepCache)
 		: { head: await session.reloadContext(keepCache), errors: [] };
-	let summary = "Reloaded; the model already has the current context.";
+	const text = localText;
+	let key: keyof typeof lifecycle = "reload.unchanged";
 	if (keepCache && session.headChangeHeld) {
-		summary =
-			head === "carried"
-				? "Reloaded. Tool changes apply with the next request; the rest is held for the warm prompt cache until `/reload`."
-				: "Reloaded. Changes are held for the warm prompt cache; `/reload` applies them now.";
+		key = head === "carried" ? "reload.heldTools" : "reload.held";
 	} else if (head === "carried") {
-		summary = "Reloaded. Tool changes follow the cached prompt, so the cache is kept.";
+		key = "reload.carried";
 	} else if (head === "folded") {
-		summary = keepCache
-			? "Reloaded. Changes apply with the next request."
-			: "Reloaded. The next request rewrites the cached prompt (one cache break).";
+		key = keepCache ? "reload.foldedKeep" : "reload.folded";
 	}
-	const lines = [summary];
+	const lines = [text(key)];
 	if (tree) {
 		const result = await session.reloadSubagents(keepCache);
-		const failed = result.failed.length > 0 ? `; failed: ${result.failed.join(", ")}` : "";
-		const changedNote = keepCache ? "" : ` (${result.changed} changed)`;
+		const failed = result.failed.length ? text("reload.failures", { names: result.failed.join(", ") }) : "";
+		const changed = keepCache ? "" : text("reload.changed", { count: result.changed });
 		lines.push(
 			result.reloaded + result.failed.length === 0
-				? "No live subagents to reload."
-				: `Reloaded ${result.reloaded} subagent${result.reloaded === 1 ? "" : "s"}${changedNote}${failed}.`,
+				? text("reload.none")
+				: text(result.reloaded === 1 ? "reload.one" : "reload.many", { count: result.reloaded, changed, failed }),
 		);
 	}
 	if (errors.length > 0) {
 		const paths = errors.map(({ path }) => path).join(", ");
-		lines.push(`Failed to load, so any previous version stays in use (details in the log): ${paths}`);
+		lines.push(text("reload.previous", { paths }));
 		return usage(lines.join("\n"), runtime);
 	}
 	await runtime.output(lines.join("\n"));
@@ -549,7 +560,7 @@ async function handleRename(command: ParsedSlashCommand, runtime: SlashCommandRu
 			const title = await generation;
 			if (!isCurrent() || title === undefined) return;
 			if (!title) {
-				await runtime.output("Could not generate a session title. Use /rename <title> to set one.");
+				await runtime.output(localText("lifecycle.noTitle"));
 				return;
 			}
 			const persistence = sessionManager.setSessionName(title, "user");
@@ -557,16 +568,16 @@ async function handleRename(command: ParsedSlashCommand, runtime: SlashCommandRu
 			const ok = await persistence;
 			if (!isCurrent()) return;
 			if (!ok) {
-				await runtime.output("Session name not changed (a user-set name takes precedence).");
+				await runtime.output(localText("lifecycle.nameUnchanged"));
 				return;
 			}
 			await runtime.notifyTitleChanged?.();
 			if (!isCurrent()) return;
-			await runtime.output(`Session renamed to ${title}.`);
+			await runtime.output(localText("lifecycle.renamed", { title }));
 		} catch (err) {
 			if (!isCurrent()) return;
 			if (command.args || !runtime.runCommandInBackground) throw err;
-			await runtime.output(`Rename failed: ${errorMessage(err)}`);
+			await runtime.output(localText("lifecycle.renameFailed", { error: errorMessage(err) }));
 		}
 	};
 	if (!command.args && runtime.runCommandInBackground) runtime.runCommandInBackground(runRename);
@@ -604,15 +615,12 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 		icon: "restart",
 		description: "Reset provider stream state without changing the local transcript",
 		getTuiAutocompleteDescription: runtime =>
-			runtime.ctx.session.isStreaming ? "Fresh: unavailable while streaming" : "Fresh: ready",
+			runtime.ctx.session.isStreaming ? t("slash.fresh.streaming") : t("slash.fresh.ready"),
 		handle: async (_command, runtime) => {
 			const result = runtime.session.freshSession();
-			const pruned = result?.closedProviderSessions;
-			await runtime.output(
-				result
-					? `Fresh provider session started (${pruned} ${pruned === 1 ? "provider state" : "provider states"} pruned).`
-					: "Wait for the current response to finish or abort it before refreshing provider state.",
-			);
+			if (!result) return runtime.output(localText("lifecycle.freshBusy"));
+			const count = result.closedProviderSessions;
+			await runtime.output(localText(count === 1 ? "lifecycle.freshOne" : "lifecycle.freshMany", { count }));
 		},
 		handleTui: clearThen(ctx => ctx.handleFreshCommand()),
 	},
@@ -621,7 +629,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 		icon: "eraser",
 		description: "Clear the conversation context in place, keeping the session",
 		getTuiAutocompleteDescription: runtime =>
-			runtime.ctx.session.isStreaming ? "Clear: unavailable while streaming" : "Clear: drop context, keep session",
+			runtime.ctx.session.isStreaming ? t("slash.clear.streaming") : t("slash.clear.ready"),
 		handleTui: clearThen(ctx => ctx.handleResetContextCommand()),
 	},
 	{
@@ -644,7 +652,9 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
 			const usage = runtime.ctx.session.getContextUsage();
-			return usage ? `Compact: context ${Math.round(usage.percent)}% used` : "Compact: context unavailable";
+			return usage
+				? t("slash.compact.percent", { percent: Math.round(usage.percent) })
+				: t("slash.compact.unavailable");
 		},
 		handle: handleCompact,
 		handleTui: handleCompactTui,
@@ -663,9 +673,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 		acpInputHint: "[tree] [keep]",
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime =>
-			reloadTargetHoldsChange(runtime)
-				? "Reload: changes held to fold; /reload applies them now"
-				: "Reload: nothing held to fold; picks up disk edits",
+			reloadTargetHoldsChange(runtime) ? t("slash.reload.held") : t("slash.reload.none"),
 		handle: handleReload,
 	},
 	{
@@ -725,7 +733,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 				{ allowGlobalFallback: true },
 			);
 			if (!target) {
-				ctx.showError(`Session "${sessionArg}" not found`);
+				ctx.showError(localText("lifecycle.noSession", { id: sessionArg }));
 				return;
 			}
 			try {
@@ -747,7 +755,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 			if (typeof sessionId !== "string") return sessionId;
 			const pinned = await toggleSessionPin(sessionId);
 			await runtime.notifySessionPinChanged?.(sessionId, pinned);
-			await runtime.output(pinned ? "Session pinned to the top of the resume list." : "Session unpinned.");
+			await runtime.output(localText(pinned ? "lifecycle.pinned" : "lifecycle.unpinned"));
 		},
 	},
 	{
@@ -761,7 +769,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 			if (typeof sessionId !== "string") return sessionId;
 			const wasPinned = await unpinSession(sessionId);
 			await runtime.notifySessionPinChanged?.(sessionId, false);
-			await runtime.output(wasPinned ? "Session unpinned." : "Session is not pinned.");
+			await runtime.output(localText(wasPinned ? "lifecycle.unpinned" : "lifecycle.notPinned"));
 		},
 	},
 	{
@@ -804,9 +812,9 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 			const { session } = runtime;
 			const progress = session.retryProgress;
 			const active = progress || session.isRetrying || session.isStreaming;
-			if (!(await session.retry(progress?.target))) return usage("Nothing to retry.", runtime);
+			if (!(await session.retry(progress?.target))) return usage(localText("lifecycle.retryEmpty"), runtime);
 			if (active) return commandConsumed();
-			await runtime.output("Retrying the last failed turn.");
+			await runtime.output(localText("lifecycle.retrying"));
 			// `retry()` only schedules the continuation as a post-prompt task. ACP's prompt
 			// turn owns the event subscription, so it must stay open across the retried turn
 			// or the whole turn is swallowed; RPC and TUI omit the hook (they stream through
@@ -817,7 +825,8 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 		},
 		handleTui: clearThen(async ctx => {
 			const session = ctx.viewSession;
-			if (!(await session.retry(session.retryProgress?.target))) ctx.showStatus("Nothing to retry");
+			if (!(await session.retry(session.retryProgress?.target)))
+				ctx.showStatus(localText("lifecycle.nothingToRetry"));
 		}),
 	},
 	{
@@ -889,7 +898,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 			)
 				return;
 			if (title) await ctx.handleRenameCommand(title);
-			else ctx.showStatus("Could not generate a session title. Use /rename <title> to set one.");
+			else ctx.showStatus(localText("lifecycle.noTitle"));
 		}),
 	},
 	{
@@ -919,7 +928,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 			// Neither a move to the directory the session already ran in nor one of an empty session
 			// records a notice.
 			if (cwd !== fromCwd && !quiet) await announceSessionMove(runtime.session, { fromCwd, cwd });
-			await runtime.output(`Moved to ${cwd}.`);
+			await runtime.output(localText("lifecycle.moved", { cwd }));
 		},
 		handleTui: relocateHandler((ctx, arg) => ctx.handleMoveCommand(arg)),
 	},
@@ -946,7 +955,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 					session: runtime.sessionManager.getSessionId(),
 				});
 			} catch (err) {
-				return usage(`Worktree creation failed: ${errorMessage(err)}`, runtime);
+				return usage(localText("lifecycle.worktreeFailed", { error: errorMessage(err) }), runtime);
 			}
 			const failure = await relocateHeadlessSession(runtime, worktree.path);
 			if (failure) return failure;
@@ -954,14 +963,12 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 			if (cwd !== sourceCwd) await announceSessionMove(runtime.session, { fromCwd: sourceCwd, cwd });
 			const cleanup = await cleanSourceCheckoutIfConfigured(sourceCwd, runtime.settings);
 			if (cleanup.errorMessage !== undefined) {
-				await runtime.output(
-					`Warning: Worktree created, but cleaning source checkout failed: ${cleanup.errorMessage}`,
-				);
+				await runtime.output(localText("lifecycle.cleanupFailed", { error: cleanup.errorMessage }));
 			}
 			await runtime.output(formatSessionWorktreeSummary(worktree, cleanup.cleaned));
 			for (const warning of await runSessionWorktreeHook(worktree, runtime.session)) {
 				// Cancelled while the hook ran: ACP has answered the prompt, and a late warning would land in the next turn.
-				if (!runtime.signal?.aborted) await runtime.output(`Warning: ${warning}`);
+				if (!runtime.signal?.aborted) await runtime.output(localText("lifecycle.warning", { warning }));
 			}
 		},
 		handleTui: relocateHandler((ctx, arg) => ctx.handleWorktreeCommand(arg)),
@@ -990,7 +997,7 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 		description: "List this session's workspace directories",
 		acpDescription: "List this session's workspace directories",
 		handle: async (_command, runtime) => {
-			if (runtime.report) runtime.report("Workspace Directories", workspaceDirectoryLines(runtime).join("\n"));
+			if (runtime.report) runtime.report(localText("lifecycle.report"), workspaceDirectoryLines(runtime).join("\n"));
 			else await runtime.output(formatWorkspaceDirectories(runtime));
 		},
 	},

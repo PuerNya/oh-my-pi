@@ -1,0 +1,28 @@
+{
+	"status.sttCommand.transcribing": ["Transcription in progress...", "正在转写…"],
+	"status.sttCommand.offline": [
+		"No dictation model matches the active session provider in offline mode.",
+		"离线模式下，没有与当前会话提供商匹配的听写模型。"
+	],
+	"status.sttCommand.replacement": [
+		"Dictation model {model} not found; using {provider}/{id}",
+		"找不到听写模型 {model}，改用 {provider}/{id}"
+	],
+	"status.sttCommand.local": [
+		"Dictation model {qualified} not found; using the built-in local model",
+		"找不到听写模型 {qualified}，改用内置本地模型"
+	],
+	"status.sttCommand.unsupported": ["Unsupported speech-to-text API: {api}", "不支持的语音转文字 API：{api}"],
+	"status.sttCommand.providerChanged": [
+		"Dictation is unavailable: the active session provider changed in offline mode.",
+		"无法听写：离线模式下当前会话的提供商已更改。"
+	],
+	"status.sttCommand.fallback": [
+		"Dictation model could not load on {device} ({reason}); running on {fallbackDevice} instead, which may be slower.",
+		"听写模型无法在 {device} 上加载（{reason}），改用 {fallbackDevice}，速度可能较慢。"
+	],
+	"status.sttCommand.noSpeech": ["No speech detected.", "未检测到语音。"],
+	"status.sttCommand.setup": ["Failed to setup STT dependencies", "语音转文字依赖项设置失败"],
+	"status.sttCommand.capture": ["Failed to start microphone capture", "无法启动麦克风录音"],
+	"status.sttCommand.failed": ["Transcription failed", "转写失败"]
+}

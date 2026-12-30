@@ -1,0 +1,14 @@
+{
+	"memoryBackend.disabled": [
+		"Memory backend is off — there is nothing to show.",
+		"记忆后端已关闭，没有可显示的内容。"
+	],
+	"memoryBackend.noStats": [
+		"Memory stats is not available for the {backendId} backend.",
+		"{backendId} 后端不支持记忆统计。"
+	],
+	"memoryBackend.noDiagnostics": [
+		"Memory diagnose is not available for the {backendId} backend.",
+		"{backendId} 后端不支持记忆诊断。"
+	]
+}

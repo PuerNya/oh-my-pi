@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `glob` (legacy `find`) — glob-based file finder; results are paths sorted by mtime. */
 import type { ReactNode } from "react";
 import { Badge, Badges, InvalidArg, Note, ResultText } from "../parts";
@@ -35,22 +36,44 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 		<>
 			<Badges
 				items={[
-					limit !== null && <Badge>limit {limit}</Badge>,
-					args.gitignore === false && <Badge>no-gitignore</Badge>,
-					args.hidden === false && <Badge>no-hidden</Badge>,
-					timeout !== null && <Badge>timeout {timeout}s</Badge>,
-					fileCount !== null && (
-						<Badge tone="accent">
-							{fileCount} file{fileCount === 1 ? "" : "s"}
+					limit !== null && (
+						<Badge>
+							{webText("collab.card.prefix.limit")}
+							{limit}
 						</Badge>
 					),
-					scopePath !== null && <Badge>in {shortenPath(scopePath)}</Badge>,
+					args.gitignore === false && <Badge>{webText("collab.card.noGitignore")}</Badge>,
+					args.hidden === false && <Badge>{webText("collab.card.noHidden")}</Badge>,
+					timeout !== null && (
+						<Badge>
+							{webText("collab.card.prefix.timeout")}
+							{timeout}s
+						</Badge>
+					),
+					fileCount !== null && (
+						<Badge tone="accent">
+							{webText(fileCount === 1 ? "collab.card.count.file" : "collab.card.count.files", {
+								count: fileCount,
+							})}
+						</Badge>
+					),
+					scopePath !== null && (
+						<Badge>
+							{webText("collab.card.prefix.in")}
+							{shortenPath(scopePath)}
+						</Badge>
+					),
 					truncated && (
 						<Badge tone="warn">{resultLimit !== null ? `truncated at ${resultLimit}` : "truncated"}</Badge>
 					),
 				]}
 			/>
-			{missing.length > 0 && <Note tone="warn">skipped missing: {missing.map(shortenPath).join(", ")}</Note>}
+			{missing.length > 0 && (
+				<Note tone="warn">
+					{webText("collab.card.prefix.skippedMissing")}
+					{missing.map(shortenPath).join(", ")}
+				</Note>
+			)}
 			{error !== null && !result?.isError && <Note tone="err">{error}</Note>}
 			<ResultText result={result} maxLines={12} />
 		</>

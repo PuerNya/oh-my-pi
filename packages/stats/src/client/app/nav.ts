@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import {
 	Activity,
 	CircleAlert,
@@ -44,29 +45,29 @@ export interface NavGroup {
 /** Sidebar structure; the order here is the order on screen. */
 export const NAV: readonly NavGroup[] = [
 	{
-		heading: "Usage",
+		heading: statsText("stats.nav.Usage"),
 		items: [
-			{ id: "overview", label: "Overview", icon: LayoutGrid, hotkey: "o" },
-			{ id: "models", label: "Models", icon: Cpu, hotkey: "m" },
-			{ id: "providers", label: "Providers", icon: PlugZap, hotkey: "p" },
-			{ id: "costs", label: "Costs", icon: Coins, hotkey: "c" },
+			{ id: "overview", label: statsText("stats.nav.Overview"), icon: LayoutGrid, hotkey: "o" },
+			{ id: "models", label: statsText("stats.nav.Models"), icon: Cpu, hotkey: "m" },
+			{ id: "providers", label: statsText("stats.nav.Providers"), icon: PlugZap, hotkey: "p" },
+			{ id: "costs", label: statsText("stats.nav.Costs"), icon: Coins, hotkey: "c" },
 		],
 	},
 	{
-		heading: "Activity",
+		heading: statsText("stats.nav.Activity"),
 		items: [
-			{ id: "requests", label: "Requests", icon: Activity, hotkey: "r" },
-			{ id: "errors", label: "Errors", icon: CircleAlert, hotkey: "e" },
-			{ id: "traces", label: "Traces", icon: SquareChartGantt, hotkey: "t" },
+			{ id: "requests", label: statsText("stats.nav.Requests"), icon: Activity, hotkey: "r" },
+			{ id: "errors", label: statsText("stats.nav.Errors"), icon: CircleAlert, hotkey: "e" },
+			{ id: "traces", label: statsText("stats.nav.Traces"), icon: SquareChartGantt, hotkey: "t" },
 		],
 	},
 	{
-		heading: "Insights",
+		heading: statsText("stats.nav.Insights"),
 		items: [
-			{ id: "tools", label: "Tools", icon: Wrench, hotkey: "l" },
-			{ id: "frustration", label: "Frustration", icon: Frown, hotkey: "f" },
-			{ id: "projects", label: "Projects", icon: FolderGit2, hotkey: "j" },
-			{ id: "gain", label: "Gain", icon: Sparkles, hotkey: "g" },
+			{ id: "tools", label: statsText("stats.nav.Tools"), icon: Wrench, hotkey: "l" },
+			{ id: "frustration", label: statsText("stats.nav.Frustration"), icon: Frown, hotkey: "f" },
+			{ id: "projects", label: statsText("stats.nav.Projects"), icon: FolderGit2, hotkey: "j" },
+			{ id: "gain", label: statsText("stats.nav.Gain"), icon: Sparkles, hotkey: "g" },
 			{ id: "spotlight", label: "Spotlight", icon: ScanSearch, hotkey: "s" },
 		],
 	},

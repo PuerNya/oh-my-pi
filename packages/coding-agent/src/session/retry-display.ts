@@ -1,14 +1,10 @@
 import { formatDuration } from "@oh-my-pi/pi-utils";
-import type { RetrySummary, RetryProgress, RetryWaitSource } from "./retry-state";
-const reasons: Record<RetryWaitSource, string> = {
-	backoff: "local backoff",
-	provider: "provider retry delay",
-	concurrency: "concurrency limit",
-	capacity: "model capacity",
-	quota: "quota reset",
-	credentials: "credential availability",
-	round: "next round",
-};
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./retry-display.messages.json" with { type: "json" };
+import type { RetrySummary, RetryProgress } from "./retry-state";
+
+const t = defineMessages(messages);
+
 export function retryStatusText(
 	progress: Pick<RetryProgress, "phase" | "completed" | "deadline" | "source"> &
 		Partial<Pick<RetryProgress, "groups" | "model">>,
@@ -16,52 +12,55 @@ export function retryStatusText(
 ): string {
 	const { completed: n, deadline, source } = progress;
 	const phase =
-		progress.phase === "waiting" && deadline !== undefined && deadline <= now ? "preparing" : progress.phase;
-	if (progress.groups === 0 && progress.model && phase !== "waiting")
-		return (phase === "preparing" ? "Preparing a request to " : "Sending to ") + progress.model;
+		progress.phase === "waiting"
+			? deadline !== undefined && deadline <= now
+				? "preparing"
+				: "wait"
+			: progress.phase;
+	if (progress.groups === 0 && progress.model && phase !== "wait")
+		return t(phase === "preparing" ? "retry.queued" : "retry.attempt", { model: progress.model });
 	const state =
-		phase === "waiting"
-			? `waiting for retry ${n + 1}`
-			: phase === "preparing"
-				? `preparing retry ${n + 1}`
-				: `retry ${n + 1} in progress`;
-	const prefix =
-		n === 0 ? state[0]!.toUpperCase() + state.slice(1) : `${n} ${n === 1 ? "retry" : "retries"} completed, ${state}`;
-	return phase === "waiting" && deadline !== undefined
-		? `${prefix} · ${formatDuration(Math.max(0, deadline - now))} (${reasons[source ?? "backoff"]})`
-		: prefix;
-}
-export function retrySummaryText({ completed: n, groups, outcome }: RetrySummary): string {
-	const verb = {
-		recovered: "Recovered",
-		failed: "Failed",
-		cancelled: "Cancelled",
-		fallback: "Fell back",
-		switched: "Switched manually",
-	}[outcome];
-	const result =
 		n === 0
-			? outcome === "fallback"
-				? "Direct fallback"
-				: outcome === "cancelled"
-					? "Retry cancelled"
-					: outcome === "failed"
-						? "Request failed"
-						: verb
-			: `${verb} after ${n} ${n === 1 ? "retry" : "retries"}`;
-	return outcome === "recovered" ? result : `${result} · ${groups} error ${groups === 1 ? "type" : "types"}`;
+			? t(`retry.${phase}.first`)
+			: n === 1
+				? t(`retry.${phase}.one`, { next: n + 1 })
+				: t(`retry.${phase}.many`, { n, next: n + 1 });
+	return phase === "wait" && deadline !== undefined
+		? t("retry.wait.time", {
+				state,
+				time: formatDuration(Math.max(0, deadline - now)),
+				reason: t(`retry.wait.${source ?? "backoff"}`),
+			})
+		: state;
 }
+
+export function retrySummaryText({ completed: n, groups, outcome }: RetrySummary): string {
+	const result =
+		n === 0 && outcome !== "recovered"
+			? t(`retry.${outcome}.none`)
+			: n === 1
+				? t(`retry.${outcome}.one`)
+				: t(`retry.${outcome}.many`, { n });
+	if (outcome === "recovered") return result;
+	return groups === 1 ? t("retry.group.one", { result }) : t("retry.group.many", { result, groups });
+}
+
 export function retryHint(progress: RetryProgress, key?: string, cancel?: string): string {
-	const action =
-		progress.phase === "running"
-			? "Restart request"
-			: progress.source === "quota" || progress.source === "credentials"
-				? "Check availability"
-				: "Retry now";
-	return [progress.phase !== "preparing" && key ? key + " " + action : "", cancel ? cancel + " Cancel" : ""]
-		.filter(Boolean)
-		.join(" · ");
+	const now = progress.phase === "waiting";
+	const hint =
+		progress.phase === "preparing" || !key
+			? ""
+			: t(
+					now
+						? progress.source === "quota" || progress.source === "credentials"
+							? "retry.recheck"
+							: "retry.refresh"
+						: "retry.restart",
+					{ key },
+				);
+	return [hint, cancel ? t("retry.cancel", { key: cancel }) : ""].filter(Boolean).join(" · ");
 }
+
 export function switchText(from: string, to: string, manual: boolean): string {
-	return `${manual ? "Model switch" : "Fallback"}: ${from} -> ${to}`;
+	return t(manual ? "retry.manual" : "retry.source", { from, to });
 }

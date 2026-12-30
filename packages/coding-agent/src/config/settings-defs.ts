@@ -85,6 +85,9 @@ export type SubmenuOption<V extends string = string> = {
 
 export interface UiBase {
 	tab: SettingTab;
+	/** For localized descriptions containing runtime key glyphs. */
+	descriptionTemplate?: string;
+	descriptionValues?: () => Readonly<Record<string, string | number>>;
 	/** Section within the tab; must be listed in TAB_GROUPS[tab]. Ungrouped settings render at the top. */
 	group?: string;
 	label: string;
@@ -113,6 +116,7 @@ export interface SettingsDisplayEntry {
 	type: string;
 	defaultValue: unknown;
 	ui?: AnyUiMetadata;
+	sourceUi?: AnyUiMetadata;
 	enumValues?: readonly string[];
 	credential?: boolean;
 	condition?: () => boolean;
@@ -134,6 +138,7 @@ export interface SettingsHost {
 }
 
 interface BaseSettingDef {
+	sourceUi?: AnyUiMetadata;
 	path: string;
 	defaultValue: unknown;
 	schemaType: string;
@@ -233,6 +238,7 @@ function entryToSettingDef(entry: SettingsDisplayEntry): SettingDef | null {
 	const base = {
 		path,
 		defaultValue: entry.defaultValue,
+		sourceUi: entry.sourceUi,
 		schemaType,
 		label: ui.label,
 		description: ui.description,

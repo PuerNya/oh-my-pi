@@ -1,4 +1,6 @@
 /** `omp config <command>` handlers; the settings registry (`config/registry.ts`) is the source of truth. */
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./config.messages.json" with { type: "json" };
 import { APP_NAME, getAgentDir, isRecord } from "@oh-my-pi/pi-utils";
 import chalk from "@oh-my-pi/pi-utils/chalk";
 import { orderedSettings } from "../config/all-settings";
@@ -7,6 +9,8 @@ import { type AnySetting, lookup } from "../config/registry";
 import { Settings, settings } from "../config/settings";
 import { initXdg } from "./commands/init-xdg";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+
+const t = defineMessages(copy);
 
 export type ConfigAction = "list" | "get" | "set" | "reset" | "path" | "init-xdg";
 
@@ -29,13 +33,13 @@ export interface ConfigCommandArgs {
 /** Printed instead of a credential value in human output only. */
 const REDACTED = "********";
 
-const LIST_HINT = `\nRun '${APP_NAME} config list' to see available keys`;
+const listHint = () => t("cli.config.hint", { APP_NAME });
 
 /** Messages for layers that shadow the global config; `env` is handled separately. */
-const LAYER_OVERRIDES: Partial<Record<string, string>> = {
-	project: "Project settings override this value here; edit or remove it there for the saved value to apply.",
-	overlay: "A --config / PI_CONFIG_FILES overlay overrides this value for this process.",
-	runtime: "A runtime override supplies the effective value for this process.",
+const LAYER_OVERRIDES: Partial<Record<string, () => string>> = {
+	project: () => t("cli.config.project"),
+	overlay: () => t("cli.config.overlay"),
+	runtime: () => t("cli.config.runtime"),
 };
 
 function fail(message: string, hint?: string): never {
@@ -50,7 +54,7 @@ function isRedacted(setting: AnySetting, value: unknown): boolean {
 }
 
 function formatValue(value: unknown): string {
-	if (value === undefined || value === null) return chalk.dim("(not set)");
+	if (value === undefined || value === null) return chalk.dim(t("cli.config.unset"));
 	if (typeof value === "boolean") return value ? chalk.green("true") : chalk.red("false");
 	if (typeof value === "number") return chalk.cyan(String(value));
 	if (typeof value !== "object") return chalk.yellow(String(value));
@@ -101,7 +105,7 @@ async function printEntries(entries: [AnySetting, unknown][], json: boolean | un
 }
 
 export async function runConfigCommand(cmd: ConfigCommandArgs): Promise<void> {
-	if (cmd.flags.scope !== undefined && cmd.action !== "list") fail("--scope applies to `config list` only");
+	if (cmd.flags.scope !== undefined && cmd.action !== "list") fail(t("cli.config.scopeOnly"));
 	const readsEffective = cmd.action === "get" || cmd.action === "list";
 	await Settings.init(readsEffective ? { configFiles: cmd.flags.config } : undefined);
 
@@ -132,7 +136,7 @@ async function handleList(json: boolean | undefined): Promise<void> {
 	const entries = orderedSettings().map((setting): [AnySetting, unknown] => [setting, setting.get(settings)]);
 	if (json) return printEntries(entries, json);
 
-	console.log(chalk.bold("Settings:\n"));
+	console.log(chalk.bold(t("cli.config.settings")));
 	const groups = Map.groupBy(entries, ([setting]) => setting.ui?.tab ?? "internal");
 	for (const group of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
 		console.log(chalk.bold.blue(`[${group}]`));
@@ -153,14 +157,14 @@ async function handleListLayer(scope: ConfigScope, json: boolean | undefined): P
 		const value = layerValue(layer, setting);
 		if (value !== undefined) entries.push([setting, value]);
 	}
-	if (!json) console.log(chalk.bold(`Settings in the ${scope} layer:\n`));
+	if (!json) console.log(chalk.bold(t("cli.config.scope", { scope })));
 	await printEntries(entries, json);
 }
 
 /** The setting named by `key`, or exit with `usage` / an unknown-setting error. */
 function requireSetting(key: string | undefined, usage: string): AnySetting {
-	if (!key) fail(`Usage: ${APP_NAME} config ${usage}`, LIST_HINT);
-	return lookup(key) ?? fail(`Unknown setting: ${key}`, LIST_HINT);
+	if (!key) fail(t("cli.config.usage", { APP_NAME, usage }), listHint());
+	return lookup(key) ?? fail(t("cli.config.unknown", { key }), listHint());
 }
 
 /** `get <key>` is an explicit single-value request, so credentials are not redacted. */
@@ -203,7 +207,11 @@ async function handleSet(key: string | undefined, value: string | undefined, jso
 		return;
 	}
 	const { symbols } = currentTheme();
-	console.log(chalk.green(`${symbols.symbol("status.success")} Set ${setting.id} = ${formatValue(saved)}`));
+	console.log(
+		chalk.green(
+			t("cli.config.set", { icon: symbols.symbol("status.success"), id: setting.id, value: formatValue(saved) }),
+		),
+	);
 	if (shadow) console.log(chalk.yellow(`${symbols.symbol("status.warning")} ${shadow.message}`));
 }
 
@@ -214,13 +222,13 @@ function shadowingSource(setting: AnySetting): { json: Record<string, string>; m
 		const name = setting.envName;
 		if (!name) return undefined;
 		return setting.envFallback
-			? { json: { fallbackEnv: name }, message: `$${name} is used as a fallback while the saved value is blank.` }
+			? { json: { fallbackEnv: name }, message: t("cli.config.fallback", { name }) }
 			: {
 					json: { overriddenBy: name },
-					message: `$${name} overrides this value; unset it for the saved value to apply.`,
+					message: t("cli.config.env", { name }),
 				};
 	}
-	const message = LAYER_OVERRIDES[provenance];
+	const message = LAYER_OVERRIDES[provenance]?.();
 	return message ? { json: { overriddenBy: provenance }, message } : undefined;
 }
 
@@ -237,5 +245,9 @@ async function handleReset(key: string | undefined, json: boolean | undefined): 
 		return;
 	}
 	const shown = redacted ? REDACTED : formatValue(value);
-	console.log(chalk.green(`${currentTheme().symbols.symbol("status.success")} Reset ${setting.id} to ${shown}`));
+	console.log(
+		chalk.green(
+			t("cli.config.reset", { icon: currentTheme().symbols.symbol("status.success"), id: setting.id, shown }),
+		),
+	);
 }

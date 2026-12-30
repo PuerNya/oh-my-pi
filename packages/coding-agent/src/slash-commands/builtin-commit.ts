@@ -5,6 +5,10 @@ import commitRequestTemplate from "../prompts/commit-request.md" with { type: "t
 import { MAIN_AGENT_ID } from "../registry/agent-registry";
 import { usage } from "./helpers/parse";
 import type { SlashCommandSpec } from "./types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./builtin-commit.messages.json" with { type: "json" };
+
+const msg = defineMessages(copy);
 
 /** Recent commit subjects shown to the agent for style. */
 const RECENT_SUBJECTS = 5;
@@ -19,7 +23,7 @@ export const BUILTIN_COMMIT_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		handle: async (command, runtime) => {
 			if (!runtime.session.getAdvertisedEvalPreludes().some(prelude => prelude.name === "commit")) {
-				return usage("/commit needs the eval tool and the `commit.enabled` setting.", runtime);
+				return usage(msg("slash.mode.commitNeedsEval"), runtime);
 			}
 			try {
 				const draft = await draftFor({

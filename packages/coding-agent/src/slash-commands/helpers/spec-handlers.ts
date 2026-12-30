@@ -4,7 +4,7 @@ import type { ShowStatusOptions } from "../../modes/view-model/chrome/status-not
 import type { AgentSession } from "../../session/agent-session";
 import type { ParsedSlashCommand, SlashCommandSpec, SubcommandDef, TuiSlashCommandRuntime } from "../types";
 import { clearSubmittedText } from "./draft";
-import { usage } from "./parse";
+import { usage, usageLabel } from "./parse";
 
 type TuiHandler = NonNullable<SlashCommandSpec["handleTui"]>;
 type TuiAction = (ctx: InteractiveModeContext, command: ParsedSlashCommand, runtime: TuiSlashCommandRuntime) => unknown;
@@ -28,37 +28,32 @@ export function clearThen(action: TuiAction): TuiHandler {
 type Reply = string | { result: string } | { error: string } | undefined;
 
 /** A confirmation, a result that stays visible regardless of confirmation settings, an error, or `undefined` for invalid arguments. */
-export type CommandReply = (
-	args: string,
-	session: AgentSession,
-	settings: Settings,
-	tui: boolean,
-) => Reply | Promise<Reply>;
+export type CommandReply = (args: string, session: AgentSession, settings: Settings) => Reply | Promise<Reply>;
 
 /**
  * `handle`/`handleTui` for a command whose reply is computed the same way in both modes: ACP
  * outputs it (rejected arguments fail with `usageText`); the TUI refreshes the status line and shows it.
  */
 export function replyHandlers(
-	usageText: string,
+	usageText: string | (() => string),
 	reply: CommandReply,
 	...status: [options?: ShowStatusOptions]
 ): Pick<SlashCommandSpec, "handle" | "handleTui"> {
 	return {
 		handle: async (command, runtime) => {
-			const message = await reply(command.args, runtime.session, runtime.settings, false);
+			const message = await reply(command.args, runtime.session, runtime.settings);
 			if (typeof message === "string") await runtime.output(message, ...status);
 			else if (message && "result" in message) await runtime.output(message.result);
-			else return usage(message?.error ?? usageText, runtime);
+			else return usage(message?.error ?? (typeof usageText === "string" ? usageText : usageText()), runtime);
 		},
 		handleTui: thenClear(async (ctx, command) => {
 			const session = ctx.commandSession();
 			if (!session) return;
-			const message = await reply(command.args, session, session.settings, true);
+			const message = await reply(command.args, session, session.settings);
 			ctx.statusLine.refresh();
 			if (typeof message === "string") ctx.showStatus(message, ...status);
 			else if (message && "result" in message) ctx.showStatus(message.result);
-			else ctx.showWarning(message?.error ?? usageText);
+			else ctx.showWarning(message?.error ?? (typeof usageText === "string" ? usageLabel(usageText) : usageText()));
 		}),
 	};
 }

@@ -1,0 +1,9 @@
+{
+	"dock.progress.failed": ["{count} failed", "{count} 项失败"],
+	"dock.progress.working": ["working…", "处理中…"],
+	"dock.progress.downloading": ["downloading…", "正在下载…"],
+	"dock.progress.failure": ["failed: {error}", "失败：{error}"],
+	"dock.progress.unknown": ["unknown error", "未知错误"],
+	"dock.progress.ready": ["ready", "已就绪"],
+	"dock.progress.cancel": ["{label} ({key} to cancel)", "{label}（按 {key} 取消）"]
+}

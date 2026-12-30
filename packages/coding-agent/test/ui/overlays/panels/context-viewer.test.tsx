@@ -1,5 +1,6 @@
 /** @jsxImportSource @oh-my-pi/pi-tui */
 import { expect, test } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { createTestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
 import { reportSheetView } from "../../../../src/modes/controllers/command-views";
 import { nativeShell } from "../../../helpers/native-shell";
@@ -86,6 +87,33 @@ const viewer = () =>
 		() => 24,
 		() => {},
 	);
+
+test("the exact compaction threshold and budget action follow the viewer locale without renaming tools", () => {
+	const source = viewer().data;
+	const data: ContextViewData = {
+		...source,
+		breakdown: { ...source.breakdown, usedTokens: 180000 },
+		codexBudget: { inputItems: 8, maxMessages: 8, requests: 3, maxRequests: 4, nextAction: "compact" },
+	};
+	const open = () =>
+		new ContextViewerModel(
+			data,
+			() => 24,
+			() => {},
+		);
+	withLocale("zh-Hans", () => {
+		const model = open();
+		expect(model.summary()).toContain("已超过自动压缩阈值 90%");
+		expect(model.summary()).toContain("输入项：8/8 · 请求：3/4 · 待执行：压缩");
+		expect(model.rows.find(row => row.key === "tool-output")?.label).toBe("工具输出");
+		expect(model.rows.find(row => row.key === "tool-output/read")?.label).toBe("read");
+	});
+	withLocale("en", () => {
+		const model = open();
+		expect(model.summary()).toContain("Past auto-compaction at 90%");
+		expect(model.rows.find(row => row.key === "tool-output")?.label).toBe("Tool Output");
+	});
+});
 
 test("activating a category and an entry in the shell opens it; arrow and page keys scroll it natively", async () => {
 	await using ui = await nativeShell();

@@ -1,4 +1,5 @@
 /** The shortcut editor sheet: name, prompt, and the schedule fields that make a shortcut run on its own. */
+import { t } from "../locale";
 import { Ellipsis, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Schedule, Shortcut } from "../../messages";
@@ -22,11 +23,11 @@ type Weekday = Extract<Schedule, { kind: "weekly" }>["weekday"];
 const WEEKDAY_VALUES: readonly Weekday[] = [0, 1, 2, 3, 4, 5, 6];
 
 const RECURRENCES: { kind: Recurrence; label: string }[] = [
-	{ kind: "once", label: "Once" },
-	{ kind: "daily", label: "Daily" },
-	{ kind: "weekly", label: "Weekly" },
-	{ kind: "monthly", label: "Monthly" },
-	{ kind: "yearly", label: "Yearly" },
+	{ kind: "once", get label() { return t("relay.once"); } },
+	{ kind: "daily", get label() { return t("relay.daily"); } },
+	{ kind: "weekly", get label() { return t("relay.weekly"); } },
+	{ kind: "monthly", get label() { return t("relay.monthly"); } },
+	{ kind: "yearly", get label() { return t("relay.yearly"); } },
 ];
 
 /** Time entry that takes typed 12h or 24h times and offers every quarter hour. */
@@ -55,7 +56,7 @@ function TimeField(props: { value: string; onChange(value: string): void; invali
 				value={text}
 				inputMode="numeric"
 				placeholder="09:00"
-				aria-label="Time"
+				aria-label={t("relay.time")}
 				aria-invalid={props.invalid}
 				onFocus={() => setOpen(true)}
 				onChange={event => setText(event.target.value)}
@@ -152,9 +153,9 @@ export function ShortcutSheet(props: {
 	}, [kind, date, weekday, day, month, validTime]);
 
 	const nameError =
-		name === "" ? "Give the shortcut a name" : props.taken.includes(name) ? `/${name} already exists` : null;
-	const promptError = prompt.trim() === "" ? "Write the prompt this shortcut sends" : null;
-	const scheduleError = scheduled && schedule === null ? "Pick a valid date and time" : null;
+		name === "" ? t("relay.giveTheShortcutAName") : props.taken.includes(name) ? t("relay.nameAlreadyExists", { name }) : null;
+	const promptError = prompt.trim() === "" ? t("relay.writeThePromptThisShortcutSends") : null;
+	const scheduleError = scheduled && schedule === null ? t("relay.pickAValidDateAndTime") : null;
 	const next = scheduled && schedule !== null ? nextRunLabel(schedule, Date.now()) : null;
 
 	const save = (): void => {
@@ -185,7 +186,7 @@ export function ShortcutSheet(props: {
 
 	return (
 		<Sheet
-			title={existing === null ? "New shortcut" : "Edit shortcut"}
+			title={existing === null ? t("relay.newShortcut") : t("relay.editShortcut")}
 			onClose={props.onClose}
 			onSubmit={save}
 			footer={
@@ -195,7 +196,7 @@ export function ShortcutSheet(props: {
 							<button
 								type="button"
 								className="pn-icon-btn"
-								aria-label="More"
+								aria-label={t("relay.more")}
 								onClick={() => setMenu(open => !open)}
 							>
 								<Ellipsis size={16} />
@@ -211,7 +212,7 @@ export function ShortcutSheet(props: {
 										{
 											kind: "item",
 											id: "delete",
-											label: "Delete shortcut",
+											label: t("relay.deleteShortcut"),
 											danger: true,
 											icon: <Trash2 size={14} />,
 											onSelect: () => props.onDelete(existing),
@@ -222,16 +223,16 @@ export function ShortcutSheet(props: {
 						</span>
 					)}
 					<button type="button" className="sh-btn pn-btn" onClick={props.onClose}>
-						Cancel
+						{t("relay.cancel")}
 					</button>
 					<button type="button" className="sh-btn sh-btn-primary pn-btn" onClick={save}>
-						Save
+						{t("relay.save")}
 					</button>
 				</>
 			}
 		>
 			<label className="pn-form-row">
-				<span className="pn-form-label">Name</span>
+				<span className="pn-form-label">{t("relay.name")}</span>
 				<span className={`pn-prefixed${tried && nameError !== null ? " pn-field--invalid" : ""}`}>
 					<span className="pn-prefix">/</span>
 					<input
@@ -246,37 +247,37 @@ export function ShortcutSheet(props: {
 				{tried && nameError !== null && <span className="pn-form-error">{nameError}</span>}
 			</label>
 			<label className="pn-form-row">
-				<span className="pn-form-label">Prompt</span>
+				<span className="pn-form-label">{t("relay.prompt")}</span>
 				<textarea
 					ref={promptRef}
 					className={`pn-field pn-prompt-area${tried && promptError !== null ? " pn-field--invalid" : ""}`}
 					value={prompt}
-					placeholder="What should omp do?"
+					placeholder={t("relay.whatShouldOmpDo")}
 					onChange={event => setPrompt(event.target.value)}
 				/>
 				{tried && promptError !== null && <span className="pn-form-error">{promptError}</span>}
 			</label>
 			<label className="pn-form-row">
-				<span className="pn-form-label">Start from</span>
+				<span className="pn-form-label">{t("relay.startFrom")}</span>
 				<input
 					className="pn-field"
 					value={startUrl}
-					placeholder="https://… (optional)"
+					placeholder={t("relay.httpsOptional")}
 					inputMode="url"
 					spellCheck={false}
 					onChange={event => setStartUrl(event.target.value)}
 				/>
 			</label>
 			<div className="pn-form-row pn-form-row--inline">
-				<span className="pn-form-label">Run on a schedule</span>
-				<Toggle checked={scheduled} onChange={setScheduled} label="Run on a schedule" />
+				<span className="pn-form-label">{t("relay.runOnASchedule")}</span>
+				<Toggle checked={scheduled} onChange={setScheduled} label={t("relay.runOnASchedule")} />
 			</div>
 			{scheduled && (
 				<div className="pn-schedule">
 					<div className="pn-schedule-grid">
 						<select
 							className="pn-field"
-							aria-label="Repeat"
+							aria-label={t("relay.repeat")}
 							value={kind}
 							onChange={event => {
 								const picked = RECURRENCES.find(option => option.kind === event.target.value);
@@ -293,7 +294,7 @@ export function ShortcutSheet(props: {
 							<input
 								type="date"
 								className="pn-field"
-								aria-label="Date"
+								aria-label={t("relay.date")}
 								value={date}
 								onChange={event => setDate(event.target.value)}
 							/>
@@ -301,7 +302,7 @@ export function ShortcutSheet(props: {
 						{kind === "weekly" && (
 							<select
 								className="pn-field"
-								aria-label="Weekday"
+								aria-label={t("relay.weekday")}
 								value={weekday}
 								onChange={event => setWeekday(WEEKDAY_VALUES[event.target.selectedIndex] ?? 1)}
 							>
@@ -315,7 +316,7 @@ export function ShortcutSheet(props: {
 						{kind === "yearly" && (
 							<select
 								className="pn-field"
-								aria-label="Month"
+								aria-label={t("relay.month")}
 								value={month}
 								onChange={event => setMonth(Number(event.target.value))}
 							>
@@ -329,7 +330,7 @@ export function ShortcutSheet(props: {
 						{(kind === "monthly" || kind === "yearly") && (
 							<select
 								className="pn-field"
-								aria-label="Day of month"
+								aria-label={t("relay.dayOfMonth")}
 								value={day}
 								onChange={event => setDay(Number(event.target.value))}
 							>
@@ -345,11 +346,11 @@ export function ShortcutSheet(props: {
 					<div className="pn-schedule-grid">
 						<select
 							className="pn-field"
-							aria-label="Model"
+							aria-label={t("relay.model")}
 							value={model}
 							onChange={event => setModel(event.target.value)}
 						>
-							<option value="">Default model</option>
+							<option value="">{t("relay.defaultModel")}</option>
 							{modelOptions.map(option => (
 								<option key={option.value} value={option.value}>
 									{option.label}
@@ -358,7 +359,7 @@ export function ShortcutSheet(props: {
 						</select>
 						<input
 							className="pn-field pn-field--mono"
-							aria-label="Directory"
+							aria-label={t("relay.directory")}
 							value={cwd}
 							placeholder={props.defaultCwd}
 							spellCheck={false}
@@ -369,7 +370,7 @@ export function ShortcutSheet(props: {
 						<span className="pn-form-error">{scheduleError}</span>
 					) : (
 						<span className="pn-next-run">
-							{next ?? (schedule === null ? "Enter a time like 9am or 21:15" : "This time has already passed")}
+							{next ?? (schedule === null ? t("relay.enterATimeLike9amOr2115") : t("relay.thisTimeHasAlreadyPassed"))}
 						</span>
 					)}
 				</div>

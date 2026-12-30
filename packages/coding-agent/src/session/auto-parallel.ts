@@ -5,6 +5,7 @@
  * caller to deliver with the prompt (`on`). See `auto-parallel/planner.ts` for how prompts split.
  */
 import type { AgentMessage, AgentTool } from "@oh-my-pi/pi-agent-core";
+import { emitLocalizedNotice } from "../i18n/session-notices";
 import { replaceTabs, truncateToWidth } from "../utils/text-width";
 import { logger, prompt } from "@oh-my-pi/pi-utils";
 import type { ParallelPlan } from "../auto-parallel/planner";
@@ -32,12 +33,11 @@ export interface AutoParallelHost {
 
 /** One line per subtask's first item, cut to {@link NOTICE_PREVIEW_WIDTH}, `+N` for the items after it. */
 function describe(plan: ParallelPlan): string {
-	if (plan.subtasks.length < 2) return "no split";
 	const previews = plan.subtasks.map(([first, ...rest]) => {
 		const head = truncateToWidth(replaceTabs(plan.items[first].split("\n", 1)[0]), NOTICE_PREVIEW_WIDTH);
 		return rest.length > 0 ? `${head} +${rest.length}` : head;
 	});
-	return `${plan.subtasks.length} subtasks: ${previews.join(" | ")}`;
+	return previews.join(" | ");
 }
 
 /** Judges new top-level prompts for `task.autoParallel` and turns a split into a delegation hint. */
@@ -76,7 +76,16 @@ export class AutoParallelCoordinator {
 		const mode = this.#mode();
 		if (!plan || mode === "off") return undefined;
 		if (mode === "suggest") {
-			this.#host.emitNotice("info", `Auto-parallel: ${describe(plan)}`, "task");
+			if (plan.subtasks.length < 2)
+				emitLocalizedNotice(this.#host, "info", "sessionNotice.parallel.none", undefined, "task");
+			else
+				emitLocalizedNotice(
+					this.#host,
+					"info",
+					"sessionNotice.parallel.split",
+					{ count: plan.subtasks.length, previews: describe(plan) },
+					"task",
+				);
 			return undefined;
 		}
 		if (plan.subtasks.length < 2) {

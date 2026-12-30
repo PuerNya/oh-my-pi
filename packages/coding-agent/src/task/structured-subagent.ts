@@ -39,6 +39,7 @@ import isolationRecoveryHintTemplate from "../prompts/tools/isolation-recovery-h
 import salvagedChildHintTemplate from "../prompts/tools/salvaged-child-hint.md" with { type: "text" };
 import { AgentLifecycleManager } from "../registry/agent-lifecycle";
 import { AgentRegistry, MAIN_AGENT_ID } from "../registry/agent-registry";
+import { localCaptionLocale } from "../session/agent-session-handle";
 import { journalCompletion } from "../session/model-usage-journal";
 import { AUTO_THINKING, type TaskEffort } from "../thinking/levels";
 import type { ToolSession } from "../tools";
@@ -1065,6 +1066,7 @@ function describeSalvagedWork(result: SingleResult): string {
  * lease or child dispatch; callers keep responsibility for their result text.
  */
 export async function runStructuredSubagent(request: StructuredSubagentRequest): Promise<StructuredSubagentResult> {
+	const captionLocale = localCaptionLocale(request.session.getAgentSession?.());
 	const policy = await applySpawnHook(request, await resolveEffectiveSubagentPolicy(request));
 	const lease = await leaseArtifacts(request.session, request.invocationKind);
 	const temporaryHolds = lease.temporary ? holdTemporaryArtifacts(lease) : undefined;
@@ -1095,6 +1097,7 @@ export async function runStructuredSubagent(request: StructuredSubagentRequest):
 		agentId = id;
 		await refreshSkillsForAutoload(request.session, policy.agent);
 		const baseOptions = buildExecutorOptions(request, policy, lease, id);
+		baseOptions.captionLocale = captionLocale;
 		baseOptions.onCleanupDeferred = completion => {
 			deferredCleanup = completion;
 		};

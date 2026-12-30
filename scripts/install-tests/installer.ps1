@@ -69,10 +69,14 @@ function Get-OmpVersionOutput {
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ('omp installer ' + [guid]::NewGuid())
 $previousBun = $env:BUN_INSTALL
+$previousLanguage = $env:OMP_LANG
 New-Item -ItemType Directory -Path $root | Out-Null
 try {
     $env:BUN_INSTALL = $root
     $scenario = 'mismatch'
+    $env:OMP_LANG = 'zh-Hans'
+    Expect-Failure { Install-ViaBun } '\u539f\u751f\u5305\u4e0d\u7b26\uff1a@oh-my-pi/pi-natives-win32-arm64@1\.2\.2'
+    $env:OMP_LANG = 'en-US'
     Expect-Failure { Install-ViaBun } 'Unexpected native package'
     $scenario = 'smoke-fail'
     Expect-Failure { Install-ViaBun } 'smoke test failed'
@@ -157,6 +161,7 @@ exit 0
         Assert-Equal (Test-Path -LiteralPath $lockFile) $false
     }
 } finally {
+    $env:OMP_LANG = $previousLanguage
     $env:BUN_INSTALL = $previousBun
     [IO.Directory]::Delete($root, $true)
 }

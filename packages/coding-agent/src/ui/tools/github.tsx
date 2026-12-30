@@ -7,6 +7,7 @@
  *
  * Terminal look: `github` (`src/ui/styles/tools/github.ts`).
  */
+import { cardText } from "./card-text";
 import type { TspSpan, TspTone } from "@oh-my-pi/pi-wire";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
@@ -152,12 +153,48 @@ const PREVIEW_LINES = 10;
 
 const OP_TITLES: Readonly<Record<string, string>> = {
 	pr_view: "",
-	repo_view: "Repo",
-	issue_view: "Issue",
-	pr_push: "PR Push",
-	pr_diff: "PR Diff",
-	pr_checkout: "PR Checkout",
-	run_watch: "Run Watch",
+	get file_read() {
+		return cardText("toolCard.github.file_read");
+	},
+	get pr_create() {
+		return cardText("toolCard.github.pr_create");
+	},
+	get pr_update() {
+		return cardText("toolCard.github.pr_update");
+	},
+	get search_issues() {
+		return cardText("toolCard.github.search_issues");
+	},
+	get search_prs() {
+		return cardText("toolCard.github.search_prs");
+	},
+	get search_code() {
+		return cardText("toolCard.github.search_code");
+	},
+	get search_commits() {
+		return cardText("toolCard.github.search_commits");
+	},
+	get search_repos() {
+		return cardText("toolCard.github.search_repos");
+	},
+	get repo_view() {
+		return cardText("toolCard.github.repo_view");
+	},
+	get issue_view() {
+		return cardText("toolCard.github.issue_view");
+	},
+	get pr_push() {
+		return cardText("toolCard.github.pr_push");
+	},
+	get pr_diff() {
+		return cardText("toolCard.github.pr_diff");
+	},
+	get pr_checkout() {
+		return cardText("toolCard.github.pr_checkout");
+	},
+	get run_watch() {
+		return cardText("toolCard.github.run_watch");
+	},
 };
 
 const WORD_TITLES: Readonly<Record<string, string>> = { pr: "PR", prs: "PRs", ci: "CI" };
@@ -199,7 +236,7 @@ export function githubTitle(op: string | undefined): string {
 function callSubject(args: GithubArgs | undefined): string[] {
 	if (args?.op?.trim() === "run_watch") {
 		if (args.run) return [`#${args.run}`];
-		return [args.branch || "current HEAD"];
+		return [args.branch || cardText("toolCard.currentHead")];
 	}
 	const parts: string[] = [];
 	if (args?.query) parts.push(args.query);
@@ -312,7 +349,7 @@ function RunSection(props: { readonly run: GithubTermRun; readonly expanded: boo
 function termFailedLog(entry: GithubFailedLog): GithubTermFailedLog {
 	const context = entry.workflowName
 		? `${replaceTabs(sanitizeText(entry.workflowName))}  #${entry.runId}`
-		: `run #${entry.runId}`;
+		: cardText("toolCard.runId", { id: entry.runId });
 	const jobName = replaceTabs(sanitizeText(entry.jobName));
 	if (!entry.available || !entry.tail) {
 		const reason = entry.unavailableReason ? sanitizeDisplayWarning(entry.unavailableReason) : "";
@@ -326,7 +363,7 @@ function termFailedLog(entry: GithubFailedLog): GithubTermFailedLog {
 
 function FailedLogs(props: { readonly logs: readonly GithubTermFailedLog[] }) {
 	return (
-		<section key="failed" head={[{ s: "error", t: "failed logs" }]} tone="error">
+		<section key="failed" head={[{ s: "error", t: cardText("toolCard.failedLogs") }]} tone="error">
 			{props.logs.flatMap((log, index) => [
 				<text
 					key={`failed:${index}`}
@@ -349,14 +386,17 @@ function FailedLogs(props: { readonly logs: readonly GithubTermFailedLog[] }) {
 function watchView(watch: GithubWatch, title: string, state: ToolViewState, failed: boolean): ToolView {
 	const runs = watch.mode === "commit" ? (watch.runs ?? []) : watch.run ? [watch.run] : [];
 	const live = state.isPartial && !state.cancelled;
-	const verb = live ? "watching" : state.cancelled ? "cancelled" : "watched";
+	const verb = cardText(
+		live ? "toolCard.watching" : state.cancelled ? "toolCard.state.cancelled" : "toolCard.watched",
+	);
+	const repo = watch.repo ?? "";
 	const subject =
 		watch.mode === "commit"
-			? `${verb} ${(watch.headSha ?? "").slice(0, 12)} on ${watch.repo ?? ""}`
-			: `${verb} run #${watch.run?.id ?? "?"} on ${watch.repo ?? ""}`;
+			? cardText("toolCard.watchCommit", { verb, sha: (watch.headSha ?? "").slice(0, 12), repo })
+			: cardText("toolCard.watchRun", { verb, id: watch.run?.id ?? "?", repo });
 	const termRuns = runs.map(run => ({
 		id: run.id,
-		name: replaceTabs(run.workflowName ?? `Run ${run.id}`),
+		name: replaceTabs(run.workflowName ?? cardText("toolCard.workflowRun", { id: run.id })),
 		jobs: (run.jobs ?? []).map(termJob),
 	}));
 	const failedLogs = (watch.failedLogs ?? []).map(termFailedLog);
@@ -388,7 +428,9 @@ export const githubPresenter: ToolPresenter<GithubArgs, GithubDetails> = {
 		const watch = args?.op?.trim() === "run_watch";
 		return {
 			label: label(title, parts),
-			body: watch ? <text spans={[{ s: "muted", t: "waiting for workflow data..." }]} wrap="word" /> : undefined,
+			body: watch ? (
+				<text spans={[{ s: "muted", t: cardText("toolCard.waitingWorkflow") }]} wrap="word" />
+			) : undefined,
 			term: {
 				look: "github",
 				title,

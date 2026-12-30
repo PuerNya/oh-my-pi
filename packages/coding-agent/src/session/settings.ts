@@ -1,3 +1,4 @@
+import { description } from "../i18n/description";
 import * as path from "node:path";
 import type { Api, CacheRetention } from "@oh-my-pi/pi-ai";
 import { isRecord } from "@oh-my-pi/pi-utils";
@@ -934,14 +935,15 @@ export const cfgRetryWaitForUsageReset = register({
 	id: "retry.waitForUsageReset",
 	type: "boolean",
 	default: false,
-	ui: {
-		tab: "model",
-		group: "Retry & Fallback",
-		label: "Wait For Usage Reset",
-		get description() {
-			return `Usage-limit waits within retry.maxDelayMs are already allowed. Enable this to also wait past that cap when the provider reports a reset time, such as a 5-hour or weekly quota window. Waits are abortable (${formatKeyHint("escape")}) but also hold subagents, so leave off for unattended runs.`;
+	ui: description(
+		{
+			tab: "model",
+			group: "Retry & Fallback",
+			label: "Wait For Usage Reset",
 		},
-	},
+		"Usage-limit waits within retry.maxDelayMs are already allowed. Enable this to also wait past that cap when the provider reports a reset time, such as a 5-hour or weekly quota window. Waits are abortable ({key0}) but also hold subagents, so leave off for unattended runs.",
+		() => ({ key0: formatKeyHint("escape") }),
+	),
 });
 
 export const cfgRetryModelFallback = register({
@@ -1186,19 +1188,22 @@ export const cfgProvidersWebSearchTimeoutSeconds = register({
 	id: "providers.webSearchTimeoutSeconds",
 	type: "number",
 	default: DEFAULT_WEB_SEARCH_TIMEOUT_SECONDS,
-	ui: {
-		tab: "providers",
-		group: "Services",
-		label: "Web Search Timeout",
-		description: `Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum ${MAX_WEB_SEARCH_TIMEOUT_SECONDS})`,
-		options: [
-			{ value: "30", label: "30 seconds" },
-			{ value: "60", label: "1 minute" },
-			{ value: "120", label: "2 minutes" },
-			{ value: "180", label: "3 minutes" },
-			{ value: "300", label: "5 minutes" },
-		],
-	},
+	ui: description(
+		{
+			tab: "providers",
+			group: "Services",
+			label: "Web Search Timeout",
+			options: [
+				{ value: "30", label: "30 seconds" },
+				{ value: "60", label: "1 minute" },
+				{ value: "120", label: "2 minutes" },
+				{ value: "180", label: "3 minutes" },
+				{ value: "300", label: "5 minutes" },
+			],
+		},
+		"Hard timeout for each provider's search transport before web_search advances to the next fallback, in seconds (maximum {key0})",
+		() => ({ key0: MAX_WEB_SEARCH_TIMEOUT_SECONDS }),
+	),
 });
 
 /**

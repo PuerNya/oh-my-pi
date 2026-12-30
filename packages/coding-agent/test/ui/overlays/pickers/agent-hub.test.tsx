@@ -1,5 +1,6 @@
 /** @jsxImportSource @oh-my-pi/pi-tui */
 import { expect, test } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import type { TspPickerProps } from "@oh-my-pi/pi-wire";
 import { nativeShell } from "../../../helpers/native-shell";
 import { CORPUS_NOW } from "@oh-my-pi/pi-tui/testing/corpus";
@@ -91,11 +92,9 @@ function activityRows(): AgentActivityRow[] {
 	}));
 }
 
-test("Clear search restores the roster and activity results on their respective tabs", async () => {
-	await using ui = await nativeShell();
-	const agents = roster();
+function renderHub(agents: AgentRecordLike[]) {
 	const activity = activityRows();
-	ui.shell.overlays.show(() => (
+	return (
 		<AgentHub
 			registry={{ list: () => agents, get: id => agents.find(agent => agent.id === id), onChange: () => () => {} }}
 			observers={{ getSessions: () => [], getSession: () => undefined, onChange: () => () => {} }}
@@ -112,7 +111,35 @@ test("Clear search restores the roster and activity results on their respective 
 			rows={() => 30}
 			onDone={() => {}}
 		/>
-	));
+	);
+}
+
+test("model precedes usage when a repeated translation resembles a missing task", async () => {
+	await withLocale(
+		{
+			current: {
+				locale: "fr",
+				messages: new Map([
+					["hubView.Task", "Détail"],
+					["hubView.Usage", "Détail"],
+					["hubView.Model", "Modèle"],
+				]),
+			},
+		},
+		async () => {
+			await using ui = await nativeShell();
+			ui.shell.overlays.show(() =>
+				renderHub([agent("Alpha", { history: { resolvedModel: "provider/code-model" } })]),
+			);
+			const facts = ui.node("kv", "facts").p.items as { k: string }[];
+			expect(facts.slice(0, 2).map(item => item.k)).toEqual(["Modèle", "Détail"]);
+		},
+	);
+});
+
+test("Clear search restores the roster and activity results on their respective tabs", async () => {
+	await using ui = await nativeShell();
+	ui.shell.overlays.show(() => renderHub(roster()));
 	const picker = ui.node("picker");
 	const shown = (): TspPickerProps => ui.node("picker").p;
 	for (const tab of ["agents", "activity"]) {

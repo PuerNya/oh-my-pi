@@ -1,5 +1,7 @@
-import { parseFrontmatter } from "@oh-my-pi/pi-utils";
-import { sanitizeDisplayField, sanitizeDisplayText } from "./display-text";
+import { isRecord, parseFrontmatter } from "@oh-my-pi/pi-utils";
+import { uiLocale } from "@oh-my-pi/pi-utils/i18n";
+import type { SlashCommand } from "../../capability/slash-command";
+import { sanitizeDisplayField, sanitizeDisplayLineField, sanitizeDisplayText } from "./display-text";
 
 export interface LiveToolRecord {
 	name: string;
@@ -54,27 +56,43 @@ function optionalTrimmedString(value: unknown): string | undefined {
 	return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** Display fields already parsed from command frontmatter. */
-export function slashCommandFrontmatterDisplay(frontmatter: Record<string, unknown>): {
-	description?: string;
-	argumentHint?: string;
-} {
+function descriptionTranslations(value: unknown): SlashCommand["descriptionTranslations"] {
+	if (!isRecord(value)) return undefined;
+	const translations: Record<string, string> = Object.create(null);
+	for (const [locale, text] of Object.entries(value)) {
+		const description = typeof text === "string" ? sanitizeDisplayLineField(text) : undefined;
+		if (description) translations[locale] = description;
+	}
+	return translations;
+}
+
+/** Retain the locale map: discovery can outlive the current interface language. */
+export function slashCommandFrontmatterDisplay(
+	frontmatter: Record<string, unknown>,
+): Pick<SlashCommand, "description" | "descriptionTranslations" | "argumentHint"> {
+	const translations = descriptionTranslations(
+		frontmatter.descriptionTranslations ?? frontmatter["description-translations"],
+	);
 	return {
 		description: optionalTrimmedString(frontmatter.description),
+		...(translations && { descriptionTranslations: translations }),
 		argumentHint: optionalTrimmedString(
 			frontmatter.argumentHint ?? ("argument-hint" in frontmatter ? frontmatter["argument-hint"] : undefined),
 		),
 	};
 }
 
-export function commandPreview(content: string | undefined): CommandPreview {
-	if (typeof content !== "string" || content.length === 0) {
-		return { body: "", usesArguments: false };
-	}
-	const { frontmatter, body } = parseFrontmatter(content, { source: "slash-command" });
+export function commandPreview(
+	content: string | undefined,
+	preserved?: { description?: unknown; descriptionTranslations?: unknown },
+): CommandPreview {
+	const { frontmatter, body } = parseFrontmatter(content ?? "", { source: "slash-command", rawKeys: true });
 	const display = slashCommandFrontmatterDisplay(frontmatter);
+	const translations = descriptionTranslations(preserved?.descriptionTranslations) ?? display.descriptionTranslations;
 	return {
-		description: sanitizeDisplayField(display.description),
+		description:
+			translations?.[uiLocale()] ??
+			sanitizeDisplayField(optionalTrimmedString(preserved?.description) ?? display.description),
 		body: sanitizeDisplayText(body),
 		argumentHint: sanitizeDisplayField(display.argumentHint),
 		usesArguments: /\$ARGUMENTS\b/.test(body),

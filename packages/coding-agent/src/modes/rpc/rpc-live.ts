@@ -10,6 +10,10 @@ import { resolveLiveVoice } from "../../live/settings";
 import type { AgentSession } from "../../session/agent-session";
 import { RPC_LEVELS_INTERVAL_MS, RpcLevelsThrottle } from "./rpc-levels-throttle";
 import type { RpcLiveFrame } from "./rpc-types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-live.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** The controller surface the RPC bridge drives. */
 export type RpcLiveSession = Pick<LiveSessionController, "start" | "stop" | "toggleMute" | "muted" | "sdpAnswer">;
@@ -72,7 +76,7 @@ export class RpcLiveBridge {
 
 	/** Connects a live session and resolves once it is recording (or, with `sdpOffer`, once the call is signaled). */
 	async start(options: RpcLiveStartOptions = {}): Promise<RpcLiveStartResult> {
-		if (this.#controller) throw new Error("A live session is already active");
+		if (this.#controller) throw new Error(t("rpc.live.active"));
 		const voice = resolveLiveVoice(this.#session.settings, options.voice);
 		let terminated = false;
 		const controller = this.#createSession({
@@ -116,7 +120,7 @@ export class RpcLiveBridge {
 		const sdpAnswer = controller.sdpAnswer;
 		if (sdpAnswer === undefined) {
 			await this.#retire(controller);
-			throw new Error("The live session stopped before its SDP answer was available");
+			throw new Error(t("rpc.live.stopped"));
 		}
 		return { voice, sdpAnswer };
 	}
@@ -131,7 +135,7 @@ export class RpcLiveBridge {
 	/** Sets (or toggles when omitted) microphone mute. */
 	setMuted(muted?: boolean): { muted: boolean } {
 		const controller = this.#controller;
-		if (!controller || this.#closing) throw new Error("No live session is active");
+		if (!controller || this.#closing) throw new Error(t("rpc.live.inactive"));
 		if (muted === undefined || muted !== controller.muted) controller.toggleMute();
 		return { muted: controller.muted };
 	}

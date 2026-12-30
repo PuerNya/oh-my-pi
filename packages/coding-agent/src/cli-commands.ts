@@ -8,6 +8,8 @@
  * `launch` — see #1496 for the original "args silently leak to the LLM"
  * regression that motivated the split.
  */
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./cli/dispatch.messages.json" with { type: "json" };
 import type { CommandEntry } from "@oh-my-pi/pi-utils/cli";
 import * as commandHelp from "./cli/command-help";
 import {
@@ -18,6 +20,8 @@ import {
 	VALUELESS_FLAGS,
 } from "./cli/flag-tables";
 import type * as LaunchHelp from "./commands/launch-help";
+
+const t = defineMessages(copy);
 
 function loadLaunchHelp(): typeof LaunchHelp.launchHelp {
 	const module: typeof LaunchHelp = require("./commands/launch-help");
@@ -384,24 +388,16 @@ export function isSubcommand(first: string | undefined): boolean {
 // The real commands live under `omp plugin <action>`; each entry maps a verb to
 // a hint pointing there. See {@link reservedTopLevelWordMessage} for when a hint
 // fires vs. when the argv still falls through to `launch`.
-const RESERVED_TOP_LEVEL_WORDS: Record<string, string> = {
-	extensions:
-		'`omp extensions` is not a management command. Use `omp plugin list` / `omp plugin install`, or run `omp launch extensions` if you meant to send "extensions" as a prompt.',
-	list: '`omp list` is not a top-level command. Use `omp plugin list` to list installed plugins, or run `omp launch list` if you meant to send "list" as a prompt.',
-	remove:
-		'`omp remove` is not a top-level command. Use `omp plugin uninstall <name>` to remove a plugin, or run `omp launch remove` if you meant to send "remove" as a prompt.',
-	uninstall:
-		'`omp uninstall` is not a top-level command. Use `omp plugin uninstall <name@marketplace>` to remove a plugin, or run `omp launch uninstall` if you meant to send "uninstall" as a prompt.',
-	marketplace:
-		'`omp marketplace` is not a top-level command. Use `omp plugin marketplace <add|remove|update|list>` to manage marketplaces, or run `omp launch marketplace` if you meant to send "marketplace" as a prompt.',
-	discover:
-		'`omp discover` is not a top-level command. Use `omp plugin discover [marketplace]` to browse available plugins, or run `omp launch discover` if you meant to send "discover" as a prompt.',
-	upgrade:
-		'`omp upgrade` is not a top-level command. Use `omp plugin upgrade [name]` to upgrade plugins, or run `omp launch upgrade` if you meant to send "upgrade" as a prompt.',
-	enable:
-		'`omp enable` is not a top-level command. Use `omp plugin enable <name@marketplace>` to enable a plugin, or run `omp launch enable` if you meant to send "enable" as a prompt.',
-	disable:
-		'`omp disable` is not a top-level command. Use `omp plugin disable <name@marketplace>` to disable a plugin, or run `omp launch disable` if you meant to send "disable" as a prompt.',
+const RESERVED_TOP_LEVEL_WORDS: Record<string, () => string> = {
+	extensions: () => t("cli.dispatch.extensions"),
+	list: () => t("cli.dispatch.list"),
+	remove: () => t("cli.dispatch.remove"),
+	uninstall: () => t("cli.dispatch.uninstall"),
+	marketplace: () => t("cli.dispatch.marketplace"),
+	discover: () => t("cli.dispatch.discover"),
+	upgrade: () => t("cli.dispatch.upgrade"),
+	enable: () => t("cli.dispatch.enable"),
+	disable: () => t("cli.dispatch.disable"),
 };
 
 // Sub-actions that make `omp marketplace <sub>` unambiguously a management
@@ -425,7 +421,7 @@ const MARKETPLACE_SUBCOMMANDS: Record<string, true> = { add: true, remove: true,
 export function reservedTopLevelWordMessage(argv: readonly string[]): string | undefined {
 	const first = argv[0];
 	if (!first || first.startsWith("-") || first.startsWith("@")) return undefined;
-	const hint = RESERVED_TOP_LEVEL_WORDS[first];
+	const hint = Object.hasOwn(RESERVED_TOP_LEVEL_WORDS, first) ? RESERVED_TOP_LEVEL_WORDS[first]() : undefined;
 	if (!hint) return undefined;
 	const second = argv[1];
 	if (second === undefined) return hint;
@@ -528,7 +524,7 @@ export function resolveCliArgv(argv: string[]): ResolvedCliArgv {
 		const trailing = argv.slice(subIndex + 1);
 		// Dropping this one would run the subcommand with the trust the user withheld.
 		if (LAUNCH_FLAG_COMMANDS[sub] !== true && leading.includes("--untrusted-project")) {
-			return { error: `--untrusted-project is not supported by \`omp ${sub}\`` };
+			return { error: t("security.cli.untrustedUnsupported", { sub }) };
 		}
 		const forwardedLeading = LAUNCH_FLAG_COMMANDS[sub] === true ? leading : stripLaunchGlobalFlags(sub, leading);
 		return { argv: [sub, ...forwardedLeading, ...trailing] };

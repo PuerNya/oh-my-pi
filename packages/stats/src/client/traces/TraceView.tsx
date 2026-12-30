@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * Single-session trace viewer: summary strip, axis-mode toolbar, minimap,
  * flamegraph canvas, transcript list, tool aggregates, and the span drawer.
@@ -26,17 +27,29 @@ export interface TraceViewProps {
 }
 
 const MODE_OPTIONS: Array<{ value: AxisMode; label: string; title?: string }> = [
-	{ value: "time", label: "Duration", title: "Real wall-clock time" },
-	{ value: "turns", label: "Turns", title: "Equal width per user turn" },
-	{ value: "calls", label: "Calls", title: "Equal width per model/tool call boundary" },
+	{
+		value: "time",
+		label: statsText("stats.Overview.Duration"),
+		title: statsText("stats.TraceView.RealWallClockTime"),
+	},
+	{
+		value: "turns",
+		label: statsText("stats.SummaryStrip.Turns"),
+		title: statsText("stats.TraceView.EqualWidthPerUserTurn"),
+	},
+	{
+		value: "calls",
+		label: statsText("stats.Tools.Calls"),
+		title: statsText("stats.TraceView.EqualWidthPerModelToolCallBoundary"),
+	},
 ];
 
 const LEGEND: Array<{ kind: TraceSpanKind; label: string }> = [
-	{ kind: "turn", label: "Input" },
-	{ kind: "model", label: "Model" },
-	{ kind: "tool", label: "Tool" },
-	{ kind: "subagent", label: "Agent" },
-	{ kind: "background", label: "Background" },
+	{ kind: "turn", label: statsText("stats.Costs.Input") },
+	{ kind: "model", label: statsText("stats.Costs.Model") },
+	{ kind: "tool", label: statsText("stats.Tools.Tool") },
+	{ kind: "subagent", label: statsText("stats.Compounding.Agent") },
+	{ kind: "background", label: statsText("stats.TraceView.Background") },
 ];
 
 export function TraceView({ file, active, onBack }: TraceViewProps) {
@@ -53,7 +66,7 @@ export function TraceView({ file, active, onBack }: TraceViewProps) {
 			<div>
 				<button type="button" className="btn" data-variant="ghost" data-size="sm" onClick={onBack}>
 					<ArrowLeft size={14} aria-hidden="true" />
-					Sessions
+					{statsText("stats.Spotlight.Sessions")}
 				</button>
 			</div>
 			<PageHeader
@@ -66,8 +79,8 @@ export function TraceView({ file, active, onBack }: TraceViewProps) {
 						data-variant="ghost"
 						data-icon="true"
 						onClick={query.refetch}
-						aria-label="Refresh trace"
-						title="Refresh trace"
+						aria-label={statsText("stats.TraceView.RefreshTrace")}
+						title={statsText("stats.TraceView.RefreshTrace")}
 					>
 						<RefreshCw size={14} className={query.refreshing ? "traces-spin" : undefined} />
 					</button>
@@ -274,12 +287,12 @@ export function SessionTraceView({
 	return (
 		<div className="stack traces-view" data-view={view}>
 			{view === "full" && <SummaryStrip summary={trace.summary} />}
-			{allSpans.length === 0 && <p className="muted">No spans recorded in this session.</p>}
+			{allSpans.length === 0 && <p className="muted">{statsText("stats.TraceView.NoSpansRecordedInThisSession")}</p>}
 
 			<Card
 				index={1}
-				title="Timeline"
-				description="W/S zoom · A/D pan · drag pan · wheel zoom · 0 fit · F focus selection · dbl-click focus · Esc deselect"
+				title={statsText("stats.TraceView.Timeline")}
+				description={statsText("stats.TraceView.WSZoomADPanDrag")}
 				actions={
 					<>
 						<button
@@ -289,7 +302,7 @@ export function SessionTraceView({
 							data-size="sm"
 							onClick={() => collapseAll(false)}
 						>
-							Expand all
+							{statsText("stats.TraceView.ExpandAll")}
 						</button>
 						<button
 							type="button"
@@ -298,14 +311,20 @@ export function SessionTraceView({
 							data-size="sm"
 							onClick={() => collapseAll(true)}
 						>
-							Collapse all
+							{statsText("stats.TraceView.CollapseAll")}
 						</button>
 					</>
 				}
 			>
 				<div className="stack">
 					<div className="traces-toolbar">
-						<Segmented options={MODE_OPTIONS} value={mode} onChange={setMode} size="sm" aria-label="Axis mode" />
+						<Segmented
+							options={MODE_OPTIONS}
+							value={mode}
+							onChange={setMode}
+							size="sm"
+							aria-label={statsText("stats.TraceView.AxisMode")}
+						/>
 						{mode === "time" && (
 							<label className="traces-check">
 								<input
@@ -313,7 +332,7 @@ export function SessionTraceView({
 									checked={compressIdle}
 									onChange={event => setCompressIdle(event.target.checked)}
 								/>
-								Compress idle
+								{statsText("stats.TraceView.CompressIdle")}
 							</label>
 						)}
 						<div className="traces-search">
@@ -323,8 +342,8 @@ export function SessionTraceView({
 									setSearch(value);
 									setMatchIndex(0);
 								}}
-								label="Search spans"
-								placeholder="Search spans…"
+								label={statsText("stats.TraceView.SearchSpans")}
+								placeholder={statsText("stats.TraceView.SearchSpansLabel")}
 								width={200}
 							/>
 							{search.trim() && (
@@ -341,7 +360,7 @@ export function SessionTraceView({
 										data-size="sm"
 										data-icon="true"
 										onClick={() => cycleMatch(-1)}
-										aria-label="Previous match"
+										aria-label={statsText("stats.TraceView.PreviousMatch")}
 										disabled={matches.length === 0}
 									>
 										<ChevronLeft size={14} />
@@ -353,7 +372,7 @@ export function SessionTraceView({
 										data-size="sm"
 										data-icon="true"
 										onClick={() => cycleMatch(1)}
-										aria-label="Next match"
+										aria-label={statsText("stats.TraceView.NextMatch")}
 										disabled={matches.length === 0}
 									>
 										<ChevronRight size={14} />
@@ -398,7 +417,12 @@ export function SessionTraceView({
 			/>
 
 			{view === "full" && (
-				<Card index={2} title="Transcript" description="Every span and marker in order; click to inspect" flush>
+				<Card
+					index={2}
+					title={statsText("stats.TraceView.Transcript")}
+					description={statsText("stats.TraceView.EverySpanAndMarkerInOrderClick")}
+					flush
+				>
 					<TranscriptList
 						tracks={tracks}
 						selection={selection}

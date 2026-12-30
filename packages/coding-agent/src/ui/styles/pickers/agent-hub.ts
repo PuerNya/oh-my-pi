@@ -5,7 +5,7 @@
  * - Agents, wide (≥ 96 columns): the roster beside the selected agent's
  *   inspector, split under a `┬`. The roster leads with the projection
  *   switch and status counts, then the usage line, then the entries (status
- *   glyph, id in the agent's colour, parent, unread count, role and model on
+ *   glyph, title in the agent's colour, parent, unread count, role and model on
  *   the right; the task and usage under it), windowed around the selection.
  * - Agents, narrow: the roster alone; Tab swaps in the inspector.
  * - Activity: the section tabs, the scope/filter/follow/search line and one
@@ -37,6 +37,10 @@ import {
 import { keyLabel } from "../../keys/hints";
 import { agentColored } from "../../tools/agent-identity";
 import { bindingGlyph } from "../panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./agent-hub.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** A row's role badge. */
 export interface HubBadge {
@@ -44,9 +48,24 @@ export interface HubBadge {
 	readonly color: string;
 }
 
+function statusLabel(status: string): string {
+	switch (status) {
+		case "running":
+			return t("hubTerm.status_running");
+		case "idle":
+			return t("hubTerm.status_idle");
+		case "parked":
+			return t("hubTerm.status_parked");
+		case "aborted":
+			return t("hubTerm.status_aborted");
+		default:
+			return status;
+	}
+}
 /** One roster entry. */
 export interface HubEntry {
 	readonly id: string;
+	readonly title?: string;
 	readonly status: AgentStatus;
 	/** The spawner shown as `↳ parent` (flat roster, below the top level). */
 	readonly parent?: string;
@@ -223,8 +242,8 @@ function modelBadge(pen: Pen, model: HubModel | undefined): string | undefined {
 	let text = theme.fg("muted", model.text);
 	if (model.level)
 		text += ` ${theme.fg(model.levelColor ?? "thinkingOff", pen.glyph(`thinking.${model.level}`) || model.level)}`;
-	if (model.was !== undefined) text += ` ${theme.fg("dim", `(was ${model.was})`)}`;
-	return model.fallback ? `${theme.fg("warning", "fallback →")} ${text}` : text;
+	if (model.was !== undefined) text += ` ${theme.fg("dim", t("hubTerm.previous", { previous: model.was }))}`;
+	return model.fallback ? `${theme.fg("warning", t("hubTerm.fallback"))} ${text}` : text;
 }
 
 /** Role and model, joined: what an entry's right side and the inspector's model line show. */
@@ -300,28 +319,33 @@ function summaryLines(pen: Pen, view: HubAgentsView, width: number): string[] {
 	const active = (label: string) => theme.bg("selectedBg", theme.style("strong", theme.fg("accent", ` ${label} `)));
 	const inactive = (label: string) => theme.fg("muted", ` ${label} `);
 	const tree = view.viewMode === "tree";
-	const projection = `${tree ? inactive("Flat") : active("Flat")}${theme.fg("dim", "/")}${tree ? active("By parent") : inactive("By parent")}`;
+	const projection = `${tree ? inactive(t("hubTerm.Flat")) : active(t("hubTerm.Flat"))}${theme.fg("dim", "/")}${tree ? active(t("hubTerm.By_parent")) : inactive(t("hubTerm.By_parent"))}`;
 	const counts: string[] = [];
 	for (const status of ["running", "idle", "parked", "aborted"] as const) {
 		const count = view.counts[status];
-		if (count > 0) counts.push(`${statusGlyph(pen, status)} ${theme.fg(STATUS_COLOR[status], `${count} ${status}`)}`);
+		if (count > 0)
+			counts.push(
+				`${statusGlyph(pen, status)} ${theme.fg(STATUS_COLOR[status], `${count} ${statusLabel(status)}`)}`,
+			);
 	}
-	const head = `${theme.style("strong", "Roster")}${dimSep}${projection}${counts.length > 0 ? dimSep + counts.join(pen.sep) : ""}`;
+	const head = `${theme.style("strong", t("hubTerm.Roster"))}${dimSep}${projection}${counts.length > 0 ? dimSep + counts.join(pen.sep) : ""}`;
 	const lines = wrap(head, Math.max(1, width));
 	const metrics = view.aggregate;
 	if (metrics.reportedAgents === 0) {
-		lines.push(...wrap(theme.fg("dim", `Usage —${pen.sep}0/${view.entries.length} measured`), Math.max(1, width)));
+		lines.push(
+			...wrap(theme.fg("dim", t("hubTerm.usage", { sep: pen.sep, count: view.entries.length })), Math.max(1, width)),
+		);
 		return lines;
 	}
 	const time = formatMetricDuration(metrics);
 	const usage = [
 		theme.fg("statusLineCost", formatCost(metrics.cost)),
-		theme.fg("dim", time ? `${time} agent time` : "agent time —"),
-		theme.fg("dim", `${formatNumber(metrics.requests)} req`),
-		theme.fg("dim", `${formatNumber(metrics.tools)} tools`),
-		theme.fg("dim", `${formatNumber(metrics.tokens)} tok`),
-		theme.fg("dim", `${metrics.activeDurationAgents}/${metrics.reportedAgents} timed`),
-		theme.fg("dim", `${metrics.reportedAgents}/${view.entries.length} measured`),
+		theme.fg("dim", time ? t("hubTerm.agentTime", { time }) : t("hubTerm.agent_time")),
+		theme.fg("dim", t("hubTerm.requests", { count: formatNumber(metrics.requests) })),
+		theme.fg("dim", t("hubTerm.tools", { count: formatNumber(metrics.tools) })),
+		theme.fg("dim", t("hubTerm.tokens", { count: formatNumber(metrics.tokens) })),
+		theme.fg("dim", t("hubTerm.timed", { count: metrics.activeDurationAgents, total: metrics.reportedAgents })),
+		theme.fg("dim", t("hubTerm.measured", { count: metrics.reportedAgents, total: view.entries.length })),
 	].join(dimSep);
 	lines.push(...wrap(usage, Math.max(1, width)));
 	return lines;
@@ -339,9 +363,9 @@ function treePrefix(pen: Pen, segments: readonly string[], width: number, contin
 function metricColumns(metrics: AgentMetrics, age: string): string {
 	const cells: [string, number][] = [
 		[formatMetricDuration(metrics) ?? "—", 13],
-		[`${formatNumber(metrics.requests)} req`, 8],
-		[`${formatNumber(metrics.tools)} tools`, 9],
-		[`${formatNumber(metrics.tokens)} tok`, 8],
+		[t("hubTerm.requests", { count: formatNumber(metrics.requests) }), 8],
+		[t("hubTerm.tools", { count: formatNumber(metrics.tools) }), 9],
+		[t("hubTerm.tokens", { count: formatNumber(metrics.tokens) }), 8],
 		[age, 8],
 	];
 	const cost = formatCost(metrics.cost);
@@ -365,11 +389,11 @@ function entryRows(
 	const tree = view.viewMode === "tree";
 	const cursor = selected ? theme.fg("accent", pen.glyph("nav.cursor")) : " ";
 	const branch = tree ? treePrefix(pen, entry.branch, max, false) : "";
-	const id = sanitizeDisplaySingleLine(entry.id);
+	const id = sanitizeDisplaySingleLine(entry.title || entry.id);
 	const styledId = theme.style("strong", selected ? theme.fg("accent", id) : agentColored(theme, entry.id, id));
 	const fields = [`${cursor} ${branch}${statusGlyph(pen, entry.status)} ${styledId}`];
 	if (entry.parent) fields.push(theme.fg("dim", `↳ ${sanitizeDisplaySingleLine(entry.parent)}`));
-	if (entry.readOnly) fields.push(theme.fg("warning", "read-only"));
+	if (entry.readOnly) fields.push(theme.fg("warning", t("hubTerm.read_only")));
 	if (entry.unread > 0) fields.push(theme.fg("warning", `⧉ ${entry.unread}`));
 	const left = fields.join("  ");
 	const right = modelLine(pen, entry.role, entry.model);
@@ -391,8 +415,11 @@ function entryRows(
 		: detailIndent;
 	const metadataPrefix = railed ? continuation + spaces(metadataIndent - detailIndent) : spaces(metadataIndent);
 	const detailWidth = Math.max(1, max - detailIndent);
-	if (entry.task) rows.push(`${indent}${theme.fg("muted", truncate(oneLine(entry.task, detailWidth), detailWidth))}`);
-	const metadata = entry.metrics ? metricColumns(entry.metrics, entry.age) : `usage ${pen.sep} ${entry.age}`;
+	const secondary = entry.title ? entry.id : entry.task;
+	if (secondary) rows.push(`${indent}${theme.fg("muted", truncate(oneLine(secondary, detailWidth), detailWidth))}`);
+	const metadata = entry.metrics
+		? metricColumns(entry.metrics, entry.age)
+		: t("hubTerm.age", { sep: pen.sep, age: entry.age });
 	rows.push(`${metadataPrefix}${theme.fg("dim", metadata)}`);
 	if (!hovered) return rows;
 	return rows.map(line => theme.bg("selectedBg", padTo(line, Math.max(max, visibleWidth(line)))));
@@ -463,12 +490,12 @@ function rosterWindow(
 	const top = start > 0 && used < budget;
 	const bottom = end < entries.length && used + Number(top) < budget;
 	if (top) {
-		lines.push(pen.theme.fg("dim", `… ${start} more`));
+		lines.push(pen.theme.fg("dim", t("hubTerm.more", { count: start })));
 		items.push(undefined);
 	}
 	for (let index = start; index < end; index++) append(index);
 	if (bottom) {
-		lines.push(pen.theme.fg("dim", `… ${entries.length - end} more`));
+		lines.push(pen.theme.fg("dim", t("hubTerm.more", { count: entries.length - end })));
 		items.push(undefined);
 	}
 	return { lines, items };
@@ -492,11 +519,11 @@ function rosterPanel(
 	const budget = Math.max(0, rows - lines.length - notice.length);
 	if (view.entries.length === 0) {
 		const empty = view.loading
-			? [`${statusGlyph(pen, "running")} ${theme.fg("accent", "Loading saved agents…")}`]
+			? [`${statusGlyph(pen, "running")} ${theme.fg("accent", t("hubTerm.Loading_saved_agents"))}`]
 			: [
-					`${theme.fg("muted", pen.glyph("status.shadowed"))} ${theme.style("strong", "No agents in this session")}`,
-					theme.fg("dim", "Finished, parked, and killed subagents remain with the session that created them."),
-					theme.fg("dim", "Resume that session with omp-dev --continue, or spawn a task here."),
+					`${theme.fg("muted", pen.glyph("status.shadowed"))} ${theme.style("strong", t("hubTerm.No_agents_in_this_session"))}`,
+					theme.fg("dim", t("hubTerm.Finished_parked_and_killed_subagents_remain")),
+					theme.fg("dim", t("hubTerm.Resume_that_session_with_omp_dev")),
 				];
 		for (const line of empty.slice(0, budget)) {
 			lines.push(line);
@@ -555,7 +582,10 @@ function detailPanel(
 	const { theme } = pen;
 	if (!detail)
 		return {
-			lines: [theme.fg("dim", "Select an agent to inspect"), ...Array.from({ length: rows - 1 }, () => "")],
+			lines: [
+				theme.fg("dim", t("hubTerm.Select_an_agent_to_inspect")),
+				...Array.from({ length: rows - 1 }, () => ""),
+			],
 			max: 0,
 		};
 	const lines: string[] = [];
@@ -573,40 +603,44 @@ function detailPanel(
 		`${statusGlyph(pen, detail.status)} ${theme.style("strong", sanitizeDisplaySingleLine(detail.name || detail.id))}`,
 	);
 	if (detail.name && detail.name !== detail.id) add(theme.fg("dim", sanitizeDisplaySingleLine(detail.id)));
-	const lifecycle = [detail.duration, `active ${detail.active}`].filter(Boolean).join(pen.sep);
-	add(`${theme.fg(STATUS_COLOR[detail.status], detail.status)}${theme.fg("dim", `${pen.sep}${lifecycle}`)}`);
+	const lifecycle = [detail.duration, t("hubTerm.active", { age: detail.active })].filter(Boolean).join(pen.sep);
+	add(
+		`${theme.fg(STATUS_COLOR[detail.status], statusLabel(detail.status))}${theme.fg("dim", `${pen.sep}${lifecycle}`)}`,
+	);
 	const model = modelLine(pen, detail.role, detail.model);
 	if (model) add(model);
 	if (detail.task) {
-		section("Task");
+		section(t("hubTerm.Task"));
 		addWrapped(detail.task);
 	}
 	if (detail.current) {
-		section("Current");
+		section(t("hubTerm.Current"));
 		addWrapped(detail.current);
 		if (detail.retry) add(theme.fg("warning", detail.retry));
 	}
-	section("Usage", 1);
+	section(t("hubTerm.Usage"), 1);
 	if (detail.metrics) {
 		addWrapped(metricsText(detail.metrics, pen.sep), 3);
 		if (detail.metrics.contextTokens !== undefined && detail.metrics.contextWindow)
 			add(contextGauge(theme, detail.metrics.contextTokens, detail.metrics.contextWindow));
-	} else add(theme.fg("dim", "usage —"));
-	section("Lineage");
+	} else add(theme.fg("dim", t("hubTerm.usage")));
+	section(t("hubTerm.Lineage"));
 	const children = detail.children;
 	add(
-		`Spawned by ${sanitizeDisplaySingleLine(detail.parent)}${children.length > 0 ? ` · ${children.length} children` : ""}`,
+		`${t("hubTerm.spawned", { parent: sanitizeDisplaySingleLine(detail.parent) })}${children.length > 0 ? ` · ${t("hubTerm.children", { count: children.length })}` : ""}`,
 	);
 	if (children.length > 0) add(theme.fg("dim", childIds(children, width)));
-	add(theme.fg("dim", `Registered ${detail.registered}`));
-	section("Changes");
-	add(theme.fg("dim", detail.readOnly ? "Read-only · 0 LoC" : "Shared workspace · per-agent LoC not attributable"));
+	add(theme.fg("dim", t("hubTerm.registered", { time: detail.registered })));
+	section(t("hubTerm.Changes"));
+	add(
+		theme.fg("dim", detail.readOnly ? t("hubTerm.Read_only_0_LoC") : t("hubTerm.Shared_workspace_per_agent_LoC_not")),
+	);
 	for (const artifact of detail.artifacts) addWrapped(artifact);
 	if (lines.length < rows) add();
-	if (lines.length < rows) add(theme.style("strong", theme.fg("accent", "Recent activity")));
+	if (lines.length < rows) add(theme.style("strong", theme.fg("accent", t("hubTerm.Recent_activity"))));
 	const budget = Math.max(0, rows - lines.length);
 	const recent = budget > 0 ? detail.recent.slice(-budget) : [];
-	if (recent.length === 0 && budget > 0) add(theme.fg("muted", "No response or tool activity yet"));
+	if (recent.length === 0 && budget > 0) add(theme.fg("muted", t("hubTerm.No_response_or_tool_activity_yet")));
 	for (const event of recent) add(recentActivityRow(theme, event, width));
 	const max = Math.max(0, lines.length - rows);
 	const offset = Math.min(scroll, max);
@@ -618,7 +652,7 @@ function detailPanel(
 // ─── Sections ───────────────────────────────────────────────────────────────
 
 function keyHints(pen: Pen, view: HubAgentsView, narrowDetails: boolean, inner: number): string {
-	const next = view.viewMode === "roster" ? "by parent" : "flat";
+	const next = view.viewMode === "roster" ? t("hubTerm.by_parent") : t("hubTerm.flat");
 	const filter = view.filter.editing
 		? `/${fieldText(view.filter)}  ·  `
 		: view.filter.text
@@ -629,20 +663,9 @@ function keyHints(pen: Pen, view: HubAgentsView, narrowDetails: boolean, inner: 
 	const esc = bindingGlyph("tui.select.cancel", "escape", theme);
 	const pages = `${bindingGlyph("tui.select.pageUp", "pageUp", theme)}/${bindingGlyph("tui.select.pageDown", "pageDown", theme)}`;
 	const tab = keyLabel(theme, "tab");
-	if (narrowDetails)
-		return pen.theme.fg(
-			"dim",
-			`${filter}1:agents  2:activity  ${tab}:roster  ${pages}:scroll  ${ok}:open  t:${next}  ${esc}:roster`,
-		);
-	if (inner < FULL_HINTS_WIDTH)
-		return pen.theme.fg(
-			"dim",
-			`${filter}j/k:select  ${ok}:open  t:${next}  ${tab}:details  r/x:manage  ${esc}:close`,
-		);
-	return pen.theme.fg(
-		"dim",
-		`${filter}1:agents  2:activity  j/k/wheel:select  ${pages}:details  ${ok}/click:open  t:${next}  r:revive  x:kill  ${esc}:close`,
-	);
+	if (narrowDetails) return pen.theme.fg("dim", t("hubTerm.hintsDetail", { filter, tab, pages, ok, next, esc }));
+	if (inner < FULL_HINTS_WIDTH) return pen.theme.fg("dim", t("hubTerm.hintsNarrow", { filter, ok, next, tab, esc }));
+	return pen.theme.fg("dim", t("hubTerm.hintsWide", { filter, pages, ok, next, esc }));
 }
 
 function paintAgents(node: UiNode, pen: Pen, view: HubAgentsView, width: number, height: number) {
@@ -681,7 +704,7 @@ function paintAgents(node: UiNode, pen: Pen, view: HubAgentsView, width: number,
 		roster.items.forEach((item, index) => {
 			if (item !== undefined) hits.push({ row: 1 + index, col: 2, width: left, height: 1, item });
 		});
-		top = `${titledEdge(pen, "Agent Hub", left + 2)}${border(pen, `${box.teeDown}${box.horizontal.repeat(Math.max(0, right + 2))}${box.topRight}`)}`;
+		top = `${titledEdge(pen, t("hubTerm.Agent_Hub"), left + 2)}${border(pen, `${box.teeDown}${box.horizontal.repeat(Math.max(0, right + 2))}${box.topRight}`)}`;
 		divider = rule(pen, width, left);
 	} else {
 		const details = view.narrowDetails && view.detail !== undefined;
@@ -694,7 +717,7 @@ function paintAgents(node: UiNode, pen: Pen, view: HubAgentsView, width: number,
 				if (item !== undefined) hits.push({ row: 1 + index, col: 2, width: inner, height: 1, item });
 			});
 		}
-		top = topBorder(pen, width, details ? `Agent Hub · ${view.detail!.id}` : "Agent Hub");
+		top = topBorder(pen, width, details ? `${t("hubTerm.Agent_Hub")} · ${view.detail!.id}` : t("hubTerm.Agent_Hub"));
 		divider = rule(pen, width);
 	}
 	const hints = keyHints(pen, view, !split && view.narrowDetails, inner);
@@ -707,7 +730,7 @@ function sectionTabs(pen: Pen, section: "agents" | "activity"): string {
 		section === id
 			? theme.bg("selectedBg", theme.style("strong", theme.fg("accent", ` ${label} `)))
 			: theme.fg("muted", ` ${label} `);
-	return `${tab("agents", "1 Agents")}${pen.dimSep}${tab("activity", "2 Activity")}`;
+	return `${tab("agents", t("hubTerm.1_Agents"))}${pen.dimSep}${tab("activity", t("hubTerm.2_Activity"))}`;
 }
 
 function activityRow(pen: Pen, row: HubActivityLine, selected: boolean, width: number): string {
@@ -727,24 +750,34 @@ function paintActivity(pen: Pen, view: HubActivityView, width: number, height: n
 	const contentRows = Math.max(1, height - FRAME_ROWS);
 	const body = [sectionTabs(pen, "activity")];
 	const search = view.search.editing
-		? theme.fg("accent", `search: ${fieldText(view.search)}`)
+		? theme.fg("accent", t("hubTerm.search", { query: fieldText(view.search) }))
 		: view.search.text
-			? `search: ${view.search.text}`
-			: "search: —";
-	body.push(theme.fg("dim", [view.scope, view.filter, view.follow ? "following" : "paused", search].join(pen.sep)));
+			? t("hubTerm.search", { query: view.search.text })
+			: t("hubTerm.noSearch");
+	body.push(
+		theme.fg(
+			"dim",
+			[view.scope, view.filter, view.follow ? t("hubTerm.following") : t("hubTerm.paused"), search].join(pen.sep),
+		),
+	);
 	if (contentRows >= 8) body.push("");
 	const hits: RowHit[] = [];
 	const budget = Math.max(0, contentRows - body.length);
 	const rows = view.rows;
 	if (rows.length === 0 && budget > 0) {
-		body.push(theme.fg("muted", view.search.text ? "No matching activity" : "No agent activity recorded yet"));
+		body.push(
+			theme.fg(
+				"muted",
+				view.search.text ? t("hubTerm.No_matching_activity") : t("hubTerm.No_agent_activity_recorded_yet"),
+			),
+		);
 	} else if (budget > 0) {
 		const selected = Math.min(view.selected, rows.length - 1);
 		const start = view.follow
 			? Math.max(0, rows.length - budget)
 			: Math.max(0, Math.min(selected - Math.floor(budget / 2), rows.length - budget));
 		const end = Math.min(rows.length, start + budget);
-		if (start > 0) body.push(theme.fg("dim", `… ${start} earlier`));
+		if (start > 0) body.push(theme.fg("dim", t("hubTerm.earlier", { count: start })));
 		for (let index = start + Number(start > 0); index < end; index++) {
 			hits.push({ row: 1 + body.length, col: 2, width: inner, height: 1, item: rows[index]!.id });
 			body.push(activityRow(pen, rows[index]!, index === selected, inner));
@@ -752,7 +785,7 @@ function paintActivity(pen: Pen, view: HubActivityView, width: number, height: n
 	}
 	while (body.length < contentRows) body.push("");
 	const lines = [
-		topBorder(pen, width, "Agent Hub"),
+		topBorder(pen, width, t("hubTerm.Agent_Hub")),
 		...body.slice(0, contentRows).map(line => frameRow(pen, line, width)),
 	];
 	lines.push(rule(pen, width));
@@ -761,7 +794,11 @@ function paintActivity(pen: Pen, view: HubActivityView, width: number, height: n
 			pen,
 			theme.fg(
 				"dim",
-				`1:agents  j/k:select  ${bindingGlyph("tui.select.confirm", "enter", theme)}:transcript  ${keyLabel(theme, "space")}:follow  f:filter  s:scope  /:search  ${bindingGlyph("tui.select.cancel", "escape", theme)}:close`,
+				t("hubTerm.activityKeys", {
+					confirm: bindingGlyph("tui.select.confirm", "enter", theme),
+					space: keyLabel(theme, "space"),
+					cancel: bindingGlyph("tui.select.cancel", "escape", theme),
+				}),
 			),
 			width,
 		),

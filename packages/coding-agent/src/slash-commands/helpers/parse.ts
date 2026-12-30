@@ -1,5 +1,10 @@
 import { slashCommandName } from "@oh-my-pi/pi-utils/slash-command";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import availableCopy from "../available.messages.json" with { type: "json" };
+import { t } from "../slash-i18n";
 import type { ParsedSlashCommand, SlashCommandResult, SlashCommandRuntime } from "../types";
+
+const parseText = defineMessages(availableCopy);
 
 export interface ParsedSubcommand {
 	verb: string;
@@ -58,9 +63,14 @@ export function commandConsumed(options?: { agentInvoked?: boolean; failed?: boo
  * automation does not treat a failed builtin as success.
  */
 export async function usage(text: string, runtime: SlashCommandRuntime): Promise<SlashCommandResult> {
-	if (runtime.warn) runtime.warn(text);
-	else await runtime.output(text);
+	const message = usageLabel(text);
+	if (runtime.warn) runtime.warn(message);
+	else await runtime.output(message);
 	return commandConsumed({ failed: true });
+}
+
+export function usageLabel(text: string): string {
+	return text.startsWith("Usage: /") ? t("slash.usageSyntax", { syntax: text.slice("Usage: ".length) }) : text;
 }
 
 /** Split `<verb> <rest>` on the first whitespace; lowercases `verb`. */
@@ -87,10 +97,10 @@ export function parseNamedScopeArgs(tokens: string[]): NamedScopeArgs {
 	}
 	while (i < tokens.length) {
 		const token = tokens[i]!;
-		if (token !== "--scope") return { scope, error: `Unknown option: ${token}` };
+		if (token !== "--scope") return { scope, error: parseText("availableCommand.badOption", { option: token }) };
 		const value = tokens[i + 1];
 		if (!value || (value !== "project" && value !== "user")) {
-			return { scope, error: "Invalid --scope value. Use project or user." };
+			return { scope, error: parseText("availableCommand.badScope") };
 		}
 		scope = value;
 		i += 2;

@@ -14,6 +14,7 @@
 import type { AssistantMessage, AssistantMessageEvent, ImageContent } from "@oh-my-pi/pi-ai";
 import { type Accessor, signal } from "@oh-my-pi/pi-tui";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import type { RichTextPart } from "@oh-my-pi/pi-wire";
 import type { AsyncJob, AsyncJobManagerApi } from "../async/job-manager";
 import { stripInlineMarkdown } from "../plan-mode/plan-toc";
@@ -26,6 +27,7 @@ import type { ObservableSession } from "../task/session-observer-registry";
 import { isWaitingOnOwnWork } from "../task/task-details";
 import type { TangentsModel } from "../ui/dock/tangents";
 import type { TanBody, TanCard, TangentView } from "../ui/fleet/tangent";
+import messages from "./tangents.messages.json" with { type: "json" };
 import { trayAgentDetail } from "./tray";
 import { assistantText } from "./view-model/overlays/copy-targets";
 
@@ -36,7 +38,13 @@ const OPEN_CARDS = 2;
 /** How long stream deltas coalesce before the cards rebuild (ms). */
 const STREAM_COALESCE_MS = 120;
 /** A dispatch's card body while its agent is named. */
-const STARTING: TanBody = { kind: "idle", text: "Starting…" };
+const starting: TanBody = {
+	kind: "idle",
+	get text() {
+		return t("tangentFeed.starting");
+	},
+};
+const t = defineMessages(messages);
 
 /** What the tangents need from the interactive mode. */
 export interface TangentHost {
@@ -190,7 +198,7 @@ export class TangentFeed {
 						status: "running",
 						work: oneLine(work),
 						age,
-						body: STARTING,
+						body: starting,
 						folded: false,
 						focused: false,
 					};
@@ -414,7 +422,7 @@ export class TangentFeed {
 		}
 		const stream = this.#live.get(id)?.stream;
 		if (stream) return { kind: "stream", phase: stream.phase, text: streamTail(stream.text) };
-		if (active && isWaitingOnOwnWork(session.progress)) return { kind: "idle", text: "Waiting on its own work" };
-		return { kind: "idle", text: "Working…" };
+		if (active && isWaitingOnOwnWork(session.progress)) return { kind: "idle", text: t("tangentFeed.waiting") };
+		return { kind: "idle", text: t("tangentFeed.working") };
 	}
 }

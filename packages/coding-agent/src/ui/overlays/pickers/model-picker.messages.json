@@ -1,0 +1,65 @@
+{
+	"ui.model-picker.automatic": ["{model} picks its own effort", "{model} 自行决定推理级别"],
+	"ui.model-picker.noReasoning": ["{model} does not reason", "{model} 不支持推理"],
+	"ui.model-picker.unsupportedSpeed": [
+		"{model} cannot run at the \"{speed}\" speed.",
+		"{model} 不支持“{speed}”速度。"
+	],
+	"ui.model-picker.sessionHint": [
+		"Session-only switch — role models stay unchanged",
+		"仅在此会话中切换，角色模型保持不变"
+	],
+	"ui.model-picker.roleHint": [
+		"Quick role switch — applies its model and thinking for this session",
+		"快速切换角色，仅在此会话中应用其模型和推理设置"
+	],
+	"ui.model-picker.taskHint": [
+		"Task subagent switch — spawned task agents use this model (session-only)",
+		"仅在此会话中切换任务模型，新建的任务子智能体将使用此模型"
+	],
+	"ui.model-picker.suffix": ["Complete or remove the model suffix.", "请补全或移除模型后缀。"],
+	"ui.model-picker.thinking": ["Thinking", "推理级别"],
+	"ui.model-picker.matches": ["Matches", "匹配项"],
+	"ui.model-picker.all": ["All", "全部"],
+	"ui.model-picker.useAgents": ["use for selected agents", "应用到选中的智能体"],
+	"ui.model-picker.useSession": ["use for this session", "在此会话中使用"],
+	"ui.model-picker.searchAgents": ["type to search · :effort:speed", "输入以搜索 · :effort:speed"],
+	"ui.model-picker.searchSession": ["type to search · @ quick roles", "输入以搜索 · @ 快速切换角色"],
+	"ui.model-picker.session": ["session model", "会话模型"],
+	"ui.model-picker.task": ["task model", "任务模型"],
+	"ui.model-picker.switchTask": ["Switch Task Model", "切换任务模型"],
+	"ui.model-picker.switchAgent": ["Switch Agent Model", "切换智能体模型"],
+	"ui.model-picker.switchAgents": ["Switch Agent Models", "切换多个智能体的模型"],
+	"ui.model-picker.switch": ["Switch Model", "切换模型"],
+	"ui.model-picker.roles": ["roles", "角色"],
+	"ui.model-picker.models": ["models", "模型"],
+	"ui.model-picker.searchTask": ["Search Task models…", "搜索任务模型…"],
+	"ui.model-picker.search": ["Search models…", "搜索模型…"],
+	"ui.model-picker.searchRole": ["Search, @ for roles…", "输入以搜索，按 @ 选择角色…"],
+	"ui.model-picker.switchTitle": ["Switch model", "切换模型"],
+	"ui.model-picker.empty": ["No models available", "没有可用模型"],
+	"ui.model-picker.toggle": ["Task / Main", "任务 / 主模型"],
+	"ui.model-picker.frontier": ["Frontier", "效率前沿"],
+	"ui.model-picker.int": ["Int", "智能"],
+	"ui.model-picker.noCycle": ["  No quick roles in the {cycleKey} cycle", "  {cycleKey} 循环中没有快捷角色"],
+	"ui.model-picker.unsupported": [
+		"{name} does not support {typedEffort} effort.",
+		"{name} 不支持 {typedEffort} 推理级别。"
+	],
+	"ui.model-picker.close": ["{key} close", "{key} 关闭"],
+	"ui.model-picker.provider": ["{key} provider", "{key} 提供商"],
+	"ui.model-picker.roleKeys": [
+		"{nav} roles · {confirm} apply role model · type to search · {close}",
+		"{nav} 选择角色 · {confirm} 应用角色模型 · 输入以搜索 · {close}"
+	],
+	"ui.model-picker.taskKeys": [
+		"{nav} models · {confirm} use for Task subagents · {provider} · type to search · {close}",
+		"{nav} 选择模型 · {confirm} 用于任务子智能体 · {provider} · 输入以搜索 · {close}"
+	],
+	"ui.model-picker.steps": [" · {left}/{right} thinking", " · {left}/{right} 推理级别"],
+	"ui.model-picker.keys": [
+		"{nav} models · {confirm} {use} · {provider}{steps} · {search} · {close}",
+		"{nav} 选择模型 · {confirm} {use} · {provider}{steps} · {search} · {close}"
+	],
+	"ui.model-picker.noQuick": ["No quick roles in the {cycleKey} cycle", "{cycleKey} 循环中没有快捷角色"]
+}

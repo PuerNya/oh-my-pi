@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Sparkline } from "../charts/Sparkline";
 
@@ -66,7 +67,7 @@ export function StatGrid({ min, children }: StatGridProps) {
 
 /** Signed percentage change pill, green when the move is good news. */
 export function Delta({ change, good = "up" }: StatDelta) {
-	if (change === null || !Number.isFinite(change)) return <span className="delta">new</span>;
+	if (change === null || !Number.isFinite(change)) return <span className="delta">{statsText("stats.Stat.New")}</span>;
 	const rounded = Math.abs(change) < 0.0005 ? 0 : change;
 	const tone = rounded === 0 ? undefined : rounded > 0 === (good === "up") ? "good" : "bad";
 	const sign = rounded > 0 ? "+" : rounded < 0 ? "−" : "±";

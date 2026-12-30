@@ -34,6 +34,10 @@ import type { OAuthLookTerm, OAuthRowStatus } from "../../styles/pickers/oauth";
 import { editSearchLine, type LineState } from "../settings/line-edit";
 import { closeAction, PICKER_KEY, pickerAction } from "./select-sheet";
 import { cancelKbd } from "../../keys/hints";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./oauth-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Credential presence and provenance the picker shows. */
 export interface OAuthSelectorAuthSource {
@@ -90,15 +94,22 @@ function isGroup(entry: Entry): entry is LoginGroup {
 }
 
 const MAX_VISIBLE = 10;
-const UNAVAILABLE = "Provider unavailable in this environment.";
 
 /** Compact tag of each credential origin. */
 const ORIGIN_LABELS: Readonly<Record<string, string>> = {
 	runtime: "--api-key",
-	config: "config",
-	oauth: "login",
-	api_key: "api key",
-	env: "env",
+	get config() {
+		return t("onboarding.oauth.origin.config");
+	},
+	get oauth() {
+		return t("onboarding.oauth.origin.oauth");
+	},
+	get api_key() {
+		return t("onboarding.oauth.origin.api_key");
+	},
+	get env() {
+		return t("onboarding.oauth.origin.env");
+	},
 };
 
 /** Visible list rows for a screen of `lines` rows: keep the chrome, never below three rows unless forced. */
@@ -117,7 +128,9 @@ export function OAuthSelector(props: OAuthSelectorProps): JSXNode {
 	const sourceLabel = (id: string): string | undefined => {
 		const origin = auth.keys.source(id);
 		if (!origin) return undefined;
-		return origin.kind === "env" && origin.envVar ? `env: ${origin.envVar}` : ORIGIN_LABELS[origin.kind];
+		return origin.kind === "env" && origin.envVar
+			? t("onboarding.oauth.env", { name: origin.envVar })
+			: ORIGIN_LABELS[origin.kind];
 	};
 	const catalogue = props.providers ?? getOAuthProviders();
 	const providers = computed(() => {
@@ -218,7 +231,7 @@ export function OAuthSelector(props: OAuthSelectorProps): JSXNode {
 		} else if (entry.available) {
 			status.set(null);
 			props.onSelect(entry.id);
-		} else status.set(UNAVAILABLE);
+		} else status.set(t("onboarding.oauth.unavailable"));
 	};
 	const leave = (): void => {
 		const id = openGroup();
@@ -270,17 +283,17 @@ export function OAuthSelector(props: OAuthSelectorProps): JSXNode {
 						: "muted";
 		const source = sourceLabel(provider.id);
 		const detail = !source
-			? "Not configured"
+			? t("onboarding.oauth.unset")
 			: origin?.kind === "oauth"
-				? `Signed in · ${source}`
-				: `API key · ${source}`;
+				? t("onboarding.oauth.signedIn", { source })
+				: t("onboarding.oauth.key", { source });
 		return {
 			id: entry.id,
 			label: isGroup(entry) ? entry.label : nameOf(entry),
 			detail,
 			mark: providerMark(logo.storeCredentialsAs ?? logo.id),
 			dot,
-			...(isGroup(entry) || entry.available ? {} : { disabled: "Provider unavailable in this environment" }),
+			...(isGroup(entry) || entry.available ? {} : { disabled: t("onboarding.oauth.disabled") }),
 		};
 	};
 	const items = computed(() => {
@@ -293,12 +306,12 @@ export function OAuthSelector(props: OAuthSelectorProps): JSXNode {
 		return [
 			pickerAction(
 				"confirm",
-				login ? (onGroup ? "Continue" : "Sign in") : "Sign out",
+				login ? (onGroup ? t("onboarding.oauth.continue") : t("onboarding.oauth.in")) : t("onboarding.oauth.out"),
 				"enter",
 				login ? { primary: true } : { primary: true, danger: true },
 			),
 			group()
-				? pickerAction("back", "Back", cancelKbd(), { end: true })
+				? pickerAction("back", t("onboarding.oauth.back"), cancelKbd(), { end: true })
 				: sheet
 					? pickerAction(sheet.leave.id, sheet.leave.label, cancelKbd(), { end: true })
 					: closeAction(),
@@ -328,12 +341,12 @@ export function OAuthSelector(props: OAuthSelectorProps): JSXNode {
 		const empty =
 			providers().length === 0
 				? login
-					? "No sign-in methods available"
-					: "No stored provider credentials to log out"
-				: "No matching providers";
+					? t("onboarding.oauth.noMethods")
+					: t("onboarding.oauth.noCredentials")
+				: t("onboarding.oauth.empty");
 		return {
 			look: "omp.oauth",
-			title: group()?.title ?? (login ? "Select provider to login" : "Select provider to logout"),
+			title: group()?.title ?? (login ? t("onboarding.oauth.login") : t("onboarding.oauth.logout")),
 			maxRows: rows(),
 			statuses,
 			sources,
@@ -351,11 +364,13 @@ export function OAuthSelector(props: OAuthSelectorProps): JSXNode {
 			<picker
 				key={PICKER_KEY}
 				role={() => sheetProp("role")}
-				title={() => group()?.title ?? sheetProp("title") ?? (login ? "Sign in" : "Sign out")}
+				title={() =>
+					group()?.title ?? sheetProp("title") ?? (login ? t("onboarding.oauth.in") : t("onboarding.oauth.out"))
+				}
 				subtitle={() =>
 					group()
-						? "Choose how to connect"
-						: (sheetProp("subtitle") ?? (login ? "Pick a provider" : "Remove stored credentials"))
+						? t("onboarding.oauth.connect")
+						: (sheetProp("subtitle") ?? (login ? t("onboarding.oauth.pick") : t("onboarding.oauth.remove")))
 				}
 				icon="key-round"
 				noun="providers"
@@ -364,12 +379,12 @@ export function OAuthSelector(props: OAuthSelectorProps): JSXNode {
 				preview="none"
 				query={() => (showSearch() ? search().text : null)}
 				cursor={() => (showSearch() ? search().cursor : undefined)}
-				placeholder="Search providers…"
+				placeholder={t("onboarding.oauth.search")}
 				items={items}
 				order={() => (search().text.length > 0 ? visible().map(provider => provider.id) : undefined)}
 				selected={selected}
 				total={() => entries().length}
-				empty={login ? "No sign-in methods available" : "No stored provider credentials to log out"}
+				empty={login ? t("onboarding.oauth.noMethods") : t("onboarding.oauth.noCredentials")}
 				message={() => status() ?? undefined}
 				strip={() => {
 					const label = sheetProp("status");

@@ -1,0 +1,45 @@
+{
+	"onboarding.theme.match": ["Match terminal", "跟随终端"],
+	"onboarding.theme.matchDetail": [
+		"Titanium in dark terminals, Light in light terminals",
+		"深色终端使用 Titanium，浅色终端使用 Light"
+	],
+	"onboarding.theme.dark": ["Default dark theme", "默认深色主题"],
+	"onboarding.theme.light": ["Default light theme", "默认浅色主题"],
+	"onboarding.theme.color": ["Colorblind colors", "色觉辅助"],
+	"onboarding.theme.contrast": ["Adjust red/green contrast", "调整红绿色对比度"],
+	"onboarding.theme.ansi": ["ANSI-safe", "ANSI 兼容"],
+	"onboarding.theme.ascii": ["ASCII glyphs with the dark terminal theme", "使用 ASCII 符号和深色终端主题"],
+	"onboarding.theme.browse": ["Browse all…", "浏览全部…"],
+	"onboarding.theme.show": ["Show every built-in and custom theme", "显示全部内置和自定义主题"],
+	"onboarding.theme.prompt": ["Ask anything, edit files, run tools", "提问、编辑文件、运行工具"],
+	"onboarding.theme.current": ["current", "当前"],
+	"onboarding.theme.preview": ["Preview", "预览"],
+	"onboarding.theme.bar": ["Status line", "状态栏"],
+	"onboarding.theme.editor": ["Editor", "编辑器"],
+	"onboarding.theme.title": ["Pick a theme", "选择主题"],
+	"onboarding.theme.subtitle": [
+		"Move through the list to preview; Enter saves the highlighted choice.",
+		"移动光标预览，按 Enter 保存所选主题。"
+	],
+	"onboarding.theme.step": ["Theme", "主题"],
+	"onboarding.theme.noMatch": ["No matching items", "没有匹配项"],
+	"onboarding.theme.empty": ["No items", "暂无选项"],
+	"onboarding.theme.search": ["Type to search", "输入关键词搜索"],
+	"onboarding.theme.loading": ["Loading themes…", "正在加载主题…"],
+	"onboarding.theme.failed": ["Failed to load themes: {error}", "加载主题失败：{error}"],
+	"onboarding.theme.success": ["{icon} success", "{icon} 成功"],
+	"onboarding.theme.warning": ["{icon} warning", "{icon} 警告"],
+	"onboarding.theme.error": ["{icon} error", "{icon} 错误"],
+	"onboarding.theme.hint": ["{send} send · {newline} newline · / commands", "{send} 发送 · {newline} 换行 · / 命令"],
+	"onboarding.theme.intro": [
+		"Theme changes preview live. Nothing is saved until you press {key}.",
+		"主题更改可实时预览，按 {key} 后才会保存。"
+	],
+	"onboarding.theme.back": [
+		"Browsing all themes · {key} returns to curated choices",
+		"浏览全部主题 · 按 {key} 返回精选主题"
+	],
+	"onboarding.theme.skip": ["{key} skips this step", "按 {key} 跳过此步"],
+	"onboarding.theme.query": ["Search: {query}", "搜索：{query}"]
+}

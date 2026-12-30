@@ -16,6 +16,10 @@ import type {
 	RpcHostUriResult,
 	RpcHostUriSchemeDefinition,
 } from "./rpc-types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./host-uris.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 type RpcHostUriOutput = (frame: RpcHostUriRequest | RpcHostUriCancelRequest) => void;
 
@@ -119,15 +123,15 @@ export class RpcHostUriBridge {
 		for (const raw of schemes) {
 			const scheme = typeof raw?.scheme === "string" ? raw.scheme.trim().toLowerCase() : "";
 			if (!scheme) {
-				throw new Error("Host URI scheme must be a non-empty string");
+				throw new Error(t("rpc.hostUri.required"));
 			}
 			if (!/^[a-z][a-z0-9+.-]*$/.test(scheme)) {
-				throw new Error(`Host URI scheme contains invalid characters: ${raw.scheme}`);
+				throw new Error(t("rpc.hostUri.invalid", { scheme: raw.scheme }));
 			}
 			// Built-in schemes are OMP-owned: a host shadowing one would change its semantics for
 			// the whole process, and `clear()` would then delete it for later sessions.
 			if (this.#router.isBuiltin(scheme)) {
-				throw new Error(`Host URI scheme is reserved by OMP: ${scheme}://`);
+				throw new Error(t("rpc.hostUri.reserved", { scheme }));
 			}
 			normalized.set(scheme, {
 				scheme,

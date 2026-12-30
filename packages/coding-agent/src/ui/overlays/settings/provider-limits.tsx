@@ -12,6 +12,9 @@ import { listKeyId, matchesSelectCancel } from "../../../config/keybindings/matc
 import { getKeybindings } from "../../../config/keybindings/keybindings";
 import { bindingGlyph } from "../../styles/panels/common";
 
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./settings-panel.messages.json" with { type: "json" };
+const t = defineMessages(copy);
 const CLEAR_ALL = "__clear_all";
 /** Rows the provider list shows before it scrolls. */
 const LIST_ROWS = 12;
@@ -23,8 +26,11 @@ function planLimit(provider: string): number | undefined {
 
 /** What actually bounds `provider`: the user's limit, capped by the plan's, or the plan's alone. */
 function limitDetail(configured: number | undefined, plan: number | undefined): string {
-	if (configured === undefined) return plan === undefined ? "Unlimited" : `Plan limit: ${plan}`;
-	return plan !== undefined && configured >= plan ? `Limit: ${plan} (plan limit)` : `Limit: ${configured}`;
+	if (configured === undefined)
+		return plan === undefined ? t("panel.limits.unlimited") : t("panel.limits.plan", { plan });
+	return plan !== undefined && configured >= plan
+		? t("panel.limits.max", { plan })
+		: t("panel.limits.configured", { limit: configured });
 }
 
 /** An open limits editor. */
@@ -80,10 +86,8 @@ export function createProviderLimitsEditor(
 		if (Object.keys(current).length > 0)
 			out.push({
 				value: CLEAR_ALL,
-				label: "Clear all limits",
-				detail: ids.some(id => planLimit(id) !== undefined)
-					? "Remove every limit you set; plan limits still apply"
-					: "Make every provider unlimited",
+				label: t("panel.limits.clear"),
+				detail: ids.some(id => planLimit(id) !== undefined) ? t("panel.limits.remove") : t("panel.limits.all"),
 			});
 		return out;
 	};
@@ -107,12 +111,12 @@ export function createProviderLimitsEditor(
 		else {
 			const limit = Number(value);
 			if (!Number.isFinite(limit) || limit <= 0) {
-				error.set("Limit must be a positive number.");
+				error.set(t("panel.limits.positive"));
 				return;
 			}
 			const plan = planLimit(id);
 			if (plan !== undefined && Math.floor(limit) > plan) {
-				error.set(`The plan allows at most ${plan} concurrent request${plan === 1 ? "" : "s"}.`);
+				error.set(plan === 1 ? t("panel.limits.one") : t("panel.limits.many", { plan }));
 				return;
 			}
 			next[id] = Math.max(1, Math.floor(limit));
@@ -172,29 +176,28 @@ export function createProviderLimitsEditor(
 					const plan = planLimit(editing);
 					return (
 						<Field
-							label={`Max In-Flight Requests: ${providerDisplayName(editing)}`}
-							description={
-								plan === undefined
-									? "Enter a positive number. Decimals round down. Clear the field to make this provider unlimited."
-									: `Enter a positive number up to the plan limit of ${plan}. Decimals round down. Clear the field to use the plan limit.`
-							}
+							label={t("panel.limits.field", { provider: providerDisplayName(editing) })}
+							description={plan === undefined ? t("panel.limits.input") : t("panel.limits.bounded", { plan })}
 							control={
 								<input text={() => line().text} cursor={() => line().cursor} prompt="> " sendable={false} />
 							}
 							error={error}
-							hint={`  ${bindingGlyph("tui.input.submit", "enter")} to save · ${bindingGlyph("tui.select.cancel", "escape")} to cancel · Clear field to unset`}
+							hint={t("panel.limits.save", {
+								save: bindingGlyph("tui.input.submit", "enter"),
+								cancel: bindingGlyph("tui.select.cancel", "escape"),
+							})}
 						/>
 					);
 				}
 				return (
 					<Field
-						label="Max In-Flight Requests"
-						description="Select a provider, enter a positive number to cap concurrent LLM requests, or clear it to remove your limit (a plan limit still applies)."
+						label={t("panel.limits.title")}
+						description={t("panel.limits.description")}
 						control={
 							<col role="omp.select">
 								<list
 									key="list"
-									empty="No items"
+									empty={t("panel.limits.empty")}
 									max={() => ({ lines: Math.min(list().length || 1, LIST_ROWS) })}
 									selected={() => list()[selected()]?.value ?? null}
 								>
@@ -211,7 +214,10 @@ export function createProviderLimitsEditor(
 							</col>
 						}
 						error={error}
-						hint={`  ${bindingGlyph("tui.select.confirm", "enter")} to edit provider · ${bindingGlyph("tui.select.cancel", "escape")} to go back`}
+						hint={t("panel.limits.edit", {
+							key: bindingGlyph("tui.select.confirm", "enter"),
+							back: bindingGlyph("tui.select.cancel", "escape"),
+						})}
 					/>
 				);
 			}}

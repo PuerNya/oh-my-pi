@@ -1,0 +1,16 @@
+{
+	"slashResult.market.installUsage": [
+		"Usage: /marketplace install [--force] [--scope user|project] <name@marketplace>",
+		"用法：/marketplace install [--force] [--scope user|project] <name@marketplace>"
+	],
+	"slashResult.market.scopeValue": [
+		"Invalid --scope value: \"{s}\". Must be \"user\" or \"project\".",
+		"--scope 值“{s}”无效。必须是 \"user\" 或 \"project\"。"
+	],
+	"slashResult.market.scopeRequired": [
+		"--scope requires a value: \"user\" or \"project\".",
+		"--scope 需要一个值：\"user\" 或 \"project\"。"
+	],
+	"slashResult.market.flag": ["Unknown flag: \"{token}\". {usageHint}", "未知标志：“{token}”。{usageHint}"],
+	"slashResult.market.extra": ["Unexpected argument: \"{token}\". {usageHint}", "多余的参数：“{token}”。{usageHint}"]
+}

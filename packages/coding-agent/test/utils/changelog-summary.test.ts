@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { formatStartupChangelogSummary, selectStartupChangelog } from "../../src/utils/changelog";
 
 function summarize(body: string) {
@@ -10,6 +11,14 @@ function summarize(body: string) {
 const fixed = (...lines: string[]) => `\n### Fixed\n\n${lines.join("\n")}\n`;
 
 describe("startup changelog summary", () => {
+	test("localizes category counts while retaining untranslated Markdown and links", () => {
+		withLocale("zh-Hans", () => {
+			const selection = summarize(fixed("- Fix [links](https://example.org)"));
+			expect(formatStartupChangelogSummary(selection)).toContain("修复 1 项");
+			expect(selection.markdown).toContain("- Fix [links](https://example.org)");
+			expect(selection.groups[0]?.name).toBe("Fixed");
+		});
+	});
 	// The count mirrors what the markdown renderer shows as top-level list items.
 	test.each([
 		[

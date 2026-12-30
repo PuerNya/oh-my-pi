@@ -7,6 +7,15 @@ trap 'rm -rf "$root"' EXIT
 export HOME="$root/home" BUN_INSTALL="$root/bun" PI_INSTALL_DIR="$root/install bin"
 mkdir -p "$root/bin" "$HOME" "$PI_INSTALL_DIR"
 export PATH="$root/bin:$PATH" root installer
+export OMP_LANG=en-US
+
+for locale in auto zh zh-Hans zh-CN zh-SG zh-Hant zh-TW en-US; do
+    if OMP_LANG=$locale LC_ALL= LC_MESSAGES=zh_CN.UTF-8 sh "$installer" --source --aot > "$root/conflict" 2>&1; then exit 1; fi
+    case "$locale" in
+        zh-Hant|zh-TW|en-US) grep -Fq -- '--source and --aot are mutually exclusive' "$root/conflict" ;;
+        *) grep -Fq -- '--source 和 --aot 不能同时使用' "$root/conflict" ;;
+    esac
+done
 
 cat > "$root/bin/git" <<'EOF'
 #!/bin/sh
@@ -151,7 +160,8 @@ if sh "$installer" --source; then exit 1; fi
 scenario=success
 if leaf_version=1.2.2 sh "$installer" --source; then exit 1; fi
 [ ! -e "$root/linked" ] && [ ! -e "$root/smoked" ] || exit 1
-sh "$installer" --source
+OMP_LANG=zh-SG sh "$installer" --source > "$root/source-output"
+grep -Fq '安装 omp。使用链接期间请保留此目录。' "$root/source-output"
 [ -f "$root/linked" ]
 
 cd "$PI_INSTALL_DIR"
@@ -187,7 +197,8 @@ for scenario in fail invalid race-fail race-success launcher-only rollback succe
 done
 scenario=automatic
 rm "$root/converted"
-sh "$installer" --binary
+sh "$installer" --binary > "$root/binary-output"
+grep -Fq "Installed omp to $PI_INSTALL_DIR/omp" "$root/binary-output"
 [ -f "$root/converted" ]
 same-file "$root/aot" omp
 same-file "$root/release" omp-bytecode

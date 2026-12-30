@@ -1,0 +1,11 @@
+{
+	"rpc.subagent.unavailable": [
+		"Unknown subagent or session file unavailable: {id}",
+		"子智能体未知或会话文件不可用：{id}"
+	],
+	"rpc.subagent.unknownFile": ["Unknown subagent session file", "未知的子智能体会话文件"],
+	"rpc.subagent.required": [
+		"get_subagent_messages requires subagentId or sessionFile",
+		"get_subagent_messages 需要 subagentId 或 sessionFile"
+	]
+}

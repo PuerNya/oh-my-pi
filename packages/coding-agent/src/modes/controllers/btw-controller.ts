@@ -59,6 +59,10 @@ import { sanitizeErrorLine } from "../view-model/chrome/error-block";
 import { feedback } from "../view-model/chrome/status-notice";
 import { BTW_INJECT_LABEL, type BtwInjectState } from "../view-model/overlays/btw-inject";
 import type { BtwNoteAction, BtwNoteHost } from "../view-model/overlays/btw-note";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./btw-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 interface BtwRequest extends BtwTurnStart {
 	abortController: AbortController;
@@ -386,28 +390,26 @@ export class BtwController {
 	}
 
 	#branchUnavailableReason(recordId?: string): string | undefined {
-		if (this.#branchInFlight) return "a branch is already in progress";
-		if ([...this.#injects.values(), ...this.#steers.values()].includes("sending"))
-			return "a /btw prompt is still sending";
-		if (this.#transitionCount > 0) return "a session operation is in progress";
+		if (this.#branchInFlight) return t("status.btw.branching");
+		if ([...this.#injects.values(), ...this.#steers.values()].includes("sending")) return t("status.btw.sending");
+		if (this.#transitionCount > 0) return t("status.btw.busy");
 		const request = recordId ? this.#requestFor(recordId) : this.#activeBtwRequest;
 		const shown =
 			this.#visible ||
 			this.#historyOverlay !== undefined ||
 			(request !== undefined && this.#cards.has(request.record.id));
-		if (!shown || !request || !isCopyableRecord(request.record)) return "the answer is not ready";
-		if (request.session !== this.ctx.session || this.ctx.focusedAgentId)
-			return "only main-session answers can be branched";
+		if (!shown || !request || !isCopyableRecord(request.record)) return t("status.btw.notReady");
+		if (request.session !== this.ctx.session || this.ctx.focusedAgentId) return t("status.btw.mainOnly");
 		// Inline branch promotion carries one pair; do not drop earlier side turns.
-		if (request.history?.length) return "multi-turn side conversations remain in BTW history";
-		if (!request.completed) return "the answer is unavailable";
-		if (!request.leafId) return "the session has no branch point";
+		if (request.history?.length) return t("status.btw.multiTurn");
+		if (!request.completed) return t("status.btw.unavailable");
+		if (!request.leafId) return t("status.btw.noBranch");
 		if (
 			request.sessionId !== this.ctx.sessionManager.getSessionId() ||
 			request.leafId !== this.ctx.sessionManager.getLeafId()
 		)
-			return "the session changed since /btw started";
-		if (this.ctx.session.isStreaming) return "a turn is still running";
+			return t("status.btw.changed");
+		if (this.ctx.session.isStreaming) return t("status.btw.running");
 		return undefined;
 	}
 
@@ -426,7 +428,10 @@ export class BtwController {
 		const inlineRequest = historyRecordId === undefined ? this.#activeBtwRequest : undefined;
 		try {
 			await copyToClipboard(replaceTabs(answer).trim());
-			this.ctx.showStatus(`Copied /btw ${what} to clipboard`, feedback.receipt);
+			this.ctx.showStatus(
+				what === "conversation" ? t("status.btw.copiedConversation") : t("status.btw.copiedAnswer"),
+				feedback.receipt,
+			);
 			if (historyRecordId !== undefined) this.#historyPanel?.markCopied(historyRecordId, answer);
 			else if (inlineRequest && this.#visible && this.#activeBtwRequest === inlineRequest) {
 				inlineRequest.panel?.markCopied();
@@ -447,7 +452,7 @@ export class BtwController {
 
 	async handleBranch(recordId?: string): Promise<boolean> {
 		const unavailableReason = this.#branchUnavailableReason(recordId);
-		if (unavailableReason) return this.#hint(`/btw branch unavailable: ${unavailableReason}`);
+		if (unavailableReason) return this.#hint(t("status.btw.branchUnavailable", { unavailableReason }));
 		const request = recordId ? this.#requestFor(recordId) : this.#activeBtwRequest;
 		const completed = request?.completed;
 		const leafId = request?.leafId;
@@ -461,7 +466,7 @@ export class BtwController {
 			await this.ctx.handleBtwBranch(question, completed.assistantMessage, leafId, sessionId, images);
 			return true;
 		} catch (error) {
-			return this.#error(`Cannot branch /btw: ${toError(error).message}`);
+			return this.#error(t("status.btw.branchFailed", { error: toError(error).message }));
 		} finally {
 			this.#branchInFlight = false;
 			if (this.#activeBtwRequest === request) request.panel?.markComplete();
@@ -471,7 +476,7 @@ export class BtwController {
 
 	handleEscape(): boolean {
 		if (this.#branchInFlight) {
-			this.#hint("/btw branch is in progress");
+			this.#hint(t("status.btw.branchActive"));
 			return true;
 		}
 		if (this.#focus.peek() !== undefined) {
@@ -829,14 +834,14 @@ export class BtwController {
 		}
 		this.#syncSpanCards(span);
 		if (pending.length === 0) return;
-		const what = pending.length === 1 ? "your message" : `your ${pending.length} messages`;
+		const what = pending.length === 1 ? t("status.btw.message") : t("status.btw.messages", { count: pending.length });
 		if (span.ended === "stopped") {
 			// Restored last-first: each goes in front of the draft, so the first sent ends up first.
 			for (const item of pending.toReversed()) this.#restoreDraft(item.message);
-			this.ctx.showStatus(`The agent stopped: ${what} went back to the editor`, feedback.hint);
+			this.ctx.showStatus(t("status.btw.stopped", { what }), feedback.hint);
 			return;
 		}
-		this.ctx.showStatus(`The agent finished: sent it ${what}`, feedback.receipt);
+		this.ctx.showStatus(t("status.btw.finished", { what }), feedback.receipt);
 		void this.#sendAllToMain(pending);
 	}
 
@@ -997,7 +1002,7 @@ export class BtwController {
 			this.#setEntryFolded(card, !card.folded.peek(), true);
 			return true;
 		}
-		return this.#hint("No aside or /btw answer to fold");
+		return this.#hint(t("status.btw.noFold"));
 	}
 
 	/** Whether the current view's transcript gets `card` (again) when missing. */
@@ -1141,7 +1146,7 @@ export class BtwController {
 			`verbatim:${Snowflake.next()}`,
 			(sent, reason) => {
 				finish(sent);
-				if (!sent) this.#hint(`Message not sent${reason ? `: ${reason}` : ""} · back in the editor`);
+				if (!sent) this.#hint(reason ? t("status.btw.restoredReason", { reason }) : t("status.btw.restored"));
 			},
 			() => finish(false),
 			{ images: message.images, richText: message.draft.richText },
@@ -1224,15 +1229,15 @@ export class BtwController {
 				this.#injectsChanged(record);
 				if (sent) return;
 				if (span) {
-					this.#error(`Aside could not steer the agent: ${reason ?? "dropped"}`);
+					this.#error(t("status.btw.asideFailed", { reason: reason ?? t("status.btw.dropped") }));
 					return;
 				}
 				if (reason) {
-					this.#error(`Cannot inject /btw prompt: ${reason}`);
+					this.#error(t("status.btw.injectFailed", { reason }));
 					return;
 				}
 				const retry = actionKey("app.btw.inject", this.ctx.keybindings);
-				this.#hint(retry ? `/btw prompt not sent · ${retry} to retry` : "/btw prompt not sent");
+				this.#hint(retry ? t("status.btw.retry", { retry }) : t("status.btw.unsent"));
 			},
 			() => {
 				this.#injects.set(key, "ready");
@@ -1318,9 +1323,9 @@ export class BtwController {
 				if (sent) this.#steers.set(key, "sent");
 				else this.#steers.delete(key);
 				this.#bumpCard(record.id);
-				if (sent) this.ctx.showStatus("Steered the main chat with the /btw conversation", feedback.receipt);
-				else if (reason) this.#error(`Cannot steer with /btw: ${reason}`);
-				else this.#hint("/btw conversation not sent");
+				if (sent) this.ctx.showStatus(t("status.btw.steered"), feedback.receipt);
+				else if (reason) this.#error(t("status.btw.steerFailed", { reason }));
+				else this.#hint(t("status.btw.notSent"));
 			},
 			() => this.#steers.delete(key),
 		);
@@ -1513,11 +1518,7 @@ export class BtwController {
 	}
 
 	async flush(timeoutMs = 10_000): Promise<void> {
-		await withTimeout(
-			this.#drainWrites(),
-			timeoutMs,
-			"BTW history is still being saved. The session operation was stopped; retry when storage responds.",
-		);
+		await withTimeout(this.#drainWrites(), timeoutMs, t("status.btw.saving"));
 	}
 
 	async #drainWrites(): Promise<void> {
@@ -1526,18 +1527,14 @@ export class BtwController {
 		const failure = this.#failedWrites.values().next().value;
 		if (!failure) return;
 		throw new Error(
-			sanitizeErrorLine(
-				`BTW history could not be saved: ${sanitizeErrorLine(failure)}. The session operation was stopped; retry after fixing storage. Unsaved answers remain in /btw.`,
-				TRUNCATE_LENGTHS.RECAP,
-			),
+			sanitizeErrorLine(t("status.btw.saveFailed", { error: sanitizeErrorLine(failure) }), TRUNCATE_LENGTHS.RECAP),
 			{ cause: failure },
 		);
 	}
 
 	async withSessionMove(operation: () => Promise<boolean>): Promise<boolean> {
 		// An aside has no panel to cancel it from: the move stops it and hands its message back (see `dispose`).
-		if (this.#busy() || this.#answeringBtw())
-			return this.#hint("Wait for the current /btw answer to finish or cancel it before moving.");
+		if (this.#busy() || this.#answeringBtw()) return this.#hint(t("status.btw.wait"));
 		this.#transitionCount++;
 		try {
 			await this.flush();
@@ -1557,7 +1554,7 @@ export class BtwController {
 		const scope = this.#historyScope;
 		if (this.#storeKey !== key) {
 			await this.dispose();
-			if (this.#viewStoreKey() !== key) throw new Error("The session changed while opening BTW history.");
+			if (this.#viewStoreKey() !== key) throw new Error(t("status.btw.historyChanged"));
 			this.#storeKey = key;
 		}
 		this.#storeSession = this.#viewSession;
@@ -1605,7 +1602,7 @@ export class BtwController {
 		const fail = (message: string): false => (spanTurn ? false : this.#error(message));
 		const trimmedQuestion = question.trim();
 		if (this.#branchInFlight || this.#transitionCount > 0 || (!spanTurn && this.#startingBtw)) {
-			return refuse("A /btw action is in progress. Please wait.");
+			return refuse(t("status.btw.action"));
 		}
 		const viewSession = spanTurn ? this.ctx.session : this.#viewSession;
 		const sessionManager = spanTurn ? this.ctx.sessionManager : this.#sessionManager;
@@ -1614,12 +1611,10 @@ export class BtwController {
 			const activeBtw = this.#activeBtwRequest;
 			if (activeBtw && isRunning(activeBtw.record)) {
 				if (activeBtw.session !== viewSession) {
-					return refuse(
-						"A /btw question is still running in another session view. Wait for it or cancel it first.",
-					);
+					return refuse(t("status.btw.otherView"));
 				}
 				if (trimmedQuestion && activeBtw.sessionId === sessionId) {
-					return refuse("A /btw question is still running. Open /btw to view it or cancel it first.");
+					return refuse(t("status.btw.pending"));
 				}
 			}
 		}
@@ -1645,10 +1640,9 @@ export class BtwController {
 			await this.flush();
 			if (stale()) return false;
 			const previous = recordId ? store.getRecords().find(record => record.id === recordId) : undefined;
-			if (recordId && (!previous || isRunning(previous)))
-				return refuse("This side conversation is unavailable or still running.");
-			if (this.ctx.collabGuest) return fail("/btw is unavailable in a collab session: the host runs every turn.");
-			if (!viewSession.model) return fail("No active model available for /btw.");
+			if (recordId && (!previous || isRunning(previous))) return refuse(t("status.btw.sideUnavailable"));
+			if (this.ctx.collabGuest) return fail(t("status.btw.collab"));
+			if (!viewSession.model) return fail(t("status.btw.noModel"));
 			await sessionManager.ensureOnDisk();
 			if (stale()) return false;
 			if (!previous && !spanTurn) this.#historyOverlay?.close();
@@ -1729,7 +1723,7 @@ export class BtwController {
 			void this.#runRequest(request);
 			return true;
 		} catch (error) {
-			return fail(`Cannot open /btw history: ${toError(error).message}`);
+			return fail(t("status.btw.openFailed", { error: toError(error).message }));
 		} finally {
 			if (!spanTurn) this.#startingBtw = false;
 		}
@@ -1850,7 +1844,7 @@ export class BtwController {
 		} else {
 			const card = this.#cards.get(request.record.id);
 			if (!card || !this.#cardShown(card)) {
-				this.#hint("/btw is still answering in the background · /btw to reopen it");
+				this.#hint(t("status.btw.background"));
 			}
 		}
 	}
@@ -1898,7 +1892,7 @@ export class BtwController {
 				if (request.persisted) this.#failedWrites.set(request, toError(error));
 				logger.error("BTW history save failed", { error });
 				if (request.sessionId === request.sessionManager.getSessionId()) {
-					this.#error(`Could not save /btw history: ${toError(error).message}`);
+					this.#error(t("status.btw.persistFailed", { error: toError(error).message }));
 				}
 				return false;
 			},
@@ -2020,8 +2014,8 @@ export class BtwController {
 				// Tern: an answer folded away or left only in history says it is ready. An aside shows in its own card.
 				if (this.ctx.shell.native() && !this.#historyOverlay && !request.span) {
 					const card = this.#cards.get(request.record.id);
-					if (!card) this.ctx.showStatus("/btw answer ready · /btw to read it", feedback.hint);
-					else if (card.folded.peek()) this.ctx.showStatus("/btw answer ready", feedback.hint);
+					if (!card) this.ctx.showStatus(t("status.btw.read"), feedback.hint);
+					else if (card.folded.peek()) this.ctx.showStatus(t("status.btw.ready"), feedback.hint);
 				}
 				if (isCopyableRecord(request.record)) {
 					request.completed = {
@@ -2054,25 +2048,25 @@ export class BtwController {
 		const entries: TspMenuEntry[] = [];
 		const status = getBtwLatestTurn(record).status;
 		if (!card.unstarted && status !== "running" && this.#focus.peek() !== record.id)
-			entries.push({ id: "btw-reply", label: "Follow up", icon: "corner-down-right" });
-		if (this.#canSteer(record)) entries.push({ id: "btw-steer", label: "Steer with this", icon: "send" });
+			entries.push({ id: "btw-reply", label: t("status.btw.reply"), icon: "corner-down-right" });
+		if (this.#canSteer(record)) entries.push({ id: "btw-steer", label: t("status.btw.steer"), icon: "send" });
 		if (this.#canSend(record)) entries.push({ id: "btw-inject", label: BTW_INJECT_LABEL });
 		if (getBtwCopyText(record, card.firstTurn.peek()) !== undefined)
-			entries.push({ id: "btw-copy", label: "Copy answer", icon: "copy" });
+			entries.push({ id: "btw-copy", label: t("status.btw.copy"), icon: "copy" });
 		if (this.#conversation(record) !== undefined)
-			entries.push({ id: "btw-copy-conversation", label: "Copy conversation", icon: "copy" });
+			entries.push({ id: "btw-copy-conversation", label: t("status.btw.copyConversation"), icon: "copy" });
 		const active = this.#requestFor(record.id);
 		// An earlier card of the topic has no say over the turn asked since.
 		if (active && getBtwTurnKey(active.record) === getBtwTurnKey(record)) {
-			if (status === "running") entries.push({ id: "btw-stop", label: "Stop answer", icon: "stop" });
+			if (status === "running") entries.push({ id: "btw-stop", label: t("status.btw.stop"), icon: "stop" });
 			else if (status === "complete" && !record.followUps?.length) {
-				entries.push({ id: "btw-branch", label: "Branch into chat", icon: "branch" });
+				entries.push({ id: "btw-branch", label: t("status.btw.branch"), icon: "branch" });
 			}
 		}
 		entries.push(
-			{ id: "btw-history", label: "Open in BTW history", icon: "history" },
+			{ id: "btw-history", label: t("status.btw.history"), icon: "history" },
 			"-",
-			folded ? { id: "btw-expand", label: "Expand" } : { id: "btw-fold", label: "Fold" },
+			folded ? { id: "btw-expand", label: t("status.btw.expand") } : { id: "btw-fold", label: t("status.btw.fold") },
 		);
 		return entries;
 	}

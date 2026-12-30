@@ -4,6 +4,8 @@
 
 ### Added
 
+- Choose the side panel language in Appearance settings.
+
 - The reasoning menu now offers Ultra on supported Codex gateways for proactive delegation.
 
 ## [19.8.13] - 2026-12-24

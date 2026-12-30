@@ -26,6 +26,10 @@ import { getKeybindings } from "../../../config/keybindings/keybindings";
 import { keyHintPlatform } from "@oh-my-pi/pi-tui/theme/keys";
 import { actionKbd, actionKeyId, formatKeyHint, kbdOf } from "../../keys/hints";
 import { bindingGlyph, keyTitle } from "../../styles/panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./login-dialog.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** `Enter code: ABCD-1234` device instructions: the lead-in and the code. */
 const DEVICE_CODE_INSTRUCTIONS = /^(.*\bcode:?\s+)([A-Za-z0-9][A-Za-z0-9-]{3,})\s*$/s;
@@ -34,9 +38,8 @@ const PRESS_KEY_SUFFIX = /,?\s*then press\s+\S+\s*:?\s*$/i;
 /** Progress reporting a problem rather than a finished stage. */
 const PROGRESS_PROBLEM = /\b(?:fail(?:ed|ure)?|error|unavailable|in use|could ?n[o']t|unable)\b/i;
 /** The field's error when the flow asks for the manual code again. */
-const RETRY_MESSAGE = "Couldn't complete sign-in with that. Paste the address from your browser or the code it shows.";
+
 /** Status while the browser half runs and the provider reports nothing. */
-const BROWSER_WAIT = "Waiting for you to finish in the browser…";
 
 /** A text field of the flow. */
 export interface LoginField {
@@ -119,8 +122,8 @@ export class LoginDialogState {
 		const provider = getOAuthProviders().find(p => p.id === providerId);
 		const name = provider?.name || providerId;
 		this.#namedMethod = provider?.loginGroup !== undefined;
-		this.terminalTitle = this.#namedMethod ? name : `Login to ${name}`;
-		this.sheetTitle = this.#namedMethod ? name : `Sign in to ${name}`;
+		this.terminalTitle = this.#namedMethod ? name : t("onboarding.dialog.login", { name });
+		this.sheetTitle = this.#namedMethod ? name : t("onboarding.dialog.signIn", { name });
 	}
 
 	get signal(): AbortSignal {
@@ -148,7 +151,9 @@ export class LoginDialogState {
 			{ kind: "url", url },
 			{
 				kind: "text",
-				text: `${formatKeyHint(keyHintPlatform() === "darwin" ? "super" : "ctrl")}+click to open sign-in page`,
+				text: t("onboarding.dialog.click", {
+					key: formatKeyHint(keyHintPlatform() === "darwin" ? "super" : "ctrl"),
+				}),
 				style: "dim",
 				href: url,
 			},
@@ -157,8 +162,8 @@ export class LoginDialogState {
 			pieces.push({
 				kind: "text",
 				text: this.#namedMethod
-					? `Sign-in link on this machine: ${launchUrl}`
-					: `Local shortcut (this machine only): ${launchUrl}`,
+					? t("onboarding.dialog.link", { url: launchUrl })
+					: t("onboarding.dialog.shortcut", { url: launchUrl }),
 				style: "dim",
 				...(this.#namedMethod ? { href: launchUrl } : {}),
 			});
@@ -171,7 +176,7 @@ export class LoginDialogState {
 			url,
 			// The native sheet shows a browser-handoff label for grouped methods; the
 			// terminal transcript always prints the URL itself.
-			...(this.#namedMethod ? { label: "Open sign-in page" } : {}),
+			...(this.#namedMethod ? { label: t("onboarding.dialog.open") } : {}),
 			...(launchUrl && launchUrl !== url ? { launchUrl } : {}),
 			...(plain ? { instructions: plain } : {}),
 			...(device ? { device: device[2]! } : {}),
@@ -188,7 +193,7 @@ export class LoginDialogState {
 		this.field.set(field);
 		if (mounted !== -1) {
 			// Asked again only when the last paste carried no usable code.
-			field.error.set(RETRY_MESSAGE);
+			field.error.set(t("onboarding.dialog.retry"));
 			this.pieces.set(pieces.map((piece, i) => (i === mounted ? { kind: "field", field } : piece)));
 			this.steps.set(
 				untrack(this.steps).map(step =>
@@ -203,11 +208,17 @@ export class LoginDialogState {
 				{ kind: "spacer" },
 				{ kind: "text", text: prompt, style: "dim" },
 				{ kind: "field", field },
-				{ kind: "text", text: `(${bindingGlyph("tui.select.cancel", "escape")} to cancel)`, style: "dim" },
+				{
+					kind: "text",
+					text: t("onboarding.dialog.escape", { key: bindingGlyph("tui.select.cancel", "escape") }),
+					style: "dim",
+				},
 			);
 		}
 		if (signal?.aborted) {
-			return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error("Login input cancelled"));
+			return Promise.reject(
+				signal.reason instanceof Error ? signal.reason : new Error(t("onboarding.dialog.stopped")),
+			);
 		}
 		const { promise, resolve, reject } = Promise.withResolvers<string>();
 		this.#resolve = resolve;
@@ -227,7 +238,7 @@ export class LoginDialogState {
 						untrack(this.pieces).filter(piece => !(piece.kind === "field" && piece.field === field)),
 					);
 				}
-				reject(signal.reason instanceof Error ? signal.reason : new Error("Login input cancelled"));
+				reject(signal.reason instanceof Error ? signal.reason : new Error(t("onboarding.dialog.stopped")));
 			},
 			{ once: true },
 		);
@@ -252,12 +263,20 @@ export class LoginDialogState {
 		const field = newField(prompt.secret === true, placeholder);
 		this.field.set(field);
 		pieces.push({ kind: "spacer" }, { kind: "text", text: prompt.message, style: "text" });
-		if (prompt.placeholder) pieces.push({ kind: "text", text: `e.g., ${prompt.placeholder}`, style: "dim" });
+		if (prompt.placeholder)
+			pieces.push({
+				kind: "text",
+				text: t("onboarding.dialog.example", { value: prompt.placeholder }),
+				style: "dim",
+			});
 		pieces.push(
 			{ kind: "field", field },
 			{
 				kind: "text",
-				text: `(${bindingGlyph("tui.select.cancel", "escape")} to cancel, ${bindingGlyph("tui.input.submit", "enter")} to submit)`,
+				text: t("onboarding.dialog.submit", {
+					cancel: bindingGlyph("tui.select.cancel", "escape"),
+					submit: bindingGlyph("tui.input.submit", "enter"),
+				}),
 				style: "dim",
 			},
 		);
@@ -273,7 +292,11 @@ export class LoginDialogState {
 		this.#push(
 			{ kind: "spacer" },
 			{ kind: "text", text: message, style: "dim" },
-			{ kind: "text", text: `(${bindingGlyph("tui.select.cancel", "escape")} to cancel)`, style: "dim" },
+			{
+				kind: "text",
+				text: t("onboarding.dialog.escape", { key: bindingGlyph("tui.select.cancel", "escape") }),
+				style: "dim",
+			},
 		);
 		this.steps.set([...untrack(this.steps), { kind: "progress", message: stripEscapes(message) }]);
 	}
@@ -302,8 +325,8 @@ export class LoginDialogState {
 		this.#abort.abort();
 		const reject = this.#reject;
 		this.#resolve = this.#reject = undefined;
-		reject?.(new Error("Login cancelled"));
-		this.onComplete(false, "Login cancelled");
+		reject?.(new Error(t("onboarding.dialog.cancelled")));
+		this.onComplete(false, t("onboarding.dialog.cancelled"));
 	}
 
 	/** An edit of the live field (masked edits address one bullet per character). */
@@ -406,10 +429,10 @@ export function LoginDialog(props: { readonly state: LoginDialogState }): JSXNod
 							const body: JSXNode[] = [];
 							if (auth) {
 								const lead = auth.device
-									? "Enter this code on the sign-in page to connect your account."
+									? t("onboarding.dialog.device")
 									: auth.instructions
 										? sheetText(auth.instructions)
-										: "Continue in your browser. If it didn't open, open or copy the link below.";
+										: t("onboarding.dialog.browser");
 								body.push(<text key="lead" role="omp.login.lead" wrap="word" text={lead} />);
 								if (auth.device) {
 									body.push(
@@ -419,7 +442,7 @@ export function LoginDialog(props: { readonly state: LoginDialogState }): JSXNod
 											align="center"
 											actions={{ click: "copy" }}
 											href={auth.device}
-											title="Copy code"
+											title={t("onboarding.dialog.copyCode")}
 										>
 											<text key="value" spans={[{ s: "mono", t: auth.device }]} />
 											<icon key="icon" name="copy" />
@@ -440,9 +463,9 @@ export function LoginDialog(props: { readonly state: LoginDialogState }): JSXNod
 										<ActionButton
 											id="copy"
 											nodeKey="copyLink"
-											label="Copy"
+											label={t("onboarding.dialog.copy")}
 											href={auth.url}
-											title="Copy the sign-in link"
+											title={t("onboarding.dialog.copyLink")}
 										/>
 									</row>,
 								);
@@ -455,7 +478,7 @@ export function LoginDialog(props: { readonly state: LoginDialogState }): JSXNod
 											lines={1}
 											title={auth.launchUrl}
 											spans={[
-												{ s: "dim", t: "On this machine  " },
+												{ s: "dim", t: t("onboarding.dialog.local") },
 												{ s: "mono", t: auth.launchUrl, href: auth.launchUrl } as TspSpan,
 											]}
 										/>,
@@ -497,7 +520,8 @@ export function LoginDialog(props: { readonly state: LoginDialogState }): JSXNod
 									),
 								);
 							});
-							if (auth && live === -1 && !field) status.push(<Live message={BROWSER_WAIT} nodeKey="browser" />);
+							if (auth && live === -1 && !field)
+								status.push(<Live message={t("onboarding.dialog.waiting")} nodeKey="browser" />);
 							if (status.length > 0) {
 								body.push(
 									<col key="status" role="omp.login.status" gap="xs">
@@ -515,9 +539,9 @@ export function LoginDialog(props: { readonly state: LoginDialogState }): JSXNod
 							<ActionButton
 								id="open"
 								nodeKey="openLink"
-								label="Open sign-in page"
+								label={t("onboarding.dialog.open")}
 								href={auth.url}
-								title={`Open ${urlPlace(auth.url)} in your browser`}
+								title={t("onboarding.dialog.visit", { url: urlPlace(auth.url) })}
 								icon="open"
 								tone={field ? undefined : "accent"}
 							/>
@@ -526,8 +550,8 @@ export function LoginDialog(props: { readonly state: LoginDialogState }): JSXNod
 						const cancel = (
 							<ActionButton
 								id="cancel"
-								label="Cancel"
-								title={`Cancel  ${keyTitle(cancelKey)}`}
+								label={t("onboarding.dialog.cancel")}
+								title={t("onboarding.dialog.cancelKey", { key: keyTitle(cancelKey) })}
 								keys={kbdOf(cancelKey)}
 							/>
 						);
@@ -539,8 +563,10 @@ export function LoginDialog(props: { readonly state: LoginDialogState }): JSXNod
 								{field ? (
 									<ActionButton
 										id="submit"
-										label="Continue"
-										title={`Continue  ${keyTitle(actionKeyId("tui.input.submit", "enter"))}`}
+										label={t("onboarding.dialog.continue")}
+										title={t("onboarding.dialog.continueKey", {
+											key: keyTitle(actionKeyId("tui.input.submit", "enter")),
+										})}
 										tone="accent"
 										keys={actionKbd("tui.input.submit", "enter")}
 									/>

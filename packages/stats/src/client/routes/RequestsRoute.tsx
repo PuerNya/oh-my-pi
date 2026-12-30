@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { useMemo, useState } from "react";
 import { getRecentRequests } from "../api";
 import {
@@ -87,7 +88,9 @@ export function RequestsRoute({ active, range, onRequestClick }: RequestsRoutePr
 				disabled={log.refreshing}
 				onClick={() => setStep(step + 1)}
 			>
-				{log.refreshing && log.stale ? "Loading…" : `Load latest ${formatInteger(nextStep)}`}
+				{log.refreshing && log.stale
+					? statsText("stats.Errors.Loading")
+					: statsText("stats.Errors.LoadLatest", { v0: formatInteger(nextStep) })}
 			</button>
 		) : undefined;
 
@@ -95,7 +98,7 @@ export function RequestsRoute({ active, range, onRequestClick }: RequestsRoutePr
 		value,
 		label: (
 			<>
-				{value === "all" ? "All" : REQUEST_STATUS[value].label}{" "}
+				{value === "all" ? statsText("stats.range.All") : REQUEST_STATUS[value].label}{" "}
 				<span className="dim num">{formatCompact(counts[value])}</span>
 			</>
 		),
@@ -104,8 +107,8 @@ export function RequestsRoute({ active, range, onRequestClick }: RequestsRoutePr
 	return (
 		<div className="page">
 			<PageHeader
-				title="Requests"
-				description={`Every model call omp made in ${meta.windowLabel}, newest first. Open a row for its full payload.`}
+				title={statsText("stats.nav.Requests")}
+				description={statsText("stats.Requests.EveryModelCallOmpMadeInNewest", { v0: meta.windowLabel })}
 			/>
 
 			<QueryView query={log} skeleton={<Skeleton height={96} style={{ borderRadius: 12 }} />}>
@@ -113,38 +116,45 @@ export function RequestsRoute({ active, range, onRequestClick }: RequestsRoutePr
 					<div data-stale={log.stale}>
 						<StatGrid min={160}>
 							<Stat
-								label="Requests"
+								label={statsText("stats.nav.Requests")}
 								value={formatInteger(summary.requests)}
 								hint={
 									summary.oldest === null
-										? `none in ${meta.windowLabel}`
-										: `since ${formatRelativeTime(summary.oldest)}`
+										? statsText("stats.Errors.NoneIn", { v0: meta.windowLabel })
+										: statsText("stats.Requests.Since", { v0: formatRelativeTime(summary.oldest) })
 								}
 							/>
 							<Stat
-								label="Failed"
+								label={statsText("stats.Overview.Failed")}
 								value={formatInteger(summary.failed)}
-								hint={`${summary.requests > 0 ? formatErrorRate(summary.failed / summary.requests) : "–"} · ${formatInteger(summary.aborted)} aborted`}
+								hint={statsText("stats.Requests.Aborted", {
+									v0: summary.requests > 0 ? formatErrorRate(summary.failed / summary.requests) : "–",
+									v1: formatInteger(summary.aborted),
+								})}
 							/>
 							<Stat
-								label="Tokens"
-								title="Total tokens across these requests"
+								label={statsText("stats.Errors.Tokens")}
+								title={statsText("stats.Requests.TotalTokensAcrossTheseRequests")}
 								value={formatCompact(summary.tokens)}
 							/>
 							<Stat
-								label="API-equivalent cost"
-								title="What these requests would cost at public API rates"
+								label={statsText("stats.Models.APIEquivalentCost")}
+								title={statsText("stats.Requests.WhatTheseRequestsWouldCostAtPublic")}
 								value={formatEstimatedCost(summary.cost, summary.unpriced)}
-								hint={summary.unpriced > 0 ? `${formatInteger(summary.unpriced)} unpriced` : undefined}
+								hint={
+									summary.unpriced > 0
+										? statsText("stats.Models.Unpriced", { v0: formatInteger(summary.unpriced) })
+										: undefined
+								}
 							/>
 							<Stat
-								label="Median duration"
+								label={statsText("stats.Requests.MedianDuration")}
 								value={formatDurationMs(summary.medianDuration)}
 								hint={`p95 ${formatDurationMs(summary.p95Duration)}`}
 							/>
 							<Stat
-								label="Median TTFT"
-								title="Time to first token"
+								label={statsText("stats.Requests.MedianTTFT")}
+								title={statsText("stats.Requests.TimeToFirstToken")}
 								value={formatDurationMs(summary.medianTtft)}
 							/>
 						</StatGrid>
@@ -154,20 +164,31 @@ export function RequestsRoute({ active, range, onRequestClick }: RequestsRoutePr
 
 			<Card
 				index={1}
-				title="Request log"
+				title={statsText("stats.Requests.RequestLog")}
 				description={
 					log.data === null
-						? "Loading the latest requests…"
+						? statsText("stats.Requests.LoadingTheLatestRequests")
 						: complete
-							? `${formatInteger(filtered.length)} of ${formatInteger(summary.requests)} requests in ${meta.windowLabel}`
-							: `${formatInteger(filtered.length)} of the latest ${formatInteger(summary.requests)} requests`
+							? statsText("stats.Requests.OfRequestsIn", {
+									v0: formatInteger(filtered.length),
+									v1: formatInteger(summary.requests),
+									v2: meta.windowLabel,
+								})
+							: statsText("stats.Requests.OfTheLatestRequests", {
+									v0: formatInteger(filtered.length),
+									v1: formatInteger(summary.requests),
+								})
 				}
 				actions={
 					<>
-						<SearchInput value={search} onChange={setSearch} placeholder="Model, provider or project" />
+						<SearchInput
+							value={search}
+							onChange={setSearch}
+							placeholder={statsText("stats.Requests.ModelProviderOrProject")}
+						/>
 						<Segmented
 							size="sm"
-							aria-label="Status"
+							aria-label={statsText("stats.Overview.Status")}
 							options={statusOptions}
 							value={status}
 							onChange={setStatus}
@@ -180,9 +201,11 @@ export function RequestsRoute({ active, range, onRequestClick }: RequestsRoutePr
 					log.data !== null && !complete ? (
 						<>
 							<span>
-								Showing the latest {formatInteger(view.loaded)} requests, back to{" "}
-								{summary.oldest === null ? "–" : formatTimestamp(summary.oldest)}. Older requests in{" "}
-								{meta.windowLabel} are not loaded.
+								{statsText("stats.Errors.ShowingTheLatest")} {formatInteger(view.loaded)}{" "}
+								{statsText("stats.Requests.RequestsBackTo")}{" "}
+								{summary.oldest === null ? "–" : formatTimestamp(summary.oldest)}
+								{statsText("stats.Requests.OlderRequestsIn")} {meta.windowLabel}{" "}
+								{statsText("stats.Requests.AreNotLoaded")}
 							</span>
 							{loadMore}
 						</>
@@ -198,8 +221,16 @@ export function RequestsRoute({ active, range, onRequestClick }: RequestsRoutePr
 							onRequestClick={onRequestClick}
 							empty={
 								<EmptyState
-									title={summary.requests === 0 ? `No requests in ${meta.windowLabel}` : "No requests match"}
-									hint={summary.requests === 0 ? undefined : "Clear the search or status filter."}
+									title={
+										summary.requests === 0
+											? statsText("stats.Requests.NoRequestsIn", { v0: meta.windowLabel })
+											: statsText("stats.Requests.NoRequestsMatch")
+									}
+									hint={
+										summary.requests === 0
+											? undefined
+											: statsText("stats.Requests.ClearTheSearchOrStatusFilter")
+									}
 								/>
 							}
 						/>
@@ -213,13 +244,13 @@ export function RequestsRoute({ active, range, onRequestClick }: RequestsRoutePr
 const REQUEST_COLUMNS: readonly Column<MessageStats>[] = [
 	{
 		key: "model",
-		header: "Model",
+		header: statsText("stats.Costs.Model"),
 		sort: row => row.model,
 		render: row => <LabelCell primary={<span className="mono">{row.model}</span>} secondary={row.provider} />,
 	},
 	{
 		key: "time",
-		header: "When",
+		header: statsText("stats.Errors.When"),
 		sort: row => row.timestamp,
 		render: row => (
 			<span className="muted" title={formatTimestamp(row.timestamp)}>
@@ -229,7 +260,7 @@ const REQUEST_COLUMNS: readonly Column<MessageStats>[] = [
 	},
 	{
 		key: "project",
-		header: "Project",
+		header: statsText("stats.Errors.Project"),
 		sort: row => row.folder,
 		render: row => (
 			<span className="mono muted truncate" title={row.folder} style={{ display: "block", maxWidth: 180 }}>
@@ -239,27 +270,30 @@ const REQUEST_COLUMNS: readonly Column<MessageStats>[] = [
 	},
 	{
 		key: "input",
-		header: "Input",
-		title: "Uncached input tokens",
+		header: statsText("stats.Costs.Input"),
+		title: statsText("stats.Requests.UncachedInputTokens"),
 		align: "right",
 		sort: row => row.usage.input,
 		render: row => <span className="num">{formatCompact(row.usage.input)}</span>,
 	},
 	{
 		key: "cache",
-		header: "Cache read",
-		title: "Cache read tokens (hover a cell for cache writes)",
+		header: statsText("stats.Costs.CacheRead"),
+		title: statsText("stats.Requests.CacheReadTokensHoverACellFor"),
 		align: "right",
 		sort: row => row.usage.cacheRead,
 		render: row => (
-			<span className="num" title={`Cache write: ${formatInteger(row.usage.cacheWrite)}`}>
+			<span
+				className="num"
+				title={statsText("stats.Requests.CacheWrite", { v0: formatInteger(row.usage.cacheWrite) })}
+			>
 				{formatCompact(row.usage.cacheRead)}
 			</span>
 		),
 	},
 	{
 		key: "output",
-		header: "Output",
+		header: statsText("stats.Costs.Output"),
 		align: "right",
 		sort: row => row.usage.output,
 		render: row => <span className="num">{formatCompact(row.usage.output)}</span>,
@@ -267,22 +301,22 @@ const REQUEST_COLUMNS: readonly Column<MessageStats>[] = [
 	REQUEST_COST_COLUMN,
 	{
 		key: "duration",
-		header: "Duration",
+		header: statsText("stats.Overview.Duration"),
 		align: "right",
 		sort: row => row.duration ?? -1,
 		render: row => <span className="num">{formatDurationMs(row.duration)}</span>,
 	},
 	{
 		key: "ttft",
-		header: "TTFT",
-		title: "Time to first token",
+		header: statsText("stats.Models.TTFT"),
+		title: statsText("stats.Requests.TimeToFirstToken"),
 		align: "right",
 		sort: row => row.ttft ?? -1,
 		render: row => <span className="num muted">{formatDurationMs(row.ttft)}</span>,
 	},
 	{
 		key: "status",
-		header: "Status",
+		header: statsText("stats.Overview.Status"),
 		sort: row => requestStatus(row),
 		render: row => {
 			const status = REQUEST_STATUS[requestStatus(row)];

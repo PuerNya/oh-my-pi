@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { useState } from "react";
 import { DotWhisker, type DotWhiskerMark, type DotWhiskerRow } from "../charts";
 import { formatInteger } from "../data/formatters";
@@ -28,8 +29,7 @@ const COMPARISONS: readonly SpotlightCutGroup[] = ["scoreFree", "holdout", "refe
 type GapGroup = "applied" | "holdout";
 const GAP_GROUPS: readonly GapGroup[] = ["applied", "holdout"];
 
-const FETCH_BACK_RULE =
-	"One rule for every group: within 12 calls, a read of the same path overlapping the result's own window (the whole file without a selector), a rerun of the call (a similar bash command; for other tools, ≥ 60% shared argument tokens), or a read of an artifact it named; not after an edit of that path (reads) or any edit (reruns), nor from the same request.";
+const FETCH_BACK_RULE = statsText("stats.FetchBack.OneRuleForEveryGroupWithin12");
 
 export interface FetchBackProps {
 	stats: SpotlightDashboardStats;
@@ -64,7 +64,12 @@ export function FetchBack({ stats, stale }: FetchBackProps) {
 			color: CUT_GROUP[cell.group].color,
 			shape: CUT_GROUP[cell.group].shape,
 			offset: MARK_OFFSET[cell.group],
-			title: `${CUT_GROUP[cell.group].label}: ${formatShare(cell.rate.value)} of ${formatInteger(cell.results)} results in ${formatInteger(cell.sessions)} sessions`,
+			title: statsText("stats.FetchBack.OfResultsInSessions", {
+				v0: CUT_GROUP[cell.group].label,
+				v1: formatShare(cell.rate.value),
+				v2: formatInteger(cell.results),
+				v3: formatInteger(cell.sessions),
+			}),
 		}));
 		rows.push({
 			key: tool,
@@ -101,13 +106,13 @@ export function FetchBack({ stats, stale }: FetchBackProps) {
 	return (
 		<Card
 			index={3}
-			title="Does the agent come back for it?"
-			description="Share of results the agent fetched more of within 12 calls: cut with Spotlight's scores, cut without them, held out at random, kept whole by pi's former edit gate, and left unchanged"
+			title={statsText("stats.FetchBack.DoesTheAgentComeBackForIt")}
+			description={statsText("stats.FetchBack.ShareOfResultsTheAgentFetchedMore")}
 			stale={stale}
-			footer={`${FETCH_BACK_RULE} Held-out results are the true counterfactual: drawn at random from the would-be cuts and shown whole; until they accumulate, unchanged results stand in, re-weighted to the cuts' size mix. Score-free cuts skip Spotlight by a second coin and take the no-score fallback rules: if they come back as often as scored cuts, the scores add nothing. Gated reads are reads pi's former edit gate (removed) kept whole, listed only where the range has any. Small print: score-free · held out · unchanged. Whiskers are 90% session bootstrap intervals, from 3 sessions.`}
+			footer={statsText("stats.FetchBack.HeldOutResultsAreTheTrueCounterfactual", { v0: FETCH_BACK_RULE })}
 		>
 			{rows.length === 0 ? (
-				<div className="empty">No evaluated results in this range.</div>
+				<div className="empty">{statsText("stats.FetchBack.NoEvaluatedResultsInThisRange")}</div>
 			) : (
 				<div className="spot-fb">
 					<GroupLegend groups={legend} />
@@ -139,17 +144,17 @@ function GapPanel({ tool, counts }: { tool: SpotlightTool; counts: readonly Spot
 	}
 
 	return (
-		<section className="spot-gap" aria-label={`${tool} fetch-back gaps`}>
+		<section className="spot-gap" aria-label={statsText("stats.FetchBack.FetchBackGaps", { v0: tool })}>
 			<h3 className="spot-panel-title row spot-gap-title">
 				<Icon size={13} aria-hidden="true" />
 				{tool}
 				<span className="dim">
-					<span className="num">{formatInteger(applied)}</span> shortened ·{" "}
-					<span className="num">{formatInteger(holdout)}</span> held out
+					<span className="num">{formatInteger(applied)}</span> {statsText("stats.FetchBack.Shortened")}{" "}
+					<span className="num">{formatInteger(holdout)}</span> {statsText("stats.FetchBack.HeldOut")}
 				</span>
 			</h3>
 			{applied + holdout === 0 ? (
-				<div className="spot-gap-empty dim">No fetch-backs</div>
+				<div className="spot-gap-empty dim">{statsText("stats.FetchBack.NoFetchBacks")}</div>
 			) : (
 				<div className="spot-gap-bins">
 					{GAP_BINS.map(bin => {
@@ -161,14 +166,21 @@ function GapPanel({ tool, counts }: { tool: SpotlightTool; counts: readonly Spot
 										const n = count?.[group] ?? 0;
 										const total = totals[group];
 										const share = total > 0 ? n / total : 0;
-										const noun = bin === "1" ? "call" : "calls";
+										const noun =
+											bin === "1" ? statsText("stats.FetchBack.Call") : statsText("stats.Coverage.Calls");
 										return (
 											<span
 												key={group}
 												className="spot-gap-bar"
 												data-group={group}
 												data-empty={total === 0}
-												title={`${bin} ${noun} later: ${formatInteger(n)} of ${formatInteger(total)} ${CUT_GROUP[group].label.toLowerCase()} fetch-backs`}
+												title={statsText("stats.FetchBack.LaterOfFetchBacks", {
+													v0: bin,
+													v1: noun,
+													v2: formatInteger(n),
+													v3: formatInteger(total),
+													v4: CUT_GROUP[group].label.toLowerCase(),
+												})}
 											>
 												{total > 0 && <span className="spot-gap-value num">{formatShare(share)}</span>}
 												<span
@@ -197,13 +209,13 @@ export function FetchBackGaps({ stats, stale }: FetchBackProps) {
 	return (
 		<Card
 			index={3}
-			title="How soon it comes back"
-			description="Calls between a result and the first fetch-back after it"
+			title={statsText("stats.FetchBack.HowSoonItComesBack")}
+			description={statsText("stats.FetchBack.CallsBetweenAResultAndTheFirst")}
 			stale={stale}
-			footer="Bars are each group's share of its own fetch-backs, so shortened and held-out results compare despite their different counts (next to each tool). Same rule as above; nothing after 12 calls counts."
+			footer={statsText("stats.FetchBack.BarsAreEachGroupSShareOf")}
 		>
 			{listed.length === 0 ? (
-				<div className="empty">No fetch-backs in this range.</div>
+				<div className="empty">{statsText("stats.FetchBack.NoFetchBacksInThisRange")}</div>
 			) : (
 				<>
 					<GroupLegend groups={GAP_GROUPS} />

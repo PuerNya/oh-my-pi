@@ -1,0 +1,379 @@
+{
+	"sessionNotice.extension.todoMissing": [
+		"No enabled extension registers the todo backend \"{backend}\"; the todo list is not mirrored.",
+		"已启用的扩展均未注册待办事项后端“{backend}”，待办列表不会同步。"
+	],
+	"sessionNotice.extension.todoShadowed": [
+		"This extension's todo backend \"{backend}\" is ignored: an extension loaded earlier registers the same id.",
+		"已忽略此扩展的待办事项后端“{backend}”：先加载的扩展已注册相同的 ID。"
+	],
+	"sessionNotice.extension.unknownPresentation": [
+		"Unknown transcript presentation {value}",
+		"未知的对话记录显示方式：{value}"
+	],
+	"sessionNotice.extension.handlerTimeout": [
+		"handler timed out after {timeoutMs}ms",
+		"处理程序在 {timeoutMs} 毫秒后超时。"
+	],
+	"sessionNotice.extension.invalidReplacement": [
+		"content replacement may only change text in existing blocks; block positions, non-text blocks, and other metadata must remain unchanged",
+		"只能替换现有内容块中的文本；内容块的位置、非文本块和其他元数据必须保持不变。"
+	],
+	"sessionNotice.extension.invalidContext": [
+		"context handler returned {count} message(s) without valid content; they were not sent",
+		"上下文处理程序返回了 {count} 条内容无效的消息，这些消息未发送。"
+	],
+	"sessionNotice.extension.factory": [
+		"Failed to load extension {path}: no valid factory function exported",
+		"加载扩展 {path} 失败：未导出有效的工厂函数。"
+	],
+	"sessionNotice.compaction.fixed": [
+		"Compaction cannot create headroom. The system prompt and always-sent tool schemas alone exceed the recovery band; reduce fixed context or adjust compaction.modelThresholds.",
+		"压缩无法腾出空间：仅系统提示词和每次发送的工具定义就已超出恢复阈值。请减少固定上下文或调整 compaction.modelThresholds。"
+	],
+	"sessionNotice.compaction.mediaUnknown": [
+		"The provider rejected the request size or media budget (HTTP 413), and this model has no known context window to compare against — this is NOT necessarily a token-context problem. Reduce or remove oversized media from the live request, shrink older history, or raise the provider/proxy body limit.",
+		"提供商因请求过大或媒体超出预算而拒绝请求（HTTP 413）。此模型的上下文窗口大小未知，不一定是词元超限。请缩小或移除当前请求中过大的媒体文件，精简较早的历史记录，或提高提供商或代理的请求体大小上限。"
+	],
+	"sessionNotice.compaction.media": [
+		"The provider rejected the request size or media budget (HTTP 413), but ~{headroom} tokens of headroom remain locally — this is NOT necessarily a token-context problem. Reduce or remove oversized media from the live request, shrink older history, or raise the provider/proxy body limit.",
+		"提供商因请求过大或媒体超出预算而拒绝请求（HTTP 413）。本地估算仍可容纳约 {headroom} 个词元，不一定是词元超限。请缩小或移除当前请求中过大的媒体文件，精简较早的历史记录，或提高提供商或代理的请求体大小上限。"
+	],
+	"sessionNotice.compaction.overflow": [
+		"The provider reports ~{tokens} input tokens against a {window}-token context window — this IS a token-context problem, but automatic compaction is unavailable to shrink it. Enable a compaction method (compaction.enabled with a configured methodOrder), reduce the conversation's token usage, or switch to a larger-context model.",
+		"提供商报告输入约 {tokens} 个词元，上下文窗口大小为 {window}。输入已超出上下文限制，且无法自动压缩。请启用 compaction.enabled 并配置 methodOrder，缩短对话，或切换到上下文窗口更大的模型。"
+	],
+	"sessionNotice.compaction.unknown": ["unknown", "未知"],
+	"sessionNotice.compaction.ceiling": [
+		"Compaction failed: context is still ~{tokens} tokens, over the {ceiling}-token ceiling. omp tries again at the end of each turn, and starts no goal or other follow-up turns until it succeeds.",
+		"压缩失败：上下文仍约有 {tokens} 个词元，超过 {ceiling} 个词元的上限。omp 会在每轮结束时重试，成功前不会启动目标任务或其他后续轮次。"
+	],
+	"sessionNotice.compaction.length": [
+		"Length-stop recovery gave up after {attempts} consecutive `length` responses from {provider}/{model} with no text or tool call. Try switching models or raising the model's max output tokens.",
+		"{provider}/{model} 已连续 {attempts} 次因达到长度上限（`length`）而停止，未返回文本或工具调用。已停止自动恢复。请尝试切换模型或提高模型的输出词元上限。"
+	],
+	"sessionNotice.compaction.snap.font": [
+		"snapcompact disabled: no installed font covers the whole transcript; trying the next preferred compaction method.",
+		"未安装能覆盖完整会话记录的字体，已停用 snapcompact，正在尝试下一种首选压缩方式。"
+	],
+	"sessionNotice.compaction.snap.history": [
+		"snapcompact: kept history alone exceeds the context budget; trying the next preferred compaction method.",
+		"snapcompact：仅保留的历史就已超出上下文预算，正在尝试下一种首选压缩方式。"
+	],
+	"sessionNotice.compaction.snap.model": [
+		"snapcompact: the active model changed during preflight; trying the next preferred compaction method.",
+		"snapcompact：预检期间模型已变更，正在尝试下一种首选压缩方式。"
+	],
+	"sessionNotice.compaction.snap.payload": [
+		"snapcompact produced too much standing image payload; trying the next preferred compaction method.",
+		"snapcompact：生成的常驻图片数据过大，正在尝试下一种首选压缩方式。"
+	],
+	"sessionNotice.compaction.snap.reduction": [
+		"snapcompact would not reduce context; trying the next preferred compaction method.",
+		"snapcompact：无法缩减上下文，正在尝试下一种首选压缩方式。"
+	],
+	"sessionNotice.compaction.snap.limit": [
+		"snapcompact could not bring the context under the limit; trying the next preferred compaction method.",
+		"snapcompact：未能将上下文缩减至上限以内，正在尝试下一种首选压缩方式。"
+	],
+	"sessionNotice.compaction.snap.headroom": [
+		"snapcompact could not leave room under the compaction trigger; trying the next preferred compaction method.",
+		"snapcompact：未能将上下文压至触发阈值以下并腾出空间，正在尝试下一种首选压缩方式。"
+	],
+	"sessionNotice.compaction.ineffective": [
+		"{action} compaction would not reduce context.",
+		"{action} 压缩无法缩减上下文。"
+	],
+	"sessionNotice.compaction.ineffectiveRetry": [
+		"{action} compaction would not reduce context; trying the next preferred compaction method.",
+		"{action} 压缩无法缩减上下文，正在尝试下一种首选压缩方式。"
+	],
+	"sessionNotice.compaction.dead": [
+		"Compaction freed too little context to make progress. The most recent turn alone is too large to reduce further; clear large tool output or switch to a larger-context model.",
+		"压缩腾出的空间不足。最近一轮对话本身已过大，无法进一步压缩。请清除过大的工具输出，或切换到上下文窗口更大的模型。"
+	],
+	"sessionNotice.compaction.deadShrink": [
+		"Compaction freed too little context to make progress. The most recent turn alone is too large to reduce further; shrink it (e.g. clear large tool output) or switch to a larger-context model.",
+		"压缩腾出的空间不足。最近一轮对话本身已过大，无法进一步压缩。请缩减本轮内容（例如清除过大的工具输出），或切换到上下文窗口更大的模型。"
+	],
+	"sessionNotice.compaction.deadFrames": [
+		"Compaction freed too little context to make progress. The most recent turn alone is too large to reduce further; reduce archived image frames ({count} held) — providers often bill vision media separately from tokens; shrink it (e.g. clear large tool output) or switch to a larger-context model.",
+		"压缩腾出的空间不足。最近一轮对话本身已过大，无法进一步压缩。请减少归档图片帧（当前保留 {count} 帧），提供商通常会在词元之外单独对图片计费。也可以缩减本轮内容（例如清除过大的工具输出），或切换到上下文窗口更大的模型。"
+	],
+	"sessionNotice.compaction.rescue": [
+		"Compaction dead-end recovery: {action} so maintenance could make progress.",
+		"为恢复压缩，已{action}。"
+	],
+	"sessionNotice.compaction.rescueBoth": [
+		"Compaction dead-end recovery: {action} and {images} so maintenance could make progress.",
+		"为恢复压缩，已{action}并{images}。"
+	],
+	"sessionNotice.compaction.elide.one": [
+		"elided {count} heavy block (~{tokens} tokens) to {sink}",
+		"将 {count} 个大内容块（约 {tokens} 个词元）替换为{sink}"
+	],
+	"sessionNotice.compaction.drop.one": ["dropped {count} attached image", "移除 {count} 张附图"],
+	"sessionNotice.compaction.elide.many": [
+		"elided {count} heavy blocks (~{tokens} tokens) to {sink}",
+		"将 {count} 个大内容块（约 {tokens} 个词元）替换为{sink}"
+	],
+	"sessionNotice.compaction.drop.many": ["dropped {count} attached images", "移除 {count} 张附图"],
+	"sessionNotice.compaction.sink.artifact": ["an artifact", "制品引用"],
+	"sessionNotice.compaction.sink.placeholder": ["placeholders", "占位符"],
+	"sessionNotice.prewalk.stay": [
+		"Auto-prewalk: {reason}; staying on the active model.",
+		"自动预切换：{reason}；将继续使用当前模型。"
+	],
+	"sessionNotice.prewalk.moveFailed": [
+		"Auto-prewalk: could not switch to {provider}/{model}: {reason}; staying on the active model.",
+		"自动预切换：无法切换至 {provider}/{model}：{reason}。将继续使用当前模型。"
+	],
+	"sessionNotice.prewalk.alternative": [
+		"Auto-prewalk: target {target} needs prewalk.auto: escalate; handing off to {fallback} instead.",
+		"自动预切换：目标 {target} 需要设置 prewalk.auto: escalate；将改为交接给 {fallback}。"
+	],
+	"sessionNotice.prewalk.below": ["prewalk {chance} (below threshold)", "预切换概率 {chance}（低于阈值）"],
+	"sessionNotice.prewalk.probability": ["prewalk {chance}", "预切换概率 {chance}"],
+	"sessionNotice.prewalk.route": ["{route} (prewalk {chance})", "{route}（预切换概率 {chance}）"],
+	"sessionNotice.prewalk.escalate": [
+		"; escalate would plan on {provider}/{model}",
+		"；escalate 将使用 {provider}/{model} 规划"
+	],
+	"security.sessionReset.success": [
+		"Auto-redeemed a saved {provider} rate-limit reset for {account}{left}; {detail}.",
+		"已为 {account} 自动兑换一次已保存的 {provider} 限额重置机会{left}；{detail}。"
+	],
+	"security.sessionReset.left": [" ({count} left)", "（还剩 {count} 次）"],
+	"security.sessionReset.expiring": ["it was set to expire in {duration}", "该重置机会原本将在 {duration} 后到期"],
+	"security.sessionReset.cleared": ["cleared {windows}; retrying now", "已清除 {windows} 的限制，正在重试"],
+	"security.sessionReset.retry": ["retrying now", "正在重试"],
+	"security.sessionReset.held": [
+		"{account} is blocked by {blocked} for about {duration}. The saved reset Claude offers next, {credit}, also clears {extra}, so it was not spent automatically. {narrower} clears only what blocks it, but Claude offers it after that one. To spend it anyway: `/usage reset anthropic/{id}:{creditId}`.",
+		"{account} 受 {blocked} 限制，约 {duration} 后解除。Claude 优先提供的 {credit} 还会重置 {extra}，因此未自动兑换。仅清除当前限制的 {narrower} 排在它之后。若仍要使用前者，请执行 `/usage reset anthropic/{id}:{creditId}`。"
+	],
+	"sessionNotice.learn.turnLimit": [
+		"Auto-learn capture stopped after {turns} model requests (autolearn.maxTurns).",
+		"自动学习已在请求模型 {turns} 次后停止采集（autolearn.maxTurns）。"
+	],
+	"sessionNotice.learn.repeat": [
+		"Auto-learn capture stopped: it repeated {tool} {count} times.",
+		"自动学习已停止采集：连续调用 {tool} {count} 次。"
+	],
+	"sessionNotice.learn.summary": ["{actions}.", "{actions}。"],
+	"sessionNotice.learn.created": ["Created \"{name}\"", "已创建技能“{name}”"],
+	"sessionNotice.learn.updated": ["Updated \"{name}\"", "已更新技能“{name}”"],
+	"sessionNotice.learn.deleted": ["Deleted \"{name}\"", "已删除技能“{name}”"],
+	"sessionNotice.learn.separator": [", ", "，"],
+	"sessionNotice.collab.promptLarge": [
+		"Prompt too large to share; answer on the host terminal.",
+		"提示内容过大，无法共享。请在主持人的终端上作答。"
+	],
+	"sessionNotice.collab.ended": ["Collab ended: {reason}", "协作已结束：{reason}"],
+	"sessionNotice.collab.joined": ["{name} joined the collab session", "{name} 已加入协作会话"],
+	"sessionNotice.collab.viewer": ["{name} joined the collab session (read-only)", "{name} 已以只读方式加入协作会话"],
+	"sessionNotice.collab.interrupted": ["{name} interrupted", "{name} 中断了当前操作"],
+	"sessionNotice.collab.left": ["{name} left the collab session", "{name} 已退出协作会话"],
+	"sessionNotice.collab.dropped": [
+		"{name} fell too far behind and was dropped; they can rejoin",
+		"{name} 的同步进度落后过多，已断开连接，可以重新加入。"
+	],
+	"sessionNotice.tools.added": ["Tool commands: added {added}", "工具命令：已添加 {added}"],
+	"sessionNotice.tools.removed": ["Tool commands: removed {removed}", "工具命令：已移除 {removed}"],
+	"sessionNotice.tools.changed": [
+		"Tool commands: added {added}; removed {removed}",
+		"工具命令：已添加 {added}；已移除 {removed}"
+	],
+	"sessionNotice.parallel.none": ["Auto-parallel: no split", "自动并行：无需拆分"],
+	"sessionNotice.parallel.split": [
+		"Auto-parallel: {count} subtasks: {previews}",
+		"自动并行：{count} 个子任务：{previews}"
+	],
+	"sessionNotice.usage.recovered": ["Back on {model}: its usage recovered.", "{model} 的额度已恢复，已切回该模型。"],
+	"sessionNotice.extension.load": ["Failed to load extension {path}: {error}", "加载扩展 {path} 失败：{error}"],
+	"security.spotlight.credential": [
+		"No Stencil credential: Spotlight ranking is off, and tool output is cut by the unranked fallback rules. To restore it, run /login and choose Stencil, sign in to Stencil in Tern, or set STENCIL_API_KEY.",
+		"未找到 Stencil 凭据，Spotlight 排序已关闭，将按不使用排序的规则截断工具输出。要恢复排序，请运行 /login 并选择 Stencil，在 Tern 中登录 Stencil，或设置 STENCIL_API_KEY。"
+	],
+	"security.spotlight.denied": [
+		"Spotlight ranking is off: {reason} Tool output is cut by the unranked fallback rules; Spotlight resumes within a minute of the account getting an active plan, otherwise omp asks again in a few hours, or as soon as you sign in to another Stencil account.",
+		"Spotlight 排序已关闭：{reason} 工具输出将按不使用排序的规则截断。账号的套餐生效后，排序会在一分钟内恢复；否则 omp 将在数小时后或你切换 Stencil 账号时重新检查。"
+	],
+	"sessionNotice.settings.deferred": [
+		"Settings change applies to the model's context at the next refresh (cold cache or compaction); /reload applies it now (one prompt-cache break).",
+		"设置变更将在下次刷新模型上下文时生效（缓存失效或上下文压缩时）。执行 /reload 可立即生效，但会导致一次提示词缓存未命中。"
+	],
+	"sessionNotice.settings.promptFailed": [
+		"Failed to rebuild the system prompt after a settings change: {error}",
+		"设置变更后重建系统提示词失败：{error}"
+	],
+	"sessionNotice.settings.toolsFailed": ["Failed to apply tool settings: {error}", "应用工具设置失败：{error}"],
+	"security.settings.applyFailed": ["Failed to apply security settings: {error}", "应用安全设置失败：{error}"],
+	"sessionNotice.extensions.restart": [
+		"Loaded extensions that register shortcuts or renderers; restart omp to enable those parts: {names}",
+		"已加载注册了快捷键或渲染器的扩展。请重启 omp 以启用这些功能：{names}"
+	],
+	"sessionNotice.prewalk.update": [
+		"Prewalk: failed to update the todo tool: {error}",
+		"预切换：更新待办工具失败：{error}"
+	],
+	"sessionNotice.rotated": ["Codex upstream session rotated", "已轮换 Codex 上游会话"],
+	"sessionNotice.prewalk.unarmed": ["Prewalk not armed: {reason}.", "未启用预切换：{reason}。"],
+	"sessionNotice.prewalk.autoUnarmed": [
+		"Auto-prewalk not armed: target \"{selector}\": {reason}.",
+		"未启用自动预切换，目标“{selector}”：{reason}。"
+	],
+	"sessionNotice.externalThinking": ["Failed to apply external thinking: {error}", "应用外部推理设置失败：{error}"],
+	"sessionNotice.unknownSecret": ["Unknown secret reference", "未知的密钥引用"],
+	"sessionNotice.secretMissing": [
+		"Unknown secret @s:{id} — add it with /secrets add {id} or omp secrets add {id}",
+		"未知的密钥 @s:{id}。请用 /secrets add {id} 或 omp secrets add {id} 添加。"
+	],
+	"sessionNotice.scheduled": ["Scheduled prompt #{id} failed: {error}", "定时提示 #{id} 执行失败：{error}"],
+	"sessionNotice.maintenance": ["Post-turn maintenance failed: {reason}", "本轮结束后的维护失败：{reason}"],
+	"sessionNotice.prelude.unavailable": ["{name} is unavailable in this session.", "本次会话无法使用 {name}。"],
+	"sessionNotice.prelude.enabled": ["{name} enabled for this session.", "本次会话已启用 {name}。"],
+	"sessionNotice.fast.account": [
+		"Fast mode was refused for the account serving this turn; retried without it. Later turns use an account or API key that offers it, else standard speed.",
+		"本轮使用的账号不支持高速模式，已按标准速度重试。后续将使用支持高速模式的账号或 API 密钥；若没有，则使用标准速度。"
+	],
+	"sessionNotice.fast.model": [
+		"Priority/fast mode rejected for this model; retried without it. Fast mode is now off.",
+		"此模型拒绝了优先或高速模式，已按标准速度重试并关闭高速模式。"
+	],
+	"sessionNotice.tier.unavailable": [
+		"No available account offers the selected service tier for this model; running at standard speed until one does.",
+		"当前没有账号支持此模型所选的服务档位，暂时使用标准速度。"
+	],
+	"security.sessionReset.manual": [
+		"Saved {provider} resets are eligible to spend, but auto-redeem is unset and no prompt UI is available. Run `/usage reset` or set {keys}.",
+		"可使用已保存的 {provider} 重置次数，但尚未设置自动兑换，也无法显示确认界面。请运行 `/usage reset` 或设置 {keys}。"
+	],
+	"security.sessionReset.spent": [
+		"A saved {provider} reset for {account} was already redeemed elsewhere.",
+		"{account} 已在其他地方使用这次 {provider} 重置机会。"
+	],
+	"security.sessionReset.empty": [
+		"{provider} reset for {account} reported nothing to reset; will retry later.",
+		"{provider} 报告账号 {account} 当前无需重置，将稍后重试。"
+	],
+	"security.sessionReset.failed": [
+		"{provider} auto-redeem for {account} failed ({code}); will retry later.",
+		"{provider} 为账号 {account} 自动兑换失败（{code}），将稍后重试。"
+	],
+	"sessionNotice.compaction.reduce": [
+		"Could not safely reduce this request before retrying it.",
+		"重试前无法安全地缩减请求内容。"
+	],
+	"sessionNotice.compaction.remote": [
+		"remote compaction is unavailable for {model}; trying the next preferred method",
+		"{model} 不支持远程压缩，正在尝试下一种首选方式。"
+	],
+	"sessionNotice.compaction.failed": [
+		"{method} compaction failed ({error}); trying the next preferred method",
+		"{method} 压缩失败（{error}），正在尝试下一种首选方式。"
+	],
+	"sessionNotice.compaction.branchChanged": [
+		"The requested context rollover was skipped because the session branch changed while it was prepared; run /compact or ask again for a fresh window.",
+		"准备上下文时会话分支发生了变化，已跳过本次切换。请执行 /compact 或重新请求新的上下文窗口。"
+	],
+	"sessionNotice.compaction.itemLimit": [
+		"Compaction left {count} input items (maxMessages: {limit}). Reduce the input or raise the limit.",
+		"压缩后仍有 {count} 个输入项（maxMessages：{limit}）。请缩减输入或提高上限。"
+	],
+	"sessionNotice.compaction.items": [
+		"Compacted input: {before} → {after} items.",
+		"已压缩输入：{before} → {after} 项。"
+	],
+	"sessionNotice.compaction.attempts": [
+		"Stopped automatic compaction recovery after {count} attempts: the provider still requires a shorter history. Run /compact, /shake, or /new, or raise the provider's rebuild limit before retrying.",
+		"已尝试 {count} 次，提供商仍要求更短的历史记录，已停止自动压缩恢复。请执行 /compact、/shake 或 /new，或提高提供商重建上限后重试。"
+	],
+	"sessionNotice.compaction.shorter": [
+		"This provider needs a shorter history, but automatic compaction could not shrink it further. Use /compact, /shake, or /new before retrying.",
+		"提供商要求更短的历史记录，但自动压缩无法继续缩减。请执行 /compact、/shake 或 /new 后重试。"
+	],
+	"sessionNotice.compaction.compactFirst": [
+		"This provider needs a shorter history. Use /compact before retrying.",
+		"此提供商需要更短的历史记录。请先执行 /compact 再重试。"
+	],
+	"sessionNotice.compaction.truncated": [
+		"Response hit the {provider}/{model} output limit ({count} tokens) and was truncated.",
+		"回复达到 {provider}/{model} 的输出上限（{count} 个词元），已截断。"
+	],
+	"sessionNotice.compaction.rebuilt": [
+		"Compaction dead-end recovery: rebuilt the trailing snapcompact archive at a smaller frame budget ({before} → {after} frames) so maintenance could make progress.",
+		"为恢复压缩，已降低帧预算并重建末尾的 snapcompact 归档（{before} → {after} 帧）。"
+	],
+	"sessionNotice.compaction.archive": [
+		"snapcompact could not leave room under the compaction trigger; keeping its archive because no later summarizing compaction method is usable.",
+		"snapcompact 未能将上下文压至触发阈值以下。因后续没有可用的摘要压缩方式，将保留其归档。"
+	],
+	"sessionNotice.prewalk.restore": [
+		"Prewalk: could not restore {provider}/{model}: {error}",
+		"预切换：无法恢复 {provider}/{model}：{error}"
+	],
+	"sessionNotice.prewalk.auto": ["Auto-prewalk: {summary}{preview}", "自动预切换：{summary}{preview}"],
+	"sessionNotice.prewalk.same": [
+		"Prewalk: target {provider}/{model} already matches the active model and thinking level; nothing to switch.",
+		"预切换：目标 {provider}/{model} 与当前模型和推理强度相同，无需切换。"
+	],
+	"sessionNotice.prewalk.offline": [
+		"Prewalk disarmed: offline mode restricts handoffs to the active provider.",
+		"已取消预切换：离线模式只能在当前提供商内交接。"
+	],
+	"sessionNotice.prewalk.nudge": ["Prewalk: injected deep-plan nudge.", "预切换：已加入深入规划提示。"],
+	"sessionNotice.prewalk.cancelled": [
+		"Prewalk: cancelled the switch to {provider}/{model}; the model or thinking level changed while it was switching.",
+		"预切换：切换期间模型或推理强度发生了变化，已取消切换至 {provider}/{model}。"
+	],
+	"sessionNotice.prewalk.selected": [
+		"Prewalk: switched to {provider}/{model} after first {tool} call; your selection during the switch keeps the session here.",
+		"预切换：首次调用 {tool} 后已切换至 {provider}/{model}，将按你在切换期间的选择继续使用该模型。"
+	],
+	"sessionNotice.prewalk.switched": [
+		"Prewalk: switched to {provider}/{model} after first {tool} call.",
+		"预切换：首次调用 {tool} 后已切换至 {provider}/{model}。"
+	],
+	"sessionNotice.prewalk.disarmed": [
+		"Prewalk: disarmed; staying on the active model instead of switching to {provider}/{model}.",
+		"已取消预切换：继续使用当前模型，不再切换至 {provider}/{model}。"
+	],
+	"sessionNotice.prewalk.waiting": [
+		"Prewalk: already armed for {model}, waiting for the first edit/write.",
+		"已准备切换至 {model}，正在等待首次编辑或写入。"
+	],
+	"sessionNotice.prewalk.armed": [
+		"Prewalk: armed for {provider}/{model} — will switch at the first edit/write once the todo list exists.",
+		"已准备切换至 {provider}/{model}，待办列表创建后将在首次编辑或写入时切换。"
+	],
+	"sessionNotice.prewalk.planSaved": ["Plan autosaved to {path}.", "计划已自动保存到 {path}。"],
+	"sessionNotice.prewalk.planFailed": [
+		"Plan autosave failed: {error} Continuing with implementation.",
+		"自动保存计划失败：{error} 将继续实施。"
+	],
+	"sessionNotice.prewalk.approved": [
+		"Plan-yolo: plan approved, switched to {provider}/{model} to implement \"{title}\".",
+		"计划已批准，已切换至 {provider}/{model} 以实施“{title}”。"
+	],
+	"sessionNotice.advisor.missing": [
+		"Advisor \"{name}\": no model matched \"{model}\"",
+		"顾问“{name}”：没有符合“{model}”的模型。"
+	],
+	"sessionNotice.advisor.unavailable": [
+		"Advisor{label} unavailable for {model}: {reason}",
+		"顾问{label}无法使用 {model}：{reason}"
+	],
+	"sessionNotice.advisor.quota": [
+		"Advisor \"{name}\" quota exhausted — paused until a credential is available or the advisor is reset.",
+		"顾问“{name}”的额度已用尽，已暂停，直到有可用凭据或重置该顾问。"
+	],
+	"sessionNotice.preview.stopped": [
+		"Streaming edit preview failed {count} times; stopped auto-recovery for this prompt.",
+		"流式编辑预览已失败 {count} 次，已停止自动恢复本次请求。"
+	],
+	"sessionNotice.preview.retry": [
+		"Streaming edit preview failed; retrying with the error context (attempt {attempt}/{limit}).",
+		"流式编辑预览失败，正在附带错误信息重试（第 {attempt}/{limit} 次）。"
+	],
+	"sessionNotice.memory.failed": ["Failed to apply memory settings: {error}", "应用记忆设置失败：{error}"]
+}

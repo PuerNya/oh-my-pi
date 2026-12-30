@@ -6,7 +6,7 @@ $installer = Join-Path $PSScriptRoot '..\install.ps1'
 $tokens = $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($installer, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
-foreach ($name in 'Invoke-Native', 'Update-ExplorerMenu') {
+foreach ($name in 'Get-InstallerMessage', 'Invoke-Native', 'Update-ExplorerMenu') {
     $definition = $ast.EndBlock.Statements | Where-Object {
         $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq $name
     }
@@ -19,9 +19,9 @@ function Assert-RegistryValue($Key, $Name, $Expected) {
     if ($actual -cne $Expected) { throw "Expected '$Expected' at $Key [$Name], got '$actual'" }
 }
 
-function Assert-Menu($Launcher) {
+function Assert-Menu($Launcher, $Label = 'Open with OMP') {
     foreach ($key in $folder, $background) {
-        Assert-RegistryValue $key '' 'Open with OMP'
+        Assert-RegistryValue $key '' $Label
         Assert-RegistryValue $key 'Icon' ('"{0}",0' -f $Launcher)
         Assert-RegistryValue $key 'OmpInstaller' 'install.ps1'
     }
@@ -38,6 +38,7 @@ $sourceBin = Join-Path $InstallDir 'source bin'
 $binary = Join-Path $InstallDir 'omp.exe'
 $link = Join-Path $sourceBin 'omp.exe'
 $originalBin = $env:BUN_INSTALL_BIN
+$originalLanguage = $env:OMP_LANG
 $root = $directory = $null
 try {
     $root = New-Item -Path "Registry::$ExplorerClasses"
@@ -47,10 +48,13 @@ try {
     New-Item -ItemType File -Path $binary, $link | Out-Null
 
     $Source = $false
+    $env:OMP_LANG = 'en-US'
     Update-ExplorerMenu
     Assert-Menu $binary
+    $env:OMP_LANG = 'zh-CN'
     Update-ExplorerMenu
-    Assert-Menu $binary
+    Assert-Menu $binary ([regex]::Unescape('\u4f7f\u7528 OMP \u6253\u5f00'))
+    $env:OMP_LANG = 'zh-Hant'
 
     $env:BUN_INSTALL_BIN = $sourceBin
     $Source = $true
@@ -76,6 +80,7 @@ try {
     }
 } finally {
     $env:BUN_INSTALL_BIN = $originalBin
+    $env:OMP_LANG = $originalLanguage
     try {
         if ($root) {
             $root.Dispose()

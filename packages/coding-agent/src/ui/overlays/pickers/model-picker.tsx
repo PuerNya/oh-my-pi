@@ -22,7 +22,8 @@ import type { TspPickerLevel, TspPickerScope } from "@oh-my-pi/pi-wire";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
 import { providerDisplayName } from "@oh-my-pi/pi-catalog/compat/auth";
 import { formatModelString } from "../../../config/model-resolver";
-import { MODEL_SPEED_TIERS, modelSpeedError } from "../../../config/service-tier";
+import { MODEL_SPEED_TIERS, supportedModelSpeeds } from "../../../config/service-tier";
+import { speedLabel, thinkingLabel } from "./model-labels";
 import {
 	modelMentionSelector,
 	type ModelMentionSelectorParts,
@@ -59,6 +60,10 @@ import { ModelBrowserState } from "./model-browser-state";
 import { pickerAction } from "./select-sheet";
 import { formatKeyHint } from "../../keys/hints";
 import { bindingGlyph, keyGlyph, selectNavGlyphs } from "../../styles/panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./model-picker.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Catalog access the switcher needs: the browser's reads plus a refresh when stale. */
 export interface ModelPickerRegistry extends ModelBrowserRegistry {
@@ -87,10 +92,6 @@ const BROWSER_FRAME_ROWS = 5;
 const MIN_VISIBLE = 5;
 /** Share of the terminal the sheet takes. */
 const HEIGHT_FRACTION = 0.4;
-
-const STATUS_HINT = "Session-only switch — role models stay unchanged";
-const QUICK_ROLE_HINT = "Quick role switch — applies its model and thinking for this session";
-const TASK_HINT = "Task subagent switch — spawned task agents use this model (session-only)";
 
 /** The scope listing every model. */
 const ALL_SCOPE = "all";
@@ -273,7 +274,7 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 	const browser = pickerBrowser(
 		source,
 		options.currentContextTokens,
-		() => (roleMode() ? `  No quick roles in the ${cycleKey} cycle` : undefined),
+		() => (roleMode() ? t("ui.model-picker.noCycle", { cycleKey }) : undefined),
 		options.agentTargets ? query => agentSearch(query).base : undefined,
 	);
 
@@ -298,7 +299,14 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 			typedEffort === undefined || typedEffort === AUTO_THINKING
 				? typedEffort
 				: resolveServedEffortForModel(model, typedEffort);
-		return thinkingSlider(model, typed ?? pendingLevel(model) ?? levelFor(model));
+		const slider = thinkingSlider(model, typed ?? pendingLevel(model) ?? levelFor(model));
+		if (!slider.disabled) return slider;
+		return {
+			...slider,
+			disabled: model.reasoning
+				? t("ui.model-picker.automatic", { model: model.name })
+				: t("ui.model-picker.noReasoning", { model: model.name }),
+		};
 	};
 
 	/** The pending level as picking `model` applies it; undefined when untouched or the model has no effort. */
@@ -432,7 +440,7 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 		}
 		const typed = options.agentTargets ? agentSearch(browser.query.trim()) : undefined;
 		if (typed?.incomplete) {
-			pickError.set("Complete or remove the model suffix.");
+			pickError.set(t("ui.model-picker.suffix"));
 			return;
 		}
 		const { speed, thinkingLevel: typedEffort } = typed ?? {};
@@ -442,9 +450,14 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 				: resolveServedEffortForModel(item.model, typedEffort);
 		const error =
 			(typedEffort && typedEffort !== AUTO_THINKING && effort === undefined
-				? `${item.model.name} does not support ${typedEffort} effort.`
+				? t("ui.model-picker.unsupported", { name: item.model.name, typedEffort })
 				: undefined) ??
-			(speed && modelSpeedError(item.model, speed));
+			(speed && !supportedModelSpeeds(item.model).includes(speed)
+				? t("ui.model-picker.unsupportedSpeed", {
+						model: `${item.model.provider}/${item.model.id}`,
+						speed: speedLabel(speed),
+					})
+				: undefined);
 		if (error) {
 			pickError.set(error);
 			return;
@@ -525,8 +538,8 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 		// The rows show names: the chip names the highlighted one's `provider/id`.
 		const selector = browser.selected()?.selector;
 		return {
-			label: "Thinking",
-			steps: shown.steps.map(id => ({ id, label: STEP_LABELS[id] ?? id })),
+			label: t("ui.model-picker.thinking"),
+			steps: shown.steps.map(id => ({ id, label: thinkingLabel(id, STEP_LABELS[id] ?? id) })),
 			value: shown.value,
 			...(selector ? { detail: selector } : {}),
 			icon: "brain",
@@ -553,33 +566,40 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 		const catalogue = browser.pickerItems(roleMode() ? quickRoleItems : modelItems());
 		return browser.pickerRows(
 			catalogue,
-			{ providers: false, rest: mode() === "role" ? null : query.trim() ? "Matches" : "All" },
+			{
+				providers: false,
+				rest: mode() === "role" ? null : query.trim() ? t("ui.model-picker.matches") : t("ui.model-picker.all"),
+			},
 			current(),
 		);
 	});
 
 	const footer = (): string => {
-		const close = `${bindingGlyph("tui.select.cancel", "escape")} close`;
+		const close = t("ui.model-picker.close", { key: bindingGlyph("tui.select.cancel", "escape") });
 		const nav = selectNavGlyphs();
 		const confirm = bindingGlyph("tui.select.confirm", "enter");
-		const provider = `${keyGlyph("tab")} provider`;
+		const provider = t("ui.model-picker.provider", { key: keyGlyph("tab") });
 		let hint: string;
 		switch (mode()) {
 			case "role":
-				hint = `${nav} roles · ${confirm} apply role model · type to search · ${close}`;
+				hint = t("ui.model-picker.roleKeys", { nav, confirm, close });
 				break;
 			case "task":
-				hint = `${nav} models · ${confirm} use for Task subagents · ${provider} · type to search · ${close}`;
+				hint = t("ui.model-picker.taskKeys", { nav, confirm, provider, close });
 				break;
 			default: {
-				const steps = options.thinkingLevelFor ? ` · ${keyGlyph("left")}/${keyGlyph("right")} thinking` : "";
-				const use = options.agentTargets ? "use for selected agents" : "use for this session";
-				const search = options.agentTargets ? "type to search · :effort:speed" : "type to search · @ quick roles";
-				hint = `${nav} models · ${confirm} ${use} · ${provider}${steps} · ${search} · ${close}`;
+				const steps = options.thinkingLevelFor
+					? t("ui.model-picker.steps", { left: keyGlyph("left"), right: keyGlyph("right") })
+					: "";
+				const use = options.agentTargets ? t("ui.model-picker.useAgents") : t("ui.model-picker.useSession");
+				const search = options.agentTargets
+					? t("ui.model-picker.searchAgents")
+					: t("ui.model-picker.searchSession");
+				hint = t("ui.model-picker.keys", { nav, confirm, use, provider, steps, search, close });
 			}
 		}
 		if (taskKey !== undefined && !roleMode())
-			hint += ` · ${keyGlyph(taskKey)} ${taskMode() ? "session model" : "task model"}`;
+			hint += ` · ${keyGlyph(taskKey)} ${taskMode() ? t("ui.model-picker.session") : t("ui.model-picker.task")}`;
 		return hint;
 	};
 
@@ -596,25 +616,28 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 			look: "omp.model-picker",
 			browser,
 			heading: taskMode()
-				? "Switch Task Model"
+				? t("ui.model-picker.switchTask")
 				: options.agentTargets === 1
-					? "Switch Agent Model"
+					? t("ui.model-picker.switchAgent")
 					: options.agentTargets
-						? "Switch Agent Models"
-						: "Switch Model",
+						? t("ui.model-picker.switchAgents")
+						: t("ui.model-picker.switch"),
 			...(taskMode() ? { tone: "error" } : {}),
 			status: error
 				? { text: error, tone: "error" }
 				: taskMode()
-					? { text: TASK_HINT, tone: "error" }
+					? { text: t("ui.model-picker.taskHint"), tone: "error" }
 					: roleMode()
-						? { text: QUICK_ROLE_HINT, tone: "muted" }
-						: { text: note ?? STATUS_HINT, tone: note ? "warning" : "muted" },
+						? { text: t("ui.model-picker.roleHint"), tone: "muted" }
+						: { text: note ?? t("ui.model-picker.sessionHint"), tone: note ? "warning" : "muted" },
 			...(shown
 				? {
 						thinking: shown.disabled
 							? ("frozen" as const)
-							: { label: STEP_LABELS[shown.value] ?? shown.value, color: levelColor(theme, shown.value) },
+							: {
+									label: thinkingLabel(shown.value, STEP_LABELS[shown.value] ?? shown.value),
+									color: levelColor(theme, shown.value),
+								},
 					}
 				: {}),
 			footer: footer(),
@@ -624,7 +647,7 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 	return (
 		<picker
 			icon="cpu"
-			noun={() => (mode() === "role" ? "roles" : "models")}
+			noun={() => (mode() === "role" ? t("ui.model-picker.roles") : t("ui.model-picker.models"))}
 			size="md"
 			anchor="composer"
 			search="list"
@@ -632,7 +655,11 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 			layout="rows"
 			preview={() => (roleMode() ? "none" : "aside")}
 			placeholder={() =>
-				mode() === "task" ? "Search Task models…" : options.agentTargets ? "Search models…" : "Search, @ for roles…"
+				mode() === "task"
+					? t("ui.model-picker.searchTask")
+					: options.agentTargets
+						? t("ui.model-picker.search")
+						: t("ui.model-picker.searchRole")
 			}
 			scopes={() => (mode() === "role" ? undefined : scopes())}
 			scope={() => (mode() === "role" ? undefined : scope())}
@@ -649,18 +676,18 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 			current={() => rows().current}
 			total={() => rows().total}
 			level={level}
-			title={() => (pickError() || configError() || standIn() ? "Switch model" : undefined)}
+			title={() => (pickError() || configError() || standIn() ? t("ui.model-picker.switchTitle") : undefined)}
 			subtitle={() => {
 				const error = pickError() ?? configError();
 				if (error) return [{ s: "error", t: error }];
 				const note = standIn();
 				return note ? [{ s: "warning", t: note }] : undefined;
 			}}
-			empty={() => (mode() === "role" ? `No quick roles in the ${cycleKey} cycle` : "No models available")}
+			empty={() => (mode() === "role" ? t("ui.model-picker.noQuick", { cycleKey }) : t("ui.model-picker.empty"))}
 			actions={() =>
 				taskKey !== undefined && mode() !== "role"
 					? [
-							pickerAction("task", "Task / Main", taskKey.split("+"), {
+							pickerAction("task", t("ui.model-picker.toggle"), taskKey.split("+"), {
 								on: mode() === "task",
 								head: true,
 								icon: "users",
@@ -697,7 +724,7 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 				roleMode()
 					? null
 					: [
-							<text key="frontier-head" text="Frontier" role="omp.picker.title" />,
+							<text key="frontier-head" text={t("ui.model-picker.frontier")} role="omp.picker.title" />,
 							<chart
 								key="frontier"
 								kind="scatter"
@@ -705,7 +732,7 @@ export function ModelPicker(props: ModelPickerProps): JSXNode {
 								xLog
 								xUnit="$"
 								xLabel="$/M"
-								yLabel="Int"
+								yLabel={t("ui.model-picker.int")}
 								points={() => frontierChart().points}
 								selected={() => {
 									const row = rows().selected;

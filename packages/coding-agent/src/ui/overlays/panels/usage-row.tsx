@@ -19,6 +19,10 @@ import {
 import { outputRate } from "../../../utils/token-rate";
 import { formatCost } from "../../../modes/view-model/overlays/agent-hub-renderer";
 import "../../styles/panels/usage-row";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./usage-row.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface UsageRowProps extends RequestUsage {
 	/** The terminal's clock; 24-hour when unset. */
@@ -68,16 +72,16 @@ function sharedMetrics(props: RequestUsage): (UsageMetric & { readonly label?: s
 	if (items.has("request.delta") && turnElapsedMs !== undefined && turnElapsedMs > 0)
 		metrics.push({ value: `Δ ${formatDuration(Math.round(turnElapsedMs))}` });
 	if (items.has("request.duration") && props.durationMs !== undefined && props.durationMs > 0)
-		metrics.push({ value: `took ${formatDuration(Math.round(props.durationMs))}` });
+		metrics.push({ value: t("ui.usage-row.duration", { duration: formatDuration(Math.round(props.durationMs)) }) });
 	if (items.has("request.input"))
-		metrics.push({ label: "in", icon: "icon.input", value: formatNumber(billedInput(usage)) });
+		metrics.push({ label: t("ui.usage-row.input"), icon: "icon.input", value: formatNumber(billedInput(usage)) });
 	if (items.has("request.output"))
-		metrics.push({ label: "out", icon: "icon.output", value: formatNumber(billedOutput(usage)) });
+		metrics.push({ label: t("ui.usage-row.output"), icon: "icon.output", value: formatNumber(billedOutput(usage)) });
 	const cacheRead = billedCacheRead(usage);
 	if (items.has("request.cache") && cacheRead > 0)
-		metrics.push({ label: "cache", icon: "icon.cache", value: formatNumber(cacheRead) });
+		metrics.push({ label: t("ui.usage-row.cache"), icon: "icon.cache", value: formatNumber(cacheRead) });
 	if (items.has("request.ttft") && ttftMs && ttftMs > 0)
-		metrics.push({ label: "ttft", icon: "icon.time", value: `${(ttftMs / 1000).toFixed(1)}s` });
+		metrics.push({ label: t("ui.usage-row.ttft"), icon: "icon.time", value: `${(ttftMs / 1000).toFixed(1)}s` });
 	const cost = usage.cost?.total;
 	if (items.has("request.cost") && cost !== undefined && cost > 0) metrics.push({ value: formatCost(cost) });
 	return metrics;

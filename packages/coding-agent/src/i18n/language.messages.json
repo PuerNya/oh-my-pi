@@ -1,0 +1,34 @@
+{
+	"language.current": [
+		"Interface: {locale} · /language auto | en-US | zh-Hans | <locale> | reload",
+		"界面语言：{locale} · /language auto | en-US | zh-Hans | <语言标签> | reload"
+	],
+	"language.selected": ["Interface language: {locale}", "界面语言：{locale}"],
+	"language.overridden": [
+		"Saved {saved}. {source} still selects {locale} for this run.",
+		"已保存 {saved}。本次启动仍由 {source} 指定为 {locale}。"
+	],
+	"language.unavailable": [
+		"No translation for {locale}. Install a language pack in the profile's locales directory.",
+		"没有 {locale} 译文。请将语言包放入当前配置的 locales 目录。"
+	],
+	"language.failed": ["Could not change the interface language: {error}", "无法切换界面语言：{error}"],
+	"language.reloaded": ["Reloaded the {locale} language pack", "已重新加载 {locale} 语言包"],
+	"composer.effort": ["to change thinking effort", "切换推理强度"],
+	"composer.oneAgent": ["to see 1 running agent", "查看 1 个运行中的智能体"],
+	"composer.agents": ["to see {count} running agents", "查看 {count} 个运行中的智能体"],
+	"composer.askAbove": ["↑ answer the questions above, or type here to skip them", "↑ 回答上方问题，或在此输入以跳过"],
+	"composer.skipAbove": ["Answer above, or type here to skip the questions", "回答上方问题，或在此输入以跳过"],
+	"notice.warning": ["Warning", "警告"],
+	"notice.error": ["Error", "错误"],
+	"security.startup.noModel": [
+		"No default model selected. Use /login, set an API key environment variable, or select a local model with /model or --model.",
+		"未选择默认模型。请用 /login 登录、设置 API 密钥环境变量，或用 /model 或 --model 选择本地模型。"
+	],
+	"composer.askAbout": ["Ask about this…", "询问相关内容…"],
+	"composer.messageAgent": ["Message {agent}", "向 {agent} 发送消息"],
+	"composer.historyUnavailable": [
+		"Prompt history could not be saved; this prompt may be unavailable after restart.",
+		"输入历史保存失败，重启后可能无法找回这条输入。"
+	]
+}

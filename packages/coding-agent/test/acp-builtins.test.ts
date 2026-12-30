@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { Tokenizer } from "@oh-my-pi/pi-agent-core";
@@ -337,10 +338,10 @@ describe("ACP builtin slash commands", () => {
 				return { head: "unchanged", errors: [] };
 			},
 		});
-		expect(await run("/reload keep", runtime)).toEqual(CONSUMED);
+		expect(await withLocale("zh-Hans", () => run("/reload keep", runtime))).toEqual(CONSUMED);
 		expect(reloads).toBe(1);
 		expect(kept).toEqual([true]);
-		expect(output).toEqual(["Reloaded. Changes are held for the warm prompt cache; `/reload` applies them now."]);
+		expect(output).toEqual(["已重新加载。为保留提示词缓存，变更暂缓应用；执行 `/reload` 可立即应用。"]);
 	});
 
 	it("returns at once from a /reload during a reply and reports it when it ran", async () => {

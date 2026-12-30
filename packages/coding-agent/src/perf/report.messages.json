@@ -1,0 +1,40 @@
+{
+	"slashResult.perf.usage": [
+		"Usage: /perf [days]  (1-{max}, default {days})",
+		"用法：/perf [days]（1 至 {max}，默认为 {days}）"
+	],
+	"slashResult.perf.busy": ["main thread {share} busy", "主线程繁忙占比 {share}"],
+	"slashResult.perf.sampled": ["{sampled} sampled over {days} UTC {unit}", "在 {days} 个 UTC {unit}内采样 {sampled}"],
+	"slashResult.perf.day": ["day", "日"],
+	"slashResult.perf.days": ["days", "日"],
+	"slashResult.perf.stalls": ["{count} stalls{freezes}", "{count} 次停顿{freezes}"],
+	"slashResult.perf.freezes": [" ({count} freezes ≥ {duration})", "（其中 {count} 次卡死 ≥ {duration}）"],
+	"slashResult.perf.heading": ["CPU sampling", "CPU 采样"],
+	"slashResult.perf.threads": ["### Threads", "### 线程"],
+	"slashResult.perf.threadTable": [
+		"| Thread | Windows | Sampled | Busy |",
+		"| 线程 | 采样窗口 | 采样时间 | 繁忙占比 |"
+	],
+	"slashResult.perf.eaters": ["### Top CPU eaters (attributed)", "### CPU 占用最高的调用点（归因后）"],
+	"slashResult.perf.noTime": ["_No CPU time recorded._", "_未记录 CPU 时间。_"],
+	"slashResult.perf.eaterTable": [
+		"| Callsite | Via | Thread | Own | Total | Share |",
+		"| 调用点 | 经由 | 线程 | 自身 | 总计 | 占比 |"
+	],
+	"slashResult.perf.fileTable": ["| File | Thread | Own | Share |", "| 文件 | 线程 | 自身 | 占比 |"],
+	"slashResult.perf.files": ["### By file", "### 按文件统计"],
+	"slashResult.perf.pathTable": ["| Path | Thread | Time | Share |", "| 路径 | 线程 | 时间 | 占比 |"],
+	"slashResult.perf.paths": ["### Hot paths", "### 热点路径"],
+	"slashResult.perf.worst": ["### Worst stalls", "### 最严重的停顿"],
+	"slashResult.perf.noStalls": ["_No stalls recorded._", "_未记录停顿。_"],
+	"slashResult.perf.stallTable": ["| When | Thread | Duration | Cause |", "| 时间 | 线程 | 持续时间 | 原因 |"],
+	"slashResult.perf.empty": [
+		"No CPU samples recorded yet: windows are taken while an agent run is active and aggregated by the daemon.",
+		"尚未记录 CPU 样本。智能体运行期间会采集样本，随后由守护进程汇总。"
+	],
+	"slashResult.perf.disabled": [
+		"No CPU samples recorded. Enable `dev.perfSampling` to sample CPU while agent runs are active.",
+		"未记录 CPU 样本。启用 `dev.perfSampling` 即可在智能体运行期间采样 CPU。"
+	],
+	"slashResult.perf.durations": ["Stall durations: ", "停顿时长："]
+}

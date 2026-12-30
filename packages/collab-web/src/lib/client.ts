@@ -1,3 +1,4 @@
+import { webText } from "../locale";
 /**
  * Guest-side session replica for the collab web client.
  *
@@ -204,7 +205,7 @@ export class GuestClient {
 		if (!this.#welcomed && this.#welcomeTimer === null) {
 			this.#welcomeTimer = setTimeout(() => {
 				this.#welcomeTimer = null;
-				if (!this.#welcomed) this.#end("timed out waiting for the host's welcome");
+				if (!this.#welcomed) this.#end(webText("collab.welcomeTimeout"));
 			}, WELCOME_TIMEOUT_MS);
 		}
 	}
@@ -327,7 +328,7 @@ export class GuestClient {
 		this.#welcomeTimer = setTimeout(() => {
 			this.#welcomeTimer = null;
 			if (this.#phase === "live" || this.#phase === "ended") return;
-			this.#rejoin("timed out waiting for the host's welcome");
+			this.#rejoin(webText("collab.welcomeTimeout"));
 		}, WELCOME_TIMEOUT_MS);
 	}
 
@@ -374,7 +375,7 @@ export class GuestClient {
 		this.#clearSnapshotProgressTimer();
 		this.#snapshotProgressTimer = setTimeout(() => {
 			this.#snapshotProgressTimer = null;
-			this.#end("timed out waiting for the host's session snapshot");
+			this.#end(webText("collab.snapshotTimeout"));
 		}, SNAPSHOT_PROGRESS_TIMEOUT_MS);
 	}
 
@@ -392,7 +393,7 @@ export class GuestClient {
 		} catch (err) {
 			console.warn("collab: failed to apply frame", frame.t, err);
 			if (frame.t === "welcome") {
-				const reason = `failed to apply session snapshot: ${err instanceof Error ? err.message : String(err)}`;
+				const reason = webText("collab.snapshotError", { error: err instanceof Error ? err.message : String(err) });
 				// A failed welcome must never go live through its snapshot chunks. A
 				// guest already in the session says hello again instead, which also
 				// drops any earlier welcome's snapshot and timer.
@@ -400,7 +401,7 @@ export class GuestClient {
 				else this.#end(reason);
 				return;
 			}
-			this.#pushNotice("error", `failed to apply ${frame.t} frame`);
+			this.#pushNotice("error", webText("collab.frameError", { type: frame.t }));
 			this.#commit();
 		}
 	}
@@ -670,10 +671,13 @@ export class GuestClient {
 				this.#pushNotice(event.level, event.message);
 				break;
 			case "auto_retry_start":
-				this.#pushNotice("info", `retry ${event.attempt}/${event.maxAttempts}: ${event.errorMessage}`);
+				this.#pushNotice(
+					"info",
+					webText("collab.retry", { attempt: event.attempt, total: event.maxAttempts, error: event.errorMessage }),
+				);
 				break;
 			case "auto_retry_end":
-				if (!event.success) this.#pushNotice("error", event.finalError ?? "retry failed");
+				if (!event.success) this.#pushNotice("error", event.finalError ?? webText("collab.retryFailed"));
 				break;
 			case "auto_compaction_start":
 			case "auto_compaction_end": {

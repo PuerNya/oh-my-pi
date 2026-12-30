@@ -1,4 +1,8 @@
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
+import * as AIError from "@oh-my-pi/pi-ai/error";
+import { languageScope, uiLocale } from "@oh-my-pi/pi-utils/i18n";
+import { retryNote } from "../retry-note";
+import { sessionText } from "../../i18n/session-feedback";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
 import { normalizeLineEndings, shortenHomeIn } from "@oh-my-pi/pi-tui/text/sanitize";
 import { flattenLine, sanitizeText } from "@oh-my-pi/pi-utils";
@@ -142,10 +146,18 @@ export function resolveAssistantErrorPresentation(
 	if (message.retryRecovery?.status === "recovered") {
 		const { note, recovery, supersededBy } = message.retryRecovery;
 		const model = recovery === "model" ? supersededBy : undefined;
-		const savedNote = flattenLine(sanitizeText(note));
+		const savedNote = flattenLine(
+			sanitizeText(
+				uiLocale() === "en-US" && !languageScope()?.current.messages
+					? note
+					: retryNote(recovery, recovery === "wait" || AIError.is(message.errorId, AIError.Flag.UsageLimit)),
+			),
+		);
 		const outcome = model
-			? flattenLine(sanitizeText(`recovered on ${model.provider}/${model.model}`))
-			: savedNote || "retried";
+			? flattenLine(
+					sanitizeText(sessionText("sessionUI.retry.recovered", { provider: model.provider, model: model.model })),
+				)
+			: savedNote || sessionText("sessionUI.retry.retried");
 		const error = message.errorMessage
 			? replaceTabs(shortenHomeIn(sanitizeText(normalizeLineEndings(message.errorMessage)))).trim()
 			: "";
@@ -168,7 +180,7 @@ export function resolveAssistantErrorPresentation(
 		return { kind: "full", text: resolveAbortLabel(message, retryAttempt), isError: true };
 	}
 	if (message.stopReason === "error") {
-		return { kind: "full", text: message.errorMessage || "Error", isError: true };
+		return { kind: "full", text: message.errorMessage || sessionText("sessionUI.error"), isError: true };
 	}
 	if (message.errorMessage && shouldRenderAbortReason(message)) {
 		return { kind: "full", text: message.errorMessage, isError: true };

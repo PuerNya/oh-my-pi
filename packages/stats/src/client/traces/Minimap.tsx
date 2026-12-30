@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * Timeline overview strip: per-category density over the full virtual domain
  * plus a draggable/resizable viewport brush, mirroring DevTools' overview.
@@ -183,7 +184,7 @@ export function Minimap({ tracks, scale, viewport, onViewportChange }: MinimapPr
 			className="traces-minimap"
 			style={{ height: HEIGHT }}
 			role="slider"
-			aria-label="Timeline overview brush"
+			aria-label={statsText("stats.Minimap.TimelineOverviewBrush")}
 			aria-valuemin={0}
 			aria-valuemax={100}
 			aria-valuenow={Math.round(((viewport.u0 - d0) / dSpan) * 100)}

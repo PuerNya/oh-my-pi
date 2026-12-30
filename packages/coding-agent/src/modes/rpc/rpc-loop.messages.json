@@ -1,0 +1,23 @@
+{
+	"rpc.loop.limit": ["Loop limit reached. Loop mode disabled.", "已达到循环次数上限。循环模式已关闭。"],
+	"rpc.loop.reset": [
+		"The \"reset\" loop mode is not supported over RPC; set loop.mode to \"prompt\" or \"compact\".",
+		"RPC 不支持“reset”循环模式；请将 loop.mode 设为“prompt”或“compact”。"
+	],
+	"rpc.loop.off": ["Loop mode is off.", "循环模式未开启。"],
+	"rpc.loop.disabled": ["Loop mode disabled.", "循环模式已关闭。"],
+	"rpc.loop.busy": [
+		"The agent is busy. Send the command with a streamingBehavior, or wait for the turn to end.",
+		"智能体正忙。请指定 streamingBehavior 后发送命令，或等待本轮结束。"
+	],
+	"rpc.loop.enabled": ["Loop mode enabled.", "循环模式已开启。"],
+	"rpc.loop.sessionChanged": ["Loop mode disabled: the session changed.", "会话已切换，循环模式已关闭。"],
+	"rpc.loop.compaction": ["Loop compaction failed: {reason}", "循环期间压缩失败：{reason}"],
+	"rpc.loop.failed": [
+		"Loop prompt failed: {reason}. Loop mode disabled.",
+		"循环提示词发送失败：{reason}。循环模式已关闭。"
+	],
+	"rpc.loop.timeLimit": ["Loop time limit reached. Loop mode disabled.", "已达到循环时限。循环模式已关闭。"],
+	"rpc.loop.unsent": ["it was not sent", "未发送"],
+	"rpc.loop.paused": ["Loop prompt failed: {reason}. Loop paused.", "循环提示词发送失败：{reason}。循环已暂停。"]
+}

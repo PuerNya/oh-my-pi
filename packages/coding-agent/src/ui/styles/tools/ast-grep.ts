@@ -7,6 +7,7 @@
  * matches: a warning head and, with parse issues, a mis-scoped hint and the
  * issue list. Reads {@link AstGrepTerm}.
  */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { replaceTabs, truncate, wrap } from "@oh-my-pi/pi-tui/text/width";
@@ -37,7 +38,7 @@ import { treeRows } from "./search";
 function head(cx: PaintContext, term: AstGrepTerm, glyph: HeadGlyph, meta?: readonly string[]): string {
 	return scopedHead(cx, {
 		glyph,
-		title: "AST Grep",
+		title: cardText("toolCard.astGrep"),
 		...(term.pattern !== undefined ? { subject: term.pattern } : {}),
 		...(term.scope ? { scope: term.scope } : {}),
 		...(meta ? { meta } : {}),
@@ -59,11 +60,11 @@ function paintAstGrep(node: UiNode, cx: PaintContext): Block {
 		};
 	const matchCount = term.matchCount ?? 0;
 	if (matchCount === 0) {
-		const meta = [theme.fg("warning", "0 matches")];
-		if (term.filesSearched) meta.push(`searched ${term.filesSearched}`);
+		const meta = [theme.fg("warning", cardText("toolCard.zeroMatches"))];
+		if (term.filesSearched) meta.push(cardText("toolCard.searched", { count: term.filesSearched }));
 		const lines = [head(cx, term, "warning", meta)];
 		if (term.parseErrors?.length) {
-			lines.push(theme.fg("warning", "Query may be mis-scoped; narrow `path` before concluding absence"));
+			lines.push(theme.fg("warning", cardText("toolCard.checkScope")));
 			lines.push(...parseIssueRows(theme, term.parseErrors, term.parseErrorsTotal));
 		}
 		return { rows: wrap(lines.join("\n"), width) };
@@ -71,9 +72,9 @@ function paintAstGrep(node: UiNode, cx: PaintContext): Block {
 	const meta = [
 		countText(matchCount, "match"),
 		countText(term.fileCount ?? 0, "file"),
-		`searched ${term.filesSearched ?? 0}`,
+		cardText("toolCard.searched", { count: term.filesSearched ?? 0 }),
 	];
-	if (term.limitReached) meta.push(theme.fg("warning", "limit reached"));
+	if (term.limitReached) meta.push(theme.fg("warning", cardText("toolCard.limitReached")));
 	const header = head(cx, term, term.limitReached ? "warning" : "search", meta);
 	const lines = (term.output ?? "").split("\n");
 	const rows = classifyGroupedLines(lines);

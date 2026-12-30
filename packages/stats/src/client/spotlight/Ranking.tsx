@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { DotWhisker, type DotWhiskerMark, type DotWhiskerRow } from "../charts";
 import { formatCompact, formatInteger } from "../data/formatters";
 import type { SpotlightDashboardStats, SpotlightHeatPosition, SpotlightRankingCell } from "../types";
@@ -25,33 +26,41 @@ interface Measure {
 const MEASURES: readonly Measure[] = [
 	{
 		key: "auc",
-		title: "Heat ranks needed lines higher",
-		chanceLabel: "AUC · chance 0.5",
+		title: statsText("stats.Ranking.HeatRanksNeededLinesHigher"),
+		chanceLabel: statsText("stats.Ranking.AUCChance05"),
 		chance: 0.5,
-		rule: "P(a needed line is hotter than an unneeded line of the same result), ties half",
+		rule: statsText("stats.Ranking.PANeededLineIsHotterThan"),
 		format: v => v.toFixed(2),
 	},
 	{
 		key: "topLift",
-		title: "Hottest tenth holds them",
-		chanceLabel: "lift · chance 1.0",
+		title: statsText("stats.Ranking.HottestTenthHoldsThem"),
+		chanceLabel: statsText("stats.Ranking.LiftChance10"),
 		chance: 1,
-		rule: "Needed-line rate among each result's hottest 10% of lines over its rate among all lines",
+		rule: statsText("stats.Ranking.NeededLineRateAmongEachResultS"),
 		format: v => `${v.toFixed(2)}×`,
 	},
 	{
 		key: "keptLift",
-		title: "The cut keeps them",
-		chanceLabel: "lift · random cut 1.0",
+		title: statsText("stats.Ranking.TheCutKeepsThem"),
+		chanceLabel: statsText("stats.Ranking.LiftRandomCut10"),
 		chance: 1,
-		rule: "Share of needed lines the cut kept over the share of all lines it kept",
+		rule: statsText("stats.Ranking.ShareOfNeededLinesTheCutKept"),
 		format: v => `${v.toFixed(2)}×`,
 	},
 ];
 
 const NEED_SOURCES = [
-	{ key: "reread", label: "Read again", rule: "A later read of the same file selected the lines" },
-	{ key: "edit", label: "Edited", rule: "A later edit's Find text matched the lines" },
+	{
+		key: "reread",
+		label: statsText("stats.Ranking.ReadAgain"),
+		rule: statsText("stats.Ranking.ALaterReadOfTheSameFile"),
+	},
+	{
+		key: "edit",
+		label: statsText("stats.Ranking.Edited"),
+		rule: statsText("stats.Ranking.ALaterEditSFindTextMatched"),
+	},
 ] as const;
 
 /** Per-line ranking quality: Spotlight's heat and the cut against the lines the agent needed later. */
@@ -65,14 +74,14 @@ export function Ranking({ stats, stale }: { stats: SpotlightDashboardStats; stal
 	return (
 		<Card
 			index={4}
-			title="Does Spotlight keep what the agent needs?"
-			description="Lines of a shaped read the agent read again or edited later, against Spotlight's heat and the cut"
+			title={statsText("stats.Ranking.DoesSpotlightKeepWhatTheAgentNeeds")}
+			description={statsText("stats.Ranking.LinesOfAShapedReadTheAgent")}
 			actions={<GroupLegend groups={GROUPS} />}
 			stale={stale}
-			footer="Shaped reads with at least one needed line, until the file's first edit or a later whole-file read. Scored and score-free cuts are biased alike (the agent re-reads what a cut hid), so compare them with each other; held-out would-be cuts, shown whole, are the unbiased measure. Score-free cuts have no heat, so only the cut's lift exists for them. Dashed lines are chance; whiskers are 90% session bootstrap intervals, from 3 sessions."
+			footer={statsText("stats.Ranking.ShapedReadsWithAtLeastOneNeeded")}
 		>
 			{!measured ? (
-				<div className="empty">No shaped read was needed again in this range.</div>
+				<div className="empty">{statsText("stats.Ranking.NoShapedReadWasNeededAgainIn")}</div>
 			) : (
 				<div className="spot-rank">
 					<div className="spot-rank-panels">
@@ -83,15 +92,15 @@ export function Ranking({ stats, stale }: { stats: SpotlightDashboardStats; stal
 					<div className="spot-rank-foot">
 						<SampleTable cells={cells} />
 						<PositionHeat positions={ranking.position} />
-						<section className="spot-rank-sources" aria-label="How the need was seen">
-							<h3 className="spot-panel-title">How the need was seen</h3>
+						<section className="spot-rank-sources" aria-label={statsText("stats.Ranking.HowTheNeedWasSeen")}>
+							<h3 className="spot-panel-title">{statsText("stats.Ranking.HowTheNeedWasSeen")}</h3>
 							<dl className="spot-facts spot-rank-facts">
 								{NEED_SOURCES.map(source => (
 									<div key={source.key} title={source.rule}>
 										<dt>{source.label}</dt>
 										<dd className="num">
 											{formatInteger(ranking.sources[source.key])}
-											<span className="dim"> results</span>
+											<span className="dim"> {statsText("stats.Ranking.Results")}</span>
 										</dd>
 									</div>
 								))}
@@ -117,7 +126,13 @@ function RankPanel({ measure, cells }: { measure: Measure; cells: ReadonlyMap<Ra
 				color: CUT_GROUP[group].color,
 				shape: CUT_GROUP[group].shape,
 				offset: MARK_OFFSET[group],
-				title: `${CUT_GROUP[group].label}: ${estimate.value === null ? "–" : measure.format(estimate.value)}${interval === "" ? "" : ` (${interval})`} over ${formatInteger(cell.results)} results, ${formatInteger(cell.neededLines)} needed lines`,
+				title: statsText("stats.Ranking.OverResultsNeededLines", {
+					v0: CUT_GROUP[group].label,
+					v1: estimate.value === null ? "–" : measure.format(estimate.value),
+					v2: interval === "" ? "" : ` (${interval})`,
+					v3: formatInteger(cell.results),
+					v4: formatInteger(cell.neededLines),
+				}),
 			},
 		];
 	});
@@ -125,7 +140,7 @@ function RankPanel({ measure, cells }: { measure: Measure; cells: ReadonlyMap<Ra
 	const rows: DotWhiskerRow[] = [
 		{
 			key: "reads",
-			label: "Shaped reads",
+			label: statsText("stats.Ranking.ShapedReads"),
 			marks,
 			figure: (
 				<span style={{ color: CUT_GROUP.applied.color }}>{applied === null ? "–" : measure.format(applied)}</span>
@@ -166,10 +181,10 @@ function RankPanel({ measure, cells }: { measure: Measure; cells: ReadonlyMap<Ra
 /** Results and needed lines behind every cell of the panels. */
 function SampleTable({ cells }: { cells: ReadonlyMap<RankingGroup, SpotlightRankingCell> }) {
 	return (
-		<section aria-label="Sample per cell">
+		<section aria-label={statsText("stats.Ranking.SamplePerCell")}>
 			<h3 className="spot-panel-title">
-				Sample per cell
-				<span className="spot-rank-chance">results · needed lines</span>
+				{statsText("stats.Ranking.SamplePerCell")}
+				<span className="spot-rank-chance">{statsText("stats.Ranking.ResultsNeededLines")}</span>
 			</h3>
 			<table className="spot-rank-n">
 				<thead>
@@ -190,7 +205,9 @@ function SampleTable({ cells }: { cells: ReadonlyMap<RankingGroup, SpotlightRank
 									{cell === undefined || cell.results === 0 ? (
 										<span className="dim">–</span>
 									) : (
-										<span title={`${formatInteger(cell.neededLines)} needed lines`}>
+										<span
+											title={statsText("stats.Ranking.NeededLines", { v0: formatInteger(cell.neededLines) })}
+										>
 											{formatInteger(cell.results)}
 											<span className="dim"> · {formatCompact(cell.neededLines)}</span>
 										</span>
@@ -209,13 +226,13 @@ function SampleTable({ cells }: { cells: ReadonlyMap<RankingGroup, SpotlightRank
 function PositionHeat({ positions }: { positions: readonly SpotlightHeatPosition[] }) {
 	const top = Math.max(0, ...positions.map(p => p.meanHeat));
 	return (
-		<section className="spot-rank-pos" aria-label="Mean heat by position">
+		<section className="spot-rank-pos" aria-label={statsText("stats.Ranking.MeanHeatByPosition")}>
 			<h3 className="spot-panel-title">
-				Mean heat by position
-				<span className="spot-rank-chance">0–9, outputs ≥ 40 lines</span>
+				{statsText("stats.Ranking.MeanHeatByPosition")}
+				<span className="spot-rank-chance">{statsText("stats.Ranking.09Outputs40Lines")}</span>
 			</h3>
 			{positions.length === 0 || top === 0 ? (
-				<div className="dim spot-gap-empty">No heat recorded</div>
+				<div className="dim spot-gap-empty">{statsText("stats.Ranking.NoHeatRecorded")}</div>
 			) : (
 				<>
 					<div className="spot-rank-bars">
@@ -223,7 +240,11 @@ function PositionHeat({ positions }: { positions: readonly SpotlightHeatPosition
 							<div
 								key={p.label}
 								className="spot-rank-bar"
-								title={`${p.label}: mean heat ${p.meanHeat.toFixed(2)} over ${formatInteger(p.lines)} lines`}
+								title={statsText("stats.Ranking.MeanHeatOverLines", {
+									v0: p.label,
+									v1: p.meanHeat.toFixed(2),
+									v2: formatInteger(p.lines),
+								})}
 							>
 								<span className="spot-rank-bar-track">
 									<span className="spot-rank-bar-value num">{p.meanHeat.toFixed(1)}</span>
@@ -240,7 +261,7 @@ function PositionHeat({ positions }: { positions: readonly SpotlightHeatPosition
 							</div>
 						))}
 					</div>
-					<div className="micro spot-rank-axis">L = line of the output, then each tenth of it (% into it)</div>
+					<div className="micro spot-rank-axis">{statsText("stats.Ranking.LLineOfTheOutputThenEach")}</div>
 				</>
 			)}
 		</section>

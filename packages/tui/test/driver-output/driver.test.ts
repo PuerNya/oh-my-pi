@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "bun:test";
+import { uiLocale, withLocale } from "@oh-my-pi/pi-utils/i18n";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -137,6 +138,23 @@ async function setup(
 }
 
 describe("createTerminalDriver", () => {
+	it("renders external input, injected pastes and resizes in the receiving terminal's language", async () => {
+		const { driver, input } = await withLocale("zh-Hans", () => setup());
+		try {
+			const observed: string[] = [];
+			driver.onInput(() => observed.push(uiLocale()));
+			driver.onResize(() => observed.push(uiLocale()));
+			withLocale("en-US", () => {
+				input.input({ type: "paste", paste: { text: "one" } });
+				driver.inject({ type: "paste", paste: { text: "two" } });
+				input.resize(60, 20);
+				expect(uiLocale()).toBe("en-US");
+			});
+			expect(observed).toEqual(["zh-Hans", "zh-Hans", "zh-Hans"]);
+		} finally {
+			await driver.stop();
+		}
+	});
 	it("routes the input half's bytes and frames through one sink, in order", async () => {
 		const { driver, input, output } = await setup();
 

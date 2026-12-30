@@ -1,3 +1,4 @@
+import { statsText, statsLocale } from "../i18n";
 import { format } from "@oh-my-pi/pi-utils/dates";
 import { type ReactNode, useMemo, useState } from "react";
 import { getProviderDashboardStats, getProviderWindowStats } from "../api";
@@ -53,22 +54,26 @@ export interface ProvidersRouteProps {
 type BurnMetric = "tokens" | "cost" | "requests";
 
 const BURN_OPTIONS = [
-	{ value: "tokens" as const, label: "Tokens" },
-	{ value: "cost" as const, label: "Cost", title: "API-equivalent estimate" },
-	{ value: "requests" as const, label: "Requests" },
+	{ value: "tokens" as const, label: statsText("stats.Errors.Tokens") },
+	{
+		value: "cost" as const,
+		label: statsText("stats.Models.Cost"),
+		title: statsText("stats.Costs.APIEquivalentEstimate"),
+	},
+	{ value: "requests" as const, label: statsText("stats.nav.Requests") },
 ];
 
 /** Providers stacked individually in the burn chart; the rest fold into "Other". */
 const TOP_PROVIDERS = 6;
 
 const TOKEN_MIX = [
-	{ key: "input", label: "Uncached input", color: "#5b8cff" },
-	{ key: "cacheRead", label: "Cache read", color: "var(--chart-primary)" },
-	{ key: "cacheWrite", label: "Cache write", color: "#f5b54a" },
-	{ key: "output", label: "Output", color: "var(--chart-secondary)" },
+	{ key: "input", label: statsText("stats.Models.UncachedInput"), color: "#5b8cff" },
+	{ key: "cacheRead", label: statsText("stats.Costs.CacheRead"), color: "var(--chart-primary)" },
+	{ key: "cacheWrite", label: statsText("stats.Costs.CacheWrite"), color: "#f5b54a" },
+	{ key: "output", label: statsText("stats.Costs.Output"), color: "var(--chart-secondary)" },
 ] as const;
 
-const SNAPSHOT_HINT = "Usage snapshots accumulate whenever usage limits are fetched (TUI footer, /usage, omp usage).";
+const SNAPSHOT_HINT = statsText("stats.Providers.UsageSnapshotsAccumulateWheneverUsageLimitsAre");
 
 interface WindowRef {
 	provider: string;
@@ -147,8 +152,10 @@ export function ProvidersRoute({ active, range }: ProvidersRouteProps) {
 	return (
 		<div className="page">
 			<PageHeader
-				title="Providers"
-				description={`Burn, reliability and subscription headroom per provider over ${meta.windowLabel}.`}
+				title={statsText("stats.nav.Providers")}
+				description={statsText("stats.Providers.BurnReliabilityAndSubscriptionHeadroomPerProvider", {
+					v0: meta.windowLabel,
+				})}
 			/>
 
 			<QueryView query={stats} skeleton={<ChartSkeleton height={112} />}>
@@ -156,34 +163,42 @@ export function ProvidersRoute({ active, range }: ProvidersRouteProps) {
 					<div data-stale={stats.stale}>
 						<StatGrid min={190}>
 							<Stat
-								label="Providers"
+								label={statsText("stats.nav.Providers")}
 								value={formatInteger(providers.length)}
-								hint={view.topProvider ? `Most tokens: ${view.topProvider.provider}` : undefined}
+								hint={
+									view.topProvider
+										? statsText("stats.Providers.MostTokens", { v0: view.topProvider.provider })
+										: undefined
+								}
 							/>
 							<Stat
-								label="Requests"
+								label={statsText("stats.nav.Requests")}
 								value={formatInteger(t.requests)}
-								hint={`${formatInteger(t.failed)} failed`}
+								hint={statsText("stats.Models.Failed", { v0: formatInteger(t.failed) })}
 								spark={view.spark.requests}
 							/>
 							<Stat
-								label="Tokens"
-								title="Uncached input + cache reads + cache writes + output"
+								label={statsText("stats.Errors.Tokens")}
+								title={statsText("stats.Models.UncachedInputCacheReadsCacheWritesOutput")}
 								value={formatCompact(t.tokens)}
 								spark={view.spark.tokens}
 							/>
 							<Stat
-								label="API-equivalent cost"
-								title="What this usage would cost at public API rates"
+								label={statsText("stats.Models.APIEquivalentCost")}
+								title={statsText("stats.Costs.WhatThisUsageWouldCostAtPublic")}
 								value={formatEstimatedCost(t.cost, t.unpriced)}
-								hint={t.unpriced > 0 ? `${formatInteger(t.unpriced)} unpriced` : undefined}
+								hint={
+									t.unpriced > 0
+										? statsText("stats.Models.Unpriced", { v0: formatInteger(t.unpriced) })
+										: undefined
+								}
 								spark={view.spark.cost}
 								sparkColor="var(--chart-secondary)"
 							/>
 							<Stat
-								label="Error rate"
+								label={statsText("stats.Models.ErrorRate")}
 								value={formatErrorRate(t.requests > 0 ? t.failed / t.requests : 0)}
-								hint={`${formatInteger(t.requests - t.failed)} succeeded`}
+								hint={statsText("stats.Overview.SucceededLabel", { v0: formatInteger(t.requests - t.failed) })}
 							/>
 						</StatGrid>
 					</div>
@@ -192,11 +207,14 @@ export function ProvidersRoute({ active, range }: ProvidersRouteProps) {
 
 			<Card
 				index={1}
-				title="Provider totals"
+				title={statsText("stats.Providers.ProviderTotals")}
 				description={
 					t.unpriced > 0
-						? `Cost is an API-equivalent estimate and excludes ${formatInteger(t.unpriced)} unpriced subscription request${t.unpriced === 1 ? "" : "s"}. Select a row for its token mix.`
-						: "Cost is an API-equivalent estimate. Select a row for its token mix."
+						? statsText("stats.Providers.CostIsAnAPIEquivalentEstimateAnd", {
+								v0: formatInteger(t.unpriced),
+								v1: statsLocale === "zh-Hans" || t.unpriced === 1 ? "" : "s",
+							})
+						: statsText("stats.Providers.CostIsAnAPIEquivalentEstimateSelect")
 				}
 				flush
 				stale={stats.stale}
@@ -209,11 +227,24 @@ export function ProvidersRoute({ active, range }: ProvidersRouteProps) {
 			<div className="grid grid-main-side">
 				<Card
 					index={2}
-					title="Burn by provider"
+					title={statsText("stats.Providers.BurnByProvider")}
 					description={
 						metric === "cost" && t.unpriced > 0
-							? `API-equivalent estimate per ${meta.bucketMs < 86_400_000 ? "hour" : "day"}; excludes unpriced subscription requests`
-							: `Per ${meta.bucketMs < 3_600_000 ? "5 minutes" : meta.bucketMs < 86_400_000 ? "hour" : "day"}, top ${TOP_PROVIDERS} providers stacked`
+							? statsText("stats.Providers.APIEquivalentEstimatePerExcludesUnpricedSubscription", {
+									v0:
+										meta.bucketMs < 86_400_000
+											? statsText("stats.Models.Hour")
+											: statsText("stats.Models.Day"),
+								})
+							: statsText("stats.Providers.PerTopProvidersStacked", {
+									v0:
+										meta.bucketMs < 3_600_000
+											? statsText("stats.Models.5Minutes")
+											: meta.bucketMs < 86_400_000
+												? statsText("stats.Models.Hour")
+												: statsText("stats.Models.Day"),
+									v1: TOP_PROVIDERS,
+								})
 					}
 					actions={<Segmented size="sm" options={BURN_OPTIONS} value={metric} onChange={setMetric} />}
 					stale={stats.stale}
@@ -229,7 +260,7 @@ export function ProvidersRoute({ active, range }: ProvidersRouteProps) {
 									height={260}
 									format={burnFormat}
 									formatTooltip={metric === "cost" ? v => formatCost(v) : formatInteger}
-									emptyLabel="No provider activity in this range"
+									emptyLabel={statsText("stats.Providers.NoProviderActivityInThisRange")}
 								/>
 								<Legend
 									items={burnSeries.map(s => ({
@@ -253,8 +284,8 @@ export function ProvidersRoute({ active, range }: ProvidersRouteProps) {
 
 			<Card
 				index={4}
-				title="Subscription windows"
-				description="What one usage window buys you and how many accounts peak demand needs. Select a row to chart it."
+				title={statsText("stats.Providers.SubscriptionWindows")}
+				description={statsText("stats.Providers.WhatOneUsageWindowBuysYouAnd")}
 				flush
 				stale={windows.stale}
 			>
@@ -313,7 +344,7 @@ function ProviderTotalsTable({
 		return [
 			{
 				key: "provider",
-				header: "Provider",
+				header: statsText("stats.Providers.Provider"),
 				sort: p => p.provider,
 				render: p => (
 					<span className="row" style={{ gap: 8 }}>
@@ -324,7 +355,7 @@ function ProviderTotalsTable({
 			},
 			{
 				key: "requests",
-				header: "Requests",
+				header: statsText("stats.nav.Requests"),
 				align: "right",
 				sort: p => p.totalRequests,
 				render: p => (
@@ -333,7 +364,7 @@ function ProviderTotalsTable({
 			},
 			{
 				key: "errors",
-				header: "Error rate",
+				header: statsText("stats.Models.ErrorRate"),
 				align: "right",
 				sort: p => (p.totalRequests > 0 ? p.failedRequests / p.totalRequests : 0),
 				render: p => {
@@ -350,16 +381,16 @@ function ProviderTotalsTable({
 			},
 			{
 				key: "models",
-				header: "Models",
-				title: "Distinct models used through this provider",
+				header: statsText("stats.nav.Models"),
+				title: statsText("stats.Providers.DistinctModelsUsedThroughThisProvider"),
 				align: "right",
 				sort: p => p.models,
 				render: p => <span className="num">{formatInteger(p.models)}</span>,
 			},
 			{
 				key: "tokens",
-				header: "Tokens",
-				title: "Uncached input + cache reads + cache writes + output",
+				header: statsText("stats.Errors.Tokens"),
+				title: statsText("stats.Models.UncachedInputCacheReadsCacheWritesOutput"),
 				align: "right",
 				sort: p => p.totalTokens,
 				render: p => (
@@ -373,8 +404,8 @@ function ProviderTotalsTable({
 			},
 			{
 				key: "share",
-				header: "Share",
-				title: "Fraction of all tokens in range",
+				header: statsText("stats.Costs.Share"),
+				title: statsText("stats.Providers.FractionOfAllTokensInRange"),
 				align: "right",
 				sort: p => p.totalTokens,
 				render: p => (
@@ -383,14 +414,18 @@ function ProviderTotalsTable({
 			},
 			{
 				key: "cost",
-				header: "Cost",
-				title: "API-equivalent estimate",
+				header: statsText("stats.Models.Cost"),
+				title: statsText("stats.Costs.APIEquivalentEstimate"),
 				align: "right",
 				sort: p => p.totalCost,
 				render: p => (
 					<span
 						className="num"
-						title={p.unpricedRequests > 0 ? `${formatInteger(p.unpricedRequests)} unpriced` : undefined}
+						title={
+							p.unpricedRequests > 0
+								? statsText("stats.Models.Unpriced", { v0: formatInteger(p.unpricedRequests) })
+								: undefined
+						}
 					>
 						{formatEstimatedCost(p.totalCost, p.unpricedRequests)}
 					</span>
@@ -398,16 +433,16 @@ function ProviderTotalsTable({
 			},
 			{
 				key: "tps",
-				header: "Tokens/s",
-				title: "Average output throughput",
+				header: statsText("stats.Models.TokensS"),
+				title: statsText("stats.Providers.AverageOutputThroughput"),
 				align: "right",
 				sort: p => p.avgTokensPerSecond ?? -1,
 				render: p => <span className="num">{formatTokensPerSecond(p.avgTokensPerSecond)}</span>,
 			},
 			{
 				key: "premium",
-				header: "Premium",
-				title: "Premium requests (subscription multiplier units)",
+				header: statsText("stats.Providers.Premium"),
+				title: statsText("stats.Providers.PremiumRequestsSubscriptionMultiplierUnits"),
 				align: "right",
 				sort: p => p.totalPremiumRequests,
 				render: p => (
@@ -418,8 +453,8 @@ function ProviderTotalsTable({
 			},
 			{
 				key: "aiu",
-				header: "AI credits",
-				title: "Server-reported GitHub Copilot AI credits; a dash when no request reported any",
+				header: statsText("stats.Models.AICredits"),
+				title: statsText("stats.Providers.ServerReportedGitHubCopilotAICreditsA"),
 				align: "right",
 				sort: p => p.totalAiuNano ?? -1,
 				render: p => (
@@ -439,7 +474,7 @@ function ProviderTotalsTable({
 			selectedKey={open}
 			onRowClick={p => setOpen(prev => (prev === p.provider ? null : p.provider))}
 			expanded={p => (p.provider === open ? <TokenMix provider={p} /> : null)}
-			empty={<EmptyState title="No requests in this range" />}
+			empty={<EmptyState title={statsText("stats.Providers.NoRequestsInThisRange")} />}
 		/>
 	);
 }
@@ -501,13 +536,13 @@ function PeakHoursCard({
 		const series: ChartSeries[] = [
 			{
 				key: "tokens",
-				label: "Tokens",
+				label: statsText("stats.Errors.Tokens"),
 				color: "var(--chart-primary)",
 				values: tokens.map((v, hour) => (hasData && hour === peak ? null : v)),
 			},
 			{
 				key: "peak",
-				label: "Tokens (peak hour)",
+				label: statsText("stats.Providers.TokensPeakHour"),
 				color: "var(--chart-secondary)",
 				values: tokens.map((v, hour) => (hasData && hour === peak ? v : null)),
 			},
@@ -520,20 +555,20 @@ function PeakHoursCard({
 	return (
 		<Card
 			index={3}
-			title="Peak burn hours"
+			title={statsText("stats.Providers.PeakBurnHours")}
 			description={
 				hours.hasData
-					? `Tokens by local hour of day; peak at ${hourLabel(hours.peak)}`
-					: "Tokens by local hour of day"
+					? statsText("stats.Providers.TokensByLocalHourOfDayPeak", { v0: hourLabel(hours.peak) })
+					: statsText("stats.Providers.TokensByLocalHourOfDay")
 			}
 			actions={
 				<select
 					className="input providers-select"
 					value={current}
 					onChange={e => setProvider(e.target.value)}
-					aria-label="Provider"
+					aria-label={statsText("stats.Providers.Provider")}
 				>
-					<option value={ALL_PROVIDERS}>All providers</option>
+					<option value={ALL_PROVIDERS}>{statsText("stats.Providers.AllProviders")}</option>
 					{providers.map(p => (
 						<option key={p.provider} value={p.provider}>
 							{p.provider}
@@ -551,15 +586,15 @@ function PeakHoursCard({
 				height={260}
 				showTotal={false}
 				formatTooltip={formatInteger}
-				emptyLabel="No activity in this range"
+				emptyLabel={statsText("stats.Providers.NoActivityInThisRange")}
 				tooltipExtra={hour => (
 					<>
 						<div className="chart-tooltip-row">
-							<span className="chart-tooltip-label">Output</span>
+							<span className="chart-tooltip-label">{statsText("stats.Costs.Output")}</span>
 							<span className="chart-tooltip-value">{formatInteger(hours.output[hour])}</span>
 						</div>
 						<div className="chart-tooltip-row">
-							<span className="chart-tooltip-label">Requests</span>
+							<span className="chart-tooltip-label">{statsText("stats.nav.Requests")}</span>
 							<span className="chart-tooltip-value">{formatInteger(hours.requests[hour])}</span>
 						</div>
 					</>
@@ -591,7 +626,7 @@ function WindowInsightsTable({
 			limit={12}
 			selectedKey={selected ? `${selected.provider}::${selected.windowKey}` : null}
 			onRowClick={i => onSelect({ provider: i.provider, windowKey: i.windowKey })}
-			empty={<EmptyState title="No usage snapshots in this range" hint={SNAPSHOT_HINT} />}
+			empty={<EmptyState title={statsText("stats.Providers.NoUsageSnapshotsInThisRange")} hint={SNAPSHOT_HINT} />}
 		/>
 	);
 }
@@ -599,53 +634,53 @@ function WindowInsightsTable({
 const INSIGHT_COLUMNS: Column<ProviderWindowInsight>[] = [
 	{
 		key: "window",
-		header: "Window",
+		header: statsText("stats.Providers.Window"),
 		sort: i => `${i.provider} ${i.windowLabel}`,
 		render: i => <LabelCell primary={i.windowLabel} secondary={<span className="mono">{i.provider}</span>} />,
 	},
 	{
 		key: "accounts",
-		header: "Accounts",
-		title: "Accounts with at least one snapshot for this window in range",
+		header: statsText("stats.Providers.Accounts"),
+		title: statsText("stats.Providers.AccountsWithAtLeastOneSnapshotFor"),
 		align: "right",
 		sort: i => i.accounts,
 		render: i => <span className="num">{formatInteger(i.accounts)}</span>,
 	},
 	{
 		key: "cycles",
-		header: "Resets",
-		title: "Window resets observed (drops in used fraction)",
+		header: statsText("stats.Providers.Resets"),
+		title: statsText("stats.Providers.WindowResetsObservedDropsInUsedFraction"),
 		align: "right",
 		sort: i => i.cycles,
 		render: i => <span className="num muted">{formatInteger(i.cycles)}</span>,
 	},
 	{
 		key: "consumed",
-		header: "Windows burned",
-		title: "Subscription-window equivalents consumed in range (sum of used-fraction increases across accounts)",
+		header: statsText("stats.Providers.WindowsBurned"),
+		title: statsText("stats.Providers.SubscriptionWindowEquivalentsConsumedInRangeSum"),
 		align: "right",
 		sort: i => i.fractionConsumed,
 		render: i => <span className="num">{i.fractionConsumed.toFixed(2)}</span>,
 	},
 	{
 		key: "capacity",
-		header: "Tokens / window",
-		title: "Provider tokens burned in range ÷ windows burned — what one full window is worth",
+		header: statsText("stats.Providers.TokensWindow"),
+		title: statsText("stats.Providers.ProviderTokensBurnedInRangeWindowsBurned"),
 		align: "right",
 		sort: i => i.estTokensPerWindow ?? -1,
 		render: i =>
 			i.estTokensPerWindow !== null ? (
 				<span className="num">{formatCompact(i.estTokensPerWindow)}</span>
 			) : (
-				<span className="dim" title="Too little of the window was consumed to extrapolate">
+				<span className="dim" title={statsText("stats.Providers.TooLittleOfTheWindowWasConsumed")}>
 					–
 				</span>
 			),
 	},
 	{
 		key: "peak",
-		header: "Peak utilization",
-		title: "Peak of summed used fraction across accounts at any sampled instant; the bar is relative to fleet capacity",
+		header: statsText("stats.Providers.PeakUtilization"),
+		title: statsText("stats.Providers.PeakOfSummedUsedFractionAcrossAccounts"),
 		align: "right",
 		sort: i => i.peakConcurrentFraction,
 		render: i => {
@@ -662,14 +697,14 @@ const INSIGHT_COLUMNS: Column<ProviderWindowInsight>[] = [
 	},
 	{
 		key: "ideal",
-		header: "Accounts needed",
-		title: "Accounts needed to keep peak demand under 90% of fleet capacity",
+		header: statsText("stats.Providers.AccountsNeeded"),
+		title: statsText("stats.Providers.AccountsNeededToKeepPeakDemandUnder"),
 		align: "right",
 		sort: i => i.idealAccounts - i.accounts,
 		render: i =>
 			i.idealAccounts > i.accounts ? (
 				<Badge tone="warn" mono>
-					{formatInteger(i.idealAccounts)} · have {formatInteger(i.accounts)}
+					{formatInteger(i.idealAccounts)} {statsText("stats.Providers.Have")} {formatInteger(i.accounts)}
 				</Badge>
 			) : (
 				<span className="num">{formatInteger(i.idealAccounts)}</span>
@@ -677,14 +712,14 @@ const INSIGHT_COLUMNS: Column<ProviderWindowInsight>[] = [
 	},
 	{
 		key: "exhausted",
-		header: "Exhaustions",
-		title: "Transitions into an exhausted state observed in range",
+		header: statsText("stats.Providers.Exhaustions"),
+		title: statsText("stats.Providers.TransitionsIntoAnExhaustedStateObservedIn"),
 		align: "right",
 		sort: i => i.exhaustedEvents,
 		render: i =>
 			i.exhaustedEvents > 0 ? (
 				<Badge tone="warn" mono>
-					{formatInteger(i.exhaustedEvents)} exhausted
+					{formatInteger(i.exhaustedEvents)} {statsText("stats.Providers.Exhausted")}
 				</Badge>
 			) : (
 				<span className="num dim">0</span>
@@ -813,11 +848,15 @@ function WindowUtilizationCard({
 	return (
 		<Card
 			index={5}
-			title="Window utilization"
+			title={statsText("stats.Providers.WindowUtilization")}
 			description={
 				chart.buckets.length > 0
-					? `${windowLabel ?? "Window"} used fraction per account, ${format(new Date(chart.first), "MMM d HH:mm")} – ${format(new Date(chart.last), "MMM d HH:mm")}`
-					: "Recorded limit utilization per account"
+					? statsText("stats.Providers.UsedFractionPerAccount", {
+							v0: windowLabel ?? statsText("stats.Providers.Window"),
+							v1: format(new Date(chart.first), statsText("stats.range.MMMDHHMm")),
+							v2: format(new Date(chart.last), statsText("stats.range.MMMDHHMm")),
+						})
+					: statsText("stats.Providers.RecordedLimitUtilizationPerAccount")
 			}
 			actions={
 				selected && (
@@ -830,7 +869,7 @@ function WindowUtilizationCard({
 								const first = insights?.find(i => i.provider === next);
 								if (first) onSelect({ provider: next, windowKey: first.windowKey });
 							}}
-							aria-label="Provider"
+							aria-label={statsText("stats.Providers.Provider")}
 						>
 							{providers.map(p => (
 								<option key={p} value={p}>
@@ -842,7 +881,7 @@ function WindowUtilizationCard({
 							className="input providers-select"
 							value={selected.windowKey}
 							onChange={e => onSelect({ provider: selected.provider, windowKey: e.target.value })}
-							aria-label="Window"
+							aria-label={statsText("stats.Providers.Window")}
 						>
 							{windows.map(w => (
 								<option key={w.key} value={w.key}>
@@ -858,7 +897,7 @@ function WindowUtilizationCard({
 			{insights === null ? (
 				<ChartSkeleton height={260} />
 			) : selected === null ? (
-				<EmptyState title="No usage snapshots in this range" hint={SNAPSHOT_HINT} />
+				<EmptyState title={statsText("stats.Providers.NoUsageSnapshotsInThisRange")} hint={SNAPSHOT_HINT} />
 			) : (
 				<QueryView query={accounts} skeleton={<ChartSkeleton height={260} />}>
 					{() =>
@@ -885,12 +924,14 @@ function WindowUtilizationCard({
 										format={v => formatPercent(v, 0)}
 										formatTooltip={v => formatPercent(v, 1)}
 										references={[{ value: 1, label: "100%" }]}
-										emptyLabel="No utilization readings for this window"
+										emptyLabel={statsText("stats.Providers.NoUtilizationReadingsForThisWindow")}
 										tooltipExtra={i => {
 											const exhausted = chart.exhausted[i];
 											return exhausted.length > 0 ? (
 												<div className="chart-tooltip-row">
-													<span className="chart-tooltip-label tone-bad">Exhausted</span>
+													<span className="chart-tooltip-label tone-bad">
+														{statsText("stats.Providers.ExhaustedLabel")}
+													</span>
 													<span className="chart-tooltip-value">{exhausted.join(", ")}</span>
 												</div>
 											) : null;
@@ -991,16 +1032,16 @@ function buildUtilization(accounts: UsageWindowSeries[], names: ReadonlyMap<stri
 }
 
 function statusBadge(latest: AccountRow["latest"]): ReactNode {
-	if (!latest) return <span className="dim">No reading</span>;
-	if (latest.exhausted) return <Badge tone="bad">Exhausted</Badge>;
-	if (latest.fraction >= 0.8) return <Badge tone="warn">High</Badge>;
-	return <Badge tone="ok">OK</Badge>;
+	if (!latest) return <span className="dim">{statsText("stats.Providers.NoReading")}</span>;
+	if (latest.exhausted) return <Badge tone="bad">{statsText("stats.Providers.ExhaustedLabel")}</Badge>;
+	if (latest.fraction >= 0.8) return <Badge tone="warn">{statsText("stats.Providers.High")}</Badge>;
+	return <Badge tone="ok">{statsText("stats.Overview.OK")}</Badge>;
 }
 
 const ACCOUNT_COLUMNS: Column<AccountRow>[] = [
 	{
 		key: "account",
-		header: "Account",
+		header: statsText("stats.Providers.Account"),
 		sort: r => r.name,
 		render: r => (
 			<span className="row" style={{ gap: 8 }}>
@@ -1013,13 +1054,13 @@ const ACCOUNT_COLUMNS: Column<AccountRow>[] = [
 	},
 	{
 		key: "window",
-		header: "Window",
+		header: statsText("stats.Providers.Window"),
 		sort: r => r.series.windowLabel,
 		render: r => <span className={r.color ? undefined : "muted"}>{r.series.windowLabel}</span>,
 	},
 	{
 		key: "latest",
-		header: "Latest used",
+		header: statsText("stats.Providers.LatestUsed"),
 		align: "right",
 		sort: r => r.latest?.fraction ?? -1,
 		render: r =>
@@ -1036,27 +1077,27 @@ const ACCOUNT_COLUMNS: Column<AccountRow>[] = [
 	},
 	{
 		key: "status",
-		header: "Status",
+		header: statsText("stats.Overview.Status"),
 		sort: r => (r.latest?.exhausted ? 2 : (r.latest?.fraction ?? 0) >= 0.8 ? 1 : 0),
 		render: r => statusBadge(r.latest),
 	},
 	{
 		key: "peak",
-		header: "Peak in range",
+		header: statsText("stats.Providers.PeakInRange"),
 		align: "right",
 		sort: r => r.peak ?? -1,
 		render: r => <span className="num">{r.peak === null ? "–" : formatPercent(r.peak, 0)}</span>,
 	},
 	{
 		key: "samples",
-		header: "Snapshots",
+		header: statsText("stats.Providers.Snapshots"),
 		align: "right",
 		sort: r => r.samples,
 		render: r => <span className="num muted">{formatInteger(r.samples)}</span>,
 	},
 	{
 		key: "recorded",
-		header: "Recorded",
+		header: statsText("stats.Providers.Recorded"),
 		align: "right",
 		sort: r => r.latest?.timestamp ?? 0,
 		render: r => <span className="muted">{r.latest ? formatRelativeTime(r.latest.timestamp) : "–"}</span>,

@@ -1,0 +1,35 @@
+{
+	"prefs.noItems": ["No items", "没有项目"],
+	"prefs.typeToSearch": ["Type to search", "输入以搜索"],
+	"prefs.preview": ["Preview", "预览"],
+	"prefs.noMatchingSettings": ["No matching settings", "没有匹配的设置"],
+	"prefs.noSettingsAvailable": ["No settings available", "没有可用设置"],
+	"prefs.noMatches": ["No matches", "无匹配项"],
+	"prefs.choose": ["  {ok} to select · {back} to go back", "  {ok} 选择 · {back} 返回"],
+	"prefs.back": ["{key} to go back", "{key} 返回"],
+	"prefs.ordered": [
+		"  Click to toggle · drag selected items to reorder · {keys} move · 1-9 place · {back}",
+		"  点击切换 · 拖动已选项排序 · {keys} 移动 · 1-9 指定位置 · {back}"
+	],
+	"prefs.click": ["Click", "点击"],
+	"prefs.toggle": ["  {keys} to toggle · {back}", "  {keys} 切换 · {back}"],
+	"prefs.save": [
+		"  {ok} to save · {cancel} to cancel · Clear field to unset",
+		"  {ok} 保存 · {cancel} 取消 · 清空以取消设置"
+	],
+	"prefs.switch": ["{key} to switch tabs", "{key} 切换标签页"],
+	"prefs.close": ["{key} to close", "{key} 关闭"],
+	"prefs.search": [
+		"{confirm} to change · {tab} to jump tabs · {cancel} to exit search",
+		"{confirm} 更改 · {tab} 跳转标签页 · {cancel} 退出搜索"
+	],
+	"prefs.jump": ["{key} to jump sections", "{key} 跳转分组"],
+	"prefs.settings": ["{key} to settings", "{key} 进入设置项"],
+	"prefs.change": ["{key} to change", "{key} 更改"],
+	"prefs.one": ["1 match", "1 项匹配"],
+	"prefs.many": ["{count} matches", "{count} 项匹配"],
+	"prefs.enabled": ["true", "开"],
+	"prefs.disabled": ["false", "关"],
+	"prefs.fallback": ["default", "默认"],
+	"prefs.none": ["none", "无"]
+}

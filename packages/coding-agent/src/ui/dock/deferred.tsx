@@ -15,6 +15,10 @@ import { For, type JSXNode, signal } from "@oh-my-pi/pi-tui";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { keyLabel } from "../keys/hints";
 import "../styles/dock";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./queue.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Never shrink the preview below this, even on a short terminal. */
 export const DEFERRED_MIN_ROWS = 6;
@@ -39,7 +43,7 @@ export class DeferredCommandModel {
 
 /** `1 command output`, `3 command outputs`. */
 export function queuedOutputs(count: number): string {
-	return count === 1 ? "1 command output" : `${count} command outputs`;
+	return count === 1 ? t("dock.deferred.output") : t("dock.deferred.outputs", { count });
 }
 
 /** See the module docs. */
@@ -55,7 +59,10 @@ export function DeferredCommand(props: { readonly model: DeferredCommandModel })
 				<text
 					spans={[
 						{
-							t: `${queuedOutputs(model.commands())} — shown in full in the transcript when the agent pauses · ${keyLabel(currentTheme(), model.dismissKey())} to hide`,
+							t: t("dock.deferred.preview", {
+								queued: queuedOutputs(model.commands()),
+								key: keyLabel(currentTheme(), model.dismissKey()),
+							}),
 							s: "dim",
 						},
 					]}

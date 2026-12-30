@@ -1,0 +1,6 @@
+{
+	"todo.collapsed.activeOne": ["… 1 more active todo", "… 另有 1 项进行中的待办"],
+	"todo.collapsed.activeMany": ["… {count} more active todos", "… 另有 {count} 项进行中的待办"],
+	"todo.collapsed.one": ["… 1 more todo", "… 另有 1 项待办"],
+	"todo.collapsed.many": ["… {count} more todos", "… 另有 {count} 项待办"]
+}

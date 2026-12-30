@@ -6,6 +6,10 @@
 import "../../styles/setup";
 import type { GlyphPreset, SetupScene } from "../types";
 import { type Choice, ChoiceList, ChoiceModel } from "./choice";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./glyph.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 const NERD_SAMPLE = "\uf00c \ue0b0 \uec19 \u{f024b} \ue725";
 
@@ -17,9 +21,15 @@ const GLYPH_CHOICES: readonly Choice<GlyphPreset>[] = [
 
 export const glyphScene: SetupScene = {
 	id: "glyph-mode",
-	title: "Choose glyph mode",
-	subtitle: "Pick the row that renders cleanly in your terminal.",
-	step: "Symbols",
+	get title() {
+		return t("onboarding.glyph.title");
+	},
+	get subtitle() {
+		return t("onboarding.glyph.subtitle");
+	},
+	get step() {
+		return t("onboarding.glyph.step");
+	},
 	minVersion: 1,
 	mount(context) {
 		const host = context.host;
@@ -38,7 +48,7 @@ export const glyphScene: SetupScene = {
 					term={() => ({ maxLines: context.maxLines() })}
 					onKey={key => model.key(key)}
 				>
-					<text spans={[{ s: "muted", t: "If a row shows boxes, tofu, or misaligned icons, pick another." }]} />
+					<text spans={[{ s: "muted", t: t("onboarding.glyph.help") }]} />
 					<ChoiceList model={model} />
 				</col>
 			),

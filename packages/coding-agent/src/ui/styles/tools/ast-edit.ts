@@ -7,6 +7,7 @@
  * bottom edge. No replacements: a warning head line, or a card listing the
  * parse issues. Reads {@link AstEditTerm}.
  */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { replaceTabs, truncate, wrap } from "@oh-my-pi/pi-tui/text/width";
@@ -34,7 +35,7 @@ import { defineToolLook, isExpanded, toolProps } from "./look";
 function head(cx: PaintContext, term: AstEditTerm, glyph: HeadGlyph, meta?: readonly string[]): string {
 	return scopedHead(cx, {
 		glyph,
-		title: "AST Edit",
+		title: cardText("toolCard.astEdit"),
 		...(term.subject !== undefined ? { subject: term.subject } : {}),
 		...(term.scope ? { scope: term.scope } : {}),
 		...(meta ? { meta } : {}),
@@ -58,8 +59,8 @@ function paintAstEdit(node: UiNode, cx: PaintContext): Block {
 		};
 	const searched = term.filesSearched ?? 0;
 	if ((term.replacements ?? 0) === 0) {
-		const meta = ["0 replacements"];
-		if (searched > 0) meta.push(`searched ${searched}`);
+		const meta = [cardText("toolCard.zeroReplacements")];
+		if (searched > 0) meta.push(cardText("toolCard.searched", { count: searched }));
 		const issues = parseIssueRows(theme, term.parseErrors, term.parseErrorsTotal);
 		if (issues.length === 0) return { rows: wrap(head(cx, term, "warning", meta), width) };
 		return {
@@ -76,9 +77,9 @@ function paintAstEdit(node: UiNode, cx: PaintContext): Block {
 	const facts = [
 		countText(term.replacements ?? 0, "replacement"),
 		countText(term.filesTouched ?? 0, "file"),
-		`searched ${searched}`,
+		cardText("toolCard.searched", { count: searched }),
 	].map(part => theme.fg("dim", part));
-	if (!term.applied) facts.unshift(theme.fg("warning", "proposed"));
+	if (!term.applied) facts.unshift(theme.fg("warning", cardText("toolCard.proposed")));
 	const lines = (term.output ?? "").split("\n");
 	const rows = classifyGroupedLines(lines);
 	const owners = groupedRowOwners(rows, term.links?.scope);
@@ -105,7 +106,7 @@ function paintAstEdit(node: UiNode, cx: PaintContext): Block {
 		for (const index of group) body.push(style(index));
 	}
 	if (fitted.summary) body.push(theme.fg("muted", fitted.summary));
-	if (term.limitReached) body.push(theme.fg("warning", "limit reached; narrow path"));
+	if (term.limitReached) body.push(theme.fg("warning", cardText("toolCard.scopeLimit")));
 	if (term.parseErrors?.length)
 		body.push(theme.fg("warning", parseIssuesLabel(term.parseErrors, term.parseErrorsTotal)));
 	const inner = frameInner(width);

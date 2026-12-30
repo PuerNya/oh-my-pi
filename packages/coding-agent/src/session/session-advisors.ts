@@ -46,6 +46,8 @@ import {
 	streamSimple,
 } from "@oh-my-pi/pi-ai";
 import * as AIError from "@oh-my-pi/pi-ai/error";
+import { sessionText } from "../i18n/session-feedback";
+import { emitLocalizedNotice } from "../i18n/session-notices";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
 import { modelsAreEqual } from "@oh-my-pi/pi-catalog/models";
 import { extractHttpStatusFromError, logger, prompt, sleepLong } from "@oh-my-pi/pi-utils";
@@ -161,6 +163,10 @@ import { cfgCompaction, cfgContextPromotionEnabled } from "./context-settings";
 import { textToolCallsAllowed } from "./text-tool-call-consent";
 import { resolveModelCompactionSettings } from "./model-compaction-threshold";
 import { cfgProvidersOpenaiCodexDaybreak, cfgRetry, cfgTierAdvisor, configuredTextVerbosity } from "./settings";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import reportMessages from "./session-advisors.messages.json" with { type: "json" };
+
+const reportText = defineMessages(reportMessages);
 
 /**
  * Buffer added to a sibling credential's unblock deadline before the advisor
@@ -1295,9 +1301,11 @@ export class SessionAdvisors {
 						unavailableModel: config.model,
 					});
 					if (emitWarnings) {
-						this.#host.emitNotice(
+						emitLocalizedNotice(
+							this.#host,
 							"warning",
-							`Advisor "${config.name}": no model matched "${config.model}"`,
+							"sessionNotice.advisor.missing",
+							{ name: String(config.name), model: String(config.model) },
 							"advisor",
 						);
 					}
@@ -1866,17 +1874,25 @@ export class SessionAdvisors {
 				notifyFailure: error => {
 					this.#advisorStatuses.set(slug, { name: advisorName, status: "error" });
 					const message = error instanceof Error ? error.message : String(error);
-					this.#host.emitNotice(
+					emitLocalizedNotice(
+						this.#host,
 						"warning",
-						`Advisor${slug ? ` "${advisorName}"` : ""} unavailable for ${formatModelString(advisorAgent.requireModel())}: ${message}`,
+						"sessionNotice.advisor.unavailable",
+						{
+							label: String(slug ? ` "${advisorName}"` : ""),
+							model: String(formatModelString(advisorAgent.requireModel())),
+							reason: String(message),
+						},
 						"advisor",
 					);
 				},
 				notifyQuotaExhausted: () => {
 					this.#advisorStatuses.set(slug, { name: advisorName, status: "quota_exhausted" });
-					this.#host.emitNotice(
+					emitLocalizedNotice(
+						this.#host,
 						"warning",
-						`Advisor "${advisorName}" quota exhausted — paused until a credential is available or the advisor is reset.`,
+						"sessionNotice.advisor.quota",
+						{ name: String(advisorName) },
 						"advisor",
 					);
 				},
@@ -2629,7 +2645,7 @@ export class SessionAdvisors {
 					from: currentSelector,
 					to: selector.raw,
 					role,
-					reason: `Advisor request failed: ${message}`,
+					reason: sessionText("sessionUI.advisor.failed", { message }),
 				});
 				return true;
 			}
@@ -3613,49 +3629,83 @@ export class SessionAdvisors {
 	 */
 	formatAdvisorStatus(): string {
 		const stats = this.getAdvisorStats();
-		const missingRole = "no model is assigned to the 'advisor' role";
 		if (!stats.active && stats.advisors.length === 0) {
-			return stats.configured ? `Advisor setting is enabled, but ${missingRole}.` : "Advisor is disabled.";
+			return stats.configured ? reportText("advisorReport.missing") : reportText("advisorReport.disabled");
 		}
 		if (stats.advisors.length <= 1) {
 			const s = stats.advisors[0];
-			if (s && s.status === "no_model") {
-				if (!stats.configured) return "Advisor is disabled.";
-				return s.unavailableModel === undefined
-					? `Advisor setting is enabled, but ${missingRole}.`
-					: `Advisor "${s.name}": configured model "${s.unavailableModel}" is unavailable.`;
+			if (s.status === "no_model") {
+				if (!stats.configured) return reportText("advisorReport.disabled");
+				if (s.unavailableModel === undefined) return reportText("advisorReport.missing");
+				return reportText("advisorReport.issue", {
+					name: s.name,
+					reason: reportText("advisorReport.unavailable", { model: s.unavailableModel }),
+				});
 			}
-			const contextLine =
+			if (!s.model || s.status !== "running") {
+				const state =
+					s.status === "paused"
+						? reportText("advisorReport.paused")
+						: s.status === "quota_exhausted"
+							? reportText("advisorReport.quota")
+							: s.status === "error"
+								? reportText("advisorReport.error")
+								: reportText("advisorReport.running");
+				return reportText("advisorReport.state", { name: s.name, state });
+			}
+			const used = s.contextTokens.toLocaleString();
+			const context =
 				s.contextWindow > 0
-					? `Context: ${s.contextTokens.toLocaleString()} / ${s.contextWindow.toLocaleString()} tokens (${Math.round((s.contextTokens / s.contextWindow) * 100)}%)`
-					: `Context: ${s.contextTokens.toLocaleString()} tokens`;
-			const spendParts = [`${s.tokens.input.toLocaleString()} input`, `${s.tokens.output.toLocaleString()} output`];
-			if (s.tokens.cacheRead > 0) spendParts.push(`${s.tokens.cacheRead.toLocaleString()} cache read`);
-			if (s.tokens.cacheWrite > 0) spendParts.push(`${s.tokens.cacheWrite.toLocaleString()} cache write`);
-			const spendLine = `Spend: ${spendParts.join(", ")}, $${stats.cost.toFixed(4)}`;
-			if (!s.model || s.status !== "running") return `Advisor "${s.name}" is ${s.status.replace("_", " ")}.`;
-			return `Advisor is enabled (${s.model.provider}/${s.model.id}). ${contextLine}. ${spendLine}.`;
+					? reportText("advisorReport.context", {
+							used,
+							window: s.contextWindow.toLocaleString(),
+							percent: Math.round((s.contextTokens / s.contextWindow) * 100),
+						})
+					: reportText("advisorReport.tokens", { used });
+			const spendParts = [
+				reportText("advisorReport.input", { tokens: s.tokens.input.toLocaleString() }),
+				reportText("advisorReport.output", { tokens: s.tokens.output.toLocaleString() }),
+			];
+			if (s.tokens.cacheRead > 0)
+				spendParts.push(reportText("advisorReport.read", { tokens: s.tokens.cacheRead.toLocaleString() }));
+			if (s.tokens.cacheWrite > 0)
+				spendParts.push(reportText("advisorReport.write", { tokens: s.tokens.cacheWrite.toLocaleString() }));
+			return reportText("advisorReport.enabled", {
+				model: `${s.model.provider}/${s.model.id}`,
+				context,
+				usage: spendParts.join(", "),
+				cost: stats.cost.toFixed(4),
+			});
 		}
-		const lines = [`Advisors enabled (${stats.advisors.length}):`];
+		const lines = [reportText("advisorReport.heading", { count: stats.advisors.length })];
 		for (const s of stats.advisors) {
 			if (s.status === "no_model") {
 				const reason =
 					s.unavailableModel === undefined
-						? missingRole
-						: `configured model "${s.unavailableModel}" is unavailable`;
+						? reportText("advisorReport.missingRole")
+						: reportText("advisorReport.unavailable", { model: s.unavailableModel });
 				lines.push(`  • ${s.name} [no_model] — ${reason}`);
 				continue;
 			}
-			const ctx =
+			const context =
 				s.contextWindow > 0
 					? `${s.contextTokens.toLocaleString()} / ${s.contextWindow.toLocaleString()} (${Math.round((s.contextTokens / s.contextWindow) * 100)}%)`
-					: `${s.contextTokens.toLocaleString()}`;
+					: s.contextTokens.toLocaleString();
 			lines.push(
-				`  • ${s.name}${s.model && s.status === "running" ? ` (${s.model.provider}/${s.model.id})` : ` [${s.status}]`} — context ${ctx} tokens, $${s.cost.toFixed(4)}`,
+				reportText("advisorReport.row", {
+					name: s.name,
+					detail: s.model && s.status === "running" ? ` (${s.model.provider}/${s.model.id})` : ` [${s.status}]`,
+					context,
+					cost: s.cost.toFixed(4),
+				}),
 			);
 		}
 		lines.push(
-			`Totals: ${stats.tokens.input.toLocaleString()} input, ${stats.tokens.output.toLocaleString()} output, $${stats.cost.toFixed(4)}.`,
+			reportText("advisorReport.totals", {
+				input: stats.tokens.input.toLocaleString(),
+				output: stats.tokens.output.toLocaleString(),
+				cost: stats.cost.toFixed(4),
+			}),
 		);
 		return lines.join("\n");
 	}

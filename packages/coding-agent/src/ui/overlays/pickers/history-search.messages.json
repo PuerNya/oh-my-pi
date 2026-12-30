@@ -1,0 +1,8 @@
+{
+	"ui.history-search.insert": ["Insert", "插入"],
+	"ui.history-search.close": ["Close", "关闭"],
+	"ui.history-search.title": ["History", "历史记录"],
+	"ui.history-search.prompts": ["prompts", "提示词"],
+	"ui.history-search.search": ["Search prompts…", "搜索提示词…"],
+	"ui.history-search.empty": ["No history yet", "暂无历史记录"]
+}

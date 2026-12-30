@@ -1,5 +1,6 @@
 import { logger } from "@oh-my-pi/pi-utils";
 import { getAgentDir } from "@oh-my-pi/pi-utils/dirs";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import { shortenPath } from "../utils/render-utils";
 import { memoryNoticeErrorText } from "../memory-backend/messages";
 import { findPersistedRecall, persistRecall } from "../memory-backend/recall-entry";
@@ -24,7 +25,7 @@ import {
 	tryLoadMentalModelsBlock,
 } from "./mental-models";
 import { countUserTurns, extractMessages, retentionStart } from "./transcript";
-import { HindsightOperationTracker } from "./operations";
+import { HindsightOperationTracker, operationNoticeError } from "./operations";
 import {
 	type DrainResult,
 	HindsightOutbox,
@@ -32,6 +33,9 @@ import {
 	type TranscriptReceipt,
 	type TranscriptRetain,
 } from "./outbox";
+import copy from "./state.messages.json" with { type: "json" };
+
+const text = defineMessages(copy);
 
 /** `notice` source of Hindsight recall/retain failures; print mode writes these to stderr. */
 export const HINDSIGHT_NOTICE_SOURCE = "Hindsight";
@@ -205,7 +209,7 @@ export class HindsightRetainQueue {
 			logger.warn("Hindsight: could not track retain operation", { bankId: this.#state.bankId, error: errorText });
 			this.#state.session.emitNotice(
 				"warning",
-				`Hindsight memory retention status could not be tracked: ${memoryNoticeErrorText(errorText)}`,
+				text("hindsight.retention.untracked", { error: memoryNoticeErrorText(errorText) }),
 				HINDSIGHT_NOTICE_SOURCE,
 			);
 		}
@@ -260,22 +264,22 @@ export class HindsightRetainQueue {
 			const expired = result.failures.filter(failure => failure.expired);
 			const shown = failed[0] ?? expired[0];
 			if (shown) {
-				const operationId = memoryNoticeErrorText(shown.operationId);
-				const errorText = memoryNoticeErrorText(shown.errorMessage);
+				const id = memoryNoticeErrorText(shown.operationId);
+				const error = memoryNoticeErrorText(operationNoticeError(shown));
 				let message: string;
 				if (failed.length > 0) {
-					const prefix =
+					const more = expired.length
+						? text("hindsight.retention.moreUnconfirmed", { count: expired.length })
+						: "";
+					message =
 						failed.length === 1
-							? `Hindsight memory retention failed for operation ${operationId}`
-							: `Hindsight memory retention failed for ${failed.length} operations (first ${operationId})`;
-					const more = expired.length > 0 ? ` (${expired.length} more could not be confirmed)` : "";
-					message = `${prefix}: ${errorText}${more}`;
+							? text("hindsight.retention.failed", { id, error, more })
+							: text("hindsight.retention.failedMany", { count: failed.length, id, error, more });
 				} else {
-					const prefix =
+					message =
 						expired.length === 1
-							? `Hindsight memory retention status could not be confirmed for operation ${operationId}`
-							: `Hindsight memory retention status could not be confirmed for ${expired.length} operations (first ${operationId})`;
-					message = `${prefix}: ${errorText}`;
+							? text("hindsight.retention.unconfirmed", { id, error })
+							: text("hindsight.retention.unconfirmedMany", { count: expired.length, id, error });
 				}
 				this.#state.session.emitNotice("warning", message, HINDSIGHT_NOTICE_SOURCE);
 				logger.warn("Hindsight: memory retention operations failed", {
@@ -355,15 +359,17 @@ export class HindsightRetainQueue {
 		} catch (err) {
 			const errorText = err instanceof Error ? err.message : String(err);
 			logger.warn("Hindsight outbox drain failed", { bankId: this.#state.bankId, error: errorText });
-			notice(
-				`Hindsight outbox unavailable: ${memoryNoticeErrorText(errorText)}. Undelivered memories stay on disk.`,
-			);
+			notice(text("hindsight.outbox.unavailable", { error: memoryNoticeErrorText(errorText) }));
 			this.#schedule(RETAIN_FLUSH_INTERVAL_MS);
 			return false;
 		}
 		if (result.quarantined > 0) {
+			const count = result.quarantined;
 			notice(
-				`${result.quarantined} Hindsight ${result.quarantined === 1 ? "memory" : "memories"} moved to ${shortenPath(outbox.quarantineDir)} (refused by the server, malformed, or undelivered for 7 days); review within 30 days.`,
+				text(count === 1 ? "hindsight.outbox.quarantined" : "hindsight.outbox.quarantinedMany", {
+					count,
+					path: shortenPath(outbox.quarantineDir),
+				}),
 			);
 		}
 		if (result.error === undefined) {
@@ -383,8 +389,12 @@ export class HindsightRetainQueue {
 		});
 		// One notice per outage, not per retry.
 		if (++this.#failures === 1) {
+			const count = result.kept;
 			notice(
-				`Memory retention failed; ${result.kept} ${result.kept === 1 ? "memory" : "memories"} kept in the Hindsight outbox for retry: ${memoryNoticeErrorText(result.error)}`,
+				text(count === 1 ? "hindsight.outbox.retry" : "hindsight.outbox.retryMany", {
+					count,
+					error: memoryNoticeErrorText(result.error),
+				}),
 			);
 		}
 		// Exponential backoff from the debounce interval; ±20% jitter spreads processes sharing an outage.
@@ -584,7 +594,7 @@ export class HindsightSessionState implements HindsightSessionStateApi {
 			if (this.#recallGeneration === generation) {
 				this.session.emitNotice(
 					"warning",
-					`Memory recall failed: ${memoryNoticeErrorText(errorText)}`,
+					text("hindsight.recall.failed", { error: memoryNoticeErrorText(errorText) }),
 					HINDSIGHT_NOTICE_SOURCE,
 				);
 			}
@@ -913,20 +923,23 @@ export class HindsightSessionState implements HindsightSessionStateApi {
 		this.#failedMentalModels = [];
 		if (fresh.length === 0) return;
 		for (const model of fresh) this.#warnedMentalModelFailures.add(`${model.id} ${model.last_refresh_failed_at}`);
-		const ids = memoryNoticeErrorText(fresh.map(model => `"${model.id}"`).join(", "));
+		const ids = memoryNoticeErrorText(
+			fresh.map(model => text("hindsight.model.name", { id: model.id })).join(text("hindsight.model.separator")),
+		);
 		// `/memory mm refresh` reads its id up to the first space, so a longer id would name another model.
 		const spaced = fresh.filter(model => /\s/.test(model.id)).length;
 		let message: string;
 		if (fresh.length === 1) {
 			const how = spaced
-				? "refresh it in the Hindsight UI or API"
-				: `run /memory mm refresh ${memoryNoticeErrorText(fresh[0].id)}`;
-			message = `Mental model ${ids} may be outdated: its last refresh failed, and it stays as is until you ${how}`;
+				? text("hindsight.model.refreshUi")
+				: text("hindsight.model.refreshCommand", { id: memoryNoticeErrorText(fresh[0].id) });
+			message = text("hindsight.model.stale", { ids, how });
 		} else {
-			let how = "Run /memory mm refresh <id> for each";
-			if (spaced === fresh.length) how = "Use the Hindsight UI or API";
-			else if (spaced) how += " (ids with spaces: use the Hindsight UI or API)";
-			message = `${fresh.length} mental models may be outdated: their last refresh failed, and they stay as is until you refresh them: ${ids}. ${how}. /memory mm list marks them all`;
+			const how =
+				spaced === fresh.length
+					? text("hindsight.model.refreshAllUi")
+					: text(spaced ? "hindsight.model.refreshMixed" : "hindsight.model.refreshAllCommand");
+			message = text("hindsight.model.staleMany", { count: fresh.length, ids, how });
 		}
 		this.session.emitNotice("warning", message, HINDSIGHT_NOTICE_SOURCE);
 	}

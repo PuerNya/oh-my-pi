@@ -1,3 +1,4 @@
+import { webText } from "../locale";
 /** Self-contained, shadow-scoped trace viewer registered by the export bundle. */
 import statsStyles from "@oh-my-pi/omp-stats/client/styles.css" with { type: "text" };
 import {
@@ -130,7 +131,7 @@ export class OmpSessionTraceElement extends HTMLElement {
 			this.#entries.set(file, entries);
 		}
 		const entry = entries.get(entryId);
-		if (!entry) throw new Error("This entry is not present in the exported snapshot.");
+		if (!entry) throw new Error(webText("collab.export.entryMissing"));
 		return { entry };
 	};
 
@@ -158,7 +159,7 @@ export class OmpSessionTraceElement extends HTMLElement {
 						embedded
 					/>
 				) : (
-					<p role="status">No trace data in this export.</p>
+					<p role="status">{webText("collab.export.noTrace")}</p>
 				)}
 			</TraceThemeRoot.Provider>,
 		);

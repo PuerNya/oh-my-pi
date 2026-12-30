@@ -1,0 +1,38 @@
+{
+	"usageReport.unknownUsed": ["unknown used", "已用量未知"],
+	"usageReport.used": ["{amount} used", "已用 {amount}"],
+	"usageReport.left": [" ({percent}% left)", "（剩余 {percent}%）"],
+	"usageReport.accountNumber": ["account {number}", "账户 {number}"],
+	"usageReport.account": ["account", "账户"],
+	"security.usageReport.available": ["available", "可用"],
+	"security.usageReport.usable": ["{count} usable now", "当前可用 {count} 次"],
+	"security.usageReport.resetOne": [
+		"- {label}: {count} saved rate-limit reset — {availability} — /usage reset to spend",
+		"- {label}：已保存 {count} 次限额重置 — {availability} — 使用 /usage reset 消耗"
+	],
+	"security.usageReport.resets": [
+		"- {label}: {count} saved rate-limit resets — {availability} — /usage reset to spend",
+		"- {label}：已保存 {count} 次限额重置 — {availability} — 使用 /usage reset 消耗"
+	],
+	"security.usageReport.expires": ["  soonest expires in {duration} ({day})", "  最早于 {duration} 后到期（{day}）"],
+	"security.usageReport.expired": ["  expired ({day})", "  已过期（{day}）"],
+	"security.usageReport.unavailable": ["  unavailable: {reason}", "  不可用：{reason}"],
+	"usageReport.title": ["Usage", "用量"],
+	"usageReport.updated": ["Usage ({age} ago)", "用量（{age} 前）"],
+	"usageReport.models": ["  Models with usage data", "  有用量数据的模型"],
+	"usageReport.noLimits": ["- {label}: no limits reported", "- {label}：未报告限额"],
+	"usageReport.active": ["  ← in use by this session", "  ← 当前会话正在使用"],
+	"usageReport.resetTime": ["  resets in {duration}", "  {duration} 后重置"],
+	"usageReport.windowTime": ["  {label} in {duration}", "  {duration} 后{label}"],
+	"usageReport.spend": ["Session spend", "会话支出"],
+	"usageReport.input": ["Input tokens: {count}", "输入令牌：{count}"],
+	"usageReport.output": ["Output tokens: {count}", "输出令牌：{count}"],
+	"usageReport.cacheRead": ["Cache read tokens: {count}", "缓存读取令牌：{count}"],
+	"usageReport.cacheWrite": ["Cache write tokens: {count}", "缓存写入令牌：{count}"],
+	"usageReport.total": ["Total tokens: {count}", "令牌总数：{count}"],
+	"usageReport.orchestration": ["Orchestration tokens: {count}", "编排令牌：{count}"],
+	"usageReport.premium": ["Premium requests: {count}", "高级请求：{count}"],
+	"usageReport.cost": ["Cost: ${cost}", "费用：${cost}"],
+	"usageReport.credits": ["AI credits (reported): {credits}", "AI 额度（已报告）：{credits}"],
+	"usageReport.unknownCalls": ["Calls without billing frame: {count}", "缺少计费帧的调用：{count}"]
+}

@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -17,9 +18,10 @@ export function ThinkingBlock({
 		<div className={className ? `tr-think ${className}` : "tr-think"}>
 			<button type="button" className="tr-think-head" aria-expanded={open} onClick={() => setOpen(v => !v)}>
 				<ChevronRight size={11} className={`tr-chev${open ? " tr-chev--open" : ""}`} />
-				thinking{redacted ? " · redacted" : ""}
+				{webText("collab.thinking")}
+				{redacted ? webText("collab.redacted") : ""}
 			</button>
-			{open && <div className="tr-think-body">{redacted ? "(redacted by provider)" : text}</div>}
+			{open && <div className="tr-think-body">{redacted ? webText("collab.providerRedacted") : text}</div>}
 		</div>
 	);
 }

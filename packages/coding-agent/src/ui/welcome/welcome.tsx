@@ -15,6 +15,10 @@ import type { VersionUpdate } from "../../modes/view-model/prompt/welcome";
 import "../styles/welcome";
 import { INTRO_MS } from "./logo";
 import { isNewTip, type TipKeyStyle, tipText } from "./tips";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./welcome.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export type { VersionUpdate };
 
@@ -44,9 +48,9 @@ export function updateTone(update: VersionUpdate): "accent" | "success" | "warni
 function updateSpans(update: VersionUpdate): TspSpan[] {
 	const tone = updateTone(update);
 	const head: TspSpan = { t: ` → v${update.version}`, s: `${tone} mono` };
-	if (update.phase === "ready") return [head, { t: " next launch", s: tone }];
-	if (update.phase === "failed") return [head, { t: " update failed", s: tone }];
-	if (update.fraction === undefined) return [head, { t: " updating…", s: "muted" }];
+	if (update.phase === "ready") return [head, { t: t("onboarding.welcome.ready"), s: tone }];
+	if (update.phase === "failed") return [head, { t: t("onboarding.welcome.failed"), s: tone }];
+	if (update.fraction === undefined) return [head, { t: t("onboarding.welcome.busy"), s: "muted" }];
 	return [head, { t: ` ${updatePercent(update.fraction)}`, s: `${tone} mono` }];
 }
 
@@ -115,7 +119,7 @@ export function Welcome(props: WelcomeProps): JSXNode {
 						wrap="word"
 					/>
 					<Show when={() => isNewTip(props.tip() ?? "")}>
-						<shimmer role="omp.welcome.new" text="New" />
+						<shimmer role="omp.welcome.new" text={t("onboarding.welcome.new")} />
 					</Show>
 				</row>
 			</Show>

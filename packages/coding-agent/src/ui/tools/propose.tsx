@@ -5,16 +5,17 @@
  *
  * Terminal look: `propose` (`src/ui/styles/tools/propose.ts`).
  */
+import { cardText } from "./card-text";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import type { ToolPresenter, ToolView } from "./contract";
 import { resultText } from "./default";
 import { registerToolPresenter } from "./registry";
 
 /** A labelled one-line presenter reading its subject from `field`. */
-export function labelPresenter(title: string, field: string): ToolPresenter<Record<string, unknown>> {
+export function labelPresenter(title: string | (() => string), field: string): ToolPresenter<Record<string, unknown>> {
 	const label = (args: Record<string, unknown>): TspSpan[] => {
 		const subject = typeof args[field] === "string" ? (args[field] as string).split("\n")[0]!.trim() : "";
-		const spans: TspSpan[] = [{ s: "toolTitle strong", t: title }];
+		const spans: TspSpan[] = [{ s: "toolTitle strong", t: typeof title === "function" ? title() : title }];
 		if (subject) spans.push({ t: " " }, { s: "muted", t: subject });
 		return spans;
 	};
@@ -43,8 +44,8 @@ export function labelPresenter(title: string, field: string): ToolPresenter<Reco
 	};
 }
 
-export const proposePresenter = labelPresenter("Propose", "title");
-export const reportIssuePresenter = labelPresenter("Report Tool Issue", "report");
+export const proposePresenter = labelPresenter(() => cardText("toolCard.propose"), "title");
+export const reportIssuePresenter = labelPresenter(() => cardText("toolCard.reportIssue"), "report");
 
 registerToolPresenter("propose", proposePresenter);
 registerToolPresenter("report_issue", reportIssuePresenter);

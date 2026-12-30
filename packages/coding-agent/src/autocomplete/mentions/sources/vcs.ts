@@ -10,6 +10,7 @@
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import type { VcsGitRepo } from "@oh-my-pi/pi-natives";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { mentionText as t } from "../labels";
 import { listGitTags } from "../../../internal-urls/git-protocol";
 import { FuzzyQuery, FuzzyText } from "../../../utils/fuzzy";
 import {
@@ -50,7 +51,10 @@ interface VcsSnapshot {
 	readonly loadedAt: number;
 }
 
-type DiffRowKind = "uncommitted" | "staged" | "branch";
+type DiffRow = { detail: string; keywords: string } & (
+	| { kind: "uncommitted" | "staged"; count: number }
+	| { kind: "branch"; branch: string; base: string }
+);
 
 /** Staged / unstaged tracked-path counts from `git status --porcelain` (XY columns). */
 function parsePorcelainCounts(porcelain: string): { staged: number; unstaged: number } {
@@ -64,7 +68,13 @@ function parsePorcelainCounts(porcelain: string): { staged: number; unstaged: nu
 	return { staged, unstaged };
 }
 
-function buildDiffItem(kind: DiffRowKind, detail: string, tier: MatchTier, base?: string): MentionItem {
+function buildDiffItem(row: DiffRow, tier: MatchTier): MentionItem {
+	const { kind } = row;
+	const base = row.kind === "branch" ? row.base : "";
+	const detail =
+		row.kind === "branch"
+			? t("mention.git.since", { branch: row.branch, base })
+			: t(row.count === 1 ? "mention.git.file" : "mention.git.files", { count: row.count });
 	const url = kind === "uncommitted" ? "git://diff" : kind === "staged" ? "git://diff/staged" : `git://diff/${base}`;
 	const label =
 		kind === "uncommitted" ? "Uncommitted changes" : kind === "staged" ? "Staged changes" : `Changes vs ${base}`;
@@ -75,16 +85,19 @@ function buildDiffItem(kind: DiffRowKind, detail: string, tier: MatchTier, base?
 		insertText: url,
 		appendSpace: true,
 		label,
-		description: detail,
+		description: row.detail,
 		nativeDetail: detail,
 		icon: currentTheme().symbols.symbol("mention.diff"),
 		iconName: "diff",
 		pickerItem: {
-			id: `vcs:diff:${kind}:${base ?? ""}`,
-			label,
+			id: `vcs:diff:${kind}:${base}`,
+			label:
+				kind === "branch"
+					? t("mention.git.comparison", { base })
+					: t(kind === "staged" ? "mention.git.staged" : "mention.git.uncommitted"),
 			detail,
 			icon: "diff",
-			facts: { right: "diff" },
+			facts: { right: t("mention.git.diff") },
 		},
 	};
 }
@@ -94,23 +107,30 @@ function plural(n: number, word: string): string {
 }
 
 /** Diff rows the snapshot supports, most useful first. */
-function diffRows(snap: VcsSnapshot): Array<{ kind: DiffRowKind; detail: string; base?: string; keywords: string }> {
-	const rows: Array<{ kind: DiffRowKind; detail: string; base?: string; keywords: string }> = [];
+function diffRows(snap: VcsSnapshot): DiffRow[] {
+	const rows: DiffRow[] = [];
 	const changed = snap.dirtyFiles.size;
 	if (snap.staged > 0 || snap.unstaged > 0) {
 		rows.push({
 			kind: "uncommitted",
+			count: changed,
 			detail: plural(changed, "file"),
 			keywords: "diff changes uncommitted working dirty",
 		});
 	}
 	if (snap.staged > 0) {
-		rows.push({ kind: "staged", detail: plural(snap.staged, "file"), keywords: "diff changes staged index cached" });
+		rows.push({
+			kind: "staged",
+			count: snap.staged,
+			detail: plural(snap.staged, "file"),
+			keywords: "diff changes staged index cached",
+		});
 	}
 	if (snap.defaultBranch && snap.currentBranch && snap.currentBranch !== snap.defaultBranch) {
 		rows.push({
 			kind: "branch",
 			base: snap.defaultBranch,
+			branch: snap.currentBranch,
 			detail: `${snap.currentBranch} since ${snap.defaultBranch}`,
 			keywords: `diff changes branch review pr ${snap.defaultBranch}`,
 		});
@@ -158,6 +178,7 @@ function headCacheKey(repo: VcsGitRepo): { key: string; branch: string | undefin
 
 function buildBranchItem(name: string, isCurrent: boolean, tier: MatchTier): MentionItem {
 	const url = `git://branch/${name}`;
+	const detail = t(isCurrent ? "mention.git.currentBranch" : "mention.git.branch");
 	return {
 		category: "vcs",
 		tier,
@@ -166,14 +187,14 @@ function buildBranchItem(name: string, isCurrent: boolean, tier: MatchTier): Men
 		appendSpace: true,
 		label: name,
 		description: isCurrent ? "current branch" : "branch",
-		nativeDetail: isCurrent ? "current branch" : "branch",
+		nativeDetail: detail,
 		state: isCurrent ? "HEAD" : undefined,
 		icon: currentTheme().symbols.symbol("mention.branch"),
 		iconName: "git-branch",
 		pickerItem: {
 			id: `vcs:branch:${name}`,
 			label: name,
-			detail: isCurrent ? "current branch" : "branch",
+			detail,
 			icon: "git-branch",
 			mono: true,
 			...(isCurrent ? { dot: "accent" as const, badges: [{ text: "HEAD", tone: "accent" as const }] } : {}),
@@ -202,13 +223,14 @@ function buildCommitItem(entry: CommitEntry, tier: MatchTier): MentionItem {
 			detail: entry.subject,
 			icon: "commit",
 			mono: true,
-			facts: { right: "commit" },
+			facts: { right: t("mention.git.commit") },
 		},
 	};
 }
 
 function buildTagItem(name: string, tier: MatchTier): MentionItem {
 	const url = `git://tag/${name}`;
+	const detail = t("mention.git.tag");
 	return {
 		category: "vcs",
 		tier,
@@ -217,16 +239,16 @@ function buildTagItem(name: string, tier: MatchTier): MentionItem {
 		appendSpace: true,
 		label: name,
 		description: "tag",
-		nativeDetail: "tag",
+		nativeDetail: detail,
 		icon: currentTheme().symbols.symbol("mention.tag"),
 		iconName: "tag",
 		pickerItem: {
 			id: `vcs:tag:${name}`,
 			label: name,
-			detail: "tag",
+			detail,
 			icon: "tag",
 			mono: true,
-			facts: { right: "tag" },
+			facts: { right: detail },
 		},
 	};
 }
@@ -328,9 +350,7 @@ export class GitRefsMentionPart implements MentionPart {
 
 		// Bare query: diffs first, then current branch + latest commits (and tags when scoped to tags).
 		if (!trimmed) {
-			const items: MentionItem[] = diffs.map(row =>
-				buildDiffItem(row.kind, row.detail, MATCH_TIER.Medium, row.base),
-			);
+			const items: MentionItem[] = diffs.map(row => buildDiffItem(row, MATCH_TIER.Medium));
 			if (wantBranches) {
 				const orderedBranches = snap.currentBranch
 					? [snap.currentBranch, ...snap.branches.filter(b => b !== snap.currentBranch)]
@@ -380,7 +400,7 @@ export class GitRefsMentionPart implements MentionPart {
 			else if (words.some(word => word.startsWith(lower))) tier = MATCH_TIER.Strong;
 			else if (q.subKind === "diff" && words.some(word => word.includes(lower))) tier = MATCH_TIER.Medium;
 			if (tier === null) continue;
-			scored.push({ item: buildDiffItem(row.kind, row.detail, tier, row.base), kindOrder: 0, score: 0 });
+			scored.push({ item: buildDiffItem(row, tier), kindOrder: 0, score: 0 });
 		}
 
 		if (wantBranches) {

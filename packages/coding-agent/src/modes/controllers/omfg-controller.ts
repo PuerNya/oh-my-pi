@@ -16,6 +16,10 @@ import {
 	parseGeneratedRule,
 	validateParsedRuleAgainstAssistantHistory,
 } from "./omfg-rule";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./omfg-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 interface OmfgRequest {
 	panel: OmfgPanelState;
@@ -69,13 +73,13 @@ export class OmfgController {
 	async start(complaint: string): Promise<void> {
 		const trimmedComplaint = complaint.trim();
 		if (!trimmedComplaint) {
-			this.ctx.showStatus("Usage: /omfg <complaint>");
+			this.ctx.showStatus(t("status.omfg.usage"));
 			return;
 		}
 
 		const model = this.ctx.session.model;
 		if (!model) {
-			this.ctx.showError("No active model available for /omfg.");
+			this.ctx.showError(t("status.omfg.noModel"));
 			return;
 		}
 
@@ -104,12 +108,12 @@ export class OmfgController {
 			for (;;) {
 				if (!this.#isActiveRequest(request)) return;
 				if (!candidate) {
-					request.panel.markError("The model did not return a valid TTSR rule.");
+					request.panel.markError(t("status.omfg.invalid"));
 					return;
 				}
 
 				if (!candidate.validated) {
-					request.panel.setStatus("confirming", "Couldn't confirm a conversation match.");
+					request.panel.setStatus("confirming", t("status.omfg.unmatched"));
 					const shouldSave = await this.ctx.showHookConfirm(
 						"Validation",
 						"Couldn't confirm this rule matches the conversation. Save anyway?",
@@ -156,7 +160,7 @@ export class OmfgController {
 		for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			if (this.#shouldStop(request)) return undefined;
 			request.panel.setRule("");
-			request.panel.setStatus("generating", `Attempt ${attempt}/${MAX_ATTEMPTS} · generating…`);
+			request.panel.setStatus("generating", t("status.omfg.generating", { attempt, max: MAX_ATTEMPTS }));
 			const promptText = prompt.render(omfgUserPrompt, {
 				complaint: request.complaint,
 				feedback: failedAttempts.length > 0 ? failedAttempts.join("\n\n") : undefined,
@@ -182,12 +186,15 @@ export class OmfgController {
 					`Attempt ${attempt} failed: invalid rule (${parsed.error}).\nFailed candidate:\n${failedRule}`,
 				);
 				previousRule = failedRule;
-				request.panel.setStatus("validating", `Attempt ${attempt}/${MAX_ATTEMPTS} · ${parsed.error}`);
+				request.panel.setStatus(
+					"validating",
+					t("status.omfg.rejected", { attempt, max: MAX_ATTEMPTS, error: parsed.error }),
+				);
 				continue;
 			}
 
 			request.panel.setRule(parsed.fileContent);
-			request.panel.setStatus("validating", `Attempt ${attempt}/${MAX_ATTEMPTS} · validating…`);
+			request.panel.setStatus("validating", t("status.omfg.validating", { attempt, max: MAX_ATTEMPTS }));
 			const validated = await validateParsedRuleAgainstAssistantHistory(
 				parsed,
 				historyOutputs(this.ctx.session.messages, this.#inspector),
@@ -221,7 +228,7 @@ export class OmfgController {
 		if (this.#shouldStop(request)) return { kind: "aborted" };
 
 		for (;;) {
-			request.panel.setStatus("saving", "Choose where to save or amend the TTSR rule…");
+			request.panel.setStatus("saving", t("status.omfg.choose"));
 			const location = await this.ctx.showHookSelector(
 				"Save TTSR rule where?",
 				[PROJECT_OPTION, GLOBAL_OPTION, AMEND_OPTION],
@@ -235,7 +242,7 @@ export class OmfgController {
 			}
 
 			if (location === AMEND_OPTION) {
-				request.panel.setStatus("confirming", "Describe how to amend the rule…");
+				request.panel.setStatus("confirming", t("status.omfg.amend"));
 				const amendment = await this.ctx.showHookInput(
 					"Amend TTSR rule",
 					"e.g. Make it specific to Ruby string eval in tool:write(*.rb)",
@@ -262,7 +269,7 @@ export class OmfgController {
 				}
 			}
 
-			request.panel.setStatus("saving", `Saving ${candidate.rule.name}…`);
+			request.panel.setStatus("saving", t("status.omfg.saving", { name: candidate.rule.name }));
 			await Bun.write(target.filePath, candidate.fileContent);
 			// Drop the cached directory snapshot the discovery layer reads, so the next
 			// session-scoped rebuild's rule rediscovery observes this new file instead of
@@ -283,7 +290,7 @@ export class OmfgController {
 			this.#registerLive(savedRule);
 			// Dismiss on success; errors keep the panel so the user can read them.
 			this.#closeActiveRequest({ abort: false });
-			this.ctx.showStatus(`Saved TTSR rule to ${shortenPath(target.filePath)}`);
+			this.ctx.showStatus(t("status.omfg.saved", { path: shortenPath(target.filePath) }));
 			return { kind: "saved" };
 		}
 	}

@@ -7,6 +7,7 @@
  * marks, `█░` bars, stats joined by ` · `, `● name` grid cells (`◌` while in
  * progress) and dim text lines.
  */
+import { cardText } from "../../../tools/card-text";
 import type { TspTone } from "@oh-my-pi/pi-wire";
 import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
@@ -113,7 +114,7 @@ function lead(theme: Theme, label: string, width: number): string {
 
 function sparkRow(theme: Theme, block: JobWidgetSparkBlock, width: number, labels: number): string {
 	const opening = lead(theme, block.label, labels);
-	if (block.values.length === 0) return `${opening}${theme.fg("dim", "waiting for data")}`;
+	if (block.values.length === 0) return `${opening}${theme.fg("dim", cardText("toolCard.waitingData"))}`;
 	const last = theme.style("strong", plainLine(block.last));
 	const marks = (block.marks ?? []).map(
 		mark => `${theme.fg(toneColor(mark.tone ?? "muted"), "┄")} ${theme.fg("dim", plainLine(mark.label))}`,
@@ -128,7 +129,7 @@ function sparkRow(theme: Theme, block: JobWidgetSparkBlock, width: number, label
 /** `● label` cells wrapped under the label column within three lines, else one line of bare `●`/`◌` cells. */
 function gridRows(theme: Theme, block: JobWidgetGridBlock, width: number, labels: number): string[] {
 	const opening = lead(theme, block.label, labels);
-	if (block.items.length === 0) return [`${opening}${theme.fg("dim", "waiting for data")}`];
+	if (block.items.length === 0) return [`${opening}${theme.fg("dim", cardText("toolCard.waitingData"))}`];
 	const leadWidth = visibleWidth(opening);
 	const room = width - leadWidth;
 	// Pending, muted and neutral cells are still in progress.
@@ -160,7 +161,7 @@ function blockRows(theme: Theme, block: JobWidgetBlock, width: number, labels: n
 			return [sparkRow(theme, block, width, labels)];
 		case "bars": {
 			const rows = [`${INDENT}${theme.fg("dim", plainLine(block.label))}`];
-			if (block.items.length === 0) rows.push(`${INDENT}${theme.fg("dim", "waiting for data")}`);
+			if (block.items.length === 0) rows.push(`${INDENT}${theme.fg("dim", cardText("toolCard.waitingData"))}`);
 			const texts = block.items.map(item => plainLine(item.text));
 			const textWidth = Math.max(0, ...texts.map(text => visibleWidth(text)));
 			block.items.forEach((item, index) => {

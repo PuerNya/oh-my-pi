@@ -120,8 +120,9 @@ For each command:
 4. compute a display source string like `via Claude Code Project`
 5. preserve `argumentHint` from discovery, or parse `argumentHint`/`argument-hint` frontmatter for autocomplete ghost text and ACP input hints
 6. set `side` when the frontmatter has the boolean `side: true` (a quoted `"true"` does not count)
+7. retain optional `description-translations` (or `descriptionTranslations`) keyed by canonical interface language, e.g. `description-translations: { zh-Hans: "查看会话概况" }`. The command menu and ACP/RPC listings use the matching description or the default above. This does not change the command name, arguments or prompt.
 
-The OpenCode provider strips frontmatter before this stage. Its discovered argument hints and `side` flags survive, but the runtime description currently falls back to the body rather than using the separately discovered description.
+The OpenCode provider strips frontmatter before this stage. Its discovered translations, argument hints and `side` flags survive, but the runtime description currently falls back to the body rather than using the separately discovered description.
 
 Frontmatter parse severity is level-dependent:
 

@@ -7,6 +7,10 @@ import { keyLabel } from "../../keys/hints";
 import { QUEUE_LABEL, type QueuedMessageGroup } from "../../dock/queue";
 import { chipInk, termOf } from "../messages/fill";
 import { uriLink } from "../tools/file-common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "../../dock/queue.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 function paintQueue(node: UiNode, cx: PaintContext): Block {
 	const { groups, key } = termOf<{
@@ -31,7 +35,8 @@ function paintQueue(node: UiNode, cx: PaintContext): Block {
 			rows.push(` ${truncate(text, room)}`);
 		});
 	}
-	rows.push(line("dim", `  ${theme.symbols.symbol("tree.hook")} ${keyLabel(theme, key ?? "alt+up")} to edit`));
+	const hint = t("dock.queue.editHint", { key: keyLabel(theme, key ?? "alt+up") });
+	rows.push(line("dim", `  ${theme.symbols.symbol("tree.hook")} ${hint}`));
 	return { rows };
 }
 

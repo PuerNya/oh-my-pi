@@ -19,6 +19,8 @@ import { cfgExtensions } from "@oh-my-pi/pi-coding-agent/extensibility/settings"
 import { ExtensionRuntime, loadExtensions } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/loader";
 import { ExtensionRunner } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/runner";
 import { buildSkillPromptMessage } from "@oh-my-pi/pi-coding-agent/extensibility/skills";
+import { noticeEvent } from "@oh-my-pi/pi-coding-agent/i18n/session-notices";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { resolveLocalUrlToPath } from "@oh-my-pi/pi-coding-agent/internal-urls";
 import { disposeLocalMcpHost } from "@oh-my-pi/pi-coding-agent/mcp/host/local";
 import * as oauthFlowModule from "@oh-my-pi/pi-coding-agent/mcp/oauth-flow";
@@ -1301,6 +1303,33 @@ describe("ACP agent", () => {
 		expect(session.planReferencePath).toBe("local://words-counter-plan.md");
 	});
 
+	it("keeps localized plan option titles separate from the value granting write access", async () => {
+		const requests: CreateElicitationRequest[] = [];
+		const { session, writePlan } = await openPlanSession({
+			elicitationHandler: async request => {
+				requests.push(request);
+				return { action: "accept", content: { value: "批准并执行" } };
+			},
+		});
+		await writePlan("PLAN.md");
+		await withLocale("zh-Hans", () => session.planProposalHandler!("words-counter"));
+		expect(requests).toMatchObject([
+			{
+				message: `批准计划“words-counter”并开始实施？\n\n${PLAN_TEXT}`,
+				requestedSchema: {
+					properties: {
+						value: {
+							oneOf: [
+								{ const: "Approve and execute", title: "批准并执行" },
+								{ const: "Refine plan", title: "完善计划" },
+							],
+						},
+					},
+				},
+			},
+		]);
+		expect(session.planModeState?.enabled).toBe(true);
+	});
 	it("plan-proposal handler treats dismissed elicitation as refine, never approves (#1870)", async () => {
 		const { harness, session, writePlan, resolveLocal } = await openPlanSession({
 			elicitationHandler: async () => ({ action: "cancel" }),
@@ -1344,6 +1373,28 @@ describe("ACP agent", () => {
 		expect(harness.findSession(sessionId)).toBeDefined();
 	});
 
+	it("displays buffered ACP notices and retries once without translating third-party text or changing retry data", async () => {
+		const { harness, sessionId, session } = await openWithFakeTimers({}, false);
+		const raw = { type: "notice", level: "info", message: "unknown" } as const;
+		withLocale("zh-Hans", () => {
+			session.emit(noticeEvent({ ...raw }, { key: "sessionNotice.compaction.unknown" }), raw);
+			session.emit({ type: "auto_retry_start", attempt: 2, maxAttempts: 3, delayMs: 500, errorMessage: "503 Busy" });
+		});
+		expect(chunkTexts(harness, sessionId)).toEqual([]);
+		await advanceBootstrapGuard();
+		withLocale("zh-Hans", () => session.emit({ type: "auto_retry_end", attempt: 2, success: true }));
+		expect(chunkTexts(harness, sessionId)).toEqual(["未知", "unknown", "将在 500 毫秒后重试（2/3）：503 Busy"]);
+		const ids = updatesOf(harness, "agent_message_chunk", sessionId).map(getChunkMessageId);
+		expect(ids).not.toContain(undefined);
+		expect(new Set(ids).size).toBe(3);
+		expect(harness.extNotifications).toEqual([
+			{
+				method: "_omp/retry/start",
+				params: { sessionId, attempt: 2, maxAttempts: 3, delayMs: 500, errorMessage: "503 Busy" },
+			},
+			{ method: "_omp/retry/end", params: { sessionId, attempt: 2, success: true } },
+		]);
+	});
 	it("buffers compaction notifications until the client knows the session", async () => {
 		const { harness, sessionId, session } = await openWithFakeTimers({}, false);
 		session.emit({ type: "auto_compaction_start", reason: "threshold", action: "context-full" });

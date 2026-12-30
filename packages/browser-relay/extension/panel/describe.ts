@@ -3,6 +3,7 @@
  * “Ran `bun test`”. Browser steps are read out of the eval/browser code the agent wrote, since omp drives tabs
  * through `tab.click(…)`-style helpers rather than one tool per action.
  */
+import { t } from "./locale";
 import { INTENT_FIELD, toolIntentLabel } from "@oh-my-pi/pi-wire";
 import { patchInputPaths } from "@oh-my-pi/pi-utils/edit-input-paths";
 import { isRecord } from "@oh-my-pi/pi-utils/type-guards";
@@ -191,25 +192,25 @@ function describeBrowserCall(call: BrowserCall, title: string | null): StepDescr
 		if (target !== null && call.handle === null)
 			return { icon, done: `${verbDone} ${quoted(target)}`, live: `${verbLive} ${quoted(target)}`, motion };
 		if (anonymous && title !== null) return { icon, done: title, live: title, motion };
-		return { icon, done: `${verbDone} an element`, live: `${verbLive} an element`, motion };
+		return { icon, done: t("relay.verbAnElement", { verb: verbDone }), live: t("relay.verbAnElement", { verb: verbLive }), motion };
 	};
 	switch (call.method) {
 		case "click":
 		case "check":
 		case "uncheck":
-			return on("Clicked", "Clicking", "click", "click");
+			return on(t("relay.clicked"), t("relay.clicking"), "click", "click");
 		case "dblclick":
-			return on("Double-clicked", "Double-clicking", "click", "click");
+			return on(t("relay.doubleClicked"), t("relay.doubleClicking"), "click", "click");
 		case "hover":
-			return on("Hovered over", "Hovering over", "click");
+			return on(t("relay.hoveredOver"), t("relay.hoveringOver"), "click");
 		case "clickAt": {
 			const [x, y] = numbers(call.args);
 			if (x === undefined || y === undefined)
-				return { icon: "click", done: title ?? "Clicked", live: title ?? "Clicking", motion: "click" };
+				return { icon: "click", done: title ?? t("relay.clicked"), live: title ?? t("relay.clicking"), motion: "click" };
 			return {
 				icon: "click",
-				done: title ?? `Clicked at ${Math.round(x)}, ${Math.round(y)}`,
-				live: title ?? `Clicking at ${Math.round(x)}, ${Math.round(y)}`,
+				done: title ?? t("relay.step.clickedAtXY", { x: Math.round(x), y: Math.round(y) }),
+				live: title ?? t("relay.step.clickingAtXY", { x: Math.round(x), y: Math.round(y) }),
 				point: { x, y },
 				motion: "click",
 			};
@@ -219,18 +220,18 @@ function describeBrowserCall(call: BrowserCall, title: string | null): StepDescr
 			if (target !== null && call.handle === null)
 				return {
 					icon: "type",
-					done: `Typed in ${target.named ? target.text : quoted(target)}`,
-					live: `Typing in ${target.named ? target.text : quoted(target)}`,
+					done: t("relay.step.typedInTarget", { target: target.named ? target.text : quoted(target) }),
+					live: t("relay.step.typingInTarget", { target: target.named ? target.text : quoted(target) }),
 					motion: "type",
 				};
-			return { icon: "type", done: title ?? "Typed text", live: title ?? "Typing", motion: "type" };
+			return { icon: "type", done: title ?? t("relay.typedText"), live: title ?? t("relay.typing"), motion: "type" };
 		}
 		case "press": {
 			const key = literalArg(call.args);
 			return {
 				icon: "type",
-				done: key === null ? "Pressed a key" : `Pressed ${clip(key, 24)}`,
-				live: key === null ? "Pressing a key" : `Pressing ${clip(key, 24)}`,
+				done: key === null ? t("relay.pressedAKey") : t("relay.step.pressedKey", { key: clip(key, 24) }),
+				live: key === null ? t("relay.pressingAKey") : t("relay.step.pressingKey", { key: clip(key, 24) }),
 				motion: "type",
 			};
 		}
@@ -238,8 +239,8 @@ function describeBrowserCall(call: BrowserCall, title: string | null): StepDescr
 			const value = literalArg(call.args, call.handle === null ? 1 : 0);
 			return {
 				icon: "click",
-				done: value === null ? "Selected an option" : `Selected “${clip(value)}”`,
-				live: value === null ? "Selecting an option" : `Selecting “${clip(value)}”`,
+				done: value === null ? t("relay.selectedAnOption") : t("relay.step.selectedOption", { option: clip(value) }),
+				live: value === null ? t("relay.selectingAnOption") : t("relay.step.selectingOption", { option: clip(value) }),
 				motion: "click",
 			};
 		}
@@ -247,14 +248,14 @@ function describeBrowserCall(call: BrowserCall, title: string | null): StepDescr
 			const path = literalArg(call.args, call.handle === null ? 1 : 0);
 			return {
 				icon: "file",
-				done: path === null ? "Uploaded a file" : `Uploaded \`${clip(basename(path))}\``,
-				live: path === null ? "Uploading a file" : `Uploading \`${clip(basename(path))}\``,
+				done: path === null ? t("relay.uploadedAFile") : t("relay.step.uploadedFile", { file: clip(basename(path)) }),
+				live: path === null ? t("relay.uploadingAFile") : t("relay.step.uploadingFile", { file: clip(basename(path)) }),
 			};
 		}
 		case "scroll": {
 			const [, dy] = numbers(call.args);
-			const direction = dy === undefined || dy === 0 ? "" : dy > 0 ? " down" : " up";
-			return { icon: "scroll", done: `Scrolled${direction}`, live: `Scrolling${direction}`, motion: "scroll" };
+			const direction = dy === undefined || dy === 0 ? "" : dy > 0 ? t("relay.down") : t("relay.up");
+			return { icon: "scroll", done: t("relay.step.scrolledDirection", { direction }), live: t("relay.step.scrollingDirection", { direction }), motion: "scroll" };
 		}
 		case "drag": {
 			const [x1, y1, x2, y2] = numbers(call.args);
@@ -266,7 +267,7 @@ function describeBrowserCall(call: BrowserCall, title: string | null): StepDescr
 				literalArg(call.args) === null
 					? { from: { x: x1, y: y1 }, to: { x: x2, y: y2 } }
 					: undefined;
-			return { icon: "scroll", done: title ?? "Dragged", live: title ?? "Dragging", drag, motion: "drag" };
+			return { icon: "scroll", done: title ?? t("relay.dragged"), live: title ?? t("relay.dragging"), drag, motion: "drag" };
 		}
 		case "goto":
 		case "open": {
@@ -276,35 +277,35 @@ function describeBrowserCall(call: BrowserCall, title: string | null): StepDescr
 					: literalArg(call.args);
 			if (url === null)
 				return call.method === "open"
-					? { icon: "navigate", done: "Connected to the tab", live: "Connecting to the tab" }
-					: { icon: "navigate", done: "Navigated", live: "Navigating" };
-			return { icon: "navigate", done: `Went to ${sayUrl(url)}`, live: `Going to ${sayUrl(url)}` };
+					? { icon: "navigate", done: t("relay.connectedToTheTab"), live: t("relay.connectingToTheTab") }
+					: { icon: "navigate", done: t("relay.navigated"), live: t("relay.navigating") };
+			return { icon: "navigate", done: t("relay.step.wentToTarget", { target: sayUrl(url) }), live: t("relay.step.goingToTarget", { target: sayUrl(url) }) };
 		}
 		case "back":
-			return { icon: "navigate", done: "Went back", live: "Going back" };
+			return { icon: "navigate", done: t("relay.wentBack"), live: t("relay.goingBack") };
 		case "forward":
-			return { icon: "navigate", done: "Went forward", live: "Going forward" };
+			return { icon: "navigate", done: t("relay.wentForward"), live: t("relay.goingForward") };
 		case "reload":
-			return { icon: "navigate", done: "Reloaded the page", live: "Reloading the page" };
+			return { icon: "navigate", done: t("relay.reloadedThePage"), live: t("relay.reloadingThePage") };
 		case "close":
-			return { icon: "navigate", done: "Released the tab", live: "Releasing the tab" };
+			return { icon: "navigate", done: t("relay.releasedTheTab"), live: t("relay.releasingTheTab") };
 		case "screenshot":
-			return { icon: "screenshot", done: "Took a screenshot", live: "Taking a screenshot" };
+			return { icon: "screenshot", done: t("relay.tookAScreenshot"), live: t("relay.takingAScreenshot") };
 		case "waitFor":
 		case "waitForSelector":
 		case "waitForText":
 		case "waitForUrl":
 		case "waitForNavigation":
 		case "waitForDownload": {
-			if (target === null) return { icon: "wait", done: "Waited for the page", live: "Waiting for the page" };
+			if (target === null) return { icon: "wait", done: t("relay.waitedForThePage"), live: t("relay.waitingForThePage") };
 			const what = call.method === "waitForText" ? `“${target.text}”` : quoted(target);
-			return { icon: "wait", done: `Waited for ${what}`, live: `Waiting for ${what}` };
+			return { icon: "wait", done: t("relay.step.waitedForTarget", { target: what }), live: t("relay.step.waitingForTarget", { target: what }) };
 		}
 		case "evaluate":
 		case "run":
-			return { icon: "terminal", done: title ?? "Ran a page script", live: title ?? "Running a page script" };
+			return { icon: "terminal", done: title ?? t("relay.ranAPageScript"), live: title ?? t("relay.runningAPageScript") };
 		default:
-			return { icon: "page", done: "Read page", live: "Reading page" };
+			return { icon: "page", done: t("relay.readPage"), live: t("relay.readingPage") };
 	}
 }
 
@@ -325,8 +326,8 @@ function describeCode(code: string, title: string | null): StepDescription {
 	const calls = browserCalls(code);
 	if (calls.length === 0) {
 		const first = code.split("\n").find(line => line.trim() !== "" && !/^\s*(?:\/\/|#)/.test(line));
-		const label = title ?? (first === undefined ? "code" : `\`${clip(first, 40)}\``);
-		return { icon: "terminal", done: title ?? `Ran ${label}`, live: title ?? `Running ${label}` };
+		const label = title ?? (first === undefined ? t("relay.code") : `\`${clip(first, 40)}\``);
+		return { icon: "terminal", done: title ?? t("relay.step.ranTarget", { target: label }), live: title ?? t("relay.step.runningTarget", { target: label }) };
 	}
 	// One row per cell: what changed the page, else what it waited for, else what it read, else the screenshot.
 	const headline =
@@ -345,8 +346,8 @@ export function describeStep(name: string, rawArgs: unknown, intent: string | un
 	switch (name) {
 		case "bash": {
 			const command = field(args, "command");
-			const shown = command === null ? "a command" : `\`${clip(command.split("\n")[0], 44)}\``;
-			return { icon: "terminal", done: `Ran ${shown}`, live: `Running ${shown}` };
+			const shown = command === null ? t("relay.aCommand") : `\`${clip(command.split("\n")[0], 44)}\``;
+			return { icon: "terminal", done: t("relay.step.ranTarget", { target: shown }), live: t("relay.step.runningTarget", { target: shown }) };
 		}
 		case "eval":
 		case "js":
@@ -359,70 +360,70 @@ export function describeStep(name: string, rawArgs: unknown, intent: string | un
 			if (action === "open") {
 				const url = field(args, "url");
 				return url === null
-					? { icon: "navigate", done: "Opened a tab", live: "Opening a tab" }
-					: { icon: "navigate", done: `Opened ${sayUrl(url)}`, live: `Opening ${sayUrl(url)}` };
+					? { icon: "navigate", done: t("relay.openedATab"), live: t("relay.openingATab") }
+					: { icon: "navigate", done: t("relay.step.openedTarget", { target: sayUrl(url) }), live: t("relay.step.openingTarget", { target: sayUrl(url) }) };
 			}
-			if (action === "close") return { icon: "navigate", done: "Released the tab", live: "Releasing the tab" };
+			if (action === "close") return { icon: "navigate", done: t("relay.releasedTheTab"), live: t("relay.releasingTheTab") };
 			return describeCode(field(args, "code") ?? "", hint);
 		}
 		case "read": {
 			const path = field(args, "path", "file_path");
-			if (path === null) return { icon: "file", done: "Read a file", live: "Reading a file" };
+			if (path === null) return { icon: "file", done: t("relay.readAFile"), live: t("relay.readingAFile") };
 			if (/^https?:\/\//.test(path))
-				return { icon: "navigate", done: `Read ${sayUrl(path)}`, live: `Reading ${sayUrl(path)}` };
+				return { icon: "navigate", done: t("relay.step.readTarget", { target: sayUrl(path) }), live: t("relay.step.readingTarget", { target: sayUrl(path) }) };
 			const file = `\`${clip(basename(path.replace(/:[\d,+\-:a-z]*$/i, "")))}\``;
-			return { icon: "file", done: `Read ${file}`, live: `Reading ${file}` };
+			return { icon: "file", done: t("relay.step.readTarget", { target: file }), live: t("relay.step.readingTarget", { target: file }) };
 		}
 		case "write": {
 			const path = field(args, "path", "file_path");
-			const file = path === null ? "a file" : `\`${clip(basename(path))}\``;
-			return { icon: "file", done: `Wrote ${file}`, live: `Writing ${file}` };
+			const file = path === null ? t("relay.aFile") : `\`${clip(basename(path))}\``;
+			return { icon: "file", done: t("relay.step.wroteTarget", { target: file }), live: t("relay.step.writingTarget", { target: file }) };
 		}
 		case "edit":
 		case "ast_edit": {
 			const path = field(args, "path", "file_path") ?? patchInputPaths(field(args, "input") ?? "").next().value;
-			const file = path == null ? "files" : `\`${clip(basename(path))}\``;
-			return { icon: "file", done: `Edited ${file}`, live: `Editing ${file}` };
+			const file = path == null ? t("relay.files") : `\`${clip(basename(path))}\``;
+			return { icon: "file", done: t("relay.step.editedTarget", { target: file }), live: t("relay.step.editingTarget", { target: file }) };
 		}
 		case "grep":
 		case "search":
 		case "ast_grep": {
 			const pattern = field(args, "pattern", "query");
-			const what = pattern === null ? "the code" : `\`${clip(pattern, 36)}\``;
-			return { icon: "search", done: `Searched for ${what}`, live: `Searching for ${what}` };
+			const what = pattern === null ? t("relay.theCode") : `\`${clip(pattern, 36)}\``;
+			return { icon: "search", done: t("relay.step.searchedForTarget", { target: what }), live: t("relay.step.searchingForTarget", { target: what }) };
 		}
 		case "find":
 		case "glob": {
 			const what = field(args, "query", "pattern", "path");
 			return what === null
-				? { icon: "search", done: "Looked for files", live: "Looking for files" }
-				: { icon: "search", done: `Looked for ${clip(what, 40)}`, live: `Looking for ${clip(what, 40)}` };
+				? { icon: "search", done: t("relay.lookedForFiles"), live: t("relay.lookingForFiles") }
+				: { icon: "search", done: t("relay.step.lookedForTarget", { target: clip(what, 40) }), live: t("relay.step.lookingForTarget", { target: clip(what, 40) }) };
 		}
 		case "web_search": {
 			const query = field(args, "query");
-			const what = query === null ? "the web" : `the web for “${clip(query, 36)}”`;
-			return { icon: "search", done: `Searched ${what}`, live: `Searching ${what}` };
+			const what = query === null ? t("relay.theWeb") : t("relay.step.theWebForQuery", { query: clip(query, 36) });
+			return { icon: "search", done: t("relay.step.searchedTarget", { target: what }), live: t("relay.step.searchingTarget", { target: what }) };
 		}
 		case "fetch": {
 			const url = field(args, "url");
-			const what = url === null ? "a page" : sayUrl(url);
-			return { icon: "navigate", done: `Fetched ${what}`, live: `Fetching ${what}` };
+			const what = url === null ? t("relay.aPage") : sayUrl(url);
+			return { icon: "navigate", done: t("relay.step.fetchedTarget", { target: what }), live: t("relay.step.fetchingTarget", { target: what }) };
 		}
 		case "task": {
 			const count = Array.isArray(args.tasks) ? args.tasks.length : 1;
-			const what = count === 1 ? "a subagent" : `${count} subagents`;
-			return { icon: "agent", done: `Started ${what}`, live: `Starting ${what}` };
+			const what = count === 1 ? t("relay.aSubagent") : t("relay.step.count", { count });
+			return { icon: "agent", done: t("relay.step.startedTarget", { target: what }), live: t("relay.step.startingTarget", { target: what }) };
 		}
 		case "wait":
-			return { icon: "wait", done: "Waited for background work", live: "Waiting for background work" };
+			return { icon: "wait", done: t("relay.waitedForBackgroundWork"), live: t("relay.waitingForBackgroundWork") };
 		case "ask":
-			return { icon: "ask", done: "Asked you a question", live: "Asking you a question" };
+			return { icon: "ask", done: t("relay.askedYouAQuestion"), live: t("relay.askingYouAQuestion") };
 		case "todo":
 		case "todo_write":
-			return { icon: "plan", done: "Updated the plan", live: "Updating the plan" };
+			return { icon: "plan", done: t("relay.updatedThePlan"), live: t("relay.updatingThePlan") };
 		default: {
 			const label = hint ?? name.replaceAll("_", " ");
-			return { icon: "tool", done: hint ?? `Used ${label}`, live: hint ?? `Using ${label}` };
+			return { icon: "tool", done: hint ?? t("relay.step.usedTarget", { target: label }), live: hint ?? t("relay.step.usingTarget", { target: label }) };
 		}
 	}
 }

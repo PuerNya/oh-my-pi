@@ -1,0 +1,8 @@
+{
+	"approval.rpcPlan.approve": ["Approve and execute", "批准并执行"],
+	"approval.rpcPlan.refine": ["Refine plan", "完善计划"],
+	"approval.rpcPlan.title": [
+		"Approve plan \"{title}\" and start implementation?\n\n{preview}",
+		"是否批准计划“{title}”并开始实施？\n\n{preview}"
+	]
+}

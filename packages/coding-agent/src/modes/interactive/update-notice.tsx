@@ -5,6 +5,7 @@
  * command to run).
  */
 import type { JSXNode } from "@oh-my-pi/pi-tui";
+import { nativeText } from "../../ui/composer/native";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { bold } from "@oh-my-pi/pi-tui/theme/theme";
 import { AnsiText } from "../../ui/transcript/ansi-text";
@@ -13,9 +14,9 @@ import { Notice } from "../../ui/transcript/messages/notices";
 const UPDATE_COMMAND = "omp update";
 
 export function UpdateNotice(props: { readonly version: string }): JSXNode {
-	const prefix = `New version ${props.version} is available. Run: `;
+	const prefix = nativeText("nativeComposer.version", { version: props.version });
 	const theme = currentTheme();
-	const title = bold(theme.fg("warning", "Update Available"));
+	const title = bold(theme.fg("warning", nativeText("nativeComposer.versionTitle")));
 	const rule = (): JSXNode => (
 		<canvas paint={width => [theme.fg("warning", theme.symbols.box.horizontal.repeat(width))]} />
 	);
@@ -24,8 +25,8 @@ export function UpdateNotice(props: { readonly version: string }): JSXNode {
 			tone="info"
 			icon="download"
 			message={[
-				{ t: "Update available", s: "strong" },
-				{ t: ` · New version ${props.version} is available. Run ` },
+				{ t: nativeText("nativeComposer.versionHeader"), s: "strong" },
+				{ t: nativeText("nativeComposer.versionBody", { version: props.version }) },
 				{ t: UPDATE_COMMAND, s: "code" },
 			]}
 			terminal={

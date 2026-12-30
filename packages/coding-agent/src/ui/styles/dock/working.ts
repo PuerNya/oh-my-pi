@@ -9,6 +9,7 @@
  *   (muted) where the working row's interrupt key stood.
  */
 import type { UiNode } from "@oh-my-pi/pi-tui";
+import { activityText } from "../../../i18n/activity";
 import { type Block, defineRolePainter, type PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { shimmerTiers } from "@oh-my-pi/pi-tui/term/painters/shimmer";
 import { spinnerIndex } from "@oh-my-pi/pi-tui/term/painters/spinner";
@@ -158,7 +159,13 @@ function paintRetryHint(node: UiNode, cx: PaintContext): Block {
 	const theme = cx.theme;
 	const pad = " ".repeat(terminalPaddingX() + 1);
 	return {
-		rows: ["", truncate(`${pad}${theme.fg("dim", keyLabel(theme, key))}${theme.fg("muted", " to retry")}`, cx.width)],
+		rows: [
+			"",
+			truncate(
+				`${pad}${theme.fg("dim", keyLabel(theme, key))}${theme.fg("muted", ` ${activityText("activity.retryHint")}`)}`,
+				cx.width,
+			),
+		],
 	};
 }
 

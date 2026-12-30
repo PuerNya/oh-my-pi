@@ -1,4 +1,6 @@
 import { transcriptEntryMessage } from "../../../../session/transcript/transcript-entry";
+import { uiText } from "../../../../i18n/interactive-feedback";
+import { bindChoiceLabels } from "../../../../utils/render-utils";
 import { jsx } from "@oh-my-pi/pi-tui";
 import { CopySelector } from "../../../../ui/overlays/pickers/copy-selector";
 import { openPath } from "../../../../utils/open";
@@ -13,44 +15,65 @@ export type AnnotationSourceKind = "code-review" | "last" | "session" | "file" |
 export const ANNOTATION_SOURCE_CHOICES = [
 	{
 		kind: "code-review",
-		label: "Code review",
-		description: "Annotate a local diff before review",
+		get label() {
+			return uiText("feedbackUI.annotate.sources.diff.label");
+		},
+		get description() {
+			return uiText("feedbackUI.annotate.sources.diff.description");
+		},
 	},
 	{
 		kind: "last",
-		label: "Latest assistant reply",
-		description: "Annotate the latest non-empty assistant reply on this branch",
+		get label() {
+			return uiText("feedbackUI.annotate.sources.last.label");
+		},
+		get description() {
+			return uiText("feedbackUI.annotate.sources.last.description");
+		},
 	},
 	{
 		kind: "session",
-		label: "Session message or block",
-		description: "Choose a message, code block, quote, or command from this session",
+		get label() {
+			return uiText("feedbackUI.annotate.sources.session.label");
+		},
+		get description() {
+			return uiText("feedbackUI.annotate.sources.session.description");
+		},
 	},
 	{
 		kind: "file",
-		label: "File",
-		description: "Read a regular text file from the current working directory",
+		get label() {
+			return uiText("feedbackUI.annotate.sources.file.label");
+		},
+		get description() {
+			return uiText("feedbackUI.annotate.sources.file.description");
+		},
 	},
 	{
 		kind: "prompt",
-		label: "Text prompt",
-		description: "Enter text directly for annotation",
+		get label() {
+			return uiText("feedbackUI.annotate.sources.prompt.label");
+		},
+		get description() {
+			return uiText("feedbackUI.annotate.sources.prompt.description");
+		},
 	},
 	{
 		kind: "draft",
-		label: "Saved draft",
-		description: "Resume notes kept when an annotation was closed without sending them",
+		get label() {
+			return uiText("feedbackUI.annotate.sources.draft.label");
+		},
+		get description() {
+			return uiText("feedbackUI.annotate.sources.draft.description");
+		},
 	},
 ] as const satisfies ReadonlyArray<{ kind: AnnotationSourceKind; label: string; description: string }>;
 
 export async function selectAnnotationSourceKind(
 	ui: Pick<CustomCommandContext["ui"], "select">,
 ): Promise<AnnotationSourceKind | undefined> {
-	const selected = await ui.select(
-		"Select content to annotate",
-		ANNOTATION_SOURCE_CHOICES.map(choice => choice.label),
-	);
-	return ANNOTATION_SOURCE_CHOICES.find(choice => choice.label === selected)?.kind;
+	const menu = bindChoiceLabels(ANNOTATION_SOURCE_CHOICES);
+	return menu.resolve(await ui.select(uiText("feedbackUI.annotate.choose"), menu.labels))?.kind;
 }
 
 /** Exact picked content plus the transcript entry/block it came from. */
@@ -104,14 +127,14 @@ export async function selectSessionTextReviewSource(
 	const branch = ctx.sessionManager.getBranch();
 	if (options?.autoSelect === "latest-assistant") {
 		const source = latestAssistantTextReviewSource(branch, ctx.sessionManager.getSessionId());
-		if (!source) ctx.ui.notify("No non-empty assistant reply is available on the active session branch.", "warning");
+		if (!source) ctx.ui.notify(uiText("feedbackUI.annotate.empty"), "warning");
 		return source;
 	}
 	const latest = latestAssistantEntry(branch);
 
 	const entries = branch.filter(isTranscriptEntry);
 	if (entries.length === 0) {
-		ctx.ui.notify("No messages to annotate yet.", "warning");
+		ctx.ui.notify(uiText("feedbackUI.annotate.noMessages"), "warning");
 		return undefined;
 	}
 	const selection = await ctx.ui.custom<SessionPick | undefined>(
@@ -125,7 +148,7 @@ export async function selectSessionTextReviewSource(
 				onOpen: (href: string, label: string) => {
 					done(undefined);
 					openPath(href);
-					ctx.ui.notify(`Opening ${label}: ${href}`, "info");
+					ctx.ui.notify(uiText("feedbackUI.annotate.opening", { label, href }), "info");
 				},
 				onCancel: () => done(undefined),
 			}),

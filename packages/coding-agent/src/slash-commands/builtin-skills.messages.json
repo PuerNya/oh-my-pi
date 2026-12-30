@@ -1,0 +1,55 @@
+{
+	"slashResult.skills.helpRegistry": ["Skill registry (skills.omp.sh) commands:", "技能注册表（skills.omp.sh）命令："],
+	"slashResult.skills.helpSearch": [
+		"  /skills search <query>                        Search the registry",
+		"  /skills search <query>                        搜索注册表"
+	],
+	"slashResult.skills.helpInstall": [
+		"  /skills install <@scope/name[@range]>… [-g]   Install into this project (-g: user-global)",
+		"  /skills install <@scope/name[@range]>… [-g]   安装到当前项目（-g：用户全局安装）"
+	],
+	"slashResult.skills.helpInstalled": [
+		"  /skills installed                             List installed registry skills",
+		"  /skills installed                             列出已安装的注册表技能"
+	],
+	"slashResult.skills.helpUpdate": [
+		"  /skills update [@scope/name…] [-g]            Update within the ranges in skills.json",
+		"  /skills update [@scope/name…] [-g]            在 skills.json 指定的范围内更新"
+	],
+	"slashResult.skills.helpLearned": ["Learned (auto-learn managed) skills:", "已学习的技能（由自动学习功能管理）："],
+	"slashResult.skills.helpReview": [
+		"  /skills learned                               Review learned skills and their provenance",
+		"  /skills learned                               查看已学习的技能及其来源"
+	],
+	"slashResult.skills.helpForget": [
+		"  /skills forget <name>                         Delete a learned skill",
+		"  /skills forget <name>                         删除已学习的技能"
+	],
+	"slashResult.skills.none": ["No learned skills in {root}.", "{root} 中没有已学习的技能。"],
+	"slashResult.skills.learned": ["Learned skills ({root}):", "已学习的技能（{root}）："],
+	"slashResult.skills.noDescription": ["(no description)", "（无描述）"],
+	"slashResult.skills.noSource": ["    no provenance recorded", "    未记录来源"],
+	"slashResult.skills.updated": ["updated {date} via {generator}", "由 {generator} 于 {date} 更新"],
+	"slashResult.skills.created": ["created {date}", "创建于 {date}"],
+	"slashResult.skills.projects": ["    projects: {projects}", "    项目：{projects}"],
+	"slashResult.skills.latest": ["    latest session: {session}", "    最近会话：{session}"],
+	"slashResult.skills.unknownOption": ["Unknown option: {token}\n\n{usage}", "未知选项：{token}\n\n{usage}"],
+	"security.slashResult.skills.scripts": ["Install skill with scripts?", "安装包含脚本的技能？"],
+	"slashResult.skills.current": ["Registry skills are already up to date.", "注册表技能均已是最新版本。"],
+	"slashResult.skills.searchUsage": ["Usage: /skills search <query>", "用法：/skills search <query>"],
+	"slashResult.skills.installUsage": [
+		"Usage: /skills install <@scope/name[@range]>… [--global]",
+		"用法：/skills install <@scope/name[@range]>… [--global]"
+	],
+	"slashResult.skills.installing": ["Installing {names}…", "正在安装 {names}…"],
+	"slashResult.skills.checking": ["Checking the registry for updates…", "正在检查注册表中的更新…"],
+	"slashResult.skills.forgetUsage": ["Usage: /skills forget <name>", "用法：/skills forget <name>"],
+	"slashResult.skills.forgot": ["Forgot learned skill \"{rest}\".", "已删除学习到的技能“{rest}”。"],
+	"slashResult.skills.unknown": [
+		"Unknown /skills subcommand: {verb}\n\n{usage}",
+		"未知的 /skills 子命令：{verb}\n\n{usage}"
+	],
+	"slashResult.skills.error": ["Skills: {error}", "技能：{error}"],
+	"slashResult.skills.sessionCountOne": ["{count} session", "{count} 个会话"],
+	"slashResult.skills.sessionCount": ["{count} sessions", "{count} 个会话"]
+}

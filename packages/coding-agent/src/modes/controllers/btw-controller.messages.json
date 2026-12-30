@@ -1,0 +1,86 @@
+{
+	"status.btw.branching": ["a branch is already in progress", "已在创建分支"],
+	"status.btw.sending": ["a /btw prompt is still sending", "/btw 提示词仍在发送中"],
+	"status.btw.busy": ["a session operation is in progress", "会话操作正在进行中"],
+	"status.btw.notReady": ["the answer is not ready", "回答尚未就绪"],
+	"status.btw.mainOnly": ["only main-session answers can be branched", "只能从主会话的回答创建分支"],
+	"status.btw.multiTurn": ["multi-turn side conversations remain in BTW history", "多轮旁支对话保留在 BTW 历史记录中"],
+	"status.btw.unavailable": ["the answer is unavailable", "回答不可用"],
+	"status.btw.noBranch": ["the session has no branch point", "会话没有分支点"],
+	"status.btw.changed": ["the session changed since /btw started", "/btw 启动后会话已更改"],
+	"status.btw.running": ["a turn is still running", "当前轮次仍在运行"],
+	"status.btw.branchUnavailable": [
+		"/btw branch unavailable: {unavailableReason}",
+		"无法从 /btw 创建分支：{unavailableReason}"
+	],
+	"status.btw.branchFailed": ["Cannot branch /btw: {error}", "从 /btw 创建分支失败：{error}"],
+	"status.btw.branchActive": ["/btw branch is in progress", "正在从 /btw 创建分支"],
+	"status.btw.stopped": ["The agent stopped: {what} went back to the editor", "智能体已停止：{what}已返回编辑器"],
+	"status.btw.finished": ["The agent finished: sent it {what}", "智能体已完成任务：已将{what}发送给它"],
+	"status.btw.noFold": ["No aside or /btw answer to fold", "没有可折叠的旁支对话或 /btw 回答"],
+	"status.btw.injectFailed": ["Cannot inject /btw prompt: {reason}", "无法注入 /btw 提示词：{reason}"],
+	"status.btw.retry": ["/btw prompt not sent · {retry} to retry", "/btw 提示词未发送 · 按 {retry} 重试"],
+	"status.btw.steered": ["Steered the main chat with the /btw conversation", "已使用 /btw 对话引导主聊天"],
+	"status.btw.steerFailed": ["Cannot steer with /btw: {reason}", "无法使用 /btw 引导主聊天：{reason}"],
+	"status.btw.notSent": ["/btw conversation not sent", "/btw 对话未发送"],
+	"status.btw.saving": [
+		"BTW history is still being saved. The session operation was stopped; retry when storage responds.",
+		"仍在保存 BTW 历史记录。会话操作已停止，请在存储恢复响应后重试。"
+	],
+	"status.btw.saveFailed": [
+		"BTW history could not be saved: {error}. The session operation was stopped; retry after fixing storage. Unsaved answers remain in /btw.",
+		"无法保存 BTW 历史记录：{error}。会话操作已停止，请解决存储问题后重试。未保存的回答仍保留在 /btw 中。"
+	],
+	"status.btw.wait": [
+		"Wait for the current /btw answer to finish or cancel it before moving.",
+		"移动前请等待当前 /btw 回答完成，或先取消回答。"
+	],
+	"status.btw.historyChanged": ["The session changed while opening BTW history.", "打开 BTW 历史记录时会话已更改。"],
+	"status.btw.action": ["A /btw action is in progress. Please wait.", "/btw 操作正在进行中，请稍候。"],
+	"status.btw.otherView": [
+		"A /btw question is still running in another session view. Wait for it or cancel it first.",
+		"另一会话视图中仍在处理 /btw 问题。请等待处理完成或先取消。"
+	],
+	"status.btw.pending": [
+		"A /btw question is still running. Open /btw to view it or cancel it first.",
+		"仍在处理 /btw 问题。请打开 /btw 查看或先取消。"
+	],
+	"status.btw.sideUnavailable": [
+		"This side conversation is unavailable or still running.",
+		"此旁支对话不可用或仍在进行中。"
+	],
+	"status.btw.collab": [
+		"/btw is unavailable in a collab session: the host runs every turn.",
+		"协作会话中无法使用 /btw：每轮对话均由主持人运行。"
+	],
+	"status.btw.noModel": ["No active model available for /btw.", "没有可用于 /btw 的活动模型。"],
+	"status.btw.openFailed": ["Cannot open /btw history: {error}", "无法打开 /btw 历史记录：{error}"],
+	"status.btw.background": [
+		"/btw is still answering in the background · /btw to reopen it",
+		"/btw 仍在后台回答 · 输入 /btw 重新打开"
+	],
+	"status.btw.persistFailed": ["Could not save /btw history: {error}", "无法保存 /btw 历史记录：{error}"],
+	"status.btw.read": ["/btw answer ready · /btw to read it", "/btw 回答已就绪 · 输入 /btw 查看"],
+	"status.btw.ready": ["/btw answer ready", "/btw 回答已就绪"],
+	"status.btw.unsent": ["/btw prompt not sent", "/btw 提示词未发送"],
+	"status.btw.copiedConversation": ["Copied /btw conversation to clipboard", "已将 /btw 对话复制到剪贴板"],
+	"status.btw.copiedAnswer": ["Copied /btw answer to clipboard", "已将 /btw 回答复制到剪贴板"],
+	"status.btw.message": ["your message", "你的消息"],
+	"status.btw.messages": ["your {count} messages", "你的 {count} 条消息"],
+	"status.btw.restoredReason": [
+		"Message not sent: {reason} · back in the editor",
+		"消息未发送：{reason} · 已返回编辑器"
+	],
+	"status.btw.restored": ["Message not sent · back in the editor", "消息未发送 · 已返回编辑器"],
+	"status.btw.dropped": ["dropped", "已丢弃"],
+	"status.btw.asideFailed": ["Aside could not steer the agent: {reason}", "无法通过旁支对话引导智能体：{reason}"],
+	"status.btw.reply": ["Follow up", "追问"],
+	"status.btw.steer": ["Steer with this", "用此对话引导"],
+	"status.btw.copy": ["Copy answer", "复制回答"],
+	"status.btw.copyConversation": ["Copy conversation", "复制对话"],
+	"status.btw.stop": ["Stop answer", "停止回答"],
+	"status.btw.branch": ["Branch into chat", "创建聊天分支"],
+	"status.btw.history": ["Open in BTW history", "在 BTW 历史记录中打开"],
+	"status.btw.expand": ["Expand", "展开"],
+	"status.btw.fold": ["Fold", "折叠"]
+}

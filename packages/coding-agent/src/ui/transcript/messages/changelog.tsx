@@ -9,8 +9,16 @@
  */
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { bold } from "@oh-my-pi/pi-tui/theme/theme";
-import { formatStartupChangelogSummary, type StartupChangelogSelection } from "../../../utils/changelog";
+import {
+	changelogCategory,
+	formatStartupChangelogSummary,
+	type StartupChangelogSelection,
+} from "../../../utils/changelog";
 import { AnsiText } from "../ansi-text";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./changelog.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** The category an expanded changelog keeps folded beside others. */
 const TAIL_CATEGORY = "Fixed";
@@ -36,8 +44,11 @@ export function StartupChangelog(props: {
 		<card
 			role="omp.changelog"
 			icon="newspaper"
-			head="What's New"
-			meta={[selection.latestVersion && `v${selection.latestVersion}`, releases > 1 && `${releases} releases`]
+			head={t("onboarding.card.title")}
+			meta={[
+				selection.latestVersion && `v${selection.latestVersion}`,
+				releases > 1 && t("onboarding.card.releases", { releases }),
+			]
 				.filter(Boolean)
 				.join(" · ")}
 			term={{ notes }}
@@ -46,7 +57,7 @@ export function StartupChangelog(props: {
 				groups.map(group => (
 					<section
 						propKey={group.name}
-						head={[{ t: group.name }, { t: ` ${group.items.length}`, s: "dim" }]}
+						head={[{ t: changelogCategory(group.name) }, { t: ` ${group.items.length}`, s: "dim" }]}
 						collapsible
 						collapsed={mode === "summary" || (group.name === TAIL_CATEGORY && groups.length > 1)}
 					>

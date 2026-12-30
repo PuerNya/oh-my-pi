@@ -24,6 +24,8 @@ import {
 	untrack,
 } from "@oh-my-pi/pi-tui";
 import type { ResizeScrollback, TerminalDriverOptions } from "@oh-my-pi/pi-tui/driver/index";
+import { effortLabel } from "../../ui/status/effort-label";
+import { nativeText } from "../../ui/composer/native";
 import { setBlobFiles } from "@oh-my-pi/pi-tui/native/blobs";
 import { floats } from "@oh-my-pi/pi-tui/native/reconcile";
 import { DEFAULT_SPINNER_INTERVAL_MS, staticEnvironment } from "@oh-my-pi/pi-tui/term/paint";
@@ -438,7 +440,7 @@ export class AppFrame {
 					align="center"
 					gap="xs"
 					tone={facts.modelTone}
-					title={() => keyedTitle("Switch model", "app.model.selectTemporary")}
+					title={() => keyedTitle(nativeText("nativeComposer.model"), "app.model.selectTemporary")}
 					actions={{ click: "status.model" }}
 				>
 					{() => {
@@ -449,7 +451,10 @@ export class AppFrame {
 								level={level}
 								levels={effortLevels()}
 								role="omp.composer.model.effort"
-								title={keyedTitle(`Thinking effort: ${level}`, "app.thinking.cycle")}
+								title={keyedTitle(
+									nativeText("nativeComposer.effort", { level: effortLabel(level) }),
+									"app.thinking.cycle",
+								)}
 								actions={{ click: "thinking.cycle" }}
 							/>
 						) : this.#barLive()?.providerIcon?.() ? undefined : (
@@ -486,18 +491,27 @@ export class AppFrame {
 						role="omp.composer.effort"
 						align="center"
 						gap="xs"
-						title={keyedTitle(`Thinking effort: ${level}`, "app.thinking.cycle")}
+						title={keyedTitle(
+							nativeText("nativeComposer.effort", { level: effortLabel(level) }),
+							"app.thinking.cycle",
+						)}
 						actions={{ click: "thinking.cycle" }}
 					>
 						<effort key="glyph" level={level} levels={effortLevels()} />
-						{level !== "persistent" && <text key="level" text={level} wrap="none" />}
+						{level !== "persistent" && <text key="level" text={effortLabel(level)} wrap="none" />}
 					</row>
 				);
 			},
 			rate: () => {
 				const value = this.#barLive()?.rate?.();
 				return value === undefined ? undefined : (
-					<rate key="rate" role="omp.composer.rate" value={value} unit="tok/s" title="Generation rate" />
+					<rate
+						key="rate"
+						role="omp.composer.rate"
+						value={value}
+						unit={nativeText("nativeComposer.unit")}
+						title={nativeText("nativeComposer.rate")}
+					/>
 				);
 			},
 			extras: facts.extras,
@@ -514,7 +528,7 @@ export class AppFrame {
 						align="center"
 						gap="xs"
 						tone={state === "recording" ? "error" : busy ? "pending" : undefined}
-						title={DICTATION_TITLES[state]}
+						title={nativeText(`nativeComposer.dictation.${state}`)}
 						// A start stays cancellable: the model can take a while to load on first use.
 						actions={state === "transcribing" ? undefined : { click: "dictation.toggle" }}
 					>
@@ -522,7 +536,9 @@ export class AppFrame {
 							<spinner
 								key="pending"
 								style="orbit"
-								label={state === "starting" ? "Starting…" : "Transcribing…"}
+								label={nativeText(
+									state === "starting" ? "nativeComposer.starting" : "nativeComposer.transcribing",
+								)}
 							/>
 						) : (
 							[
@@ -542,7 +558,7 @@ export class AppFrame {
 											<elapsed key="time" age={0} format="clock" />,
 										]
 									) : (
-										<text key="label" text="Recording · Stop" wrap="none" />
+										<text key="label" text={nativeText("nativeComposer.recording")} wrap="none" />
 									)),
 							]
 						)}
@@ -742,11 +758,3 @@ function keyedTitle(label: string, action: Keybinding): string {
 
 /** Where speech-to-text dictation into the composer stands. */
 export type DictationState = "idle" | "starting" | "recording" | "transcribing";
-
-/** The dictation control's tooltip per state. */
-const DICTATION_TITLES: Record<DictationState, string> = {
-	idle: "Start dictation",
-	starting: "Cancel dictation",
-	recording: "Stop recording and transcribe",
-	transcribing: "Transcribing dictation",
-};

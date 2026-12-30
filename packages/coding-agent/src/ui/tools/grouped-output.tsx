@@ -13,6 +13,7 @@
  * path row and its lines as numbered `code` with match marks.
  */
 
+import { cardText, cardCount } from "./card-text";
 import * as nodePath from "node:path";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { isUrlLikePath, parseJsonStringArray } from "@oh-my-pi/pi-utils";
@@ -369,8 +370,8 @@ export const PARSE_ERRORS_LIMIT = 20;
 export function parseIssuesLabel(errors: readonly string[], total?: number): string {
 	const count = total ?? errors.length;
 	return count > PARSE_ERRORS_LIMIT
-		? `${PARSE_ERRORS_LIMIT} / ${count} parse issues`
-		: `${count} parse issue${count !== 1 ? "s" : ""}`;
+		? cardText("toolCard.issueLimit", { shown: PARSE_ERRORS_LIMIT, count })
+		: cardCount(count, "parse issue");
 }
 
 /** Paths a scope argument names: a list, a JSON-encoded list, or one path. */

@@ -330,6 +330,15 @@ describe("TanCommandController", () => {
 		);
 	});
 
+	it("shows a localized tan title even when it cannot serve as an agent id", async () => {
+		vi.spyOn(nameGenerator, "generateTaskName").mockReturnValue("SwiftFalcon");
+		const { harness } = await dispatch("检查上传重试逻辑", {
+			context: { generateTitle: async () => "上传重试" },
+		});
+		expect(harness.register.mock.calls[0]?.[1]).toBe("/tan 上传重试");
+		expect(harness.agentId).toBe("SwiftFalcon");
+	});
+
 	it("leaves out parent turns that do not fit the name budget beside the request", async () => {
 		const { harness } = await dispatch(`audit the uploader ${"carefully ".repeat(195)}`.trim(), {
 			context: {

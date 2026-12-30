@@ -1,3 +1,4 @@
+import { t } from "./slash-i18n";
 import { errorMessage } from "@oh-my-pi/pi-utils";
 import { AgentRegistry } from "../registry/agent-registry";
 import type { AgentSession } from "../session/agent-session";
@@ -15,6 +16,10 @@ import { formatCoarseDuration } from "../modes/view-model/chrome/format";
 import type { PauseWorkStatus } from "../modes/view-model/overlays/pause-screen";
 import { presentFullscreen } from "../ui/apps/fullscreen";
 import { PAUSE_SHEET, PauseScreen } from "../ui/overlays/panels/pause-screen";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./builtin-control.messages.json" with { type: "json" };
+
+const msg = defineMessages(copy);
 
 /** Advisors with review work they can still run (not parked, yielded, or quota-paused). */
 function advisorUnsettledCount(session: AgentSessionHandle): number {
@@ -85,7 +90,7 @@ async function runPauseScreen(ctx: InteractiveModeContext): Promise<void> {
 	} finally {
 		const heldMs = agentPauseGate.resume();
 		if (heldMs !== undefined) {
-			ctx.showStatus(`Resumed after ${formatCoarseDuration(heldMs)} — agents are running again.`);
+			ctx.showStatus(msg("slash.mode.resumed", { duration: formatCoarseDuration(heldMs) }));
 		}
 	}
 }
@@ -100,7 +105,7 @@ export const BUILTIN_CONTROL_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
 			const count = runtime.ctx.session.getActiveToolNames().length;
-			return count === 0 ? "Force: no active tools" : `Force: ${count} active tools`;
+			return count === 0 ? t("slash.force.none") : t("slash.force.tools", { count });
 		},
 		handle: async (command, runtime) => {
 			const spaceIdx = command.args.indexOf(" ");
@@ -112,7 +117,7 @@ export const BUILTIN_CONTROL_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			} catch (err) {
 				return usage(errorMessage(err), runtime);
 			}
-			await runtime.output(`Next turn forced to use ${toolName}.`);
+			await runtime.output(msg("slash.mode.forceNext", { tool: toolName }));
 			return prompt ? { prompt } : commandConsumed();
 		},
 		handleTui: (command, runtime) => {
@@ -121,14 +126,14 @@ export const BUILTIN_CONTROL_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			const prompt = spaceIdx === -1 ? "" : command.args.slice(spaceIdx + 1).trim();
 
 			if (!toolName) {
-				runtime.ctx.showError("Usage: /force:<tool-name> [prompt]");
+				runtime.ctx.showError(msg("slash.mode.forceUsage"));
 				clearSubmittedText(runtime);
 				return;
 			}
 
 			try {
 				runtime.ctx.session.setForcedToolChoice(toolName);
-				runtime.ctx.showStatus(`Next turn forced to use ${toolName}.`);
+				runtime.ctx.showStatus(msg("slash.mode.forceNext", { tool: toolName }));
 			} catch (error) {
 				runtime.ctx.showError(errorMessage(error));
 				clearSubmittedText(runtime);
@@ -174,7 +179,7 @@ export const BUILTIN_CONTROL_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		description: "Forget every file and folder approval Ask and remember has recorded",
 		handle: async (_command, runtime) => {
 			clearApprovalGrants(runtime.settings.getAgentDir());
-			await runtime.output("Remembered approvals forgotten; the next read or write asks again.");
+			await runtime.output(msg("security.approvals.forgotten"));
 			return commandConsumed();
 		},
 	},

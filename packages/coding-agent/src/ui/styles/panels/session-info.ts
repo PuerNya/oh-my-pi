@@ -2,27 +2,40 @@
 import { type Block, defineRolePainter, EMPTY_BLOCK } from "@oh-my-pi/pi-tui/term/paint";
 import { padTo, wrap } from "@oh-my-pi/pi-tui/text/width";
 import { bindingGlyph, boxRows, selectNavGlyphs, termOf } from "./common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "../../../modes/controllers/command-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 interface InfoTerm {
-	readonly report: string;
-	readonly rows: number;
+	readonly lines: string[];
+	readonly viewport: number;
 	readonly offset: number;
 }
 
 /** Rows around the body: top border, rule, hint, bottom border. */
-const CHROME = 4;
+export function sessionInfoViewport(rows: number): number {
+	return Math.max(1, rows - 4);
+}
+
+/** Compute both the painted rows and the scroll limit from the same wrapping. */
+export function sessionInfoLines(text: string, columns: number, viewport: number): string[] {
+	if (columns < 6) return [];
+	const lines = text.split("\n");
+	const layout = (width: number) => lines.flatMap(line => (line === "" ? [""] : wrap(line, width)));
+	const body = layout(columns - 4);
+	return body.length > viewport ? layout(columns - 5) : body;
+}
 
 defineRolePainter("col", "omp.info", (node, cx): Block => {
 	const theme = cx.theme;
 	if (cx.width < 6) return EMPTY_BLOCK;
 	const term = termOf<InfoTerm>(node);
+	if (!term.lines || term.viewport === undefined) return EMPTY_BLOCK;
 	const inner = cx.width - 4;
-	const lines = (term.report ?? "").split("\n");
-	const layout = (width: number) => lines.flatMap(line => (line === "" ? [""] : wrap(line, width)));
-	const viewport = Math.max(1, (term.rows ?? 24) - CHROME);
-	let body = layout(inner);
+	const { viewport } = term;
+	let body = term.lines;
 	if (body.length > viewport) {
-		body = layout(inner - 1);
 		const total = body.length;
 		const start = Math.max(0, Math.min(term.offset ?? 0, total - viewport));
 		const thumb = Math.max(1, Math.round((viewport * viewport) / total));
@@ -37,11 +50,17 @@ defineRolePainter("col", "omp.info", (node, cx): Block => {
 	const box = theme.symbols.box;
 	const rows = boxRows(
 		theme,
-		"Session Info",
+		t("status.command.sessionBox"),
 		[
 			...body,
 			"\u0000",
-			theme.fg("dim", `${selectNavGlyphs()} scroll · ${bindingGlyph("tui.select.cancel", "escape")} close`),
+			theme.fg(
+				"dim",
+				t("status.command.scrollHint", {
+					scroll: selectNavGlyphs(),
+					close: bindingGlyph("tui.select.cancel", "escape"),
+				}),
+			),
 		],
 		cx.width,
 	);

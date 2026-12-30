@@ -15,6 +15,7 @@ import { decodeInput } from "@oh-my-pi/pi-tui/driver/input/decoder";
 import { widgetContext, widgetFor } from "@oh-my-pi/pi-tui/term/widgets";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { errorMessage, logger } from "@oh-my-pi/pi-utils";
+import { extensionLanguage } from "../../i18n/service";
 import type { CollabUiRequestDraft, CollabUiSelectItem } from "@oh-my-pi/pi-wire";
 import type { CollabHost } from "../../collab/host";
 import type {
@@ -54,7 +55,12 @@ import type { SessionUiTeardown } from "../../session/agent-session";
 import { computeSessionContextBreakdownWithSavings } from "../../session/context-usage-runtime";
 import { normalizeCustomMessagePayload, USER_INTERRUPT_LABEL } from "../../session/messages";
 import { launchTerminal } from "../../subprocess/terminal-launch";
-import { approvalAnswerForChoice, approvalChoiceLabels, approvalOnceLabel } from "../../tools/approval";
+import {
+	approvalAnswerForChoice,
+	approvalChoiceLabels,
+	approvalDisplayBody,
+	approvalDisplayScopes,
+} from "../../tools/approval";
 import {
 	cardQuestion,
 	choiceValue,
@@ -113,22 +119,24 @@ import {
 import { boundPromptTitle, type HookEditorOptions } from "../view-model/overlays/hook-editor";
 import type { HookSelectorSlider } from "../view-model/overlays/hook-selector";
 import { extensionOverlay } from "./extension-ui-blocks";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./extension-ui.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** Footer hint for a guest-rendered ask selector: the host can't know the guest's bindings, so the defaults. */
 function guestAskHelpText(enterAction: string, extra = ""): string {
-	return `${formatKeyHints(["up", "down"])} navigate  ${formatKeyHint("enter")} ${enterAction}  ${extra}${formatKeyHint("escape")} cancel`;
+	return `${formatKeyHints(["up", "down"])} ${t("ask.extension.navigate")}  ${formatKeyHint("enter")} ${enterAction}  ${extra}${formatKeyHint("escape")} ${t("ask.extension.cancel")}`;
 }
 
 const ASK_OTHER_OPTION = "Other (type your own)";
 const ASK_CHAT_OPTION = "Chat about this";
 const ASK_NEXT_OPTION = "Next →";
 function guestToggleHelpText(): string {
-	return guestAskHelpText("toggle", `${ASK_NEXT_OPTION} continue  `);
+	return guestAskHelpText(t("ask.extension.toggle"), `${ASK_NEXT_OPTION} ${t("ask.extension.continue")}  `);
 }
 /** The guest's row leaving a `<booldeck>` card unanswered. */
 const ASK_SKIP_CARD_OPTION = "Skip";
-/** What an inline ask warns while sending the composer's draft would skip it. */
-const ASK_SKIP_NOTICE = "Sending your message skips these questions";
 
 /** The local ask shown above the composer (`#mountAsk`). */
 interface MountedAsk {
@@ -204,7 +212,7 @@ function givenFormAnswers(form: HtmlForm, given: HtmlFormResult): ExtensionFormD
 }
 
 /** The Decline button of a declinable form; see `ExtensionUIContext.declinableFormDialog`. */
-const DECLINE_ACTIONS: readonly HtmlFormAction[] = [{ id: "decline", label: "Decline" }];
+const declineActions = (): readonly HtmlFormAction[] => [{ id: "decline", label: t("approval.extension.decline") }];
 
 export class ExtensionUiController {
 	#extensionTerminalInputEntries = new Set<{ active: boolean; unsubscribe: () => void }>();
@@ -270,6 +278,7 @@ export class ExtensionUiController {
 	async initHooksAndCustomTools(): Promise<void> {
 		const uiContext: ExtensionHostUIContext = {
 			timeoutStartsOnPresentation: true,
+			language: extensionLanguage(),
 			supportsEditor: true,
 			select: (title, options, dialogOptions) => this.showCollabAwareSelector(title, options, dialogOptions),
 			searchSelect: (title, source, dialogOptions) => this.showSearchSelector(title, source, dialogOptions),
@@ -373,11 +382,11 @@ export class ExtensionUiController {
 		this.ctx.session.setUsageFallbackConfirmer?.((confirmation, signal) => {
 			const reserve =
 				confirmation.remainingPercent === undefined
-					? "inside the configured reserve margin"
-					: `${confirmation.remainingPercent.toFixed(1)}% remaining`;
+					? t("approval.extension.reserve")
+					: t("approval.extension.remaining", { percent: confirmation.remainingPercent.toFixed(1) });
 			return this.showHookConfirm(
-				"Coding-plan reserve reached",
-				`${confirmation.from} has ${reserve}. Switch to ${confirmation.to}? Choose No to keep using the current plan.`,
+				t("approval.extension.limit"),
+				t("approval.extension.switch", { from: confirmation.from, to: confirmation.to, reserve }),
 				{ signal },
 			);
 		});
@@ -530,10 +539,7 @@ export class ExtensionUiController {
 		if (typeof content !== "function") {
 			// Extensions load without type checking, so a plain-JS caller can pass a rows object.
 			this.ctx.hud.widgets.set(key, undefined, placement, owner);
-			this.#reportRenderError(
-				`widget "${key}"`,
-				new TypeError("widget content must be a string array or a render function"),
-			);
+			this.#reportRenderError(t("extension.ui.widget", { key }), new TypeError(t("extension.ui.invalidWidget")));
 			return;
 		}
 		let reported = false;
@@ -546,7 +552,7 @@ export class ExtensionUiController {
 					onError: error => {
 						if (reported) return;
 						reported = true;
-						this.#reportRenderError(`widget "${key}"`, error);
+						this.#reportRenderError(t("extension.ui.widget", { key }), error);
 					},
 				});
 			},
@@ -565,7 +571,7 @@ export class ExtensionUiController {
 	}
 
 	#reportRenderError(what: string, error: unknown): void {
-		this.ctx.showWarning(`Extension ${what} failed to render: ${errorMessage(error)}`);
+		this.ctx.showWarning(t("extension.ui.renderError", { what, error: errorMessage(error) }));
 	}
 
 	/** Emit session event to all extension tools. */
@@ -596,7 +602,7 @@ export class ExtensionUiController {
 
 	/** Show a tool error in the chat. */
 	showToolError(toolName: string, error: string): void {
-		this.ctx.showError(`Tool "${toolName}": ${error}`);
+		this.ctx.showError(t("extension.ui.toolError", { name: toolName, error: String(error) }));
 	}
 
 	/** Set hook status text in the footer. */
@@ -636,8 +642,6 @@ export class ExtensionUiController {
 		prompt: ExtensionApprovalPrompt,
 		dialogOptions?: ExtensionUIDialogOptions,
 	): Promise<ExtensionApprovalAnswer> {
-		const sessionLabel = prompt.session;
-		const onceLabel = approvalOnceLabel(prompt);
 		const request: CollabUiRequestDraft = {
 			kind: "select",
 			title: prompt.full,
@@ -668,82 +672,96 @@ export class ExtensionUiController {
 			}
 		});
 		try {
-			const choice = await this.#raceCollabDialog(request, linkedSignal(dialogOptions?.signal, steered), signal =>
-				this.#presentDialog({ kind: "permission", msg: prompt.compact }, signal, settle => {
-					const composer = this.ctx.composer;
-					const grants = prompt.grants ?? [];
-					const answer = (choice: ApprovalChoice): void => {
-						if (choice.kind === "once") settle(onceLabel);
-						else if (choice.kind === "session") settle(sessionLabel);
-						else {
-							const grant = grants[choice.index];
-							settle(grant && (choice.remember ? grant.alwaysLabel : grant.label));
-						}
-					};
-					// Keep focus on the dialog, but give edits, pastes and undo to the real composer field.
-					const field = composer.field;
-					const path = pathTo([composer.node], field);
-					const fieldContext = () =>
-						widgetContext(path, {
-							focus: node => this.ctx.shell.focus(node),
-							pageRows: this.ctx.shell.size().rows,
-						});
-					this.ctx.closeLinkBrowser();
-					this.ctx.foldAnsweredAside?.();
-					// Right over the composer, which stays and takes the typing the dialog hands it.
-					const slot = this.ctx.shell.dock.slot("approval");
-					let node: UiNode | undefined;
-					slot.set(
-						() =>
-							(node = singleNode(
-								ApprovalDialog({
-									prompt: prompt.compact,
-									onApprove: answer,
-									onDeny: () => settle("Deny"),
-									options: {
-										fullPrompt: prompt.full,
-										shellCommand: prompt.shellCommand,
-										strictKeys: cfgToolsApprovalKeys.get(this.ctx.settings) === "strict",
-										timeout: dialogOptions?.timeout,
-										onTimeout: dialogOptions?.onTimeout,
-										onTimeoutStart: dialogOptions?.onTimeoutStart,
-										onTimeoutReset: dialogOptions?.onTimeoutReset,
-										...(sessionLabel ? { session: { label: sessionLabel } } : {}),
-										...(grants.length > 0 ? { grants } : {}),
-										draft: {
-											hasDraft: () => composer.text().length > 0 || composer.pendingImages.length > 0,
-											handleInput: key => {
-												if (this.ctx.keybindings.matches(key, "app.clear")) composer.clearDraft();
-												else if (this.ctx.keybindings.matches(key, "app.clipboard.pasteImage"))
-													void this.ctx.handleImagePaste();
-												else if (!composer.handleDraftKey(key))
-													widgetFor(field)?.key?.(field, key, fieldContext());
+			const choice = await this.#raceGuest<ExtensionApprovalAnswer>(
+				linkedSignal(dialogOptions?.signal, steered),
+				signal =>
+					this.#presentDialog<ExtensionApprovalAnswer>(
+						{ kind: "permission", msg: prompt.compact },
+						signal,
+						settle => {
+							const composer = this.ctx.composer;
+							const { session: sessionLabel, grants = [] } = approvalDisplayScopes(prompt);
+							const answer = (choice: ApprovalChoice): void => {
+								if (choice.kind === "once") settle("once");
+								else if (choice.kind === "session") settle(prompt.session ? "session" : "deny");
+								else {
+									const grant = prompt.grants?.[choice.index];
+									settle(grant ? { grant: grant.scope, always: choice.remember } : "deny");
+								}
+							};
+							// Keep focus on the dialog, but give edits, pastes and undo to the real composer field.
+							const field = composer.field;
+							const path = pathTo([composer.node], field);
+							const fieldContext = () =>
+								widgetContext(path, {
+									focus: node => this.ctx.shell.focus(node),
+									pageRows: this.ctx.shell.size().rows,
+								});
+							this.ctx.closeLinkBrowser();
+							this.ctx.foldAnsweredAside?.();
+							// Right over the composer, which stays and takes the typing the dialog hands it.
+							const slot = this.ctx.shell.dock.slot("approval");
+							let node: UiNode | undefined;
+							slot.set(
+								() =>
+									(node = singleNode(
+										ApprovalDialog({
+											prompt: approvalDisplayBody(prompt.compact, prompt.grants),
+											onApprove: answer,
+											onDeny: () => settle("deny"),
+											options: {
+												fullPrompt: approvalDisplayBody(prompt.full, prompt.grants),
+												shellCommand: prompt.shellCommand,
+												strictKeys: cfgToolsApprovalKeys.get(this.ctx.settings) === "strict",
+												timeout: dialogOptions?.timeout,
+												onTimeout: dialogOptions?.onTimeout,
+												onTimeoutStart: dialogOptions?.onTimeoutStart,
+												onTimeoutReset: dialogOptions?.onTimeoutReset,
+												...(sessionLabel ? { session: { label: sessionLabel } } : {}),
+												...(grants.length > 0 ? { grants } : {}),
+												draft: {
+													hasDraft: () => composer.text().length > 0 || composer.pendingImages.length > 0,
+													handleInput: key => {
+														if (this.ctx.keybindings.matches(key, "app.clear")) composer.clearDraft();
+														else if (this.ctx.keybindings.matches(key, "app.clipboard.pasteImage"))
+															void this.ctx.handleImagePaste();
+														else if (!composer.handleDraftKey(key))
+															widgetFor(field)?.key?.(field, key, fieldContext());
+													},
+													handlePaste: paste => {
+														if (!bubblePaste(path, paste))
+															widgetFor(field)?.paste?.(field, paste, fieldContext());
+													},
+												},
 											},
-											handlePaste: paste => {
-												if (!bubblePaste(path, paste))
-													widgetFor(field)?.paste?.(field, paste, fieldContext());
-											},
-										},
-									},
-								}),
-							)),
-					);
-					// The dialog holds focus, so the draft's terminal caret follows the dialog's focus.
-					const releaseCaretFocus = node ? composer.lendCaretFocus(node) : () => {};
-					if (node) this.ctx.shell.focus(node);
-					// Its submissions steer this (main) session, even from a focused agent's view.
-					this.ctx.approvalOwnsComposer = true;
-					const releaseComposerOwner = node ? this.#claimComposerOwner(node, () => true) : () => {};
-					return () => {
-						this.ctx.approvalOwnsComposer = false;
-						releaseCaretFocus();
-						releaseComposerOwner();
-						slot.clear();
-						this.#focusComposer();
-					};
-				}),
+										}),
+									)),
+							);
+							// The dialog holds focus, so the draft's terminal caret follows the dialog's focus.
+							const releaseCaretFocus = node ? composer.lendCaretFocus(node) : () => {};
+							if (node) this.ctx.shell.focus(node);
+							// Its submissions steer this (main) session, even from a focused agent's view.
+							this.ctx.approvalOwnsComposer = true;
+							const releaseComposerOwner = node ? this.#claimComposerOwner(node, () => true) : () => {};
+							return () => {
+								this.ctx.approvalOwnsComposer = false;
+								releaseCaretFocus();
+								releaseComposerOwner();
+								slot.clear();
+								this.#focusComposer();
+							};
+						},
+					),
+				(host, signal) =>
+					host
+						.requestGuestUi(request, signal, { retainOnReconnect: true })
+						?.then(result =>
+							result.kind === "answered"
+								? { kind: "answered" as const, value: approvalAnswerForChoice(prompt, result.value) }
+								: result,
+						) ?? null,
 			);
-			return approvalAnswerForChoice(prompt, choice);
+			return choice ?? "deny";
 		} finally {
 			unsubscribe();
 		}
@@ -918,8 +936,8 @@ export class ExtensionUiController {
 		if (!this.#draftSkipsAsk()) return undefined;
 		const back = this.ctx.keybindings.keysFor("app.thinking.cycle")[0];
 		return this.#composerFocused() && back
-			? `${ASK_SKIP_NOTICE} · ${formatKeyHint(back)} answers them`
-			: ASK_SKIP_NOTICE;
+			? `${t("ask.extension.skip")} · ${t("ask.extension.return", { key: formatKeyHint(back) })}`
+			: t("ask.extension.skip");
 	}
 
 	/**
@@ -1002,7 +1020,7 @@ export class ExtensionUiController {
 					focused: false,
 					vim: this.ctx.dialogVim(),
 					native: () => this.ctx.shell.native(),
-					actions: declinable ? DECLINE_ACTIONS : undefined,
+					actions: declinable ? declineActions() : undefined,
 				},
 			);
 			const media = formMedia(form, this.ctx.sessionManager.getCwd());
@@ -1157,7 +1175,7 @@ export class ExtensionUiController {
 				kind: "select",
 				title: question,
 				options: [...rows, ASK_SKIP_CARD_OPTION],
-				helpText: guestAskHelpText("select"),
+				helpText: guestAskHelpText(t("ask.extension.select")),
 			},
 			signal,
 		);
@@ -1211,7 +1229,7 @@ export class ExtensionUiController {
 						options: rows,
 						initialIndex: Math.max(0, preselected),
 						selectionMarker: "radio",
-						helpText: guestAskHelpText("select"),
+						helpText: guestAskHelpText(t("ask.extension.select")),
 					};
 			const choice = await this.#requestGuestAsk(host, request, signal);
 			if (choice.kind !== "answered") return choice;
@@ -1473,7 +1491,7 @@ export class ExtensionUiController {
 						initialIndex,
 						selectionMarker: "radio",
 						markableCount,
-						helpText: guestAskHelpText("select"),
+						helpText: guestAskHelpText(t("ask.extension.select")),
 					};
 			const choice = await this.#requestGuestAsk(host, request, signal);
 			if (choice.kind !== "answered") return choice;
@@ -1484,7 +1502,7 @@ export class ExtensionUiController {
 					host,
 					{
 						kind: "editor",
-						title: boundPromptTitle("Custom answer: ", displayQuestion, this.ctx.shell.size().columns),
+						title: boundPromptTitle(t("ask.extension.custom"), displayQuestion, this.ctx.shell.size().columns),
 					},
 					signal,
 				);
@@ -1769,7 +1787,7 @@ export class ExtensionUiController {
 						extensionOutput(output, {
 							revision,
 							input: true,
-							onError: error => this.#reportRenderError("custom view", error),
+							onError: error => this.#reportRenderError(t("extension.ui.view"), error),
 						}) ?? [],
 					);
 				if (!options?.overlay) {
@@ -1886,7 +1904,7 @@ export class ExtensionUiController {
 	}
 
 	showExtensionError(extensionPath: string, error: string): void {
-		this.ctx.showError(`Extension "${extensionPath}": ${error}`);
+		this.ctx.showError(t("extension.ui.error", { path: extensionPath, error: String(error) }));
 	}
 
 	async #compactSession(instructionsOrOptions: string | CompactOptions | undefined): Promise<void> {
@@ -1903,7 +1921,7 @@ export class ExtensionUiController {
 	 */
 	#rejectGuestExtensionTurn(): boolean {
 		if (!this.ctx.collabGuest) return false;
-		this.ctx.showStatus("Extension-initiated turns are host-only during a collab session");
+		this.ctx.showStatus(t("extension.ui.hostOnly"));
 		return true;
 	}
 
@@ -1929,7 +1947,7 @@ export class ExtensionUiController {
 				this.#applyCustomMessageDisplay(wasStreaming, normalized, silentAppend ? messageCountBefore : undefined);
 			})
 			.catch((err: unknown) => {
-				this.ctx.showError(`Extension sendMessage failed: ${errorMessage(err)}`);
+				this.ctx.showError(t("extension.ui.sendError", { method: "sendMessage", error: errorMessage(err) }));
 			});
 	};
 
@@ -1942,7 +1960,7 @@ export class ExtensionUiController {
 		}
 		const task = this.ctx.session.sendUserMessage(content, options);
 		task.catch((err: unknown) => {
-			this.ctx.showError(`Extension sendUserMessage failed: ${errorMessage(err)}`);
+			this.ctx.showError(t("extension.ui.sendError", { method: "sendUserMessage", error: errorMessage(err) }));
 		});
 		return task;
 	};

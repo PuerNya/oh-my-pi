@@ -1,0 +1,28 @@
+{
+	"slash.mode.save.runtime": ["command line", "命令行"],
+	"slash.mode.save.overlay": ["--config file", "--config 文件"],
+	"slash.mode.save.project": ["project config", "项目配置"],
+	"slash.mode.save.done": ["Saved model preset \"{name}\"", "已保存模型预设“{name}”"],
+	"slash.mode.save.shadowed": [
+		"Saved model preset \"{name}\" to the global config, but the {owner} still defines a preset of the same name, which takes precedence",
+		"已将模型预设“{name}”保存到全局配置，但{owner}仍定义了同名预设，将优先使用该预设"
+	],
+	"slash.mode.switch.clearUnavailable": ["Model preset not cleared: {reason}", "未能清除模型预设：{reason}"],
+	"slash.mode.switch.clearFailed": [
+		"Session left its model preset, but the model was not switched: {reason}",
+		"当前会话已退出模型预设，但未切换模型：{reason}"
+	],
+	"slash.mode.switch.cleared": [
+		"Left model preset; on config roles ({model})",
+		"已退出模型预设，正在使用配置中的角色模型（{model}）"
+	],
+	"slash.mode.switch.notCleared": ["Model preset not cleared", "未清除模型预设"],
+	"slash.mode.switch.missing": ["Preset not found: {name}", "未找到预设：{name}"],
+	"slash.mode.switch.invalid": ["Preset \"{name}\" is malformed: {reason}", "预设“{name}”格式有误：{reason}"],
+	"slash.mode.switch.unavailable": ["Preset \"{name}\" not applied: {reason}", "未应用预设“{name}”：{reason}"],
+	"slash.mode.switch.failed": [
+		"Session is on preset \"{name}\", but the model was not switched: {reason}",
+		"当前会话已应用预设“{name}”，但未切换模型：{reason}"
+	],
+	"slash.mode.switch.switched": ["Switched to preset \"{name}\" ({model})", "已切换到预设“{name}”（{model}）"]
+}

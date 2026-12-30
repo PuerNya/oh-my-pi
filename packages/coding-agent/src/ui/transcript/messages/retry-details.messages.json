@@ -1,0 +1,23 @@
+{
+	"retry.detail.concurrency": ["Concurrent request limit", "并发请求受限"],
+	"retry.detail.quota": ["Usage limit reached", "使用额度耗尽"],
+	"retry.detail.capacity": ["Model at capacity", "模型容量不足"],
+	"retry.detail.rate": ["Rate limit reached", "请求频率受限"],
+	"retry.detail.timeout": ["Connection timed out", "连接超时"],
+	"retry.detail.connection": ["Connection interrupted", "连接中断"],
+	"retry.detail.http": ["HTTP error", "HTTP 错误"],
+	"retry.detail.unavailable": ["Service unavailable", "服务暂不可用"],
+	"retry.detail.other": ["Other error", "其他错误"],
+	"retry.detail.initial": ["Initial request", "首次请求"],
+	"retry.detail.attempt": ["Retry {n}", "第 {n} 次重试"],
+	"retry.detail.wait": ["Wait {time}", "等待 {time}"],
+	"retry.detail.wait.backoff": ["Backoff {time}", "退避等待 {time}"],
+	"retry.detail.wait.provider": ["Provider requested {time}", "上游要求等待 {time}"],
+	"retry.detail.wait.concurrency": ["Wait {time} for a request slot", "等待并发空位 {time}"],
+	"retry.detail.wait.capacity": ["Wait {time} for capacity", "等待模型容量恢复 {time}"],
+	"retry.detail.wait.quota": ["Wait {time} for quota", "等待额度恢复 {time}"],
+	"retry.detail.wait.credentials": ["Wait {time} for credentials", "等待凭据可用 {time}"],
+	"retry.detail.wait.round": ["Next round in {time}", "下一轮前等待 {time}"],
+	"retry.detail.next": ["Next page", "下一页"],
+	"retry.detail.previous": ["Previous page", "上一页"]
+}

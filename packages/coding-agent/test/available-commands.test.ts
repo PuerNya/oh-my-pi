@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { buildAvailableSlashCommands } from "@oh-my-pi/pi-coding-agent/slash-commands/available-commands";
 
 type FileCommand = { name: string; description: string; content: string; source: string; argumentHint?: string };
@@ -29,6 +30,58 @@ async function build(
 }
 
 describe("buildAvailableSlashCommands", () => {
+	test("localizes client-specific actions and descriptions without touching command identifiers or loaded prompts", async () => {
+		const files = [
+			{
+				name: "init",
+				source: "bundled",
+				description: "Generate AGENTS.md for current codebase",
+				content: "Do not translate this instruction",
+			},
+			{
+				name: "release",
+				source: "via OMP Project",
+				description: "Release packages",
+				descriptionTranslations: { "zh-Hans": "发布软件包" },
+				content: "Release $ARGUMENTS",
+			},
+		];
+		const session = {
+			extensionRunner: {
+				getRegisteredCommands: () => [
+					{
+						name: "resources",
+						description: "Resource ledger",
+						descriptionTranslations: { "zh-Hans": "资源台账" },
+					},
+				],
+			},
+			customCommands: [
+				custom("review", "User-defined review", "owned.ts"),
+				custom("annotate", "Annotate", "bundled:annotate", "bundled"),
+				custom("green", "CI", "bundled:green", "bundled"),
+			],
+		};
+		const { byName, loaded } = await withLocale("zh-Hans", () => build(session, files));
+		expect(byName.resources).toMatchObject({ name: "resources", source: "extension", description: "资源台账" });
+		expect(byName.review.description).toBe("User-defined review");
+		expect(byName.annotate.description).toContain("批注");
+		expect(byName.green.description).toContain("CI 失败");
+		expect(byName.init.description).toContain("生成 AGENTS.md");
+		expect(byName.release).toMatchObject({ name: "release", description: "发布软件包", source: "file" });
+		expect(loaded[0][1]).toMatchObject({ description: "Release packages", content: "Release $ARGUMENTS" });
+		expect(loaded[0][0].content).toBe("Do not translate this instruction");
+		expect(byName.dump.description).toContain("纯文本");
+		expect(byName.reload.input?.hint).toBe("[tree] [keep]");
+		expect(byName.usage.subcommands).toContainEqual(
+			expect.objectContaining({
+				name: "reset",
+				description: expect.stringContaining("重置"),
+				usage: "[provider/credential-id|provider/active][:credit-id]",
+			}),
+		);
+	});
+
 	test("returns RPC-safe command metadata with stable sources", async () => {
 		const fileCommands = [
 			{ name: "notes", description: "Open notes", content: "body", source: "test" },

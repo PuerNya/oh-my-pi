@@ -5,19 +5,13 @@
  * shell and eval presenters; the terminal looks paint the box as a framed
  * card (`src/ui/styles/tools/run.ts`).
  */
+import { cardText, formatArtifactErrorNotice, formatTruncationMetaNotice } from "./card-text";
 import * as path from "node:path";
 import { formatBytes, getProjectDir, parseSpillUrl, sanitizeText, spillUrl } from "@oh-my-pi/pi-utils";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import type { TspSpan, TspTone } from "@oh-my-pi/pi-wire";
-import {
-	formatArtifactErrorNotice,
-	formatTruncationMetaNotice,
-	type MinimizedMeta,
-	type OutputMeta,
-	RAW_SELECTOR,
-	stripTrailingNotice,
-} from "../../tools/output-meta-format";
+import { type MinimizedMeta, type OutputMeta, RAW_SELECTOR, stripTrailingNotice } from "../../tools/output-meta-format";
 import { shortenPath } from "../../utils/render-utils";
 import { sanitizeDisplayLine } from "../../extensibility/inventory/display-text";
 
@@ -28,12 +22,42 @@ export const RUN_INPUT_PREVIEW_LINES = 6;
 export type RunState = "running" | "background" | "done" | "failed" | "cancelled" | "timed-out";
 
 const RUN_STATE: Record<RunState, { readonly word: string; readonly tone: TspTone }> = {
-	running: { word: "Running", tone: "pending" },
-	background: { word: "In background", tone: "pending" },
-	done: { word: "Done", tone: "success" },
-	failed: { word: "Failed", tone: "error" },
-	cancelled: { word: "Cancelled", tone: "muted" },
-	"timed-out": { word: "Timed out", tone: "warning" },
+	running: {
+		get word() {
+			return cardText("toolCard.run");
+		},
+		tone: "pending",
+	},
+	background: {
+		get word() {
+			return cardText("toolCard.background");
+		},
+		tone: "pending",
+	},
+	done: {
+		get word() {
+			return cardText("toolCard.done");
+		},
+		tone: "success",
+	},
+	failed: {
+		get word() {
+			return cardText("toolCard.failed");
+		},
+		tone: "error",
+	},
+	cancelled: {
+		get word() {
+			return cardText("toolCard.cancelled");
+		},
+		tone: "muted",
+	},
+	"timed-out": {
+		get word() {
+			return cardText("toolCard.timedOut");
+		},
+		tone: "warning",
+	},
 };
 
 /** Box tint per run state. */
@@ -64,7 +88,7 @@ export interface RunFootProps {
 export function RunFoot(props: RunFootProps): JSXNode {
 	const failedWithCode = props.state === "failed" && props.exitCode !== undefined && props.exitCode !== 0;
 	const state = failedWithCode
-		? { word: `exit ${props.exitCode}`, tone: RUN_STATE.failed.tone }
+		? { word: cardText("toolCard.exit", { code: props.exitCode! }), tone: RUN_STATE.failed.tone }
 		: RUN_STATE[props.state];
 	const facts = (props.facts ?? []).map(fact => fact.trim()).filter(fact => fact.length > 0);
 	const factSpans: TspSpan[] = [];

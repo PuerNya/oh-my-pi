@@ -2,6 +2,7 @@
  * The Teach sheet: record clicks and typing on the tab (with optional spoken narration), prune bad steps, then
  * have the session turn them into a shortcut prompt.
  */
+import { promptText, t } from "../locale";
 import type { ImageContent } from "@oh-my-pi/pi-wire";
 import { Mic, MicOff, Pause, Play, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -42,29 +43,29 @@ function recognitionConstructor(): RecognitionConstructor | null {
 }
 
 /** What a recorded step did, in the words of the step list. */
-export function describeTeachStep(step: TeachStep): string {
-	const target = step.name || step.text || step.selector || "the page";
+export function describeTeachStep(step: TeachStep, translate = t): string {
+	const target = step.name || step.text || step.selector || translate("relay.thePage");
 	const role = step.role !== undefined && step.name ? `${step.role} ` : "";
 	switch (step.kind) {
 		case "click":
-			return `Clicked ${role}“${target}”`;
+			return translate("relay.teach.clickedRoleTarget", { role, target });
 		case "type":
 			return step.value === undefined || step.value === ""
-				? `Typed in “${target}”`
-				: `Typed “${step.value}” in “${target}”`;
+				? translate("relay.teach.typedInTarget", { target })
+				: translate("relay.teach.typedValueTarget", { value: step.value, target });
 		case "key":
-			return `Pressed ${step.key ?? "a key"}`;
+			return translate("relay.teach.pressedKey", { key: step.key ?? translate("relay.aKey") });
 		case "select":
-			return `Selected “${step.value ?? ""}” in “${target}”`;
+			return translate("relay.teach.selectedValueTarget", { value: step.value ?? "", target });
 		case "navigate":
-			return `Went to ${hostOf(step.url)}`;
+			return translate("relay.teach.wentToSite", { site: hostOf(step.url) });
 	}
 }
 
 /** The recorded workflow as the text half of the “write a shortcut” prompt. */
 export function teachPromptText(steps: readonly TeachStep[], shotSteps: readonly number[]): string {
 	const lines = steps.map((step, index) => {
-		const parts = [`${index + 1}. ${describeTeachStep(step)} — ${step.url}`];
+		const parts = [`${index + 1}. ${describeTeachStep(step, promptText)} — ${step.url}`];
 		if (step.selector !== undefined) parts.push(`   selector: \`${step.selector}\``);
 		if (step.text !== undefined && step.text !== step.name) parts.push(`   nearby text: “${step.text}”`);
 		if (step.narration !== undefined && step.narration !== "") parts.push(`   I said: “${step.narration}”`);
@@ -205,7 +206,7 @@ export function TeachSheet(props: {
 			setStopped(false);
 			setPhase("recording");
 		} catch (error) {
-			props.onNotify("error", `Couldn’t start recording: ${error instanceof Error ? error.message : String(error)}`);
+			props.onNotify("error", t("relay.couldnTStartRecordingError", { error: error instanceof Error ? error.message : String(error) }));
 		}
 	};
 
@@ -223,7 +224,7 @@ export function TeachSheet(props: {
 		if (mic) return stopMic();
 		const Constructor = recognitionConstructor();
 		if (Constructor === null) {
-			props.onNotify("error", "Speech recognition is not available in this browser");
+			props.onNotify("error", t("relay.speechRecognitionIsNotAvailableInThisBrowser"));
 			return;
 		}
 		const session = new Constructor();
@@ -255,7 +256,7 @@ export function TeachSheet(props: {
 			if (event.error === "no-speech" || event.error === "aborted") return;
 			props.onNotify(
 				"error",
-				event.error === "not-allowed" ? "Microphone access was blocked" : `Narration stopped: ${event.error}`,
+				event.error === "not-allowed" ? t("security.relay.micBlocked") : t("relay.narrationStoppedError", { error: event.error }),
 			);
 			stopMic();
 		};
@@ -283,7 +284,7 @@ export function TeachSheet(props: {
 		} catch (error) {
 			props.onNotify(
 				"error",
-				`Couldn’t write the shortcut: ${error instanceof Error ? error.message : String(error)}`,
+				t("relay.couldnTWriteTheShortcutError", { error: error instanceof Error ? error.message : String(error) }),
 			);
 			setStopped(!recording.current);
 			setPhase("recording");
@@ -295,7 +296,7 @@ export function TeachSheet(props: {
 			<div className="pn-teach-foot">
 				<div className="pn-teach-controls">
 					<button type="button" className="sh-btn pn-btn" disabled={phase === "writing"} onClick={discard}>
-						Discard
+						{t("relay.discard")}
 					</button>
 					<button
 						type="button"
@@ -304,7 +305,7 @@ export function TeachSheet(props: {
 						onClick={() => setPaused(value => !value)}
 					>
 						{paused ? <Play size={13} /> : <Pause size={13} />}
-						{paused ? "Resume" : "Pause"}
+						{paused ? t("relay.resume") : t("relay.pause")}
 					</button>
 					<button
 						type="button"
@@ -314,7 +315,7 @@ export function TeachSheet(props: {
 						onClick={toggleMic}
 					>
 						{mic ? <Mic size={13} /> : <MicOff size={13} />}
-						{mic ? "Mic on" : "Mic off"}
+						{mic ? t("relay.micOn") : t("relay.micOff")}
 					</button>
 				</div>
 				<button
@@ -323,7 +324,7 @@ export function TeachSheet(props: {
 					disabled={steps.length === 0 || phase === "writing"}
 					onClick={() => void done()}
 				>
-					{phase === "writing" ? "Writing shortcut…" : "Done"}
+					{phase === "writing" ? t("relay.writingShortcut") : t("relay.done")}
 				</button>
 			</div>
 		);
@@ -333,18 +334,17 @@ export function TeachSheet(props: {
 			title={
 				<span className="pn-teach-title">
 					<Favicon src={tab?.favIconUrl} size={16} />
-					<span>{tab?.title || "No tab"}</span>
+					<span>{tab?.title || t("relay.noTab")}</span>
 				</span>
 			}
-			closeLabel="Cancel"
+			closeLabel={t("relay.cancel")}
 			onClose={props.onClose}
 			footer={footer}
 		>
 			{phase === "start" ? (
 				<div className="pn-teach-start">
 					<p>
-						Do the task once on this tab. omp records each click and keystroke with a screenshot, then writes a
-						shortcut that repeats it.
+						{t("relay.doTheTaskOnceOnThisTabOmpRecordsEachClickAndKeystrokeWithAScreenshotThenWritesAShortcutThatRepeatsIt")}
 					</p>
 					<button
 						type="button"
@@ -352,13 +352,13 @@ export function TeachSheet(props: {
 						disabled={tab === null}
 						onClick={() => void start()}
 					>
-						Start recording
+						{t("relay.startRecording")}
 					</button>
 				</div>
 			) : (
 				<ol className="pn-teach-steps">
 					{steps.length === 0 && (
-						<li className="pn-teach-hint">{paused ? "Recording is paused." : "Waiting for your first click…"}</li>
+						<li className="pn-teach-hint">{paused ? t("relay.recordingIsPaused") : t("relay.waitingForYourFirstClick")}</li>
 					)}
 					{steps.map((step, index) => (
 						<li key={step.at} className="pn-teach-step">
@@ -372,7 +372,7 @@ export function TeachSheet(props: {
 							<button
 								type="button"
 								className="pn-icon-btn pn-teach-remove"
-								aria-label={`Remove step ${index + 1}`}
+								aria-label={t("relay.removeStepIndex", { index: index + 1 })}
 								disabled={phase === "writing"}
 								onClick={() => setSteps(list => list.filter(item => item.at !== step.at))}
 							>
@@ -383,7 +383,7 @@ export function TeachSheet(props: {
 					{mic && (
 						<li className="pn-teach-listening">
 							<Mic size={13} />
-							<span className="pn-shimmer-text">{hearing === "" ? "Listening…" : hearing}</span>
+							<span className="pn-shimmer-text">{hearing === "" ? t("relay.listening") : hearing}</span>
 						</li>
 					)}
 					<li ref={tailRef} className="pn-teach-tail" aria-hidden="true" />

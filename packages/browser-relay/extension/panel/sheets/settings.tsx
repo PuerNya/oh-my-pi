@@ -1,4 +1,5 @@
 /** The Settings sheet: connection, session defaults, appearance, suggestions, shortcuts, keyboard and installs. */
+import { t } from "../locale";
 import { Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type {
@@ -85,25 +86,25 @@ function Connection({ relay }: { relay: RelayStatus | null }): ReactNode {
 	const version =
 		relay?.extensionVersion ?? chrome.runtime.getManifest().version;
 	return (
-		<Section title="Connection">
+		<Section title={t("relay.connection")}>
 			<div className="pn-set-status">
 				<span
 					className={`pn-status-dot${relay?.connected ? " pn-status-dot--ok" : ""}`}
 				/>
 				<span>
-					extension {version} ·{" "}
-					{relay?.connected ? "connected" : "connecting…"}
+					{t("relay.extensionVersion", { version })} ·{" "}
+					{relay?.connected ? t("relay.connected") : t("relay.connecting")}
 				</span>
 			</div>
 			{relay !== null && !relay.connected && relay.hostError !== undefined && (
 				<p className="pn-set-note">
-					omp native host unavailable: {relay.hostError} If it is not installed, run{" "}
+					{t("relay.ompNativeHostUnavailableErrorIfItIsNotInstalledRun", { error: relay.hostError })}
 					<code>omp browser-relay install</code>.
 				</p>
 			)}
 			{relay !== null && !relay.connected && relay.hostError === undefined && (
 				<p className="pn-set-note">
-					Still connecting? The omp native host may be missing: run{" "}
+					{t("relay.stillConnectingTheOmpNativeHostMayBeMissingRun")}
 					<code>omp browser-relay install</code>.
 				</p>
 			)}
@@ -126,10 +127,9 @@ function Suggestions(props: {
 		setHost("");
 	};
 	return (
-		<Section title="Suggestions">
+		<Section title={t("relay.suggestions")}>
 			<p className="pn-set-note">
-				Starter prompts on a new chat, per site. One per line; the first three
-				show.
+				{t("relay.starterPromptsOnANewChatPerSiteOnePerLineTheFirstThreeShow")}
 			</p>
 			{hosts.map((name) => (
 				<div key={name} className="pn-suggest">
@@ -138,7 +138,7 @@ function Suggestions(props: {
 						<button
 							type="button"
 							className="pn-icon-btn"
-							aria-label={`Remove suggestions for ${name}`}
+							aria-label={t("relay.removeSuggestionsForName", { name })}
 							onClick={() => {
 								const next = { ...value };
 								delete next[name];
@@ -152,7 +152,7 @@ function Suggestions(props: {
 						className="pn-field"
 						rows={3}
 						defaultValue={value[name].join("\n")}
-						aria-label={`Suggestions for ${name}`}
+						aria-label={t("relay.suggestionsForName", { name })}
 						onBlur={(event) => {
 							const prompts = event.target.value
 								.split("\n")
@@ -173,7 +173,7 @@ function Suggestions(props: {
 					className="pn-field pn-field--mono"
 					value={host}
 					placeholder={current === "" ? "example.com" : current}
-					aria-label="Site"
+					aria-label={t("relay.site")}
 					spellCheck={false}
 					onChange={(event) => setHost(event.target.value)}
 					onKeyDown={(event) => {
@@ -189,7 +189,7 @@ function Suggestions(props: {
 					disabled={(host || current) === ""}
 					onClick={() => add(host || current)}
 				>
-					<Plus size={13} /> Add site
+					<Plus size={13} /> {t("relay.addSite")}
 				</button>
 			</div>
 		</Section>
@@ -217,12 +217,12 @@ function KeyboardSection(): ReactNode {
 		};
 	}, [refresh]);
 	return (
-		<Section title="Keyboard">
+		<Section title={t("relay.keyboard")}>
 			<div className="pn-set-row">
-				<span>Open omp</span>
+				<span>{t("relay.openOmp")}</span>
 				<span className="pn-set-row-end">
 					{binding === null ? null : binding === "" ? (
-						<span className="pn-set-hint">Not set</span>
+						<span className="pn-set-hint">{t("relay.notSet")}</span>
 					) : (
 						<kbd className="pn-kbd">{binding}</kbd>
 					)}
@@ -233,7 +233,7 @@ function KeyboardSection(): ReactNode {
 							void chrome.tabs.create({ url: "chrome://extensions/shortcuts" })
 						}
 					>
-						Change…
+						{t("relay.change")}
 					</button>
 				</span>
 			</div>
@@ -272,13 +272,13 @@ function Installs({
 	}, [worker, connected]);
 	const running = relay?.extensionVersion;
 	return (
-		<Section title="Installs">
+		<Section title={t("relay.installs")}>
 			<div className="pn-set-row">
 				<span className="pn-set-row-copy">
-					<span>This browser</span>
+					<span>{t("relay.thisBrowser")}</span>
 					<span className="pn-set-hint pn-mono">{chrome.runtime.id}</span>
 				</span>
-				<span className="pn-mono pn-set-version">{running ?? "dev build"}</span>
+				<span className="pn-mono pn-set-version">{running ?? t("relay.devBuild")}</span>
 			</div>
 			{installs?.map((install) => (
 				<div key={install.dir} className="pn-set-row">
@@ -288,33 +288,32 @@ function Installs({
 						</span>
 						{install.missing && (
 							<span className="pn-set-hint pn-set-hint--err">
-								Folder is missing
+								{t("relay.folderIsMissing")}
 							</span>
 						)}
 						{!install.missing &&
 							running !== undefined &&
 							install.version !== null &&
 							install.version !== running && (
-								<span className="pn-set-hint">Reloads when omp is idle</span>
+								<span className="pn-set-hint">{t("relay.reloadsWhenOmpIsIdle")}</span>
 							)}
 					</span>
 					<span className="pn-mono pn-set-version">
-						{install.version ?? "unknown"}
+						{install.version ?? t("relay.unknown")}
 					</span>
 				</div>
 			))}
 			{installs !== null && installs.length === 0 && (
 				<p className="pn-set-note">
-					No folders registered. Run <code>omp browser-relay install</code> to
-					register this one.
+					{t("relay.noFoldersRegisteredRun")}<code>omp browser-relay install</code>{t("relay.toRegisterThisOne")}
 				</p>
 			)}
 			{installs === null && (
 				<p className="pn-set-note">
 					{error ??
 						(connected
-							? "Loading…"
-							: "Connect to the relay to list registered folders.")}
+							? t("relay.loading")
+							: t("relay.connectToTheRelayToListRegisteredFolders"))}
 				</p>
 			)}
 		</Section>
@@ -334,28 +333,29 @@ export function SettingsSheet(props: {
 	onClose(): void;
 }): ReactNode {
 	const settings = props.settings.value;
+	const [language, setLanguage] = useState(() => localStorage.getItem("omp.language") ?? "auto");
 	const update = (patch: Partial<PanelSettings>): void =>
 		props.settings.set({ ...settings, ...patch });
 	const overlay = (patch: Partial<PanelSettings["overlay"]>): void =>
 		update({ overlay: { ...settings.overlay, ...patch } });
 	return (
-		<Sheet title="Settings" full onClose={props.onClose}>
+		<Sheet title={t("relay.settings")} full onClose={props.onClose}>
 			<Connection relay={props.relay} />
-			<Section title="Sessions">
+			<Section title={t("relay.sessions")}>
 				<div className="pn-set-row pn-set-row--stack">
-					<span>New chats</span>
+					<span>{t("relay.newChats")}</span>
 					<Segmented
-						label="New chats"
+						label={t("relay.newChats")}
 						value={settings.newChat}
 						options={[
-							{ value: "attach", label: "Attach to newest omp" },
-							{ value: "panel", label: "New panel session" },
+							{ value: "attach", label: t("relay.attachToNewestOmp") },
+							{ value: "panel", label: t("relay.newPanelSession") },
 						]}
 						onChange={(newChat) => update({ newChat })}
 					/>
 				</div>
 				<label className="pn-form-row">
-					<span className="pn-form-label">Panel sessions start in</span>
+					<span className="pn-form-label">{t("relay.panelSessionsStartIn")}</span>
 					<input
 						className="pn-field pn-field--mono"
 						defaultValue={settings.defaultCwd}
@@ -367,51 +367,67 @@ export function SettingsSheet(props: {
 					/>
 				</label>
 			</Section>
-			<Section title="Appearance">
+			<Section title={t("relay.appearance")}>
 				<div className="pn-set-row pn-set-row--stack">
-					<span>Theme</span>
+					<span>{t("relay.language")}</span>
+					<span className="pn-set-hint">{t("relay.reopenThePanelToApply")}</span>
 					<Segmented
-						label="Theme"
+						label={t("relay.language")}
+						value={language}
+						options={[
+							{ value: "auto", label: t("relay.browser") },
+							{ value: "en-US", label: "English" },
+							{ value: "zh-Hans", label: "简体中文" },
+						]}
+						onChange={language => {
+							localStorage.setItem("omp.language", language);
+							setLanguage(language);
+						}}
+					/>
+				</div>
+				<div className="pn-set-row pn-set-row--stack">
+					<span>{t("relay.theme")}</span>
+					<Segmented
+						label={t("relay.theme")}
 						value={settings.theme}
 						options={[
-							{ value: "system", label: "System" },
-							{ value: "light", label: "Light" },
-							{ value: "dark", label: "Dark" },
+							{ value: "system", label: t("relay.system") },
+							{ value: "light", label: t("relay.light") },
+							{ value: "dark", label: t("relay.dark") },
 						]}
 						onChange={(theme) => update({ theme })}
 					/>
 				</div>
 				<ToggleRow
-					label="Page overlay"
-					hint="Working tag, Stop and Open omp on the page"
+					label={t("relay.pageOverlay")}
+					hint={t("relay.workingTagStopAndOpenOmpOnThePage")}
 					checked={settings.overlay.enabled}
 					onChange={(enabled) => overlay({ enabled })}
 				/>
 				<ToggleRow
-					label="Arrow and input symbols"
+					label={t("relay.arrowAndInputSymbols")}
 					checked={settings.overlay.arrow}
 					disabled={!settings.overlay.enabled}
 					onChange={(arrow) => overlay({ arrow })}
 				/>
 				<ToggleRow
-					label="Edge glow"
+					label={t("relay.edgeGlow")}
 					checked={settings.overlay.edge}
 					disabled={!settings.overlay.enabled}
 					onChange={(edge) => overlay({ edge })}
 				/>
 				<p className="pn-set-note">
-					Reduced motion follows your system setting.
+					{t("relay.reducedMotionFollowsYourSystemSetting")}
 				</p>
 			</Section>
 			<Suggestions
 				suggestions={props.suggestions}
 				activeTab={props.activeTab}
 			/>
-			<Section title="Shortcuts">
+			<Section title={t("relay.shortcuts")}>
 				{props.shortcuts.length === 0 && (
 					<p className="pn-set-note">
-						Save a prompt as a shortcut, then run it with /name or on a
-						schedule.
+						{t("relay.saveAPromptAsAShortcutThenRunItWithNameOrOnASchedule")}
 					</p>
 				)}
 				{sortShortcuts(props.shortcuts).map((shortcut) => (
@@ -436,8 +452,8 @@ export function SettingsSheet(props: {
 						<button
 							type="button"
 							className="pn-icon-btn"
-							aria-label={`Run /${shortcut.name} now`}
-							data-tip="Run now"
+							aria-label={t("relay.runNameNow", { name: shortcut.name })}
+							data-tip={t("relay.runNow")}
 							data-tip-side="above"
 							onClick={() => props.onRunShortcut(shortcut)}
 						>
@@ -446,8 +462,8 @@ export function SettingsSheet(props: {
 						<button
 							type="button"
 							className="pn-icon-btn"
-							aria-label={`Edit /${shortcut.name}`}
-							data-tip="Edit"
+							aria-label={t("relay.editName", { name: shortcut.name })}
+							data-tip={t("relay.edit")}
 							data-tip-side="above"
 							onClick={() => props.onEditShortcut(shortcut)}
 						>
@@ -461,7 +477,7 @@ export function SettingsSheet(props: {
 						className="sh-btn pn-btn"
 						onClick={() => props.onEditShortcut(null)}
 					>
-						<Plus size={13} /> New shortcut
+						<Plus size={13} /> {t("relay.newShortcut")}
 					</button>
 				</div>
 			</Section>

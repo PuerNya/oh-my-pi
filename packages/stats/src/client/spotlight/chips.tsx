@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import type { SpotlightCutGroup, SpotlightRecoveryKind } from "../types";
 import { CUT_GROUP, RECOVERY_KIND } from "./meta";
 
@@ -40,7 +41,9 @@ export function MoreTools({
 			title={expanded ? undefined : hidden.join(", ")}
 			onClick={onToggle}
 		>
-			{expanded ? "Show fewer tools" : `Show ${hidden.length} more tools`}
+			{expanded
+				? statsText("stats.chips.ShowFewerTools")
+				: statsText("stats.chips.ShowMoreTools", { v0: hidden.length })}
 		</button>
 	);
 }

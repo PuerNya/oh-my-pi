@@ -1,0 +1,45 @@
+{
+	"security.ssh.invalidScope": [
+		"Invalid --scope value. Use project or user.",
+		"--scope 值无效。请使用 project 或 user。"
+	],
+	"security.ssh.missingValue": ["Missing value for {arg}.", "缺少 {arg} 的值。"],
+	"security.ssh.invalidPort": [
+		"Invalid --port value. Must be an integer between 1 and 65535.",
+		"--port 值无效。必须是 1 到 65535 之间的整数。"
+	],
+	"security.ssh.unknownOption": ["Unknown option: {arg}", "未知选项：{arg}"],
+	"slash.ssh.empty": ["No SSH hosts configured.", "尚未配置 SSH 主机。"],
+	"slash.ssh.listFailed": ["Failed to list SSH hosts: {error}", "无法列出 SSH 主机：{error}"],
+	"security.ssh.removeUsage": [
+		"Usage: /ssh remove <name> [--scope project|user]",
+		"用法：/ssh remove <name> [--scope project|user]"
+	],
+	"security.ssh.removed": [
+		"Removed SSH host \"{name}\" from {scope} config.",
+		"已从 {scope} 配置中移除 SSH 主机“{name}”。"
+	],
+	"security.ssh.removeFailed": ["Failed to remove SSH host: {error}", "移除 SSH 主机失败：{error}"],
+	"security.ssh.addUsage": [
+		"Usage: /ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--scope project|user]",
+		"用法：/ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--scope project|user]"
+	],
+	"security.ssh.nameRequired": [
+		"Host name required. Usage: /ssh add <name> --host <host> ...",
+		"必须指定主机名。用法：/ssh add <name> --host <host> ..."
+	],
+	"security.ssh.hostRequired": [
+		"--host is required. Usage: /ssh add <name> --host <host> ...",
+		"必须指定 --host。用法：/ssh add <name> --host <host> ..."
+	],
+	"security.ssh.added": ["Added SSH host \"{name}\" ({scope}).", "已添加 SSH 主机“{name}”（{scope}）。"],
+	"security.ssh.addFailed": ["Failed to add SSH host: {error}", "添加 SSH 主机失败：{error}"],
+	"security.ssh.help": [
+		"SSH host management (ACP mode)\n  /ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--scope project|user]\n  /ssh list                                       List configured SSH hosts\n  /ssh remove <name> [--scope project|user]       Remove an SSH host\n  /ssh help                                        Show this help",
+		"SSH 主机管理（ACP 模式）\n  /ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--scope project|user]\n  /ssh list                                       列出已配置的 SSH 主机\n  /ssh remove <name> [--scope project|user]       移除 SSH 主机\n  /ssh help                                       显示此帮助"
+	],
+	"slash.ssh.unknown": [
+		"Unknown /ssh subcommand: {verb}. Use /ssh help for available subcommands.",
+		"未知的 /ssh 子命令：{verb}。使用 /ssh help 查看可用子命令。"
+	]
+}

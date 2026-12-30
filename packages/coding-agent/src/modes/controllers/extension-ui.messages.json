@@ -1,0 +1,32 @@
+{
+	"approval.extension.reserve": ["inside the configured reserve margin", "已达到设定的预留额度"],
+	"approval.extension.remaining": ["{percent}% remaining", "剩余 {percent}%"],
+	"approval.extension.limit": ["Coding-plan reserve reached", "编程套餐已达到预留额度"],
+	"approval.extension.switch": [
+		"{from} has {reserve}. Switch to {to}? Choose No to keep using the current plan.",
+		"{from} {reserve}。切换到 {to} 吗？选择“否”可继续使用当前套餐。"
+	],
+	"approval.extension.decline": ["Decline", "拒绝"],
+	"ask.extension.skip": ["Sending your message skips these questions", "发送消息将跳过这些问题"],
+	"ask.extension.return": ["{key} answers them", "按 {key} 返回作答"],
+	"ask.extension.select": ["select", "选择"],
+	"ask.extension.toggle": ["toggle", "切换选择"],
+	"ask.extension.continue": ["continue", "继续"],
+	"ask.extension.navigate": ["navigate", "移动"],
+	"ask.extension.cancel": ["cancel", "取消"],
+	"ask.extension.custom": ["Custom answer: ", "自定义回答："],
+	"extension.ui.renderError": ["Extension {what} failed to render: {error}", "扩展的{what}渲染失败：{error}"],
+	"extension.ui.widget": ["widget \"{key}\"", "组件“{key}”"],
+	"extension.ui.invalidWidget": [
+		"widget content must be a string array or a render function",
+		"组件内容必须是字符串数组或渲染函数"
+	],
+	"extension.ui.view": ["custom view", "自定义视图"],
+	"extension.ui.toolError": ["Tool \"{name}\": {error}", "工具“{name}”：{error}"],
+	"extension.ui.error": ["Extension \"{path}\": {error}", "扩展“{path}”：{error}"],
+	"extension.ui.hostOnly": [
+		"Extension-initiated turns are host-only during a collab session",
+		"协作会话中，只有主持端可以通过扩展发起对话"
+	],
+	"extension.ui.sendError": ["Extension {method} failed: {error}", "扩展调用 {method} 失败：{error}"]
+}

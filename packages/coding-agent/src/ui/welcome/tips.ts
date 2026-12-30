@@ -11,6 +11,10 @@
 import { formatKey, formatKeys, formatKeyTwice, type KeyStyle } from "@oh-my-pi/pi-tui/theme/keys";
 import type { TspSpan, TspText } from "@oh-my-pi/pi-wire";
 import tipsText from "./tips.txt" with { type: "text" };
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./tips.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 const NO_TERN = /^\[NO-TERN\]\s*/;
 const NEW = /\s*\[NEW\]\s*$/;
@@ -21,6 +25,19 @@ const LINES: readonly string[] = tipsText
 	.split("\n")
 	.map(line => line.trim())
 	.filter(line => line.length > 0);
+const tipKeys = new Map<string, keyof typeof messages>();
+for (const id of Object.keys(messages)) {
+	if (isTipKey(id)) tipKeys.set(messages[id][0]!, id);
+}
+function isTipKey(id: string): id is keyof typeof messages {
+	return Object.hasOwn(messages, id);
+}
+function localizeTip(tip: string | undefined): string | undefined {
+	if (!tip) return tip;
+	const key = tipKeys.get(tip.replace(NEW, ""));
+	if (!key) return tip;
+	return t(key) + (NEW.test(tip) ? " [NEW]" : "");
+}
 
 /** The session's tip: the nerd-font nag (unicode preset, `nagRoll` < 0.1) or a `tipRoll` pick, `[NEW]` tips weighted up. */
 export function welcomeTip(options: {
@@ -29,16 +46,16 @@ export function welcomeTip(options: {
 	readonly preset: string;
 	readonly tern: boolean;
 }): string | undefined {
-	if (options.preset === "unicode" && options.nagRoll < 0.1) return "Please use nerdfont 😭.";
+	if (options.preset === "unicode" && options.nagRoll < 0.1) return t("onboarding.tips.nag");
 	// Tern pitches are dropped under Tern and unmarked otherwise.
 	const tips = options.tern ? LINES.filter(line => !NO_TERN.test(line)) : LINES.map(line => line.replace(NO_TERN, ""));
 	const weights = tips.map(tip => (NEW.test(tip) ? NEW_WEIGHT : 1));
 	let left = options.tipRoll * weights.reduce((sum, weight) => sum + weight, 0);
 	for (let i = 0; i < tips.length; i++) {
 		left -= weights[i]!;
-		if (left < 0) return tips[i];
+		if (left < 0) return localizeTip(tips[i]);
 	}
-	return tips.at(-1);
+	return localizeTip(tips.at(-1));
 }
 
 /** Whether `tip` ends in the `[NEW]` marker. */

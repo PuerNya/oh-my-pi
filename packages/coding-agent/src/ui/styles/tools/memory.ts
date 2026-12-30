@@ -1,4 +1,5 @@
 /** The `memory` look (retain, recall, reflect): a status head, then the memories or matched lines. */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { truncate, visibleWidth, wrap } from "@oh-my-pi/pi-tui/text/width";
@@ -36,7 +37,8 @@ function paintMemory(node: UiNode, cx: PaintContext): Block {
 		const prefix = `  ${theme.fg("muted", theme.symbols.symbol("format.bullet"))} `;
 		const contentWidth = Math.max(1, cx.width - visibleWidth(prefix));
 		for (const item of shown) rows.push(`${prefix}${theme.fg("muted", truncate(item, contentWidth))}`);
-		if (shown.length < items.length) more(`${theme.symbols.ellipsis} ${items.length - shown.length} more`);
+		if (shown.length < items.length)
+			more(cardText("toolCard.moreSymbol", { symbol: theme.symbols.ellipsis, count: items.length - shown.length }));
 	}
 	if (term.lines && term.lines.length > 0) {
 		const lines = term.lines;
@@ -45,7 +47,10 @@ function paintMemory(node: UiNode, cx: PaintContext): Block {
 		for (const line of shown) rows.push(truncate(`  ${theme.fg("muted", line)}`, cx.width, ""));
 		const hidden = lines.length - shown.length;
 		if (hidden > 0) {
-			const count = shown.length > 0 ? `${theme.symbols.ellipsis} ${hidden} more lines` : undefined;
+			const count =
+				shown.length > 0
+					? cardText("toolCard.moreLinesSymbol", { symbol: theme.symbols.ellipsis, count: hidden })
+					: undefined;
 			if (expanded) rows.push(truncate(`  ${theme.fg("dim", count ?? "")}`, cx.width, ""));
 			else more(count);
 		}

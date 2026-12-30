@@ -1,0 +1,19 @@
+{
+	"onboarding.logout.local": ["Sign out on this device", "在此设备上退出登录"],
+	"onboarding.logout.empty": ["No stored accounts to log out", "没有可退出登录的已保存账号"],
+	"onboarding.logout.out": ["Sign out", "退出登录"],
+	"onboarding.logout.disconnect": ["Sign out here or disconnect on all devices", "在本机退出登录或断开所有设备的连接"],
+	"onboarding.logout.pick": ["Pick the account to sign out", "选择要退出登录的账号"],
+	"onboarding.logout.login": ["login", "登录"],
+	"onboarding.logout.key": ["api key", "API 密钥"],
+	"onboarding.logout.accounts": ["{provider} accounts", "{provider} 账号"],
+	"onboarding.logout.pickAccount": ["Select {provider} account to log out", "选择要退出登录的 {provider} 账号"],
+	"onboarding.logout.hint": [
+		"{move} select · {confirm} log out account · {cancel} cancel",
+		"{move} 选择 · {confirm} 退出账号 · {cancel} 取消"
+	],
+	"onboarding.logout.connection": [
+		"{move} select · {confirm} {local} · F5 {disconnect}{manage} · {cancel} cancel",
+		"{move} 选择 · {confirm} {local} · F5 {disconnect}{manage} · {cancel} 取消"
+	]
+}

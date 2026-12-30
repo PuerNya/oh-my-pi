@@ -34,6 +34,7 @@
  */
 
 import { isSubcommand, LAUNCH_FLAG_COMMANDS } from "../cli-commands";
+import { normalizeLanguage } from "../i18n/loader";
 import {
 	EXTENSION_SHADOWABLE_STRING_FLAGS,
 	isUnknownLongValueCandidate,
@@ -57,6 +58,7 @@ export interface ProfileBootstrapResult {
 	argv: string[];
 	profile?: string;
 	aliasName?: string;
+	language?: string;
 	/** The session `--resume`/`--session`/`-r`/`--restore` names (ID prefix or path); its file may pick the profile. */
 	resume?: string;
 }
@@ -80,6 +82,7 @@ export function extractProfileFlags(argv: readonly string[]): ProfileBootstrapRe
 	const stripped: string[] = [];
 	let profile: string | undefined;
 	let aliasName: string | undefined;
+	let language: string | undefined;
 	let resume: string | undefined;
 	let passThrough = false;
 	let sawSubcommand = false;
@@ -109,6 +112,13 @@ export function extractProfileFlags(argv: readonly string[]): ProfileBootstrapRe
 			continue;
 		}
 
+		if (arg === "--lang" || arg.startsWith("--lang=")) {
+			const value = arg === "--lang" ? argv[++index] : arg.slice("--lang=".length);
+			if (!value || value.startsWith("-")) throw new Error("--lang requires a language tag or auto");
+			language = normalizeLanguage(value);
+			insertBoundaryBeforeNextValue = needsBoundaryAfterGlobalStrip(stripped);
+			continue;
+		}
 		if (arg === "--profile") {
 			const value = argv[index + 1];
 			if (!value || value.startsWith("-")) {
@@ -231,5 +241,11 @@ export function extractProfileFlags(argv: readonly string[]): ProfileBootstrapRe
 		stripped.push(arg);
 	}
 
-	return { argv: stripped, profile, aliasName, ...(resume !== undefined && { resume }) };
+	return {
+		argv: stripped,
+		profile,
+		aliasName,
+		...(language && { language }),
+		...(resume !== undefined && { resume }),
+	};
 }

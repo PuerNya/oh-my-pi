@@ -1,0 +1,65 @@
+{
+	"hindsight.retention.untracked": [
+		"Hindsight memory retention status could not be tracked: {error}",
+		"无法跟踪 Hindsight 记忆保存状态：{error}"
+	],
+	"hindsight.retention.failed": [
+		"Hindsight memory retention failed for operation {id}: {error}{more}",
+		"Hindsight 记忆保存操作“{id}”失败：{error}{more}"
+	],
+	"hindsight.retention.failedMany": [
+		"Hindsight memory retention failed for {count} operations (first {id}): {error}{more}",
+		"Hindsight 有 {count} 个记忆保存操作失败（首个操作为“{id}”）：{error}{more}"
+	],
+	"hindsight.retention.moreUnconfirmed": [
+		" ({count} more could not be confirmed)",
+		"（另有 {count} 个操作的状态无法确认）"
+	],
+	"hindsight.retention.unconfirmed": [
+		"Hindsight memory retention status could not be confirmed for operation {id}: {error}",
+		"无法确认 Hindsight 记忆保存操作“{id}”的状态：{error}"
+	],
+	"hindsight.retention.unconfirmedMany": [
+		"Hindsight memory retention status could not be confirmed for {count} operations (first {id}): {error}",
+		"无法确认 Hindsight 的 {count} 个记忆保存操作的状态（首个操作为“{id}”）：{error}"
+	],
+	"hindsight.outbox.unavailable": [
+		"Hindsight outbox unavailable: {error}. Undelivered memories stay on disk.",
+		"Hindsight 发件箱不可用：{error}。未送达的记忆仍保存在磁盘上。"
+	],
+	"hindsight.outbox.quarantined": [
+		"{count} Hindsight memory moved to {path} (refused by the server, malformed, or undelivered for 7 days); review within 30 days.",
+		"已将 {count} 条 Hindsight 记忆移至“{path}”（服务器拒收、格式错误或 7 天内未送达）。请在 30 天内检查。"
+	],
+	"hindsight.outbox.quarantinedMany": [
+		"{count} Hindsight memories moved to {path} (refused by the server, malformed, or undelivered for 7 days); review within 30 days.",
+		"已将 {count} 条 Hindsight 记忆移至“{path}”（服务器拒收、格式错误或 7 天内未送达）。请在 30 天内检查。"
+	],
+	"hindsight.outbox.retry": [
+		"Memory retention failed; {count} memory kept in the Hindsight outbox for retry: {error}",
+		"记忆保存失败，已将 {count} 条记忆保留在 Hindsight 发件箱中，等待重试：{error}"
+	],
+	"hindsight.outbox.retryMany": [
+		"Memory retention failed; {count} memories kept in the Hindsight outbox for retry: {error}",
+		"记忆保存失败，已将 {count} 条记忆保留在 Hindsight 发件箱中，等待重试：{error}"
+	],
+	"hindsight.recall.failed": ["Memory recall failed: {error}", "记忆召回失败：{error}"],
+	"hindsight.model.name": ["\"{id}\"", "“{id}”"],
+	"hindsight.model.separator": [", ", "、"],
+	"hindsight.model.stale": [
+		"Mental model {ids} may be outdated: its last refresh failed, and it stays as is until you {how}",
+		"心智模型{ids}上次刷新失败，内容可能已过时。要更新内容，请{how}。"
+	],
+	"hindsight.model.refreshUi": ["refresh it in the Hindsight UI or API", "通过 Hindsight 界面或 API 刷新模型"],
+	"hindsight.model.refreshCommand": ["run /memory mm refresh {id}", "运行 /memory mm refresh {id}"],
+	"hindsight.model.staleMany": [
+		"{count} mental models may be outdated: their last refresh failed, and they stay as is until you refresh them: {ids}. {how}. /memory mm list marks them all",
+		"以下 {count} 个心智模型上次刷新失败，内容可能已过时，需手动刷新才会更新：{ids}。{how}。运行 /memory mm list 可查看所有标记的模型。"
+	],
+	"hindsight.model.refreshAllUi": ["Use the Hindsight UI or API", "请使用 Hindsight 界面或 API 刷新"],
+	"hindsight.model.refreshAllCommand": ["Run /memory mm refresh <id> for each", "请逐个运行 /memory mm refresh <id>"],
+	"hindsight.model.refreshMixed": [
+		"Run /memory mm refresh <id> for each (ids with spaces: use the Hindsight UI or API)",
+		"请逐个运行 /memory mm refresh <id>（若 ID 含空格，请使用 Hindsight 界面或 API）"
+	]
+}

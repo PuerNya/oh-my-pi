@@ -1,0 +1,6 @@
+{
+	"slash.mode.commitNeedsEval": [
+		"/commit needs the eval tool and the `commit.enabled` setting.",
+		"/commit 需要启用 eval 工具和 `commit.enabled` 设置。"
+	]
+}

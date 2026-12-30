@@ -1,3 +1,4 @@
+import { webText, statusText } from "../../locale";
 /** `gitlab` — glab CLI dispatch: projects, files, MRs, discussions, search, checkout/push, CI pipelines. */
 import type { ReactNode } from "react";
 import { Badge } from "../parts";
@@ -41,9 +42,26 @@ function Salient({ args }: { args: Record<string, unknown> }): ReactNode {
 		const pipeline = str(args.pipeline);
 		const mr = formatIdList(args.mr, mrId);
 		const ref = str(args.ref);
-		if (pipeline) return <span>pipeline {truncate(pipeline, 50)}</span>;
-		if (mr) return <span>{mr} pipeline</span>;
-		return <span className="tv-muted">{ref ?? "current branch"} pipeline</span>;
+		if (pipeline)
+			return (
+				<span>
+					{webText("collab.card.prefix.pipeline")}
+					{truncate(pipeline, 50)}
+				</span>
+			);
+		if (mr)
+			return (
+				<span>
+					{mr}
+					{webText("collab.card.suffix.Pipeline")}
+				</span>
+			);
+		return (
+			<span className="tv-muted">
+				{ref ?? webText("collab.card.currentBranch")}
+				{webText("collab.card.suffix.Pipeline")}
+			</span>
+		);
 	}
 	if (op === "job_log" || op === "job_retry") {
 		const job = str(args.job);
@@ -77,8 +95,9 @@ function WatchView({ watch }: { watch: Record<string, unknown> }): ReactNode {
 	const ref = str(watch.ref);
 	const sha = str(watch.headSha);
 	const status = str(watch.status);
-	const target = pipelineId !== null ? `pipeline #${pipelineId}` : "pipeline";
-	const header = `${watching ? "watching " : ""}${target}${ref ? ` (${ref})` : ""}${sha ? ` ${shortSha(sha)}` : ""} on ${repo}`;
+	const target =
+		pipelineId !== null ? `${webText("collab.card.prefix.pipeline")}#${pipelineId}` : webText("collab.card.pipeline");
+	const header = `${watching ? webText("collab.card.watching") : ""}${target}${ref ? ` (${ref})` : ""}${sha ? ` ${shortSha(sha)}` : ""} ${webText("collab.card.onRepo")} ${repo}`;
 	const note = str(watch.note);
 	const jobs = Array.isArray(watch.jobs) ? watch.jobs : [];
 	const failedLogs = Array.isArray(watch.failedLogs) ? watch.failedLogs : [];
@@ -87,13 +106,13 @@ function WatchView({ watch }: { watch: Record<string, unknown> }): ReactNode {
 	return (
 		<>
 			<div className="tv-muted">
-				{header} {status && <Badge tone={tone}>{status}</Badge>}
+				{header} {status && <Badge tone={tone}>{statusText(status)}</Badge>}
 			</div>
 			{note && <div className="tv-faint">{note}</div>}
 			<div className="tv-list">
 				<CiJobRows
 					jobs={jobs}
-					waiting="waiting for pipeline jobs…"
+					waiting={webText("collab.card.waitingForPipelineJobs")}
 					renderJob={job => {
 						const visual = jobVisual(job);
 						const duration = num(job.durationSeconds);

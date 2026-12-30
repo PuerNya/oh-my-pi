@@ -8,6 +8,10 @@ import { commandConsumed, parseSubcommand, usage } from "./helpers/parse";
 import { clearThen, subcommands } from "./helpers/spec-handlers";
 import { parseMarketplaceInstallArgs, parsePluginScopeArgs } from "./marketplace-install-parser";
 import type { SlashCommandSpec } from "./types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import resultCopy from "./builtin-marketplace.messages.json" with { type: "json" };
+
+const tr = defineMessages(resultCopy);
 
 // Lazy loaders: keep marketplace/plugin/MCP-controller modules off interactive-mode startup
 // until the user actually invokes `/marketplace`, `/plugins`, or `/reload keep`.
@@ -38,21 +42,21 @@ const QUICK_START = "/marketplace add anthropics/claude-plugins-official";
 
 function marketplaceHelp(tui: boolean): string {
 	return [
-		"Marketplace commands:",
-		`  /marketplace                              ${tui ? "Browse and install plugins" : "List configured marketplaces"}`,
-		"  /marketplace add <source>                  Add a marketplace (e.g. owner/repo)",
-		"  /marketplace remove <name>                 Remove a marketplace",
-		"  /marketplace update [name]                 Re-fetch catalog(s)",
-		"  /marketplace list                          List configured marketplaces",
-		"  /marketplace discover [marketplace]        Browse available plugins",
-		"  /marketplace install <name@marketplace>    Install a plugin",
-		"  /marketplace uninstall <name@marketplace>  Uninstall a plugin",
-		"  /marketplace installed                     List installed plugins",
-		"  /marketplace upgrade [name@marketplace]    Upgrade plugin(s)",
+		tr("slashResult.market.helpTitle"),
+		`  /marketplace                              ${tui ? tr("slashResult.market.helpBrowse") : tr("slashResult.market.helpConfigured")}`,
+		tr("slashResult.market.helpAdd"),
+		tr("slashResult.market.helpRemove"),
+		tr("slashResult.market.helpUpdate"),
+		tr("slashResult.market.helpList"),
+		tr("slashResult.market.helpDiscover"),
+		tr("slashResult.market.helpInstall"),
+		tr("slashResult.market.helpUninstall"),
+		tr("slashResult.market.helpInstalled"),
+		tr("slashResult.market.helpUpgrade"),
 		"",
-		"Quick start:",
+		tr("slashResult.market.start"),
 		`  ${QUICK_START}`,
-		...(tui ? ["  /marketplace                               (opens interactive browser)"] : []),
+		...(tui ? [tr("slashResult.market.open")] : []),
 	].join("\n");
 }
 
@@ -79,38 +83,39 @@ async function runMarketplaceVerb(
 	const listMarketplaces = async (short: boolean) => {
 		const marketplaces = await mgr.listMarketplaces();
 		const lines = marketplaces.map(m => `  ${m.name}  ${m.sourceUri}`).join("\n");
-		if (short) await output(marketplaces.length === 0 ? "No marketplaces configured." : `Marketplaces:\n${lines}`);
-		else if (marketplaces.length > 0) {
+		if (short) {
 			await output(
-				`Marketplaces:\n${lines}\n\nUse /marketplace discover to browse plugins, or /marketplace help for all commands`,
+				marketplaces.length === 0
+					? tr("slashResult.market.noneConfigured")
+					: tr("slashResult.market.shortList", { lines }),
 			);
+		} else if (marketplaces.length > 0) {
+			await output(tr("slashResult.market.list", { lines }));
 		} else {
-			const browse = io.tui
-				? "browse plugins with /marketplace or /marketplace discover"
-				: "browse with /marketplace discover";
-			await output(`No marketplaces configured.\n\nGet started:\n  ${QUICK_START}\n\nThen ${browse}`);
+			const browse = io.tui ? tr("slashResult.market.browse") : tr("slashResult.market.discoverHint");
+			await output(tr("slashResult.market.empty", { command: QUICK_START, browse }));
 		}
 		return true;
 	};
 	switch (verb) {
 		case "add": {
-			if (!rest) return reject("Usage: /marketplace add <source>");
+			if (!rest) return reject(tr("slashResult.market.addUsage"));
 			const entry = await mgr.addMarketplace(rest);
-			await output(`Added marketplace: ${entry.name}`);
+			await output(tr("slashResult.market.added", { name: entry.name }));
 			return true;
 		}
 		case "remove":
 		case "rm":
-			if (!rest) return reject("Usage: /marketplace remove <name>");
+			if (!rest) return reject(tr("slashResult.market.removeUsage"));
 			await mgr.removeMarketplace(rest);
-			await output(`Removed marketplace: ${rest}`);
+			await output(tr("slashResult.market.removed", { rest }));
 			return true;
 		case "update":
 			if (rest) {
 				await mgr.updateMarketplace(rest);
-				await output(`Updated marketplace: ${rest}`);
+				await output(tr("slashResult.market.updated", { rest }));
 			} else {
-				await output(`Updated ${(await mgr.updateAllMarketplaces()).length} marketplace(s)`);
+				await output(tr("slashResult.market.updatedAll", { count: (await mgr.updateAllMarketplaces()).length }));
 			}
 			return true;
 		case "discover": {
@@ -119,12 +124,12 @@ async function runMarketplaceVerb(
 				const marketplaces = await mgr.listMarketplaces();
 				await output(
 					marketplaces.length === 0
-						? `No marketplaces configured. Try:\n  ${QUICK_START}`
-						: "No plugins available in configured marketplaces",
+						? tr("slashResult.market.suggest", { command: QUICK_START })
+						: tr("slashResult.market.noPlugins"),
 				);
 				return true;
 			}
-			const lines = ["Available plugins:"];
+			const lines = [tr("slashResult.market.available")];
 			for (const plugin of plugins) {
 				const name = `${plugin.name}${plugin.version ? `@${plugin.version}` : ""}`;
 				if (io.tui) lines.push(`  ${name}${plugin.description ? ` - ${plugin.description}` : ""}`);
@@ -137,57 +142,54 @@ async function runMarketplaceVerb(
 			return true;
 		}
 		case "install": {
-			const parsed = parseMarketplaceInstallArgs(rest);
+			const parsed = parseMarketplaceInstallArgs(rest, true);
 			if ("error" in parsed) return reject(parsed.error);
 			const atIndex = parsed.installSpec.lastIndexOf("@");
 			const pluginName = parsed.installSpec.slice(0, atIndex);
 			const marketplace = parsed.installSpec.slice(atIndex + 1);
 			await mgr.installPlugin(pluginName, marketplace, { force: parsed.force, scope: parsed.scope });
 			await io.reload?.();
-			await output(`Installed ${pluginName} from ${marketplace}`);
+			await output(tr("slashResult.market.installed", { pluginName, marketplace }));
 			return true;
 		}
 		case "uninstall": {
-			const parsed = parsePluginScopeArgs(
-				rest,
-				"Usage: /marketplace uninstall [--scope user|project] <name@marketplace>",
-			);
+			const parsed = parsePluginScopeArgs(rest, tr("slashResult.market.uninstallUsage"), true);
 			if ("error" in parsed) return reject(parsed.error);
 			await mgr.uninstallPlugin(parsed.pluginId, parsed.scope);
 			await io.reload?.();
-			await output(`Uninstalled ${parsed.pluginId}`);
+			await output(tr("slashResult.market.uninstalled", { id: parsed.pluginId }));
 			return true;
 		}
 		case "installed": {
 			const installed = await mgr.listInstalledPlugins();
 			const lines = installed.map(
-				p => `  ${p.id} [${p.scope}]${p.shadowedBy ? " [shadowed]" : ""} (${p.entries.length} entry)`,
+				p =>
+					`  ${p.id} [${p.scope}]${p.shadowedBy ? tr("slashResult.plugins.shadowed") : ""} (${tr("slashResult.market.entry", { count: p.entries.length })})`,
 			);
 			await output(
-				installed.length === 0 ? "No marketplace plugins installed" : `Installed plugins:\n${lines.join("\n")}`,
+				installed.length === 0
+					? tr("slashResult.market.notInstalled")
+					: tr("slashResult.market.installedList", { lines: lines.join("\n") }),
 			);
 			return true;
 		}
 		case "upgrade": {
 			if (rest) {
-				const parsed = parsePluginScopeArgs(
-					rest,
-					"Usage: /marketplace upgrade [--scope user|project] <name@marketplace>",
-				);
+				const parsed = parsePluginScopeArgs(rest, tr("slashResult.market.upgradeUsage"), true);
 				if ("error" in parsed) return reject(parsed.error);
 				const result = await mgr.upgradePlugin(parsed.pluginId, parsed.scope);
 				await io.reload?.();
-				await output(`Upgraded ${parsed.pluginId} to ${result.version}`);
+				await output(tr("slashResult.market.upgraded", { id: parsed.pluginId, version: result.version }));
 				return true;
 			}
 			const results = await mgr.upgradeAllPlugins();
 			if (results.length === 0) {
-				await output("All marketplace plugins are up to date");
+				await output(tr("slashResult.market.current"));
 				return true;
 			}
 			await io.reload?.();
 			const lines = results.map(r => `  ${r.pluginId}: ${r.from} -> ${r.to}`);
-			await output(`Upgraded ${results.length} plugin(s):\n${lines.join("\n")}`);
+			await output(tr("slashResult.market.upgradedAll", { count: results.length, lines: lines.join("\n") }));
 			return true;
 		}
 		case "help":
@@ -200,7 +202,7 @@ async function runMarketplaceVerb(
 		default:
 			// The TUI lists marketplaces for anything it does not recognize.
 			if (io.tui) return listMarketplaces(false);
-			return reject(`Unknown /marketplace subcommand: ${verb}. Use /marketplace help for available commands.`);
+			return reject(tr("slashResult.market.unknownVerb", { verb }));
 	}
 }
 
@@ -231,10 +233,7 @@ export const BUILTIN_MARKETPLACE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec>
 				return;
 			}
 			if ((verb === "install" || verb === "uninstall") && !rest) {
-				return usage(
-					"Interactive plugin pickers are TUI-only. Pass an explicit name@marketplace argument.",
-					runtime,
-				);
+				return usage(tr("slashResult.market.picker"), runtime);
 			}
 			try {
 				const { createMarketplaceManager } = await loadMarketplaceHelper();
@@ -246,7 +245,7 @@ export const BUILTIN_MARKETPLACE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec>
 				const ok = await runMarketplaceVerb(verb, rest, await createMarketplaceManager(runtime), io);
 				if (!ok) return commandConsumed({ failed: true });
 			} catch (err) {
-				return usage(`Marketplace error: ${errorMessage(err)}`, runtime);
+				return usage(tr("slashResult.market.error", { error: errorMessage(err) }), runtime);
 			}
 		},
 		handleTui: clearThen(async (ctx, command) => {
@@ -257,7 +256,7 @@ export const BUILTIN_MARKETPLACE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec>
 				try {
 					await ctx.showPluginSelector("install");
 				} catch (err) {
-					ctx.showStatus(`Marketplace error: ${errorMessage(err)}`);
+					ctx.showStatus(tr("slashResult.market.error", { error: errorMessage(err) }));
 				}
 				return;
 			}
@@ -280,7 +279,7 @@ export const BUILTIN_MARKETPLACE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec>
 				if (verb === "uninstall" && !rest) await ctx.showPluginSelector("uninstall");
 				else await runMarketplaceVerb(verb, rest, mgr, { tui: true, output: text => ctx.showStatus(text) });
 			} catch (err) {
-				ctx.showStatus(`Marketplace error: ${errorMessage(err)}`);
+				ctx.showStatus(tr("slashResult.market.error", { error: errorMessage(err) }));
 			}
 		}),
 	},
@@ -305,7 +304,7 @@ export const BUILTIN_MARKETPLACE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec>
 					loadPluginManager(),
 				]);
 				if (verb === "enable" || verb === "disable") {
-					const parsed = parsePluginScopeArgs(rest, `Usage: /plugins ${verb} [--scope user|project] <plugin>`);
+					const parsed = parsePluginScopeArgs(rest, tr("slashResult.plugins.syntax", { verb }), true);
 					if ("error" in parsed) return usage(parsed.error, runtime);
 					const { setInstalledPluginEnabled } = await import("../extensibility/plugins/toggle");
 					const marketplace = await createMarketplaceManager(runtime);
@@ -318,34 +317,44 @@ export const BUILTIN_MARKETPLACE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec>
 						npm: new PluginManager(),
 					});
 					await runtime.reloadPlugins();
-					await runtime.output(`${verb === "enable" ? "Enabled" : "Disabled"} ${parsed.pluginId}`);
+					await runtime.output(
+						tr("slashResult.plugins.toggle", {
+							state:
+								verb === "enable"
+									? tr("slashResult.plugins.enabledState")
+									: tr("slashResult.plugins.disabledState"),
+							id: parsed.pluginId,
+						}),
+					);
 					return;
 				}
 				// Default: list
 				const lines: string[] = [];
 				const npmPlugins = await new PluginManager().list();
 				if (npmPlugins.length > 0) {
-					lines.push("npm plugins:");
+					lines.push(tr("slashResult.plugins.npm"));
 					for (const plugin of npmPlugins) {
-						lines.push(`  ${plugin.name}@${plugin.version}${plugin.enabled === false ? " (disabled)" : ""}`);
+						lines.push(
+							`  ${plugin.name}@${plugin.version}${plugin.enabled === false ? tr("slashResult.plugins.disabled") : ""}`,
+						);
 					}
 				}
 				const marketplacePlugins = await (await createMarketplaceManager(runtime)).listInstalledPlugins();
 				if (marketplacePlugins.length > 0) {
 					if (lines.length > 0) lines.push("");
-					lines.push("marketplace plugins:");
+					lines.push(tr("slashResult.plugins.market"));
 					for (const plugin of marketplacePlugins) {
 						const entry = plugin.entries[0];
-						const status = entry?.enabled === false ? " (disabled)" : "";
-						const shadowed = plugin.shadowedBy ? " [shadowed]" : "";
+						const status = entry?.enabled === false ? tr("slashResult.plugins.disabled") : "";
+						const shadowed = plugin.shadowedBy ? tr("slashResult.plugins.shadowed") : "";
 						lines.push(`  ${plugin.id} v${entry?.version ?? "?"}${status} [${plugin.scope}]${shadowed}`);
 					}
 				}
-				if (lines.length === 0) await runtime.output("No plugins installed");
-				else if (runtime.report) runtime.report("Installed Plugins", lines.join("\n"));
+				if (lines.length === 0) await runtime.output(tr("slashResult.plugins.empty"));
+				else if (runtime.report) runtime.report(tr("slashResult.plugins.title"), lines.join("\n"));
 				else await runtime.output(lines.join("\n"));
 			} catch (err) {
-				return usage(`Plugin error: ${errorMessage(err)}`, runtime);
+				return usage(tr("slashResult.plugins.error", { error: errorMessage(err) }), runtime);
 			}
 		},
 	},

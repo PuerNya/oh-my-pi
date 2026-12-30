@@ -18,6 +18,10 @@ import {
 import { providerDisplayName, providerLoginNotice, providerManageUrl } from "@oh-my-pi/pi-catalog/compat/auth";
 import { APP_NAME } from "@oh-my-pi/pi-utils";
 import { openPath } from "../utils/open";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./oauth-terminal.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /**
  * Interactive `readline` prompt that cleanly tears down on Ctrl-C / Escape so
@@ -51,7 +55,7 @@ export function promptLine(rl: readline.Interface, question: string, signal?: Ab
 	};
 
 	const cancel = () => {
-		finish(() => reject(new Error("Login cancelled")));
+		finish(() => reject(new Error(t("onboarding.terminal.cancel"))));
 	};
 
 	const onSigint = () => {
@@ -59,7 +63,9 @@ export function promptLine(rl: readline.Interface, question: string, signal?: Ab
 	};
 
 	const onAbort = () => {
-		finish(() => reject(signal?.reason instanceof Error ? signal.reason : new Error("Login input cancelled")));
+		finish(() =>
+			reject(signal?.reason instanceof Error ? signal.reason : new Error(t("onboarding.terminal.stopped"))),
+		);
 	};
 
 	const onKeypress = (_str: string, key: readline.Key) => {
@@ -92,7 +98,7 @@ export function promptLine(rl: readline.Interface, question: string, signal?: Ab
 		}
 	} catch {
 		// `rl.question` throws ERR_USE_AFTER_CLOSE once piped stdin hit EOF.
-		finish(() => reject(new Error("Login cancelled: stdin closed")));
+		finish(() => reject(new Error(t("onboarding.terminal.closed"))));
 	}
 	return promise;
 }
@@ -108,10 +114,10 @@ export async function pickIndex(rl: readline.Interface, title: string, labels: r
 		process.stdout.write(`  ${i + 1}. ${labels[i]}\n`);
 	}
 	process.stdout.write("\n");
-	const choice = await promptLine(rl, `Enter number (1-${labels.length}): `);
+	const choice = await promptLine(rl, t("onboarding.terminal.number", { max: labels.length }));
 	const index = Number.parseInt(choice, 10) - 1;
 	if (Number.isNaN(index) || index < 0 || index >= labels.length) {
-		throw new Error(`Invalid selection: ${choice}`);
+		throw new Error(t("onboarding.terminal.invalid", { choice }));
 	}
 	return index;
 }
@@ -126,11 +132,11 @@ export async function pickOAuthProvider(
 	providers: readonly OAuthProviderInfo[],
 ): Promise<string> {
 	if (providers.length === 0) {
-		throw new Error("No OAuth providers registered");
+		throw new Error(t("onboarding.terminal.empty"));
 	}
 	const index = await pickIndex(
 		rl,
-		"Select a provider:",
+		t("onboarding.terminal.select"),
 		providers.map(p => p.name),
 	);
 	return providers[index].id;
@@ -163,7 +169,7 @@ export async function runTerminalOAuthLogin(
 	const usesManualInput = PASTE_CODE_LOGIN_PROVIDERS.has(provider);
 	return storage.oauth.login(provider, {
 		onAuth({ url, launchUrl, instructions }) {
-			process.stdout.write("\nOpen this URL in your browser:\n");
+			process.stdout.write(t("onboarding.terminal.open"));
 			// Full URL first so the CLI works from any machine, including SSH
 			// sessions where a `launchUrl` (loopback `/launch` on the OMP
 			// host) would resolve against the caller's browser and fail.
@@ -173,7 +179,7 @@ export async function runTerminalOAuthLogin(
 				// Local shortcut for the machine running OMP. Terminals or
 				// screen-scrapers narrower than the full URL still get an
 				// unbroken copy target here.
-				process.stdout.write(`Local shortcut (this machine only): ${launchUrl}\n`);
+				process.stdout.write(t("onboarding.terminal.local", { url: launchUrl }));
 			}
 			if (instructions) process.stdout.write(`${instructions}\n`);
 			process.stdout.write("\n");
@@ -188,7 +194,7 @@ export async function runTerminalOAuthLogin(
 		...(usesManualInput
 			? {
 					onManualCodeInput(signal) {
-						return ask("Paste the address from your browser (or the code it shows):", signal);
+						return ask(t("onboarding.terminal.paste"), signal);
 					},
 				}
 			: undefined),
@@ -224,13 +230,13 @@ export function loginFollowUps(
 	if (identity.accessOff) {
 		lines.push({
 			tone: "warning",
-			text: `${providerDisplayName(providerId)} is off: the sign-in did not grant it. Run ${loginCommand} to turn it on.`,
+			text: t("onboarding.terminal.off", { provider: providerDisplayName(providerId), command: loginCommand }),
 		});
 	} else if (notice) {
 		// The terms a sign-in agrees to: shown once, so it must not read as boilerplate.
 		lines.push({ tone: "warning", text: notice });
 	}
 	const manageUrl = providerManageUrl(providerId);
-	if (manageUrl) lines.push({ tone: "dim", text: `Manage ${APP_NAME}'s access: ${manageUrl}` });
+	if (manageUrl) lines.push({ tone: "dim", text: t("onboarding.terminal.manage", { app: APP_NAME, url: manageUrl }) });
 	return lines;
 }

@@ -1,0 +1,16 @@
+{
+	"rpc.btw.cancelled": ["The /btw question was cancelled before it started", "/btw 问题在开始前已取消"],
+	"rpc.btw.question": ["btw requires a non-empty question", "btw 需要一个非空问题"],
+	"rpc.btw.active": ["A /btw question is still running; cancel it first", "仍有一个 /btw 问题正在处理，请先取消"],
+	"rpc.btw.unknown": ["Unknown /btw topic: {recordId}", "未知的 /btw 话题：{recordId}"],
+	"rpc.btw.model": ["No active model available for /btw.", "没有可供 /btw 使用的活动模型。"],
+	"rpc.btw.save": ["Could not save /btw history: {error}", "无法保存 /btw 历史记录：{error}"],
+	"rpc.btw.conflict": [
+		"/btw answer {id} was not saved: {error}; it changed or was removed on disk",
+		"未保存 /btw 回答 {id}：{error}；磁盘上的回答已更改或被删除"
+	],
+	"rpc.btw.retry": [
+		"/btw history could not be saved: {error}. Fix the storage and retry; unsaved answers remain in this session.",
+		"无法保存 /btw 历史记录：{error}。请修复存储问题后重试；未保存的回答仍保留在本会话中。"
+	]
+}

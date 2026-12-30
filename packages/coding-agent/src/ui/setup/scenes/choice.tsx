@@ -10,6 +10,10 @@ import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { formatKey } from "@oh-my-pi/pi-tui/theme/keys";
 import type { SceneContext } from "../types";
 import { listKeyId } from "../../../config/keybindings/matchers";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./choice.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** One choice of a list scene. */
 export interface Choice<T extends string> {
@@ -124,7 +128,7 @@ export function ChoiceList<T extends string>(props: { readonly model: ChoiceMode
 		<col role="omp.select" term={{ pointer: listPointer() }}>
 			<list
 				key="list"
-				empty="No items"
+				empty={t("onboarding.choice.empty")}
 				max={{ lines: model.choices.length }}
 				selected={model.selected}
 				onSelect={item => model.highlight(item as T)}

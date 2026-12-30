@@ -1,0 +1,245 @@
+{
+	"cli.help-extra.env.OMP_LANG": [
+		"Interface language (overrides display.language)",
+		"界面语言（优先于 display.language）"
+	],
+	"security.cli.env.ANTHROPIC_API_KEY": ["Anthropic Claude models", "Anthropic Claude 模型"],
+	"security.cli.env.ANTHROPIC_OAUTH_TOKEN": [
+		"Anthropic OAuth (takes precedence over API key)",
+		"Anthropic OAuth（优先于 API 密钥）"
+	],
+	"cli.help-extra.env.CLAUDE_CODE_USE_FOUNDRY": [
+		"Enable Anthropic Foundry mode (uses Foundry endpoint + mTLS)",
+		"启用 Anthropic Foundry 模式（使用 Foundry 端点和 mTLS）"
+	],
+	"cli.help-extra.env.FOUNDRY_BASE_URL": [
+		"Anthropic Foundry base URL (e.g., https://<foundry-host>)",
+		"Anthropic Foundry 基础 URL（如 https://<foundry-host>）"
+	],
+	"security.cli.env.ANTHROPIC_FOUNDRY_API_KEY": [
+		"Anthropic token used as Authorization: Bearer <token> in Foundry mode",
+		"Foundry 模式下用于 Authorization: Bearer <token> 的 Anthropic 令牌"
+	],
+	"cli.help-extra.env.ANTHROPIC_CUSTOM_HEADERS": [
+		"Extra headers for Foundry or any custom ANTHROPIC_BASE_URL gateway (e.g., \"user-id: USERNAME\")",
+		"用于 Foundry 或自定义 ANTHROPIC_BASE_URL 网关的额外请求头（如 \"user-id: USERNAME\"）"
+	],
+	"cli.help-extra.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": [
+		"Omit pre-release Anthropic fields (context_management, beta tool fields, task budgets, thinking.block_binding) for gateways that reject them",
+		"为不支持预发布字段的网关省略 Anthropic 实验字段（context_management、测试工具字段、任务预算、thinking.block_binding）"
+	],
+	"security.cli.env.CLAUDE_CODE_CLIENT_CERT": [
+		"Client certificate (PEM path or inline PEM) for mTLS",
+		"mTLS 客户端证书（PEM 路径或内联 PEM）"
+	],
+	"security.cli.env.CLAUDE_CODE_CLIENT_KEY": [
+		"Client private key (PEM path or inline PEM) for mTLS",
+		"mTLS 客户端私钥（PEM 路径或内联 PEM）"
+	],
+	"security.cli.env.NODE_EXTRA_CA_CERTS": [
+		"CA bundle path (or inline PEM) for server certificate validation",
+		"服务器证书验证用的 CA 包路径或内联 PEM"
+	],
+	"security.cli.env.OPENAI_API_KEY": ["OpenAI GPT models", "OpenAI GPT 模型"],
+	"security.cli.env.GEMINI_API_KEY": ["Google Gemini models", "Google Gemini 模型"],
+	"security.cli.env.COPILOT_GITHUB_TOKEN": ["GitHub Copilot", "GitHub Copilot 令牌"],
+	"security.cli.env.AZURE_OPENAI_API_KEY": ["Azure OpenAI models", "Azure OpenAI 模型"],
+	"security.cli.env.GROQ_API_KEY": ["Groq models", "Groq 模型"],
+	"security.cli.env.CEREBRAS_API_KEY": ["Cerebras models", "Cerebras 模型"],
+	"security.cli.env.XAI_API_KEY": ["xAI Grok models", "xAI Grok 模型"],
+	"security.cli.env.OPENROUTER_API_KEY": ["OpenRouter aggregated models", "OpenRouter 聚合模型"],
+	"security.cli.env.KILO_API_KEY": ["Kilo Gateway models", "Kilo Gateway 模型"],
+	"security.cli.env.MISTRAL_API_KEY": ["Mistral models", "Mistral 模型"],
+	"security.cli.env.ZAI_API_KEY": ["z.ai models (ZhipuAI/GLM)", "z.ai 模型（智谱/GLM）"],
+	"security.cli.env.UMANS_AI_CODING_PLAN_API_KEY": ["Umans AI models", "Umans AI 模型"],
+	"security.cli.env.ABLITERATION_API_KEY": ["Abliteration uncensored GLM models", "Abliteration 无审查 GLM 模型"],
+	"security.cli.env.KIRO_API_KEY": ["Kiro agentic IDE models", "Kiro 智能体 IDE 模型"],
+	"cli.help-extra.env.UMANS_WEBSEARCH_PROVIDER": [
+		"Umans gateway web search backend (native or exa)",
+		"Umans 网关网络搜索后端（native 或 exa）"
+	],
+	"security.cli.env.MINIMAX_API_KEY": ["MiniMax models", "MiniMax 模型"],
+	"security.cli.env.OPENCODE_API_KEY": ["OpenCode Console/OpenCode Go models", "OpenCode Console/OpenCode Go 模型"],
+	"security.cli.env.CURSOR_ACCESS_TOKEN": ["Cursor AI models", "Cursor AI 模型"],
+	"security.cli.env.CLINE_API_KEY": ["ClinePass subscription models", "ClinePass 订阅模型"],
+	"security.cli.env.COMMAND_CODE_API_KEY": ["Command Code Provider API models", "Command Code Provider API 模型"],
+	"security.cli.env.CHARM_HYPER_API_KEY": ["Charm Hyper inference gateway models", "Charm Hyper 推理网关模型"],
+	"security.cli.env.AI_GATEWAY_API_KEY": ["Vercel AI Gateway", "Vercel AI 网关"],
+	"security.cli.env.STEPFUN_API_KEY": ["StepFun global pay-as-you-go models", "StepFun 国际按量付费模型"],
+	"security.cli.env.STEPFUN_PLAN_API_KEY": ["StepFun global Step Plan models", "StepFun 国际 Step Plan 模型"],
+	"security.cli.env.STEPFUN_CN_API_KEY": ["StepFun China pay-as-you-go models", "StepFun 中国按量付费模型"],
+	"security.cli.env.STEPFUN_PLAN_CN_API_KEY": ["StepFun China Step Plan models", "StepFun 中国 Step Plan 模型"],
+	"security.cli.env.HELMCODE_API_KEY": ["Helmcode private EU inference", "Helmcode 欧盟私有推理"],
+	"security.cli.env.WAFER_SERVERLESS_API_KEY": ["Wafer Serverless (pay-as-you-go)", "Wafer Serverless（按量付费）"],
+	"security.cli.env.YOLO_AUTO_API_KEY": ["Yolo-Auto flat-rate Qwen models", "Yolo-Auto 包月 Qwen 模型"],
+	"security.cli.env.SINGULARITYAPI_DEV_API_KEY": [
+		"SingularityAPI universal gateway (300+ models)",
+		"SingularityAPI 通用网关（300 多种模型）"
+	],
+	"security.cli.env.SINGULARITYAPI_TECH_API_KEY": [
+		"SingularityAPI reserved DeepSeek lanes",
+		"SingularityAPI 预留 DeepSeek 通道"
+	],
+	"security.cli.env.ARKANECLOUD_API_KEY": ["ArkaneCloud inference models", "ArkaneCloud 推理模型"],
+	"security.cli.env.SCW_SECRET_KEY": ["Scaleway Generative APIs models", "Scaleway 生成式 API 模型"],
+	"security.cli.env.OTARI_API_KEY": ["Otari AI gateway (workspace models)", "Otari AI 网关（工作区模型）"],
+	"cli.help-extra.env.OTARI_BASE_URL": [
+		"Otari API root (EU or self-hosted, e.g. https://host/api/v1)",
+		"Otari API 根地址（欧盟或自托管，如 https://host/api/v1）"
+	],
+	"security.cli.env.VERDA_INFERENCE_API_KEY": ["Verda Inference models", "Verda Inference 模型"],
+	"security.cli.env.SARVAM_API_KEY": ["Sarvam Token Factory models", "Sarvam Token Factory 模型"],
+	"cli.help-extra.env.AWS_PROFILE": [
+		"AWS Bedrock (or AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY)",
+		"AWS Bedrock（或 AWS_ACCESS_KEY_ID 和 AWS_SECRET_ACCESS_KEY）"
+	],
+	"cli.help-extra.env.GOOGLE_CLOUD_PROJECT": [
+		"Google Vertex AI (requires GOOGLE_CLOUD_LOCATION)",
+		"Google Vertex AI（需要 GOOGLE_CLOUD_LOCATION）"
+	],
+	"security.cli.env.GOOGLE_APPLICATION_CREDENTIALS": ["Service account for Vertex AI", "Vertex AI 服务账户"],
+	"security.cli.env.EXA_API_KEY": ["Exa web search", "Exa 网络搜索"],
+	"security.cli.env.BRAVE_API_KEY": ["Brave web search", "Brave 网络搜索"],
+	"security.cli.env.PERPLEXITY_API_KEY": [
+		"Perplexity web search API key (optional; anonymous fallback)",
+		"Perplexity 网络搜索 API 密钥（可选，默认匿名）"
+	],
+	"security.cli.env.PERPLEXITY_COOKIES": [
+		"Perplexity web search (session cookie)",
+		"Perplexity 网络搜索（会话 Cookie）"
+	],
+	"security.cli.env.TAVILY_API_KEY": ["Tavily web search", "Tavily 网络搜索"],
+	"security.cli.env.TINYFISH_API_KEY": ["TinyFish web search", "TinyFish 网络搜索"],
+	"security.cli.env.KEENABLE_API_KEY": [
+		"Keenable web search (optional; keyless public fallback)",
+		"Keenable 网络搜索（可选，默认使用免密钥公共服务）"
+	],
+	"security.cli.env.SOFYA_API_KEY": ["Sofya web search", "Sofya 网络搜索"],
+	"security.cli.env.FIRECRAWL_API_KEY": [
+		"Firecrawl web search + fetch reader backend",
+		"Firecrawl 网络搜索和网页读取后端"
+	],
+	"security.cli.env.ANTHROPIC_SEARCH_API_KEY": [
+		"Anthropic web search (override; isolates search from main ANTHROPIC_API_KEY)",
+		"Anthropic 网络搜索（覆盖设置，将搜索与主 ANTHROPIC_API_KEY 隔离）"
+	],
+	"security.cli.env.TYPESAFE_API_KEY": [
+		"TypeSafe System One judgments (auto thinking, unexpected-stop, AI staging, eval judge())",
+		"TypeSafe System One 评判（自动思考、意外停止、AI 暂存、eval judge()）"
+	],
+	"cli.help-extra.env.OMP_PROFILE": [
+		"Named profile for isolated agent state (same as --profile)",
+		"用于隔离智能体状态的命名档案（同 --profile）"
+	],
+	"cli.help-extra.env.PI_CODING_AGENT_DIR": [
+		"Session storage directory (default: ~/{dir}/agent)",
+		"会话存储目录（默认 ~/{dir}/agent）"
+	],
+	"cli.help-extra.env.PI_PACKAGE_DIR": [
+		"Override package directory (for Nix/Guix store paths)",
+		"覆盖包目录（用于 Nix/Guix 存储路径）"
+	],
+	"cli.help-extra.env.PI_SMOL_MODEL": ["Override smol/fast model (see --smol)", "覆盖小型快速模型（见 --smol）"],
+	"cli.help-extra.env.PI_SLOW_MODEL": ["Override slow/reasoning model (see --slow)", "覆盖慢速推理模型（见 --slow）"],
+	"cli.help-extra.env.PI_PLAN_MODEL": ["Override planning model (see --plan)", "覆盖规划模型（见 --plan）"],
+	"cli.help-extra.env.PI_NO_PTY": ["Disable PTY-based interactive bash execution", "禁用基于 PTY 的交互式 bash 执行"],
+	"cli.help-extra.tool.read": [
+		"Read files, directories, URLs, archives, and databases\", defaultState: \"on",
+		"读取文件、目录、URL、归档和数据库"
+	],
+	"cli.help-extra.tool.edit": ["Edit files in place\", defaultState: \"on", "就地编辑文件"],
+	"cli.help-extra.tool.write": ["Create or overwrite files\", defaultState: \"on", "创建或覆盖文件"],
+	"cli.help-extra.tool.bash": ["Execute shell commands\", defaultState: \"on", "执行 shell 命令"],
+	"cli.help-extra.tool.grep": ["Search file contents by regex\", defaultState: \"on", "按正则表达式搜索文件内容"],
+	"cli.help-extra.tool.glob": ["Find files by glob pattern\", defaultState: \"on", "按 glob 模式查找文件"],
+	"cli.help-extra.tool.find": ["Find code by describing what it does", "通过描述功能查找代码"],
+	"cli.help-extra.tool.eval": [
+		"Run Python/JS cells with browser, computer, and binary-analysis helpers\", defaultState: \"on",
+		"运行 Python/JS 单元，辅助浏览器、计算机和二进制分析操作"
+	],
+	"cli.help-extra.tool.task": ["Launch subagents for parallel work\", defaultState: \"on", "启动子智能体并行工作"],
+	"cli.help-extra.tool.wait": ["Wait for background jobs\", defaultState: \"on", "等待后台任务"],
+	"cli.help-extra.tool.todo": ["Track a todo list\", defaultState: \"on", "跟踪待办列表"],
+	"cli.help-extra.tool.ask": [
+		"Ask the user questions (interactive mode only)\", defaultState: \"on",
+		"向用户提问（仅交互模式）"
+	],
+	"cli.help-extra.tool.web_search": ["Search the web\", defaultState: \"on", "搜索网页"],
+	"cli.help-extra.tool.lsp": [
+		"Language server queries (code intelligence)\", defaultState: \"on",
+		"查询语言服务器（代码智能）"
+	],
+	"cli.help-extra.tool.ast_edit": ["Rewrite code with AST patterns\", defaultState: \"on", "按 AST 模式改写代码"],
+	"cli.help-extra.tool.debug": ["Debug a running process over DAP\", defaultState: \"on", "通过 DAP 调试运行中的进程"],
+	"cli.help-extra.tool.ast_grep": ["Search code with AST patterns\", defaultState: \"off", "按 AST 模式搜索代码"],
+	"cli.help-extra.tool.github": [
+		"Query and act on GitHub repositories, issues, and PRs\", defaultState: \"off",
+		"查询和操作 GitHub 仓库、议题和拉取请求"
+	],
+	"cli.help-extra.tool.gitlab": [
+		"Query and act on GitLab projects, issues, MRs, and CI pipelines\", defaultState: \"off",
+		"查询和操作 GitLab 项目、议题、合并请求和 CI 流水线"
+	],
+	"cli.help-extra.tool.checkpoint": [
+		"Mark a conversation checkpoint before exploratory work\", defaultState: \"off",
+		"在探索前标记对话检查点"
+	],
+	"cli.help-extra.tool.rewind": ["Rewind to a saved checkpoint\", defaultState: \"off", "回退到已保存的检查点"],
+	"cli.help-extra.tool.context_notes": [
+		"Read or replace the session's persistent context notes\", defaultState: \"off",
+		"读取或替换会话持久上下文笔记"
+	],
+	"cli.help-extra.tool.new_context": [
+		"Request a fresh context window after the current turn\", defaultState: \"off",
+		"请求在本轮后使用新上下文窗口"
+	],
+	"cli.help-extra.tool.retain": ["Store facts in long-term memory\", defaultState: \"off", "将事实存入长期记忆"],
+	"cli.help-extra.tool.recall": ["Search long-term memory\", defaultState: \"off", "搜索长期记忆"],
+	"cli.help-extra.tool.reflect": [
+		"Synthesize an answer from long-term memory\", defaultState: \"off",
+		"综合长期记忆回答问题"
+	],
+	"cli.help-extra.tool.memory_edit": [
+		"Edit or forget long-term memories\", defaultState: \"off",
+		"编辑或忘记长期记忆"
+	],
+	"cli.help-extra.tool.learn": [
+		"Capture reusable lessons in long-term memory\", defaultState: \"off",
+		"将可复用的经验保存至长期记忆"
+	],
+	"cli.help-extra.tool.manage_skill": [
+		"Create, update, or delete managed skills\", defaultState: \"off",
+		"创建、更新或删除受管技能"
+	],
+	"cli.help-extra.tool.security_scan": ["Run security scans\", defaultState: \"off", "运行安全扫描"],
+	"cli.help-extra.judge": ["a native judge model is available", "有原生评判模型可用"],
+	"cli.help-extra.condition": ["{summary} (when {condition})", "{summary}（{condition}时）"],
+	"cli.help-extra.env": ["Environment Variables:", "环境变量："],
+	"cli.help-extra.core": ["# Core Providers", "# 核心提供商"],
+	"cli.help-extra.other": ["# Additional LLM Providers", "# 其他大语言模型提供商"],
+	"cli.help-extra.cloud": ["# Cloud Providers", "# 云服务提供商"],
+	"cli.help-extra.search": ["# Search & Tools", "# 搜索与工具"],
+	"cli.help-extra.config": ["# Configuration", "# 配置"],
+	"cli.help-extra.builtins": ["Built-in Tools (names accepted by --tools):", "内置工具（--tools 可用的名称）："],
+	"cli.help-extra.default": ["# Enabled by default", "# 默认启用"],
+	"cli.help-extra.optional": ["# Optional (off by default; enable in settings)", "# 可选（默认关闭，可在设置中启用）"],
+	"cli.help-extra.commands": ["Useful Commands:", "实用命令："],
+	"cli.help-extra.profile": [
+		"Use `omp --profile <name> --alias <command>` to create a shell shortcut for a profile",
+		"使用 `omp --profile <name> --alias <command>` 创建配置档案的 shell 快捷命令"
+	],
+	"cli.help-extra.reference": ["For complete environment variable reference, see:", "完整环境变量参考见："],
+	"cli.help-extra.browser": [
+		"Browser and computer use run inside eval: toggle with the browser.enabled",
+		"浏览器和计算机操作在 eval 中运行，可通过 browser.enabled"
+	],
+	"cli.help-extra.computer": [
+		"(default on) and computer.enabled (default off) settings.",
+		"（默认开启）和 computer.enabled（默认关闭）切换。"
+	],
+	"cli.help-extra.user": [
+		"Export bundled subagents to ~/.omp/agent/agents (default)",
+		"将内置子智能体导出至 ~/.omp/agent/agents（默认）"
+	],
+	"cli.help-extra.project": ["Export bundled subagents to ./.omp/agents", "将内置子智能体导出至 ./.omp/agents"]
+}

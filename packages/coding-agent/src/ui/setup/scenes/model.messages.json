@@ -1,0 +1,35 @@
+{
+	"onboarding.model.title": ["Choose your default model", "选择默认模型"],
+	"onboarding.model.subtitle": [
+		"Search configured models and save the model used for new sessions.",
+		"搜索已配置的模型，保存新会话使用的默认模型。"
+	],
+	"onboarding.model.step": ["Model", "模型"],
+	"onboarding.model.discover": ["Discovering available models…", "正在查找可用模型…"],
+	"onboarding.model.skip": ["Skip", "跳过"],
+	"onboarding.model.retry": ["Retry", "重试"],
+	"onboarding.model.save": ["Set as default", "设为默认"],
+	"onboarding.model.saving": ["Saving…", "正在保存…"],
+	"onboarding.model.busy": ["Saving the default model", "正在保存默认模型"],
+	"onboarding.model.none": ["No model highlighted", "未选中模型"],
+	"onboarding.model.matches": ["Matches", "搜索结果"],
+	"onboarding.model.all": ["All models", "全部模型"],
+	"onboarding.model.before": ["Saving ", "正在将 "],
+	"onboarding.model.after": [" as your default model…", " 设为默认模型…"],
+	"onboarding.model.more": ["Looking for more models…", "正在查找更多模型…"],
+	"onboarding.model.change": [
+		"Used by new sessions. Change it with /model.",
+		"新会话将使用此模型。可通过 /model 更改。"
+	],
+	"onboarding.model.search": ["Search models…", "搜索模型…"],
+	"onboarding.model.empty": [
+		"No models yet. Skip this step and run /login to sign in to a provider.",
+		"暂无模型。跳过此步后，可通过 /login 登录服务商。"
+	],
+	"onboarding.model.progress": ["Saving {target} as the default model…", "正在将 {target} 设为默认模型…"],
+	"onboarding.model.hint": [
+		"Type to search. {key} saves the highlighted model as your default.",
+		"输入关键词搜索。按 {key} 将选中模型设为默认模型。"
+	],
+	"onboarding.model.failed": ["Couldn't save the default model: {error}", "无法保存默认模型：{error}"]
+}

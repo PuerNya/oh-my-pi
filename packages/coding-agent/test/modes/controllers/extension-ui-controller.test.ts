@@ -6,6 +6,7 @@ import type { MouseEvent } from "@oh-my-pi/pi-tui/driver/contract";
 import { memoryTerminal } from "@oh-my-pi/pi-tui/testing/memory-terminal";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { setTerminalHeadless } from "@oh-my-pi/pi-utils";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { isSettingsInitialized, Settings } from "../../../src/config/settings";
 import type {
 	ExtensionAskDialogQuestion,
@@ -661,6 +662,69 @@ describe("ExtensionUiController tool approval", () => {
 		const pending = h.controller.showCollabAwareApproval({ ...prompt, ...extra });
 		now = 2_000;
 		return { h, pending };
+	}
+
+	for (const [locale, once, remember, always, deny] of [
+		["en", "Approve Once", "Remember across sessions", "Always Approve File", "Deny"],
+		["zh-Hans", "仅允许一次", "在以后的会话中记住此选择", "始终允许访问文件", "拒绝"],
+	] as const) {
+		it(`keeps ${locale} grant actions separate from their displayed labels`, async () =>
+			withLocale(locale, async () => {
+				const grants = [{ scope: "target", label: "Approve File", alwaysLabel: "Always Approve File" }];
+				const { h, pending } = approving({ grants });
+				try {
+					const screen = h.screen();
+					expect(screen).toContain(once);
+					expect(screen).toContain(remember);
+					expect(screen).toContain("rm -rf build");
+					h.press("up", "up", "enter");
+					expect(h.screen()).toContain(always);
+					h.press("down", "enter");
+					expect(await pending).toEqual({ grant: "target", always: true });
+				} finally {
+					h.term.dispose();
+				}
+			}));
+
+		it(`keeps once, denial and steering distinct in ${locale} even with a colliding session label`, async () =>
+			withLocale(locale, async () => {
+				const { h, pending } = approving({ session: "Deny" });
+				try {
+					expect(h.screen()).toContain(deny);
+					h.press("escape");
+					expect(await pending).toBe("deny");
+					const single = h.controller.showCollabAwareApproval(prompt);
+					now += 1000;
+					h.press("enter");
+					expect(await single).toBe("once");
+					const draft = h.controller.showCollabAwareApproval(prompt);
+					now += 1000;
+					h.term.type("keep draft");
+					h.press("enter");
+					expect(await draft).toBe("deny");
+					expect(h.steering()).toEqual(["keep draft"]);
+				} finally {
+					h.term.dispose();
+				}
+			}));
+
+		it(`denies on timeout in ${locale} without granting a scope named Deny`, async () =>
+			withLocale(locale, async () => {
+				const h = makeHarness();
+				try {
+					const onTimeout = vi.fn();
+					expect(
+						await h.controller.showCollabAwareApproval(
+							{ ...prompt, session: "Deny" },
+							{ timeout: 10, onTimeout },
+						),
+					).toBe("deny");
+					expect(onTimeout).toHaveBeenCalledTimes(1);
+					expect(h.approvalSlot()).toBe(false);
+				} finally {
+					h.term.dispose();
+				}
+			}));
 	}
 
 	it("lists the choices over the live composer: the arrows and Enter take the session approval", async () => {

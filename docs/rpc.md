@@ -7,6 +7,8 @@ RPC mode runs the coding agent as a newline-delimited JSON protocol over stdio.
 
 This is a custom JSONL protocol, not JSON-RPC 2.0.
 
+Choose the [interface language](./settings.md#interface-language) at launch, for example `omp --lang zh-Hans --mode rpc`. OMP-generated notices, command descriptions, dialog labels and error messages can be localized. Match `type`, `command`, `code`, `source` and other machine values instead of comparing display strings. The same language options apply to `omp --lang zh-Hans acp`.
+
 Primary implementation:
 
 - `packages/coding-agent/src/modes/rpc/rpc-mode.ts`

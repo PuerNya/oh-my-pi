@@ -8,8 +8,12 @@
  * hint's id and reports counts through {@link ComposerHintContext.uses}.
  */
 import type { TspSpan } from "@oh-my-pi/pi-wire";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "../../../i18n/language.messages.json" with { type: "json" };
 import type { KeybindingsManager } from "../../../config/keybindings/keybindings";
 import { formatDoubleTap, formatKeyHint } from "../../../ui/keys/hints";
+
+const t = defineMessages(messages);
 
 /** Stable hint ids; persisted as usage-counter keys, so never rename one. */
 export type ComposerHintId = "agents" | "effort";
@@ -45,7 +49,8 @@ const COMPOSER_HINTS: readonly ComposerHint[] = [
 			if (ctx.runningAgents === 0 || ctx.focusedOnAgent) return undefined;
 			return {
 				key: formatDoubleTap("left"),
-				label: `to see ${ctx.runningAgents} running ${ctx.runningAgents === 1 ? "agent" : "agents"}`,
+				label:
+					ctx.runningAgents === 1 ? t("composer.oneAgent") : t("composer.agents", { count: ctx.runningAgents }),
 			};
 		},
 	},
@@ -55,7 +60,7 @@ const COMPOSER_HINTS: readonly ComposerHint[] = [
 		resolve: ctx => {
 			if (ctx.conversationStarted) return undefined;
 			const key = ctx.keybindings.keysFor("app.thinking.cycle")[0];
-			return key ? { key: formatKeyHint(key), label: "to change thinking effort" } : undefined;
+			return key ? { key: formatKeyHint(key), label: t("composer.effort") } : undefined;
 		},
 	},
 ];

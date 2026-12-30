@@ -7,6 +7,8 @@
  * the next session sees the models the credential unlocked.
  */
 import * as readline from "node:readline";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import loginCopy from "./login.messages.json" with { type: "json" };
 import { getOAuthProviders, isLoginListed } from "@oh-my-pi/pi-ai";
 import { LoginCancelledError } from "@oh-my-pi/pi-ai/error";
 import { APP_NAME, getProjectDir } from "@oh-my-pi/pi-utils";
@@ -25,6 +27,7 @@ import { formatLoginIdentity, loginFollowUps, pickOAuthProvider, runTerminalOAut
  * failed OAuth flow print `Login failed: …` to stderr and set exit code 1.
  */
 export async function runLoginCommand(provider: string | undefined): Promise<void> {
+	const t = defineMessages(loginCopy);
 	const cwd = getProjectDir();
 	const settings = await Settings.init({ cwd });
 	const authStorage = await discoverAuthStorage(undefined, { settings });
@@ -44,12 +47,12 @@ export async function runLoginCommand(provider: string | undefined): Promise<voi
 			));
 		const info = providers.find(p => p.id === providerId);
 		if (!info) {
-			throw new Error(`Unknown OAuth provider '${providerId}'. Run \`${APP_NAME} login\` to pick one.`);
+			throw new Error(t("security.login.unknown", { provider: providerId, app: APP_NAME }));
 		}
 
 		const identity = await runTerminalOAuthLogin(rl, authStorage, info.id, { openBrowser: true });
 		if (!identity) {
-			process.stdout.write(chalk.yellow(`No credentials were stored for ${info.name}.\n`));
+			process.stdout.write(chalk.yellow(`${t("security.login.noCredentials", { provider: info.name })}\n`));
 			return;
 		}
 		// A provider-scoped online refresh re-runs discovery with the new
@@ -58,12 +61,16 @@ export async function runLoginCommand(provider: string | undefined): Promise<voi
 		await modelRegistry.refreshProvider(info.storeCredentialsAs ?? info.id, "online");
 
 		const who = formatLoginIdentity(identity);
-		process.stdout.write(chalk.green(`\nLogged in to ${providerDisplayName(info.id)}${who ? ` as ${who}` : ""}\n`));
+		const providerName = providerDisplayName(info.id);
+		const loggedIn = who
+			? t("security.login.as", { provider: providerName, who })
+			: t("security.login.success", { provider: providerName });
+		process.stdout.write(chalk.green(`\n${loggedIn}\n`));
 		for (const { tone, text } of loginFollowUps(info.id, identity, `\`${APP_NAME} login ${info.id}\``)) {
 			process.stdout.write(tone === "warning" ? `\n${chalk.yellow(text)}\n\n` : `${chalk.dim(text)}\n`);
 		}
 		const destination = await credentialStoreLabel(info.storeCredentialsAs ?? info.id);
-		process.stdout.write(chalk.dim(`Credentials saved to ${destination}\n`));
+		process.stdout.write(chalk.dim(`${t("security.login.saved", { destination })}\n`));
 	} catch (error) {
 		process.exitCode = 1;
 		if (error instanceof LoginCancelledError) {
@@ -71,7 +78,11 @@ export async function runLoginCommand(provider: string | undefined): Promise<voi
 			process.stderr.write(`${error.message}\n`);
 			return;
 		}
-		process.stderr.write(chalk.red(`Login failed: ${error instanceof Error ? error.message : String(error)}\n`));
+		process.stderr.write(
+			chalk.red(
+				`${t("security.login.failed", { error: error instanceof Error ? error.message : String(error) })}\n`,
+			),
+		);
 	} finally {
 		rl.close();
 		authStorage.close();

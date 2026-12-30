@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * Detail drawer for a selected trace span. Loads the full journal entry on
  * demand (live API or embedded snapshot) and renders per-kind detail: model usage grid
@@ -68,14 +69,20 @@ function textBlocks(content: unknown): Array<{ kind: string; text: string }> {
 
 function InlineSpanDetail({ title, subtitle, actions, onClose, children }: DrawerProps) {
 	return (
-		<section className="traces-inline-detail" aria-label="Selected span details">
+		<section className="traces-inline-detail" aria-label={statsText("stats.SpanDrawer.SelectedSpanDetails")}>
 			<header className="drawer-header">
 				<div className="drawer-titles">
 					<h2 className="drawer-title">{title}</h2>
 					{subtitle !== undefined && <div className="drawer-subtitle">{subtitle}</div>}
 				</div>
 				{actions}
-				<button type="button" className="btn" data-icon="true" onClick={onClose} aria-label="Close span details">
+				<button
+					type="button"
+					className="btn"
+					data-icon="true"
+					onClick={onClose}
+					aria-label={statsText("stats.SpanDrawer.CloseSpanDetails")}
+				>
 					<X size={16} />
 				</button>
 			</header>
@@ -144,32 +151,52 @@ export function SpanDrawer({
 	const metrics: Array<{ key: string; label: ReactNode; value: ReactNode }> = [
 		{
 			key: "duration",
-			label: "Duration",
+			label: statsText("stats.Overview.Duration"),
 			value: (
 				<span className="num">
 					{formatDurationMs(span.end - span.start)}
-					{span.unterminated && <span className="muted"> · unterminated</span>}
+					{span.unterminated && <span className="muted"> {statsText("stats.SpanDrawer.Unterminated")}</span>}
 				</span>
 			),
 		},
-		{ key: "start", label: "Start", value: <span className="num">{new Date(span.start).toLocaleTimeString()}</span> },
-		{ key: "track", label: "Track", value: <span className="mono">{track?.label ?? "-"}</span> },
+		{
+			key: "start",
+			label: statsText("stats.SpanDrawer.Start"),
+			value: <span className="num">{new Date(span.start).toLocaleTimeString()}</span>,
+		},
+		{
+			key: "track",
+			label: statsText("stats.SpanDrawer.Track"),
+			value: <span className="mono">{track?.label ?? "-"}</span>,
+		},
 	];
 	if (span.kind === "model") {
 		metrics.push(
 			{
 				key: "tokens",
-				label: "Tokens",
+				label: statsText("stats.Errors.Tokens"),
 				value: <span className="num">{formatInteger(span.tokens ?? 0)}</span>,
 			},
-			{ key: "cost", label: "Cost", value: <span className="num">${(span.cost ?? 0).toFixed(4)}</span> },
-			{ key: "ttft", label: "TTFT", value: <span className="num">{formatDurationMs(span.ttft ?? null)}</span> },
-			{ key: "model", label: "Model", value: <span className="mono">{msg?.model ?? span.model ?? "-"}</span> },
+			{
+				key: "cost",
+				label: statsText("stats.Models.Cost"),
+				value: <span className="num">${(span.cost ?? 0).toFixed(4)}</span>,
+			},
+			{
+				key: "ttft",
+				label: statsText("stats.Models.TTFT"),
+				value: <span className="num">{formatDurationMs(span.ttft ?? null)}</span>,
+			},
+			{
+				key: "model",
+				label: statsText("stats.Costs.Model"),
+				value: <span className="mono">{msg?.model ?? span.model ?? "-"}</span>,
+			},
 		);
 		if (usage)
 			metrics.push({
 				key: "split",
-				label: "Input / output / cached",
+				label: statsText("stats.SpanDrawer.InputOutputCached"),
 				value: (
 					<span className="num">
 						{formatInteger(usage.input ?? 0)} / {formatInteger(usage.output ?? 0)} /{" "}
@@ -178,9 +205,17 @@ export function SpanDrawer({
 				),
 			});
 		if (msg?.provider)
-			metrics.push({ key: "provider", label: "Provider", value: <span className="mono">{msg.provider}</span> });
+			metrics.push({
+				key: "provider",
+				label: statsText("stats.Providers.Provider"),
+				value: <span className="mono">{msg.provider}</span>,
+			});
 		if (msg?.stopReason)
-			metrics.push({ key: "stop", label: "Stop reason", value: <span className="mono">{msg.stopReason}</span> });
+			metrics.push({
+				key: "stop",
+				label: statsText("stats.SpanDrawer.StopReason"),
+				value: <span className="mono">{msg.stopReason}</span>,
+			});
 	}
 
 	const DetailShell = inline ? InlineSpanDetail : Drawer;
@@ -193,7 +228,7 @@ export function SpanDrawer({
 			subtitle={
 				<span className="row" style={{ gap: 6 }}>
 					<Badge tone={span.isError ? "bad" : "neutral"}>
-						{span.isError ? `${span.kind} · error` : span.kind}
+						{span.isError ? statsText("stats.SpanDrawer.Error", { v0: span.kind }) : span.kind}
 					</Badge>
 				</span>
 			}
@@ -204,8 +239,8 @@ export function SpanDrawer({
 					data-variant="ghost"
 					data-icon="true"
 					onClick={handleCopy}
-					aria-label="Copy raw JSON"
-					title="Copy raw JSON"
+					aria-label={statsText("stats.SpanDrawer.CopyRawJSON")}
+					title={statsText("stats.SpanDrawer.CopyRawJSON")}
 				>
 					{copied ? <Check size={15} /> : <Copy size={15} />}
 				</button>
@@ -223,14 +258,14 @@ export function SpanDrawer({
 								if (span.entryId) onNavigate(track.id, span.entryId);
 							}}
 						>
-							Jump to transcript
+							{statsText("stats.SpanDrawer.JumpToTranscript")}
 						</button>
 					</div>
 				)}
 
 				{msg?.errorMessage && (
 					<div className="stack" style={{ gap: 6 }}>
-						<div className="section-label tone-bad">Error message</div>
+						<div className="section-label tone-bad">{statsText("stats.SpanDrawer.ErrorMessage")}</div>
 						<pre className="code-block traces-pre">{msg.errorMessage}</pre>
 					</div>
 				)}
@@ -239,7 +274,7 @@ export function SpanDrawer({
 					<div className="stack" style={{ gap: 8 }}>
 						{span.detail && (
 							<>
-								<div className="section-label">Task</div>
+								<div className="section-label">{statsText("stats.SpanDrawer.Task")}</div>
 								<pre className="code-block traces-pre">{span.detail}</pre>
 							</>
 						)}
@@ -251,7 +286,8 @@ export function SpanDrawer({
 									data-size="sm"
 									onClick={() => onOpenChildTrack(span.childTrackId ?? "")}
 								>
-									Open child track <span className="mono">{span.childTrackId}</span>
+									{statsText("stats.SpanDrawer.OpenChildTrack")}{" "}
+									<span className="mono">{span.childTrackId}</span>
 								</button>
 							</div>
 						)}
@@ -260,7 +296,7 @@ export function SpanDrawer({
 
 				{span.kind === "tool" && span.detail && (
 					<div className="stack" style={{ gap: 6 }}>
-						<div className="section-label">Args</div>
+						<div className="section-label">{statsText("stats.Tools.Args")}</div>
 						<pre className="code-block traces-pre">{span.detail}</pre>
 					</div>
 				)}
@@ -271,20 +307,26 @@ export function SpanDrawer({
 						<Skeleton height={160} />
 					</div>
 				)}
-				{error && <ErrorState error={`Failed to load entry: ${error.message}`} />}
+				{error && <ErrorState error={statsText("stats.SpanDrawer.FailedToLoadEntry", { v0: error.message })} />}
 
 				{!loading &&
 					entry !== null &&
 					textBlocks(msg?.content).map((block, index) => (
 						<div key={`${block.kind}-${index}`} className="stack" style={{ gap: 6 }}>
-							<div className="section-label">{block.kind === "thinking" ? "Thinking" : "Text"}</div>
+							<div className="section-label">
+								{block.kind === "thinking"
+									? statsText("stats.SpanDrawer.Thinking")
+									: statsText("stats.SpanDrawer.Text")}
+							</div>
 							<pre className="code-block traces-pre" data-scroll="true">
 								{block.text}
 							</pre>
 						</div>
 					))}
 
-				{!loading && entry !== null && <JsonBlock data={entry} title="Raw entry" initialCollapsed={true} />}
+				{!loading && entry !== null && (
+					<JsonBlock data={entry} title={statsText("stats.SpanDrawer.RawEntry")} initialCollapsed={true} />
+				)}
 			</div>
 		</DetailShell>
 	);

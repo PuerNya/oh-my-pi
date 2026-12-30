@@ -1,4 +1,5 @@
 import { logger } from "@oh-my-pi/pi-utils";
+import { originalNotice } from "../i18n/session-notices";
 import { VERSION } from "@oh-my-pi/pi-utils/dirs";
 import type { Settings } from "../config/settings";
 import type { CustomEntry } from "../session/session-entries";
@@ -72,12 +73,11 @@ export interface SpotlightExperimentOptions extends Partial<SpotlightShares> {
 export const SPOTLIGHT_NOTICE_SOURCE = "spotlight";
 
 /** The warning a session shows when Spotlight finds no Stencil credential. */
-export const NO_CREDENTIAL_NOTICE =
-	"No Stencil credential: Spotlight ranking is off, and tool output is cut by the unranked fallback rules. To restore it, run /login and choose Stencil, sign in to Stencil in Tern, or set STENCIL_API_KEY.";
+export const NO_CREDENTIAL_NOTICE = originalNotice("security.spotlight.credential");
 
 /** The warning a session shows when Stencil Cloud refuses the account Spotlight (403 `waitlisted`/`forbidden`, or a 402). */
 export function accessDeniedNotice(reason: string): string {
-	return `Spotlight ranking is off: ${reason} Tool output is cut by the unranked fallback rules; Spotlight resumes within a minute of the account getting an active plan, otherwise omp asks again in a few hours, or as soon as you sign in to another Stencil account.`;
+	return originalNotice("security.spotlight.denied", { reason });
 }
 
 /**

@@ -2,6 +2,7 @@
  * What tells you omp is in this tab: the gradient edge, the working tag with its Stop and Open controls, the
  * needs-input tag, the group pill for a conversation's other tabs, and the toast for a Stop that went nowhere.
  */
+import { t } from "./locale";
 import type { OverlayEvent, TabActivity } from "../messages";
 import { el, icon, ompMark, skipMotion, svg } from "./dom";
 import type { Point } from "./motion";
@@ -23,7 +24,6 @@ const LABEL_EXIT_MS = 150;
 const LABEL_ENTER_DELAY_MS = 210;
 const LABEL_ENTER_MS = 250;
 
-const STOP_FAILED = "Stop didn’t reach omp — open the panel";
 
 function button(className: string, label: string, ...children: (Node | string)[]): HTMLButtonElement {
 	const node = el("button", className, ...children);
@@ -55,7 +55,7 @@ export class Presence {
 	readonly #moveTip = el("span", "tip");
 	readonly #move: HTMLButtonElement;
 	readonly #stop: HTMLButtonElement;
-	readonly #stopText = el("span", "", "Stop");
+	readonly #stopText = el("span", "", t("relay.stop"));
 	readonly #ask = el("div", "ask glass");
 	readonly #pill = el("div", "pill glass");
 	readonly #pillLead = el("span", "pill-lead");
@@ -86,7 +86,7 @@ export class Presence {
 		this.#glow.setAttribute("aria-hidden", "true");
 		this.#frame.setAttribute("aria-hidden", "true");
 
-		this.#move = button("move", "Move to bottom", icon(svg("path", { d: "M8 3v10M4 9l4 4 4-4" })), this.#moveTip);
+		this.#move = button("move", t("relay.moveToBottom"), icon(svg("path", { d: "M8 3v10M4 9l4 4 4-4" })), this.#moveTip);
 		this.#move.addEventListener("click", () => {
 			this.#preferred = this.#edge === "top" ? "bottom" : "top";
 			this.#dodging = false;
@@ -94,14 +94,14 @@ export class Presence {
 		});
 		const stopGlyph = el("span", "stop-glyph");
 		stopGlyph.setAttribute("aria-hidden", "true");
-		this.#stop = button("stop", "Stop omp", stopGlyph, this.#stopText);
+		this.#stop = button("stop", t("relay.stopOmp"), stopGlyph, this.#stopText);
 		this.#stop.addEventListener("click", () => this.#pressStop());
 		this.#live.append(this.#liveText);
 		this.#tag.setAttribute("role", "group");
 		this.#tag.setAttribute("aria-label", "omp");
 		this.#tag.append(
 			ompMark(),
-			el("span", "tag-label", el("span", "tag-title", "omp is working"), this.#live),
+			el("span", "tag-label", el("span", "tag-title", t("relay.ompIsWorking")), this.#live),
 			this.#move,
 			this.#openButton(),
 			this.#stop,
@@ -111,11 +111,11 @@ export class Presence {
 		dot.setAttribute("aria-hidden", "true");
 		this.#ask.setAttribute("role", "group");
 		this.#ask.setAttribute("aria-label", "omp");
-		this.#ask.append(dot, "omp needs you", this.#openButton());
+		this.#ask.append(dot, t("relay.ompNeedsYou"), this.#openButton());
 
-		const open = button("", "Open omp", panelIcon(), el("span", "tip", "Open omp"));
+		const open = button("", t("relay.openOmp"), panelIcon(), el("span", "tip", t("relay.openOmp")));
 		open.addEventListener("click", () => this.#emit("open"));
-		const dismiss = button("", "Dismiss", icon(svg("path", { d: "M4 4l8 8M12 4l-8 8" })), el("span", "tip", "Dismiss"));
+		const dismiss = button("", t("relay.dismiss"), icon(svg("path", { d: "M4 4l8 8M12 4l-8 8" })), el("span", "tip", t("relay.dismiss")));
 		dismiss.addEventListener("click", () => {
 			if (this.#activity.state !== "idle") this.#dismissed = this.#activity.session;
 			this.#emit("dismiss");
@@ -187,7 +187,7 @@ export class Presence {
 	}
 
 	#openButton(): HTMLButtonElement {
-		const open = button("open", "Open omp", "Open omp");
+		const open = button("open", t("relay.openOmp"), t("relay.openOmp"));
 		open.addEventListener("click", () => this.#emit("open"));
 		return open;
 	}
@@ -213,7 +213,7 @@ export class Presence {
 			lead.setAttribute("aria-hidden", "true");
 			this.#pillLead.classList.toggle("on", !working);
 			this.#pillLead.replaceChildren(lead);
-			this.#pillText.textContent = working ? "omp is working in this group" : "omp needs you in this group";
+			this.#pillText.textContent = working ? t("relay.ompIsWorkingInThisGroup") : t("relay.ompNeedsYouInThisGroup");
 		}
 	}
 
@@ -246,7 +246,7 @@ export class Presence {
 	#syncEdgeLabels(): void {
 		this.#tag.dataset.edge = this.#edge;
 		this.#ask.dataset.edge = this.#edge;
-		const label = this.#edge === "top" ? "Move to bottom" : "Move to top";
+		const label = this.#edge === "top" ? t("relay.moveToBottom") : t("relay.moveToTop");
 		this.#move.setAttribute("aria-label", label);
 		this.#moveTip.textContent = label;
 	}
@@ -283,7 +283,7 @@ export class Presence {
 		if (this.#stopping) return;
 		this.#stopping = true;
 		this.#stop.disabled = true;
-		this.#stopText.textContent = "Stopping…";
+		this.#stopText.textContent = t("relay.stopping");
 		this.#emit("stop");
 		this.#stopTimer = window.setTimeout(() => this.#failStop(), STOP_ACK_MS);
 	}
@@ -292,12 +292,12 @@ export class Presence {
 		clearTimeout(this.#stopTimer);
 		this.#stopping = false;
 		this.#stop.disabled = false;
-		this.#stopText.textContent = "Stop";
+		this.#stopText.textContent = t("relay.stop");
 	}
 
 	#failStop(): void {
 		this.#endStop();
-		this.#toast.textContent = STOP_FAILED;
+		this.#toast.textContent = t("relay.stopDidnTReachOmpOpenThePanel");
 		this.#toast.classList.add("on");
 		clearTimeout(this.#toastTimer);
 		this.#toastTimer = window.setTimeout(() => this.#toast.classList.remove("on"), TOAST_MS);

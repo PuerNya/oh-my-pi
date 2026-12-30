@@ -7,6 +7,7 @@
  * (a session tool, an older build's helper) reads as its name, its `detail`
  * or `path`, and its scalar fields.
  */
+import { cardText, cardQuantity } from "./card-text";
 import {
 	formatBytes,
 	formatDuration,
@@ -17,6 +18,7 @@ import {
 } from "@oh-my-pi/pi-utils";
 import { replaceTabs, truncate } from "@oh-my-pi/pi-tui/text/width";
 import type { EvalStatusEvent } from "../../tools/details/eval";
+import { toolDisplayName } from "../../i18n/tool-names";
 import { retryStatusText } from "../../session/retry-display";
 import { taskRetrySource } from "../../task/task-details";
 import { shortenPath } from "../../utils/render-utils";
@@ -167,7 +169,7 @@ function oneLine(value: string, max = MAX_TEXT): string {
 
 /** `3 files`, with the count shortened (`1.2K files`). */
 function counted(count: number, noun: string): StatusFact {
-	return { t: `${formatNumber(count)} ${pluralize(noun, count)}` };
+	return { t: cardQuantity(formatNumber(count), pluralize(noun, count)) };
 }
 
 /** A path run: home shortened, the read selector (`:1-50`) kept for the host to set apart. */
@@ -184,7 +186,7 @@ export function formatMs(ms: number): string {
 
 /** The `exit N` fact of a non-zero exit code, else none. */
 function exitFact(code: number | undefined): StatusFact[] {
-	return code === undefined || code === 0 ? [] : [{ t: `exit ${code}`, tone: "error" }];
+	return code === undefined || code === 0 ? [] : [{ t: cardText("toolCard.exit", { code }), tone: "error" }];
 }
 
 /** MCP progress of an `mcp_progress` event. */
@@ -310,7 +312,7 @@ export function statusFace(event: EvalStatusEvent): StatusFace {
 	const error = failure(event);
 	const face: StatusFace = {
 		icon: opIcon(op),
-		verb: op,
+		verb: toolDisplayName(op),
 		target: [],
 		facts: [],
 		failed: error !== undefined,
@@ -352,7 +354,7 @@ function opFace(op: string, event: EvalStatusEvent, face: StatusFace): Partial<S
 		case "writefile": {
 			const bytes = eventNumber(event, "bytes");
 			return {
-				verb: op === "writefile" ? "%%writefile" : op,
+				verb: op === "writefile" ? "%%writefile" : face.verb,
 				target,
 				facts:
 					bytes !== undefined ? [{ t: formatBytes(bytes) }] : chars !== undefined ? [counted(chars, "char")] : [],
@@ -387,7 +389,7 @@ function opFace(op: string, event: EvalStatusEvent, face: StatusFace): Partial<S
 		}
 		case "grep": {
 			const runs: StatusRun[] = [{ t: oneLine(eventText(event, "pattern") ?? ""), ink: "string" }];
-			if (path) runs.push({ t: " in ", ink: "muted" }, pathRun(path));
+			if (path) runs.push({ t: cardText("toolCard.infix"), ink: "muted" }, pathRun(path));
 			return { target: runs, facts: count === undefined ? [] : [counted(count, "match")] };
 		}
 		case "glob": {
@@ -407,7 +409,7 @@ function opFace(op: string, event: EvalStatusEvent, face: StatusFace): Partial<S
 			return {
 				verb: "sh",
 				target: [{ t: oneLine(eventText(event, "cmd") ?? ""), ink: "code" }],
-				facts: timedOut ? [{ t: "timed out", tone: "warning" }] : exitFact(code),
+				facts: timedOut ? [{ t: cardText("toolCard.timeout"), tone: "warning" }] : exitFact(code),
 				failed: face.failed || (code !== undefined && code !== 0),
 				error: quiet ? undefined : face.error,
 				...(output ? { preview: { text: output } } : {}),
@@ -417,7 +419,7 @@ function opFace(op: string, event: EvalStatusEvent, face: StatusFace): Partial<S
 			return {
 				facts:
 					event.committed === true
-						? [{ t: "list updated", tone: "success" }]
+						? [{ t: cardText("toolCard.listUpdated"), tone: "success" }]
 						: chars === undefined
 							? []
 							: [counted(chars, "char")],
@@ -452,16 +454,21 @@ function opFace(op: string, event: EvalStatusEvent, face: StatusFace): Partial<S
 					...(count === undefined ? [] : [counted(count, "output")]),
 					...(chars === undefined ? [] : [counted(chars, "char")]),
 					...(total === undefined ? [] : [counted(total, "char")]),
-					...(available === undefined ? [] : [{ t: `${formatNumber(available)} available` }]),
+					...(available === undefined
+						? []
+						: [{ t: cardText("toolCard.available", { count: formatNumber(available) }) }]),
 				],
-				...(missing.length > 0 ? { failed: true, error: `not found: ${oneLine(missing.join(", "))}` } : {}),
+				...(missing.length > 0
+					? { failed: true, error: cardText("toolCard.notFound", { names: oneLine(missing.join(", ")) }) }
+					: {}),
 			};
 		}
 		case "pip": {
 			const installed = names(event, "installed");
 			const code = eventNumber(event, "exit_code");
 			const facts = exitFact(code);
-			if (installed.length > 0) facts.unshift({ t: `${installed.length} installed`, tone: "success" });
+			if (installed.length > 0)
+				facts.unshift({ t: cardText("toolCard.installed", { count: installed.length }), tone: "success" });
 			return {
 				verb: "%pip",
 				target: [{ t: oneLine(eventText(event, "args") ?? ""), ink: "code" }],
@@ -485,7 +492,9 @@ function opFace(op: string, event: EvalStatusEvent, face: StatusFace): Partial<S
 			return {
 				verb: "%timeit",
 				facts: [
-					...(totalMs !== undefined && loops ? [{ t: `${formatMs(totalMs / loops)} per loop` }] : []),
+					...(totalMs !== undefined && loops
+						? [{ t: cardText("toolCard.perLoop", { time: formatMs(totalMs / loops) }) }]
+						: []),
 					...(loops === undefined ? [] : [counted(loops, "loop")]),
 				],
 			};

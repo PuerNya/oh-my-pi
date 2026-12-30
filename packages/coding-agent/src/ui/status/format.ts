@@ -6,11 +6,15 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { SymbolSet } from "@oh-my-pi/pi-tui/theme/contract";
 import { formatNumber, normalizePremiumRequests } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import type { TspTone } from "@oh-my-pi/pi-wire";
 import { shortenPath } from "../../utils/render-utils";
 import { type AiuTotals, formatAiuCredits } from "../../session/aiu-billing";
 import type { SessionSpend } from "../../session/session-entries";
 import type { StatusContext } from "./facts";
+import messages from "./format.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** How full the context window reads. */
 export type ContextLevel = "normal" | "warning" | "purple" | "error";
@@ -109,19 +113,19 @@ export function billingSummary(billing: Billing, symbols: SymbolSet): string | u
 		parts.push(`${unit}${billing.cost.toFixed(billing.digits)}`);
 		shown = billing.usingSubscription;
 	} else if (billing.usingSubscription) {
-		parts.push(subscription || "(sub)");
+		parts.push(subscription || t("status.billing.subscription"));
 		shown = true;
 	}
 	if (subagentCost) parts.push(`(+${subagentCost.toFixed(billing.digits)})`);
 	if (billing.pricingPeriod) parts.push(billing.pricingPeriod === "peak" ? "↑" : "↓");
 	if (premium) parts.push(`★ ${formatNumber(premium)}`);
-	if (billing.aiu) parts.push(`${formatAiuCredits(billing.aiu, billing.digits)} cr`);
+	if (billing.aiu) parts.push(t("status.billing.credits", { amount: formatAiuCredits(billing.aiu, billing.digits) }));
 	const before = billing.forkBaseline;
 	if (before) {
 		const held = before.own + before.subagents;
 		const inner = [
 			held ? `${unit}${held.toFixed(billing.digits)}` : "",
-			before.aiu ? `${formatAiuCredits(before.aiu, billing.digits)} cr` : "",
+			before.aiu ? t("status.billing.credits", { amount: formatAiuCredits(before.aiu, billing.digits) }) : "",
 		].filter(Boolean);
 		if (inner.length > 0) parts.push(`[${inner.join(" ")}]`);
 	}
@@ -129,8 +133,12 @@ export function billingSummary(billing: Billing, symbols: SymbolSet): string | u
 		const usingSubscription = billing.advisor.usingSubscription;
 		const unit = shown === usingSubscription ? "" : usingSubscription ? subscriptionUnit : "$";
 		const amount = `${unit}${advisorCost.toFixed(billing.digits)}`;
-		const advisor = symbols.icon("advisor") || "(adv)";
-		const labelled = advisor === "(adv)" ? `${amount} ${advisor}` : `${advisor} ${amount}`;
+		const advisor = symbols.icon("advisor");
+		const labelled = !advisor
+			? t("status.billing.advisor", { amount })
+			: advisor === "(adv)"
+				? `${amount} ${advisor}`
+				: `${advisor} ${amount}`;
 		parts.push(parts.length > 0 ? `+ ${labelled}` : labelled);
 	}
 	return parts.length > 0 ? parts.join(" ") : undefined;

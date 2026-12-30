@@ -8,6 +8,7 @@
  * follow in a `failed logs` section (the last ten lines collapsed, or why
  * the tail is missing on one row).
  */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { replaceTabs, truncate, visibleWidth, wrap } from "@oh-my-pi/pi-tui/text/width";
@@ -88,7 +89,8 @@ function failedLogLines(
 		for (const line of log.tail.slice(-shown))
 			lines.push(theme.fg("dim", `  ${truncate(line, Math.max(8, inner - 2))}`));
 		const hidden = log.tail.length - shown;
-		if (hidden > 0) lines.push(`  ${theme.fg("dim", `… ${hidden} more log lines `)}${expandHint(theme)}`);
+		if (hidden > 0)
+			lines.push(`  ${theme.fg("dim", cardText("toolCard.moreLogLines", { count: hidden }))}${expandHint(theme)}`);
 	}
 	return lines;
 }
@@ -110,7 +112,8 @@ function paintGithub(node: UiNode, cx: PaintContext): Block {
 				? `  ${term.branch ? replaceTabs(term.subject) : theme.fg("muted", term.subject)}`
 				: ` ${theme.fg("dim", truncate(replaceTabs(term.subject), SUBJECT_CHARS))}`;
 		const rows = wrap(head, cx.width);
-		if (term.watch) rows.push(...wrap(theme.fg("dim", term.waitText ?? "waiting for workflow data..."), cx.width));
+		if (term.watch)
+			rows.push(...wrap(theme.fg("dim", term.waitText ?? cardText("toolCard.waitingWorkflow")), cx.width));
 		return { rows };
 	}
 	const glyph =
@@ -132,7 +135,10 @@ function paintGithub(node: UiNode, cx: PaintContext): Block {
 		}
 		const sections: FrameSection[] = [{ lines }];
 		if (term.failedLogs?.length)
-			sections.push({ label: "failed logs", lines: failedLogLines(theme, term.failedLogs, inner, expanded) });
+			sections.push({
+				label: cardText("toolCard.failedLogs"),
+				lines: failedLogLines(theme, term.failedLogs, inner, expanded),
+			});
 		return {
 			rows: frameRows(theme, cx.width, { head, sections, border }),
 		};

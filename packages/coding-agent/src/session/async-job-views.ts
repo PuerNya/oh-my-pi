@@ -36,6 +36,7 @@ function jobSnapshotItem(job: AsyncJob, widgets: JobWidgetRegistry | undefined):
 		...(retry ? { retry } : {}),
 	};
 }
+
 /** Running and recent jobs `agentId` owns (every job when it is undefined), with their delivery state. */
 export function asyncJobSnapshot(
 	manager: AsyncJobManagerApi,

@@ -8,6 +8,7 @@
  * terminal that sink writes a private descriptor of it, and fds 1 and 2 go to
  * the log while the driver runs (see `terminal-output-guard`).
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import * as tty from "node:tty";
 import { isolateThreadStartsFromConsole } from "@oh-my-pi/pi-natives";
 import { logger } from "@oh-my-pi/pi-utils";
@@ -173,9 +174,10 @@ export function createTerminalDriver(
 	// DOM dispatch semantics: a listener subscribed while an event is delivered waits for the next
 	// one, and one unsubscribed before its turn is skipped. A key that opens a page (Esc Esc's
 	// rewind) starts that page's backend mid-dispatch; a live Set would hand it the same key.
-	const deliver = (event: InputEvent): void => {
+	// Process stdin and debug sockets can deliver events outside the host's async context.
+	const deliver = AsyncLocalStorage.bind((event: InputEvent): void => {
 		for (const listener of Array.from(inputListeners)) if (inputListeners.has(listener)) listener(event);
-	};
+	});
 	terminal.onInput(deliver);
 	const resizeListeners = new Set<(columns: number, rows: number) => void>();
 
@@ -361,11 +363,13 @@ export function createTerminalDriver(
 		},
 	});
 
-	terminal.onResize((columns, rows) => {
-		screenRows.set(rows);
-		writer.resize(columns, rows);
-		for (const listener of resizeListeners) listener(columns, rows);
-	});
+	terminal.onResize(
+		AsyncLocalStorage.bind((columns: number, rows: number) => {
+			screenRows.set(rows);
+			writer.resize(columns, rows);
+			for (const listener of resizeListeners) listener(columns, rows);
+		}),
+	);
 	terminal.onCapabilities(next => capabilities.set(next));
 	terminal.onDisconnect(reason => disconnected(reason));
 

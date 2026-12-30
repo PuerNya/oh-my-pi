@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `edit` / `apply_patch` — file edits rendered as colored diffs. */
 import { visitSloppyHistory } from "@oh-my-pi/omp-stats/sloppy-history";
 import { patchInputDialect } from "@oh-my-pi/pi-utils/edit-input-paths";
@@ -130,14 +131,17 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 			{paths.length > 1 && (
 				<>
 					{" "}
-					<Badge>+{paths.length - 1} more</Badge>
+					<Badge>
+						+{paths.length - 1}
+						{webText("collab.card.suffix.More")}
+					</Badge>
 				</>
 			)}
 			{opCount > 0 && (
 				<>
 					{" "}
 					<Badge>
-						{opCount} op{opCount === 1 ? "" : "s"}
+						{webText(opCount === 1 ? "collab.card.count.op" : "collab.card.count.ops", { count: opCount })}
 					</Badge>
 				</>
 			)}
@@ -156,7 +160,7 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 			{result?.isError === true && (
 				<>
 					{" "}
-					<Badge tone="err">failed</Badge>
+					<Badge tone="err">{webText("collab.card.failed")}</Badge>
 				</>
 			)}
 		</>
@@ -188,7 +192,7 @@ function FileSection({ entry, fallbackPath }: { entry: FileEntry; fallbackPath?:
 						{entry.isError && (
 							<>
 								{" "}
-								<Badge tone="err">failed</Badge>
+								<Badge tone="err">{webText("collab.card.failed")}</Badge>
 							</>
 						)}
 					</span>
@@ -242,14 +246,16 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 								{str(e.sel) ?? str(e.path) ?? str(e.rename) ?? str(e.move) ?? "?"}
 							</Kv>
 						) : (
-							<Kv key={`${i}`} k="edit">
+							<Kv key={`${i}`} k={webText("collab.card.edit")}>
 								<InvalidArg what="edit" />
 							</Kv>
 						),
 					)}
 				</KvGrid>
 			)}
-			{input !== null && input.length > 0 && <Output text={input} variant="code" maxLines={10} title="input" />}
+			{input !== null && input.length > 0 && (
+				<Output text={input} variant="code" maxLines={10} title={webText("collab.card.input")} />
+			)}
 			{input === null && (args.input !== undefined || args._input !== undefined) && <InvalidArg what="input" />}
 		</>
 	);

@@ -1,4 +1,4 @@
-import { errorMessage, pluralize } from "@oh-my-pi/pi-utils";
+import { errorMessage } from "@oh-my-pi/pi-utils";
 import {
 	deleteManagedSkill,
 	getManagedSkillsDir,
@@ -23,40 +23,56 @@ import { shortenPath } from "../utils/render-utils";
 import { clearSubmittedText } from "./helpers/draft";
 import { parseSubcommand } from "./helpers/parse";
 import type { SlashCommandSpec } from "./types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import resultCopy from "./builtin-skills.messages.json" with { type: "json" };
 
-const USAGE = [
-	"Skill registry (skills.omp.sh) commands:",
-	"  /skills search <query>                        Search the registry",
-	"  /skills install <@scope/name[@range]>… [-g]   Install into this project (-g: user-global)",
-	"  /skills installed                             List installed registry skills",
-	"  /skills update [@scope/name…] [-g]            Update within the ranges in skills.json",
-	"",
-	"Learned (auto-learn managed) skills:",
-	"  /skills learned                               Review learned skills and their provenance",
-	"  /skills forget <name>                         Delete a learned skill",
-].join("\n");
+const tr = defineMessages(resultCopy);
+
+function skillUsage(): string {
+	return [
+		tr("slashResult.skills.helpRegistry"),
+		tr("slashResult.skills.helpSearch"),
+		tr("slashResult.skills.helpInstall"),
+		tr("slashResult.skills.helpInstalled"),
+		tr("slashResult.skills.helpUpdate"),
+		"",
+		tr("slashResult.skills.helpLearned"),
+		tr("slashResult.skills.helpReview"),
+		tr("slashResult.skills.helpForget"),
+	].join("\n");
+}
 
 /** Render the `/skills learned` review listing: each managed skill with its provenance. */
 function formatManagedSkills(entries: readonly ManagedSkillEntry[]): string {
 	const root = shortenPath(getManagedSkillsDir());
-	if (entries.length === 0) return `No learned skills in ${root}.`;
-	const lines = [`Learned skills (${root}):`];
+	if (entries.length === 0) return tr("slashResult.skills.none", { root });
+	const lines = [tr("slashResult.skills.learned", { root })];
 	for (const entry of entries) {
-		lines.push(`  ${entry.name} — ${entry.description || "(no description)"}`);
+		lines.push(`  ${entry.name} — ${entry.description || tr("slashResult.skills.noDescription")}`);
 		const provenance = entry.provenance;
 		if (!provenance) {
-			lines.push("    no provenance recorded");
+			lines.push(tr("slashResult.skills.noSource"));
 			continue;
 		}
-		const details = [`updated ${provenance.updated.slice(0, 10)} via ${provenance.generator}`];
-		if (provenance.created) details.push(`created ${provenance.created.slice(0, 10)}`);
-		details.push(`${provenance.sessions.length} ${pluralize("session", provenance.sessions.length)}`);
+		const details = [
+			tr("slashResult.skills.updated", { date: provenance.updated.slice(0, 10), generator: provenance.generator }),
+		];
+		if (provenance.created) details.push(tr("slashResult.skills.created", { date: provenance.created.slice(0, 10) }));
+		details.push(
+			provenance.sessions.length === 1
+				? tr("slashResult.skills.sessionCountOne", { count: provenance.sessions.length })
+				: tr("slashResult.skills.sessionCount", { count: provenance.sessions.length }),
+		);
 		lines.push(`    ${details.join(" · ")}`);
 		if (provenance.projects.length > 0) {
-			lines.push(`    projects: ${provenance.projects.map(project => shortenPath(project)).join(", ")}`);
+			lines.push(
+				tr("slashResult.skills.projects", {
+					projects: provenance.projects.map(project => shortenPath(project)).join(", "),
+				}),
+			);
 		}
 		const latestSession = provenance.sessions.at(-1);
-		if (latestSession) lines.push(`    latest session: ${latestSession}`);
+		if (latestSession) lines.push(tr("slashResult.skills.latest", { session: latestSession }));
 	}
 	return lines.join("\n");
 }
@@ -68,7 +84,8 @@ function parseTargets(rest: string): { names: string[]; global: boolean } | { er
 	for (const token of rest.split(/\s+/)) {
 		if (!token) continue;
 		if (token === "--global" || token === "-g") global = true;
-		else if (token.startsWith("-")) return { error: `Unknown option: ${token}\n\n${USAGE}` };
+		else if (token.startsWith("-"))
+			return { error: tr("slashResult.skills.unknownOption", { token, usage: skillUsage() }) };
 		else names.push(token);
 	}
 	return { names, global };
@@ -86,17 +103,18 @@ async function withClient<T>(run: (client: SkillshareClient) => Promise<T>): Pro
 function tuiHooks(ctx: InteractiveModeContext): SkillInstallHooks {
 	return {
 		warn: message => ctx.showWarning(message),
-		confirmScripts: request => ctx.showHookConfirm("Install skill with scripts?", formatScriptApproval(request)),
+		confirmScripts: request =>
+			ctx.showHookConfirm(tr("security.slashResult.skills.scripts"), formatScriptApproval(request, true)),
 	};
 }
 
 async function reportChanges(ctx: InteractiveModeContext, changes: SkillChange[]): Promise<void> {
 	if (changes.length === 0) {
-		ctx.showStatus("Registry skills are already up to date.");
+		ctx.showStatus(tr("slashResult.skills.current"));
 		return;
 	}
 	await ctx.refreshSkillState();
-	ctx.showStatus(formatSkillChanges(changes));
+	ctx.showStatus(formatSkillChanges(changes, undefined, true));
 }
 
 export const BUILTIN_SKILLS_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
@@ -122,11 +140,11 @@ export const BUILTIN_SKILLS_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 				switch (verb) {
 					case "search": {
 						if (!rest) {
-							ctx.showError("Usage: /skills search <query>");
+							ctx.showError(tr("slashResult.skills.searchUsage"));
 							return;
 						}
 						const response = await withClient(client => client.search(rest));
-						ctx.showStatus(formatSkillSearch(response));
+						ctx.showStatus(formatSkillSearch(response, undefined, true));
 						return;
 					}
 					case "install": {
@@ -136,10 +154,12 @@ export const BUILTIN_SKILLS_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 							return;
 						}
 						if (targets.names.length === 0) {
-							ctx.showError("Usage: /skills install <@scope/name[@range]>… [--global]");
+							ctx.showError(tr("slashResult.skills.installUsage"));
 							return;
 						}
-						ctx.showStatus(`Installing ${targets.names.join(", ")}…`, { dim: true });
+						ctx.showStatus(tr("slashResult.skills.installing", { names: targets.names.join(", ") }), {
+							dim: true,
+						});
 						const changes = await withClient(client =>
 							installSkillPackages(
 								client,
@@ -151,7 +171,7 @@ export const BUILTIN_SKILLS_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 						return;
 					}
 					case "installed": {
-						ctx.showStatus(formatInstalledSkills(await listInstalledSkills(cwd)));
+						ctx.showStatus(formatInstalledSkills(await listInstalledSkills(cwd), undefined, true));
 						return;
 					}
 					case "update": {
@@ -160,7 +180,7 @@ export const BUILTIN_SKILLS_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 							ctx.showError(targets.error);
 							return;
 						}
-						ctx.showStatus("Checking the registry for updates…", { dim: true });
+						ctx.showStatus(tr("slashResult.skills.checking"), { dim: true });
 						const changes = await withClient(client =>
 							updateSkillPackages(client, { names: targets.names, global: targets.global, cwd }, tuiHooks(ctx)),
 						);
@@ -173,24 +193,24 @@ export const BUILTIN_SKILLS_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 					}
 					case "forget": {
 						if (!rest || /\s/.test(rest)) {
-							ctx.showError("Usage: /skills forget <name>");
+							ctx.showError(tr("slashResult.skills.forgetUsage"));
 							return;
 						}
 						await deleteManagedSkill(rest);
 						await ctx.refreshSkillState();
-						ctx.showStatus(`Forgot learned skill "${rest}".`);
+						ctx.showStatus(tr("slashResult.skills.forgot", { rest }));
 						return;
 					}
 					case "":
 					case "help":
-						ctx.showStatus(USAGE);
+						ctx.showStatus(skillUsage());
 						return;
 					default:
-						ctx.showError(`Unknown /skills subcommand: ${verb}\n\n${USAGE}`);
+						ctx.showError(tr("slashResult.skills.unknown", { verb, usage: skillUsage() }));
 						return;
 				}
 			} catch (error) {
-				ctx.showError(`Skills: ${errorMessage(error)}`);
+				ctx.showError(tr("slashResult.skills.error", { error: errorMessage(error) }));
 			}
 		},
 	},

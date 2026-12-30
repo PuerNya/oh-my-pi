@@ -62,6 +62,10 @@ import type {
 	RpcSubagentSnapshot,
 	RpcSubagentSubscriptionLevel,
 } from "./rpc-types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-client.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Distributive Omit that works with union types */
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
@@ -400,7 +404,7 @@ export class RpcClient {
 	async start(): Promise<void> {
 		await this.#reaping;
 		if (this.#process) {
-			throw new Error("Client already started");
+			throw new Error(t("rpc.client.started"));
 		}
 
 		// Mint a fresh controller so a previous stop()'s abort does not
@@ -477,7 +481,7 @@ export class RpcClient {
 					continue;
 				}
 				if (isRecord(line) && line.type === "rpc_chunk" && !protocolV2Enabled)
-					throw new Error("RPC chunk received before protocol negotiation");
+					throw new Error(t("rpc.client.earlyChunk"));
 				const decoded = frameDecoder.push(line);
 				if (decoded) this.#handleLine(decoded);
 			}
@@ -493,7 +497,7 @@ export class RpcClient {
 				await Promise.race([child.exited.catch(() => {}), Bun.sleep(250)]);
 				if (readySettled) return;
 				readySettled = true;
-				readyReject(new Error(`Agent output stream ended before ready. Stderr: ${child.peekStderr()}`));
+				readyReject(new Error(t("rpc.client.earlyEnd", { stderr: child.peekStderr() })));
 				return;
 			}
 			const exitResult = await Promise.race([
@@ -505,10 +509,10 @@ export class RpcClient {
 			]);
 			const error =
 				exitResult === null
-					? new Error(`Agent output stream ended unexpectedly. Stderr: ${child.peekStderr()}`)
+					? new Error(t("rpc.client.unexpectedEnd", { stderr: child.peekStderr() }))
 					: "exitCode" in exitResult
-						? new Error(`Agent process exited with code ${exitResult.exitCode}. Stderr: ${child.peekStderr()}`)
-						: new Error(`Agent output stream ended. Stderr: ${child.peekStderr()}`, {
+						? new Error(t("rpc.client.exit", { exitCode: exitResult.exitCode, stderr: child.peekStderr() }))
+						: new Error(t("rpc.client.end", { stderr: child.peekStderr() }), {
 								cause: exitResult.cause,
 							});
 			await reapAfterOutputFailure(error);
@@ -519,7 +523,7 @@ export class RpcClient {
 				readyReject(error);
 				return;
 			}
-			await reapAfterOutputFailure(new Error(`Agent output reader failed: ${error.message}`, { cause: error }));
+			await reapAfterOutputFailure(new Error(t("rpc.client.reader", { error: error.message }), { cause: error }));
 		});
 
 		// Also race against process exit (in case stdout closes before we read it)
@@ -527,14 +531,14 @@ export class RpcClient {
 			(exitCode: number) => {
 				if (readySettled) return;
 				readySettled = true;
-				readyReject(new Error(`Agent process exited with code ${exitCode}. Stderr: ${child.peekStderr()}`));
+				readyReject(new Error(t("rpc.client.exit", { exitCode, stderr: child.peekStderr() })));
 			},
 			(err: Error) => {
 				// Killed or reaped without an exit code (e.g. stop() during
 				// startup); surface it instead of leaking an unhandled rejection.
 				if (readySettled) return;
 				readySettled = true;
-				readyReject(new Error(`Agent process exited before ready. Stderr: ${child.peekStderr()}`, { cause: err }));
+				readyReject(new Error(t("rpc.client.earlyExit", { stderr: child.peekStderr() }), { cause: err }));
 			},
 		);
 
@@ -542,7 +546,7 @@ export class RpcClient {
 		const readyTimeout = this.#startTimeout(30000, () => {
 			if (readySettled) return;
 			readySettled = true;
-			readyReject(new Error(`Timeout waiting for agent to become ready. Stderr: ${child.peekStderr()}`));
+			readyReject(new Error(t("rpc.client.readyTimeout", { stderr: child.peekStderr() })));
 		});
 
 		try {
@@ -556,7 +560,7 @@ export class RpcClient {
 					!isRecord(response.data) ||
 					response.data.protocolVersion !== 2
 				)
-					throw new Error("RPC protocol v2 negotiation failed");
+					throw new Error(t("rpc.client.protocol"));
 				this.#protocolVersion = 2;
 			}
 			if (this.#customTools.length > 0) {
@@ -579,7 +583,7 @@ export class RpcClient {
 	stop(): Promise<void> {
 		if (!this.#process) return this.#reaping ?? Promise.resolve();
 
-		const error = new Error("Client stopped");
+		const error = new Error(t("rpc.client.stopped"));
 		const child = this.#process;
 		try {
 			child.kill(undefined, this.options.terminationGraceMs);
@@ -1208,7 +1212,7 @@ export class RpcClient {
 	 */
 	async bash(command: string, options?: { excludeFromContext?: boolean }): Promise<BashResult> {
 		if (options?.excludeFromContext === true && !this.#supportsBashExcludeFromContext) {
-			throw new Error("RPC runtime does not support bash context exclusion");
+			throw new Error(t("rpc.client.bashExclusion"));
 		}
 		const response = await this.#send({ type: "bash", command, excludeFromContext: options?.excludeFromContext });
 		return this.#getData(response);
@@ -1411,15 +1415,14 @@ export class RpcClient {
 						page.totalMessages < 0 ||
 						(totalMessages !== undefined && page.totalMessages !== totalMessages)
 					)
-						throw new Error("RPC message pagination returned an inconsistent total");
+						throw new Error(t("rpc.client.total"));
 					totalMessages = page.totalMessages;
 					messages.push(...page.messages);
 					cursor = page.nextCursor;
-					if (cursor && seenCursors.has(cursor)) throw new Error("RPC message pagination repeated a cursor");
+					if (cursor && seenCursors.has(cursor)) throw new Error(t("rpc.client.cursor"));
 					if (cursor) seenCursors.add(cursor);
 				} while (cursor);
-				if (messages.length !== totalMessages)
-					throw new Error("RPC message pagination ended before the advertised total");
+				if (messages.length !== totalMessages) throw new Error(t("rpc.client.incomplete"));
 				return messages;
 			} catch (error) {
 				if (!isPageFallbackError(error)) throw error;
@@ -1557,7 +1560,7 @@ export class RpcClient {
 			if (settled) return;
 			settled = true;
 			unsubscribe();
-			reject(new Error(`Timeout waiting for agent to become idle. Stderr: ${this.#process?.peekStderr() ?? ""}`));
+			reject(new Error(t("rpc.client.idleTimeout", { stderr: this.#process?.peekStderr() ?? "" })));
 		});
 		return promise;
 	}
@@ -1583,7 +1586,7 @@ export class RpcClient {
 			if (settled) return;
 			settled = true;
 			unsubscribe();
-			reject(new Error(`Timeout collecting events. Stderr: ${this.#process?.peekStderr() ?? ""}`));
+			reject(new Error(t("rpc.client.eventsTimeout", { stderr: this.#process?.peekStderr() ?? "" })));
 		});
 		return promise;
 	}
@@ -1601,7 +1604,7 @@ export class RpcClient {
 			// Subscribed before asking, so a settle between the two cannot be missed.
 			if ((await this.getState()).isSettled) return;
 			timeoutId = this.#startTimeout(timeout, () => {
-				reject(new Error(`Timeout waiting for session_settled. Stderr: ${this.#process?.peekStderr() ?? ""}`));
+				reject(new Error(t("rpc.client.settleTimeout", { stderr: this.#process?.peekStderr() ?? "" })));
 			});
 			await promise;
 		} finally {
@@ -1622,7 +1625,7 @@ export class RpcClient {
 		const unsubscribe = this.onEvent(event => events.push(event));
 		this.#promptResultWaiters.set(id, result => {
 			if (result.status === "error") {
-				reject(new Error(result.error?.message ?? "Prompt failed"));
+				reject(new Error(result.error?.message ?? t("rpc.client.prompt")));
 				return;
 			}
 			resolve(events);
@@ -1634,7 +1637,7 @@ export class RpcClient {
 			const data = this.#getData<{ agentInvoked?: boolean } | undefined>(response);
 			if (data?.agentInvoked === false) return events;
 			timeoutId = this.#startTimeout(timeout, () => {
-				reject(new Error(`Timeout waiting for prompt_result. Stderr: ${this.#process?.peekStderr() ?? ""}`));
+				reject(new Error(t("rpc.client.promptTimeout", { stderr: this.#process?.peekStderr() ?? "" })));
 			});
 			return await promise;
 		} finally {
@@ -1773,7 +1776,7 @@ export class RpcClient {
 
 	#send(command: RpcCommandBody, timeoutMs = 30_000, id = `req_${++this.#requestId}`): Promise<RpcResponse> {
 		if (!this.#process?.stdin) {
-			throw new Error("Client not started");
+			throw new Error(t("rpc.client.inactive"));
 		}
 		const fullCommand = { ...command, id } as RpcCommand;
 		const { promise, resolve, reject } = Promise.withResolvers<RpcResponse>();
@@ -1783,7 +1786,9 @@ export class RpcClient {
 			this.#pendingRequests.delete(id);
 			settled = true;
 			reject(
-				new Error(`Timeout waiting for response to ${command.type}. Stderr: ${this.#process?.peekStderr() ?? ""}`),
+				new Error(
+					t("rpc.client.responseTimeout", { command: command.type, stderr: this.#process?.peekStderr() ?? "" }),
+				),
 			);
 		});
 
@@ -1879,7 +1884,7 @@ export class RpcClient {
 		onError?: (error: Error) => void,
 	): void {
 		if (!this.#process?.stdin) {
-			throw new Error("Client not started");
+			throw new Error(t("rpc.client.inactive"));
 		}
 		const child = this.#process;
 		const stdin = child.stdin;

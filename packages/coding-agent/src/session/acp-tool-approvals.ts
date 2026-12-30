@@ -1,5 +1,6 @@
 import type { AgentTool, AgentToolContext } from "@oh-my-pi/pi-agent-core";
 import { logger } from "@oh-my-pi/pi-utils";
+import { acpText as t } from "../modes/acp/acp-text";
 import type { ApprovalOutcome, ApprovalUI } from "../tools/approval";
 import { ToolAbortError } from "../tools/tool-errors";
 import { extractPermissionLocations, PERMISSION_OPTIONS } from "./acp-permission-gate";
@@ -9,7 +10,15 @@ import type { SessionToolsHost } from "./session-tools";
 
 /** Options of an approval that may grant the rest of the session; extension approvals never persist. */
 const SESSION_GRANT_OPTIONS = PERMISSION_OPTIONS.filter(option => option.kind !== "reject_always").map(option =>
-	option.kind === "allow_always" ? { ...option, name: "Always allow in this session" } : option,
+	option.kind === "allow_always"
+		? {
+				optionId: option.optionId,
+				kind: option.kind,
+				get name() {
+					return t("approval.acp.allowSession");
+				},
+			}
+		: option,
 );
 const ONCE_OPTIONS = SESSION_GRANT_OPTIONS.filter(option => option.kind !== "allow_always");
 

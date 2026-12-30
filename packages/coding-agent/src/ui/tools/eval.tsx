@@ -10,11 +10,13 @@
  * Terminal look: `eval` (`src/ui/styles/tools/eval.ts`), fed by {@link EvalTerm}.
  */
 
+import { cardText } from "./card-text";
 import { type JSXNode, nativeSupports } from "@oh-my-pi/pi-tui";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
 import { splitAroundViews } from "@oh-my-pi/pi-utils/view-split";
 import type { TspAgentProps, TspSpan } from "@oh-my-pi/pi-wire";
+import { toolDisplayName } from "../../i18n/tool-names";
 import { formatTaskId } from "../../task/task-details";
 import { formatChangesOmitted } from "../../tools/details/bash";
 import {
@@ -177,7 +179,7 @@ function itemSpans(items: NonNullable<StatusFace["items"]>): TspSpan[] {
 		const span: TspSpan = { t: plain(name), s: items.paths ? "path" : "code", ...(href ? { href } : {}) };
 		return i > 0 ? [{ t: "  " }, span] : [span];
 	});
-	if (more > 0) spans.push({ t: `  +${more} more`, s: "muted" });
+	if (more > 0) spans.push({ t: cardText("toolCard.moreSpace", { count: more }), s: "muted" });
 	return spans;
 }
 
@@ -254,7 +256,11 @@ function StatusSection(props: { readonly log: StatusEventLog; readonly expanded:
 	return (
 		<col key="status" role="omp.run.status" gap="none">
 			{hidden > 0 && (
-				<text key="earlier" spans={[{ t: `${hidden} earlier`, s: "muted" }]} role="omp.run.status.earlier" />
+				<text
+					key="earlier"
+					spans={[{ t: cardText("toolCard.earlier", { count: hidden }), s: "muted" }]}
+					role="omp.run.status.earlier"
+				/>
 			)}
 			{events.slice(from).map((event, i) => (
 				<StatusEvent event={event} expanded={props.expanded} nodeKey={`s${hidden + i}`} />
@@ -308,7 +314,7 @@ function EvalAgent(props: {
 			tool={
 				tool
 					? {
-							name: plain(tool),
+							name: plain(toolDisplayName(tool)),
 							intent:
 								plain(
 									toolCallDetail(
@@ -455,12 +461,12 @@ function evalHead(
 	if (!frozen && details?.async?.state === "running")
 		badges.push({
 			text: "background",
-			title: `Backgrounded as job ${details.async.jobId}`,
+			title: cardText("toolCard.backgroundJob", { id: details.async.jobId }),
 		});
 	return {
-		title: (count > 1 ? "" : plain(title ?? "").trim()) || "Eval",
+		title: (count > 1 ? "" : plain(title ?? "").trim()) || cardText("toolCard.eval"),
 		...(badges.length > 0 ? { badges } : {}),
-		...(count > 1 ? { meta: [`${count} cells`] } : {}),
+		...(count > 1 ? { meta: [cardText("toolCard.cells", { count })] } : {}),
 	};
 }
 

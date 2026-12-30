@@ -24,6 +24,7 @@ import type { TspPickerAction, TspPickerItem } from "@oh-my-pi/pi-wire";
 import { sanitizeDisplaySingleLine } from "../../../extensibility/inventory/display-text";
 import { cancelKbd } from "../../keys/hints";
 import { previewLine, TRUNCATE_LENGTHS } from "../../../utils/render-utils";
+import { toolDisplayName } from "../../../i18n/tool-names";
 import type { CopyBlock, CopyPickSource } from "../../../modes/view-model/overlays/copy-selector";
 import { commandFromToolCall } from "../../../modes/view-model/overlays/copy-targets";
 import type { JobResultData } from "../../../session/transcript/tool-execution";
@@ -47,6 +48,10 @@ import {
 	matchesSelectCancel,
 	selectKeyId,
 } from "../../../config/keybindings/matchers";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./copy-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface CopySelectorProps {
 	readonly entries: readonly TranscriptEntryLike[];
@@ -143,7 +148,7 @@ function markdownBlocks(text: string, entry: TranscriptEntryLike): CopyBlock[] {
 			if (top && token.type === "code" && token.codeBlockStyle !== "indented") {
 				const lang = (token.lang ?? "").trim();
 				blocks.push({
-					label: lang ? `${lang} code` : "code",
+					label: lang ? t("ui.copy-selector.language", { lang }) : t("ui.copy-selector.code"),
 					content: token.text ?? "",
 					entry,
 					kind: "code",
@@ -152,7 +157,12 @@ function markdownBlocks(text: string, entry: TranscriptEntryLike): CopyBlock[] {
 				continue;
 			}
 			if (top && token.type === "blockquote") {
-				blocks.push({ label: "quote", content: (token.text ?? "").replace(/\n+$/, ""), entry, kind: "quote" });
+				blocks.push({
+					label: t("ui.copy-selector.quote"),
+					content: (token.text ?? "").replace(/\n+$/, ""),
+					entry,
+					kind: "quote",
+				});
 				walk(token.tokens, false);
 				continue;
 			}
@@ -160,7 +170,7 @@ function markdownBlocks(text: string, entry: TranscriptEntryLike): CopyBlock[] {
 				seen.add(token.href);
 				const label = (token.text ?? "").replace(/\s+/g, " ").trim() || token.href;
 				links.push({
-					label: label !== token.href ? `link · ${label}` : "link",
+					label: label !== token.href ? t("ui.copy-selector.linkLabel", { label }) : t("ui.copy-selector.link"),
 					content: token.href,
 					entry,
 					href: token.href,
@@ -179,6 +189,10 @@ function markdownBlocks(text: string, entry: TranscriptEntryLike): CopyBlock[] {
 	return [...blocks, ...links];
 }
 
+function toolResultLabel(name: string): string {
+	return t("ui.copy-selector.tool", { name: toolDisplayName(name) });
+}
+
 /** Inner blocks of a turn: markdown code/quotes/links, commands and tool output. */
 export function collectBlocks(target: Target): CopyBlock[] {
 	const blocks: CopyBlock[] = [];
@@ -193,7 +207,7 @@ export function collectBlocks(target: Target): CopyBlock[] {
 				const command = commandFromToolCall(part);
 				if (command)
 					blocks.push({
-						label: command.kind === "bash" ? "bash command" : "eval code",
+						label: command.kind === "bash" ? t("ui.copy-selector.bashCommand") : t("ui.copy-selector.evalCode"),
 						content: command.code,
 						entry,
 						kind: "command",
@@ -202,13 +216,24 @@ export function collectBlocks(target: Target): CopyBlock[] {
 			}
 		} else if (message.role === "toolResult") {
 			const text = toolResultText(entry);
-			if (text) blocks.push({ label: `${message.toolName} result`, content: text, entry });
+			if (text) {
+				const name = message.toolName;
+				blocks.push({
+					get label() {
+						return toolResultLabel(name);
+					},
+					content: text,
+					entry,
+				});
+			}
 		} else if (message.role === "bashExecution") {
-			blocks.push({ label: "command", content: message.command, entry, language: "bash" });
-			if (message.output.trim()) blocks.push({ label: "output", content: message.output, entry });
+			blocks.push({ label: t("ui.copy-selector.command"), content: message.command, entry, language: "bash" });
+			if (message.output.trim())
+				blocks.push({ label: t("ui.copy-selector.output"), content: message.output, entry });
 		} else if (message.role === "pythonExecution") {
-			blocks.push({ label: "eval code", content: message.code, entry, language: "python" });
-			if (message.output.trim()) blocks.push({ label: "output", content: message.output, entry });
+			blocks.push({ label: t("ui.copy-selector.evalCode"), content: message.code, entry, language: "python" });
+			if (message.output.trim())
+				blocks.push({ label: t("ui.copy-selector.output"), content: message.output, entry });
 		}
 	}
 	return blocks;
@@ -220,41 +245,41 @@ export function targetCopy(target: Target, blocks: readonly CopyBlock[]): { cont
 	const message = transcriptEntryMessage(entry);
 	switch (message?.role) {
 		case "user":
-			return { content: textContent(message.content as never, "\n"), label: "user message" };
+			return { content: textContent(message.content as never, "\n"), label: t("ui.copy-selector.user") };
 		case "assistant": {
 			const text = assistantText(target.entries[0]!);
-			if (text) return { content: text, label: "assistant message" };
+			if (text) return { content: text, label: t("ui.copy-selector.assistant") };
 			break;
 		}
 		case "toolResult": {
 			const content = toolResultText(entry);
-			if (content) return { content, label: `${message.toolName} result` };
+			if (content) return { content, label: toolResultLabel(message.toolName) };
 			break;
 		}
 		case "bashExecution":
 			return {
 				content: [message.command, message.output].filter(part => part.trim()).join("\n"),
-				label: "bash execution",
+				label: t("ui.copy-selector.bashRun"),
 			};
 		case "pythonExecution":
 			return {
 				content: [message.code, message.output].filter(part => part.trim()).join("\n"),
-				label: "eval execution",
+				label: t("ui.copy-selector.evalRun"),
 			};
 		case "compactionSummary":
 		case "branchSummary":
-			return { content: message.summary, label: "summary" };
+			return { content: message.summary, label: t("ui.copy-selector.summary") };
 		case "custom":
 		case "hookMessage": {
 			// A user-invoked skill/collab prompt copies as what the user typed, not the expanded body.
 			const draft = message.role === "custom" ? userTurnDraft(entry) : undefined;
-			if (draft?.trim()) return { content: draft, label: "user message" };
+			if (draft?.trim()) return { content: draft, label: t("ui.copy-selector.user") };
 			const content = textContent(message.content as never, "\n");
-			if (content.trim()) return { content, label: "message" };
+			if (content.trim()) return { content, label: t("ui.copy-selector.message") };
 			break;
 		}
 	}
-	return { content: blocks.map(block => block.content).join("\n\n"), label: "turn content" };
+	return { content: blocks.map(block => block.content).join("\n\n"), label: t("ui.copy-selector.content") };
 }
 
 /** Everything a turn says, lowercased: its text, commands and tool output (`blocks`: its inner blocks). */
@@ -274,7 +299,8 @@ function entryTime(entry: TranscriptEntryLike): string {
 	return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
-function toolCallLabel(name: string, args: Record<string, unknown> | undefined): string {
+function toolCallLabel(toolName: string, args: Record<string, unknown> | undefined): string {
+	const name = toolDisplayName(toolName);
 	for (const key of TOOL_TARGET_KEYS) {
 		const value = args?.[key];
 		if (typeof value === "string" && value.trim()) return `${name} ${firstLine(value)}`;
@@ -295,7 +321,7 @@ function timelineItem(target: Target): TspPickerItem {
 						.trim()
 				: id;
 		const at = entryTime(entry);
-		return { id, label: label || "(empty)", node: "user", ...(at ? { facts: { at } } : {}) };
+		return { id, label: label || t("ui.copy-selector.empty"), node: "user", ...(at ? { facts: { at } } : {}) };
 	}
 	if (message?.role === "assistant") {
 		const prose = assistantText(entry);
@@ -313,15 +339,24 @@ function timelineItem(target: Target): TspPickerItem {
 		};
 	}
 	if (message?.role === "toolResult")
-		return { id, label: `${message.toolName} result`, node: "tool", role: `omp.tool.${message.toolName}` };
+		return {
+			id,
+			label: toolResultLabel(message.toolName),
+			node: "tool",
+			role: `omp.tool.${message.toolName}`,
+		};
 	return { id, label: id, node: "marker" };
 }
 
 function blockCaption(block: CopyBlock): string {
 	if (block.href || block.kind === "quote") return block.label;
 	const lines = block.content.split("\n").length;
-	const kind = block.kind === "code" ? (block.language ?? "code") : block.label;
-	return `${kind} · ${lines} line${lines === 1 ? "" : "s"}`;
+	const kind = block.kind === "code" ? (block.language ?? t("ui.copy-selector.code")) : block.label;
+	return lineCaption(kind, lines);
+}
+
+function lineCaption(kind: string, count: number): string {
+	return count === 1 ? t("ui.copy-selector.line", { kind, count }) : t("ui.copy-selector.lines", { kind, count });
 }
 
 function blockItemId(target: Target, index: number): string {
@@ -335,7 +370,7 @@ function blockPickerItem(target: Target, block: CopyBlock, index: number): TspPi
 	return {
 		id: blockItemId(target, index),
 		label: blockCaption(block),
-		detail: preview || "(empty)",
+		detail: preview || t("ui.copy-selector.empty"),
 	};
 }
 
@@ -347,7 +382,7 @@ function blockBody(block: CopyBlock): JSXNode {
 	return (
 		<col gap="xs">
 			<code text={lines.slice(0, PREVIEW_BLOCK_LINES).join("\n")} lang={block.language} wrap={true} />
-			<text spans={[{ t: `… +${lines.length - PREVIEW_BLOCK_LINES} more lines`, s: "dim" }]} />
+			<text spans={[{ t: t("ui.copy-selector.more", { count: lines.length - PREVIEW_BLOCK_LINES }), s: "dim" }]} />
 		</col>
 	);
 }
@@ -360,7 +395,9 @@ function terminalBlockBody(block: CopyBlock): JSXNode {
 		<>
 			<code text={lines.slice(0, TERMINAL_BLOCK_LINES).join("\n")} lang={block.language} wrap={true} />
 			{lines.length > TERMINAL_BLOCK_LINES && (
-				<text spans={[{ t: `… +${lines.length - TERMINAL_BLOCK_LINES} more lines`, s: "dim" }]} />
+				<text
+					spans={[{ t: t("ui.copy-selector.more", { count: lines.length - TERMINAL_BLOCK_LINES }), s: "dim" }]}
+				/>
 			)}
 		</>
 	);
@@ -392,7 +429,7 @@ function previewSection(
 
 /** Preview of a turn's text: prose as markdown, command and tool output as a plain code block. */
 export function turnPreview(target: Target, content: string): JSXNode {
-	if (!content.trim()) return <text spans={[{ t: "(no text)", s: "muted" }]} />;
+	if (!content.trim()) return <text spans={[{ t: t("ui.copy-selector.noText"), s: "muted" }]} />;
 	const message = transcriptEntryMessage(target.entries[0]!);
 	switch (message?.role) {
 		case "assistant":
@@ -448,7 +485,7 @@ export function CopySelector(props: CopySelectorProps): JSXNode {
 	const target = (): Target | undefined => (matches().includes(selected()) ? targets()[selected()] : undefined);
 	const views = new TurnViews(props.jobResults);
 	const messagesOf = (t: Target): AgentMessage[] => t.entries.flatMap(entry => transcriptEntryMessage(entry) ?? []);
-	const action = props.actionLabel ?? "copy";
+	const action = props.actionLabel ?? t("ui.copy-selector.copy");
 
 	const loadEarlier = (): void => {
 		if (!truncated()) return;
@@ -660,17 +697,17 @@ export function CopySelector(props: CopySelectorProps): JSXNode {
 		const at = blockAt();
 		const focused = at === undefined ? undefined : blocks[at];
 		const out = [pickerAction("pick", `${action[0]!.toUpperCase()}${action.slice(1)}`, "enter", { primary: true })];
-		if (at === undefined && blocks.length > 0) out.push(pickerAction("blocks", "Blocks", "tab"));
-		if (focused?.href && props.onOpen) out.push(pickerAction("open-link", "Open link", "o"));
+		if (at === undefined && blocks.length > 0) out.push(pickerAction("blocks", t("ui.copy-selector.blocks"), "tab"));
+		if (focused?.href && props.onOpen) out.push(pickerAction("open-link", t("ui.copy-selector.open"), "o"));
 		// While the filter field is up, letters are its text: no action may claim one as its key.
 		if (at === undefined && !filter()) {
-			out.push(pickerAction("filter", "Filter", "f"));
-			if (truncated()) out.push(pickerAction("earlier", "Earlier turns", "a"));
+			out.push(pickerAction("filter", t("ui.copy-selector.filter"), "f"));
+			if (truncated()) out.push(pickerAction("earlier", t("ui.copy-selector.earlier"), "a"));
 		}
 		out.push(
 			at !== undefined
-				? pickerAction("back", "Back", ["left", ...cancelKbd()], { end: true })
-				: closeAction(filter() ? "Show all" : undefined),
+				? pickerAction("back", t("ui.copy-selector.back"), ["left", ...cancelKbd()], { end: true })
+				: closeAction(filter() ? t("ui.copy-selector.showAll") : undefined),
 		);
 		return out;
 	};
@@ -689,7 +726,9 @@ export function CopySelector(props: CopySelectorProps): JSXNode {
 		const out: JSXNode[] = [];
 		const whole = targetCopy(current, blocks);
 		if (whole.content.trim())
-			out.push(previewSection("whole", "Whole message", turnPreview(current, whole.content), false, onAction));
+			out.push(
+				previewSection("whole", t("ui.copy-selector.whole"), turnPreview(current, whole.content), false, onAction),
+			);
 		blocks.forEach((block, index) => out.push(blockSection(block, index)));
 		return out;
 	};
@@ -713,7 +752,7 @@ export function CopySelector(props: CopySelectorProps): JSXNode {
 				};
 			}),
 			filter: line,
-			empty: line && shown.length === 0 ? `No turns match "${line.text.trim()}"` : undefined,
+			empty: line && shown.length === 0 ? t("ui.copy-selector.noTurns", { query: line.text.trim() }) : undefined,
 			descended:
 				at === undefined || !current
 					? undefined
@@ -722,7 +761,7 @@ export function CopySelector(props: CopySelectorProps): JSXNode {
 							blocks: blocks.map((block, index) => {
 								const lines = block.content.split("\n");
 								return {
-									caption: `${block.label} · ${lines.length} line${lines.length === 1 ? "" : "s"}`,
+									caption: lineCaption(block.label, lines.length),
 									body: views.nodes(`${current.turnId}/b${index}`, () => terminalBlockBody(block)),
 									focused: index === at,
 									link: block.href !== undefined,
@@ -735,7 +774,7 @@ export function CopySelector(props: CopySelectorProps): JSXNode {
 					: shown.length > 0
 						? `${shown.indexOf(selected()) + 1}/${shown.length}`
 						: line
-							? "no matches"
+							? t("ui.copy-selector.noMatches")
 							: "",
 			action,
 			opens: props.onOpen !== undefined,
@@ -746,16 +785,16 @@ export function CopySelector(props: CopySelectorProps): JSXNode {
 
 	return (
 		<picker
-			title={props.title ?? "Copy"}
-			subtitle={props.title ? undefined : "Pick what to put on the clipboard"}
+			title={props.title ?? t("ui.copy-selector.title")}
+			subtitle={props.title ? undefined : t("ui.copy-selector.subtitle")}
 			icon="clipboard"
-			noun={() => (blockAt() === undefined ? "turns" : "blocks")}
+			noun={() => (blockAt() === undefined ? t("ui.copy-selector.turnNoun") : t("ui.copy-selector.blockNoun"))}
 			size="lg"
 			layout={() => (blockAt() === undefined ? "timeline" : "rows")}
 			preview="side"
 			query={() => (blockAt() === undefined ? (filter()?.text ?? null) : null)}
 			cursor={() => (blockAt() === undefined ? filter()?.cursor : undefined)}
-			placeholder="words…"
+			placeholder={t("ui.copy-selector.words")}
 			columns={[{ id: "at", format: "dim", priority: 1 }]}
 			items={items}
 			selected={() => {
@@ -767,7 +806,9 @@ export function CopySelector(props: CopySelectorProps): JSXNode {
 				const current = target();
 				return blockAt() !== undefined && current ? blocksOf(current).length : targets().length;
 			}}
-			empty={() => (filter() ? `No turns match "${filter()!.text.trim()}"` : "Nothing to copy")}
+			empty={() =>
+				filter() ? t("ui.copy-selector.noTurns", { query: filter()!.text.trim() }) : t("ui.copy-selector.nothing")
+			}
 			focus="list"
 			actions={actions}
 			term={term}

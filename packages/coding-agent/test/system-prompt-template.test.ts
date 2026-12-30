@@ -1,4 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import * as os from "node:os";
 import * as path from "node:path";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
@@ -74,6 +75,13 @@ async function render(cwd: string, overrides: Partial<BuildSystemPromptOptions> 
 }
 
 describe("system prompt templates", () => {
+	it("sends the same system instructions in English and Chinese interfaces", async () => {
+		await withDiscoveryHome(async ({ cwd }) => {
+			const en = await withLocale("en-US", () => render(cwd, { toolNames: ["read", "task"] }));
+			const zh = await withLocale("zh-Hans", () => render(cwd, { toolNames: ["read", "task"] }));
+			expect(zh.systemPrompt).toEqual(en.systemPrompt);
+		});
+	});
 	type DiscoveryRow = { name: string; files: Record<string, string>; winner: string; nested: boolean };
 	const ancestorRows: DiscoveryRow[] = [CONFIG_DIR_NAME, ".agents"].flatMap(dir => [
 		{

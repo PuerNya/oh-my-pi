@@ -1,0 +1,10 @@
+{
+	"status.cleanse.active": [
+		"A /cleanse run is already active — {key} cancels it.",
+		"/cleanse 正在运行，按 {key} 取消。"
+	],
+	"status.cleanse.usage": [
+		"Usage: /cleanse [request] [--all] [--tests] [-n <agents>] [-m <model>]",
+		"用法：/cleanse [请求] [--all] [--tests] [-n <智能体数量>] [-m <模型>]"
+	]
+}

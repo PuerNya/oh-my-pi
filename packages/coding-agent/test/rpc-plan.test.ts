@@ -18,6 +18,7 @@ import type { PlanModeState } from "@oh-my-pi/pi-coding-agent/plan-mode/state";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import type { PlanProposalHandler } from "@oh-my-pi/pi-coding-agent/tools/resolve";
 import { removeWithRetries } from "@oh-my-pi/pi-utils";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { createTestSession, disposeTestSessions } from "./helpers/t-agent-session-7";
 
 /** One approval the controller asked the host to show, answered by the test. */
@@ -200,6 +201,17 @@ describe("RPC plan mode", () => {
 		const { journal, planning } = await setup({ journaledPlan: true });
 		expect(planning()).toBe(false);
 		expect(journal()).toEqual(["plan", "none"]);
+	});
+
+	test("rejects an unoffered English approval for a Chinese plan review", async () => {
+		const { controller, propose, planning, awaitsUser } = await setup();
+		await controller.setEnabled(true);
+		const { approval, result } = await withLocale("zh-Hans", () => propose());
+		expect(approval.request.options[0]).toBe("批准并执行");
+		approval.answer(RPC_PLAN_APPROVE_OPTION);
+		await result;
+		expect(planning()).toBe(true);
+		expect(awaitsUser()).toBe(true);
 	});
 
 	test("approve hands the agent the plan as it is on disk when approved", async () => {

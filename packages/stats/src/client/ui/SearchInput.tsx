@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { Search } from "lucide-react";
 
 export interface SearchInputProps {
@@ -9,7 +10,13 @@ export interface SearchInputProps {
 }
 
 /** Text filter with a leading search glyph. */
-export function SearchInput({ value, onChange, placeholder = "Filter…", label = "Filter", width }: SearchInputProps) {
+export function SearchInput({
+	value,
+	onChange,
+	placeholder = statsText("stats.SearchInput.Filter"),
+	label = statsText("stats.SearchInput.FilterLabel"),
+	width,
+}: SearchInputProps) {
 	return (
 		<label className="search">
 			<Search size={14} />

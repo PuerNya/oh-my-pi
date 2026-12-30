@@ -909,6 +909,7 @@ describe("runSubprocess names the main session of its subagent tree", () => {
 					agent: { ...taskAgent, spawns: "*" },
 					task: "report done",
 					index: 0,
+					captionLocale: "fr",
 					id: "Child",
 					modelOverride: "mock/mock-model",
 					authStorage,
@@ -961,7 +962,7 @@ describe("runSubprocess names the main session of its subagent tree", () => {
 				.find(ref => ref.parentId === "Child");
 		}
 
-		it("hands a cold-revived child the root its record names, not the live one, so its grandchild joins that tree", async () => {
+		it("keeps the original root and caption language when a cold-revived child spawns another agent", async () => {
 			// Regression: a subagent revived from its transcript passes on no root, or the live main session's after a
 			// `/new`, so a subagent it spawns leaves the subagent tree cost of the session it belongs to.
 			const run = await spawnAndPark(ROOT_SESSION_ID);
@@ -990,6 +991,8 @@ describe("runSubprocess names the main session of its subagent tree", () => {
 				await run.wake(revived);
 
 				expect(grandchild()?.history?.rootSessionId).toBe(ROOT_SESSION_ID);
+				expect(revived.captionLocale).toBe("fr");
+				expect(localSession(grandchild()?.session).captionLocale).toBe("fr");
 			} finally {
 				await revived?.dispose();
 				run.close();

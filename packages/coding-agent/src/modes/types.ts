@@ -103,7 +103,7 @@ import type { ShowStatusOptions } from "./view-model/chrome/status-notice";
 import type { TrackSegment } from "./view-model/chrome/segment-track";
 import type { TurnUsageSummary } from "./view-model/overlays/usage-row";
 import type { LoopConditionConfig, LoopLimitRuntime } from "./view-model/status-line/loop";
-import type { ContextUsage } from "./view-model/status-line/types";
+import type { SessionReport } from "./view-model/overlays/session-info";
 
 export type CompactionQueuedMessage = {
 	text: string;
@@ -848,8 +848,8 @@ export interface InteractiveModeContext {
 	presentEvent(event: Accessor<TranscriptEvent>): TranscriptBlock;
 	/** What `block` shows (assistant reply, tool call, exec run, message), undefined for static blocks. */
 	transcriptEntry(block: TranscriptBlock): TranscriptEntry | undefined;
-	/** Show session information in a focused transient overlay; `context` adds a context-window meter natively. */
-	showSessionInfo(info: string, context?: ContextUsage): void;
+	/** Show the focused session snapshot in a transient overlay. */
+	showSessionInfo(report: SessionReport): void;
 	/** Mount command output deferred by {@link presentCommandOutput}. */
 	flushPendingCommandOutput(): void;
 	/** Hide the deferred command output preview; the output still mounts at the settle. False when none is shown (Esc falls through). */

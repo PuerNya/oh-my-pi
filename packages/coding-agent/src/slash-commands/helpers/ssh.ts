@@ -1,19 +1,19 @@
 import { errorMessage, getSSHConfigPath } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import { reset as resetCapabilities } from "../../capability";
 import { addSSHHost, readSSHConfigFile, removeSSHHost, type SSHHostConfig } from "../../ssh/config-writer";
 import { parseCommandArgs } from "../../utils/command-args";
 import type { ParsedSlashCommand, SlashCommandResult, SlashCommandRuntime } from "../types";
 import { type ConfigScope, commandConsumed, parseNamedScopeArgs, parseSubcommand, usage } from "./parse";
+import copy from "./ssh.messages.json" with { type: "json" };
+
+const msg = defineMessages(copy);
 
 interface ParsedSshAddArgs {
 	name?: string;
 	scope: ConfigScope;
 	host?: SSHHostConfig;
 }
-
-const SSH_ADD_USAGE =
-	"Usage: /ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--scope project|user]";
-const INVALID_PORT = "Invalid --port value. Must be an integer between 1 and 65535.";
 
 function parseSshAddArgs(rest: string): ParsedSshAddArgs | { error: string } {
 	const tokens = parseCommandArgs(rest);
@@ -28,22 +28,22 @@ function parseSshAddArgs(rest: string): ParsedSshAddArgs | { error: string } {
 		const arg = tokens[index]!;
 		const value = tokens[index + 1];
 		if (arg === "--scope") {
-			if (value !== "project" && value !== "user") return { error: "Invalid --scope value. Use project or user." };
+			if (value !== "project" && value !== "user") return { error: msg("security.ssh.invalidScope") };
 			parsed.scope = value;
 			continue;
 		}
 		const field = arg === "--host" ? "host" : arg === "--user" ? "username" : arg === "--key" ? "keyPath" : undefined;
 		if (field) {
-			if (!value) return { error: `Missing value for ${arg}.` };
+			if (!value) return { error: msg("security.ssh.missingValue", { arg }) };
 			options[field] = value;
 		} else if (arg === "--port") {
-			if (!value) return { error: "Missing value for --port." };
+			if (!value) return { error: msg("security.ssh.missingValue", { arg }) };
 			// `parseInt` accepts trailing garbage ("22oops" → 22): require digits only.
 			const port = /^\d+$/.test(value) ? Number.parseInt(value, 10) : 0;
-			if (port < 1 || port > 65535) return { error: INVALID_PORT };
+			if (port < 1 || port > 65535) return { error: msg("security.ssh.invalidPort") };
 			options.port = port;
 		} else {
-			return { error: `Unknown option: ${arg}` };
+			return { error: msg("security.ssh.unknownOption", { arg }) };
 		}
 	}
 	const { host, username, port, keyPath } = options;
@@ -57,14 +57,6 @@ function parseSshAddArgs(rest: string): ParsedSshAddArgs | { error: string } {
 	}
 	return parsed;
 }
-
-const SSH_HELP_TEXT = [
-	"SSH host management (ACP mode)",
-	"  /ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--scope project|user]",
-	"  /ssh list                                       List configured SSH hosts",
-	"  /ssh remove <name> [--scope project|user]       Remove an SSH host",
-	"  /ssh help                                        Show this help",
-].join("\n");
 
 async function handleListCommand(runtime: SlashCommandRuntime): Promise<SlashCommandResult> {
 	try {
@@ -86,37 +78,37 @@ async function handleListCommand(runtime: SlashCommandRuntime): Promise<SlashCom
 				rows.set(name, `${name} | ${config.host} | ${config.username ?? "-"} | ${config.port ?? 22} [${scope}]`);
 			}
 		}
-		await runtime.output(rows.size === 0 ? "No SSH hosts configured." : [...rows.values()].join("\n"));
+		await runtime.output(rows.size === 0 ? msg("slash.ssh.empty") : [...rows.values()].join("\n"));
 	} catch (err) {
-		return usage(`Failed to list SSH hosts: ${errorMessage(err)}`, runtime);
+		return usage(msg("slash.ssh.listFailed", { error: errorMessage(err) }), runtime);
 	}
 }
 
 async function handleRemoveCommand(rest: string, runtime: SlashCommandRuntime): Promise<SlashCommandResult> {
 	const parsed = parseNamedScopeArgs(rest.split(/\s+/).filter(Boolean));
 	if (parsed.error) return usage(parsed.error, runtime);
-	if (!parsed.name) return usage("Usage: /ssh remove <name> [--scope project|user]", runtime);
+	if (!parsed.name) return usage(msg("security.ssh.removeUsage"), runtime);
 	try {
 		await removeSSHHost(getSSHConfigPath(parsed.scope, runtime.cwd), parsed.name);
 		resetCapabilities();
-		await runtime.output(`Removed SSH host "${parsed.name}" from ${parsed.scope} config.`);
+		await runtime.output(msg("security.ssh.removed", { name: parsed.name, scope: parsed.scope }));
 	} catch (err) {
-		return usage(`Failed to remove SSH host: ${errorMessage(err)}`, runtime);
+		return usage(msg("security.ssh.removeFailed", { error: errorMessage(err) }), runtime);
 	}
 }
 
 async function handleAddCommand(rest: string, runtime: SlashCommandRuntime): Promise<SlashCommandResult> {
-	if (!rest) return usage(SSH_ADD_USAGE, runtime);
+	if (!rest) return usage(msg("security.ssh.addUsage"), runtime);
 	const parsed = parseSshAddArgs(rest);
 	if ("error" in parsed) return usage(parsed.error, runtime);
-	if (!parsed.name) return usage("Host name required. Usage: /ssh add <name> --host <host> ...", runtime);
-	if (!parsed.host) return usage("--host is required. Usage: /ssh add <name> --host <host> ...", runtime);
+	if (!parsed.name) return usage(msg("security.ssh.nameRequired"), runtime);
+	if (!parsed.host) return usage(msg("security.ssh.hostRequired"), runtime);
 	try {
 		await addSSHHost(getSSHConfigPath(parsed.scope, runtime.cwd), parsed.name, parsed.host);
 		resetCapabilities();
-		await runtime.output(`Added SSH host "${parsed.name}" (${parsed.scope}).`);
+		await runtime.output(msg("security.ssh.added", { name: parsed.name, scope: parsed.scope }));
 	} catch (err) {
-		return usage(`Failed to add SSH host: ${errorMessage(err)}`, runtime);
+		return usage(msg("security.ssh.addFailed", { error: errorMessage(err) }), runtime);
 	}
 }
 
@@ -129,7 +121,7 @@ export async function handleSshAcp(
 	switch (verb) {
 		case "":
 		case "help":
-			await runtime.output(SSH_HELP_TEXT);
+			await runtime.output(msg("security.ssh.help"));
 			return commandConsumed();
 		case "list":
 			return (await handleListCommand(runtime)) ?? commandConsumed();
@@ -139,6 +131,6 @@ export async function handleSshAcp(
 		case "add":
 			return (await handleAddCommand(rest, runtime)) ?? commandConsumed();
 		default:
-			return usage(`Unknown /ssh subcommand: ${verb}. Use /ssh help for available subcommands.`, runtime);
+			return usage(msg("slash.ssh.unknown", { verb }), runtime);
 	}
 }

@@ -77,6 +77,10 @@ import { turnSearchText } from "./copy-selector";
 import { TurnViews } from "./transcript-turns";
 import { filterPatterns, handleTurnFilterKey, restOnMatch, stepShown, type TurnFilterHandlers } from "./turn-filter";
 import { ActionButton } from "../panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rewind-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface RewindSelectorProps extends RewindOpen {
 	readonly entries: readonly TranscriptEntryLike[];
@@ -480,7 +484,9 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 	/** A fork column's head label, counting the branches that end under its turn when there are several. */
 	const counted = (label: string, rootId: string): string => {
 		const count = props.branchCount?.(rootId) ?? 1;
-		return count > 1 ? `${label}${currentTheme().symbols.symbol("sep.dot")}${count} branches` : label;
+		return count > 1
+			? t("ui.rewind-selector.count", { label, dot: currentTheme().symbols.symbol("sep.dot"), count })
+			: label;
 	};
 
 	/** Sibling columns per fork, built once: a column's replica keeps its blocks while the outline moves. */
@@ -686,7 +692,7 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 	const counter = (): { t: string; s: string } => {
 		if (filter()) {
 			const shown = matches();
-			if (shown.length === 0) return { t: "no matches", s: "error" };
+			if (shown.length === 0) return { t: t("ui.rewind-selector.noMatch"), s: "error" };
 			const at = shown.indexOf(selected());
 			return { t: `${at >= 0 ? at + 1 : "-"}/${shown.length}`, s: "dim" };
 		}
@@ -705,14 +711,19 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 			// The terminal counts the turns of the current path, also while a branch column is outlined.
 			counter: line ? counter() : { t: `${selected() + 1}/${targets.length}`, s: "dim" },
 			filter: line,
-			sideLabel: !line && columns().length > 0 ? "branches" : "user turns",
+			sideLabel: !line && columns().length > 0 ? t("ui.rewind-selector.branches") : t("ui.rewind-selector.turns"),
 			truncated: truncated(),
 			rows: props.terminalRows?.(),
 		};
 		if (line) {
 			const shown = matches();
 			if (shown.length === 0)
-				return { ...base, turns: [], columns: [], empty: `No items match "${line.text.trim()}"` };
+				return {
+					...base,
+					turns: [],
+					columns: [],
+					empty: t("ui.rewind-selector.itemsEmpty", { query: line.text.trim() }),
+				};
 			return { ...base, turns: shown.map(turnAt), columns: [] };
 		}
 		const siblings = columns();
@@ -724,7 +735,7 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 			turns: targets.slice(0, at).map((_, index) => turnAt(index)),
 			columns: [
 				{
-					label: counted("current", main().turns[selected()]?.turnId ?? ""),
+					label: counted(t("ui.rewind-selector.current"), main().turns[selected()]?.turnId ?? ""),
 					active: variant() === 0,
 					turns: targets.slice(at).map((_, index) => turnAt(at + index)),
 				},
@@ -801,7 +812,7 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 								key={`fork:${turnId}`}
 								role="omp.rewind.fork"
 								wrap="none"
-								title={`${count} branches here`}
+								title={t("ui.rewind-selector.hereCount", { count })}
 								spans={[
 									{ t: currentTheme().symbols.symbol("icon.branch"), s: "icon" },
 									{ t: String(count), s: "dim" },
@@ -824,13 +835,16 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 		(earlierRow ??= one(() => (
 			<row key="earlier" role="omp.rewind.earlier" gap="xs" align="center">
 				<kbd keys={["a"]} />
-				<text spans={[{ t: "load earlier turns", s: "muted" }]} />
+				<text spans={[{ t: t("ui.rewind-selector.loadEarlier"), s: "muted" }]} />
 			</row>
 		)));
 	let emptyText: UiNode | undefined;
 	const empty = (): UiNode =>
 		(emptyText ??= one(() => (
-			<text role="omp.rewind.empty" spans={() => [{ t: `No turns match "${filter()?.text ?? ""}"`, s: "muted" }]} />
+			<text
+				role="omp.rewind.empty"
+				spans={() => [{ t: t("ui.rewind-selector.turnsEmpty", { query: filter()?.text ?? "" }), s: "muted" }]}
+			/>
 		)));
 	/** The strip's branch columns, one node per branch; the active one carries the accent tone. */
 	const branchColumns = new Map<string, UiNode>();
@@ -969,7 +983,7 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 			{
 				key: "current",
 				active: variant() === 0,
-				head: head(0, counted("current", anchor.turnId)),
+				head: head(0, counted(t("ui.rewind-selector.current"), anchor.turnId)),
 				nodes: current,
 			},
 		];
@@ -1025,7 +1039,7 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 			<text
 				spans={() => [
 					{ t: `${currentTheme().symbols.symbol("icon.rewind")} `, s: "accent" },
-					{ t: "Rewind", s: "strong" },
+					{ t: t("ui.rewind-selector.rewind"), s: "strong" },
 				]}
 				wrap="none"
 			/>
@@ -1034,8 +1048,8 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 					<input
 						text={() => filter()?.text ?? ""}
 						cursor={() => filter()?.cursor ?? 0}
-						prompt="filter: "
-						placeholder="words…"
+						prompt={t("ui.rewind-selector.filterPrompt")}
+						placeholder={t("ui.rewind-selector.words")}
 						sendable={false}
 						onEdit={edit => {
 							// The terminal's own edit of the field: the query changes, the outline stays.
@@ -1050,17 +1064,28 @@ export function RewindSelector(props: RewindSelectorProps): JSXNode {
 			}
 			<text spans={() => [counter()]} wrap="none" />
 			<row key="hints" gap="md" role="omp.overlay.hints" wrap={true}>
-				{hint([actionKbd("tui.select.up", "up"), actionKbd("tui.select.down", "down")], () => "step")}
-				{hint([["left"], ["right"]], () =>
-					filter() ? "user turns" : columns().length > 0 ? "branches" : "user turns",
+				{hint([actionKbd("tui.select.up", "up"), actionKbd("tui.select.down", "down")], () =>
+					t("ui.rewind-selector.step"),
 				)}
-				{() => (filter() ? null : hint([["f"]], () => "filter"))}
-				{() => (!filter() && truncated() ? hint([["a"]], () => "earlier turns") : null)}
+				{hint([["left"], ["right"]], () =>
+					filter()
+						? t("ui.rewind-selector.turns")
+						: columns().length > 0
+							? t("ui.rewind-selector.branches")
+							: t("ui.rewind-selector.turns"),
+				)}
+				{() => (filter() ? null : hint([["f"]], () => t("ui.rewind-selector.filter")))}
+				{() => (!filter() && truncated() ? hint([["a"]], () => t("ui.rewind-selector.earlier")) : null)}
 			</row>
 			<row key="actions" align="center" gap="sm" role="omp.actions">
 				<spacer grow={1} />
-				{button("cancel", "cancel", () => (filter() ? "Show all" : "Cancel"), "tui.select.cancel")}
-				{button("rewind", "rewind", () => "Rewind here", "tui.select.confirm", "accent")}
+				{button(
+					"cancel",
+					"cancel",
+					() => (filter() ? t("ui.rewind-selector.all") : t("ui.rewind-selector.cancel")),
+					"tui.select.cancel",
+				)}
+				{button("rewind", "rewind", () => t("ui.rewind-selector.here"), "tui.select.confirm", "accent")}
 			</row>
 		</row>
 	);

@@ -1,4 +1,5 @@
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
+import { uiText } from "../../i18n/interactive-feedback";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
 import { type AgentLifecycleApi, AgentLifecycleManager } from "../../registry/agent-lifecycle";
 import {
@@ -192,7 +193,10 @@ export class SessionFocusController {
 		const state = this.#ended(event);
 		if (!state) return;
 		void this.#leave(ref).then(to => {
-			if (to) this.ctx.showStatus(`Agent ${ref.id} is ${state}; returned to ${to}`);
+			if (to)
+				this.ctx.showStatus(
+					uiText("feedbackUI.focus.return", { id: ref.id, state: uiText(`feedbackUI.focus.${state}`), to }),
+				);
 		});
 	}
 
@@ -201,7 +205,7 @@ export class SessionFocusController {
 	 * its result over to whoever gave it the work. A run that hands nothing over (a reply to what
 	 * the user sent it from the view) keeps the view. Undefined while it is still on.
 	 */
-	#ended(event: RegistryEvent): string | undefined {
+	#ended(event: RegistryEvent): "gone" | "parked" | "aborted" | "done" | undefined {
 		const ref = event.ref;
 		if (event.type === "removed") return "gone";
 		if (event.type === "status_changed" && (ref.status === "parked" || ref.status === "aborted")) return ref.status;

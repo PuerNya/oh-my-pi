@@ -683,7 +683,10 @@ describe("async speculative compaction", () => {
 			expect(shake).toHaveBeenCalledTimes(1);
 			expect(summarize).toHaveBeenCalledTimes(1);
 			expect(lastCompaction()?.method).toBe("soft");
-			expect(emitNotice).toHaveBeenCalledWith("info", "Compacted input: 6 → 5 items.", "compaction");
+			expect(emitNotice).toHaveBeenCalledWith("info", "Compacted input: 6 → 5 items.", "compaction", {
+				key: "sessionNotice.compaction.items",
+				values: { before: "6", after: 5 },
+			});
 			expect(agent.state.messages.map(m => m.role)).toEqual(["compactionSummary", "user", "assistant"]);
 		});
 
@@ -718,7 +721,10 @@ describe("async speculative compaction", () => {
 			await maintenance.runPrePromptCompactionIfNeeded([userMessage("pending")]);
 			expect(summarize).not.toHaveBeenCalled();
 			expect(emitNotice).toHaveBeenCalledTimes(1);
-			expect(emitNotice).toHaveBeenCalledWith("error", expect.stringContaining("maxMessages: 1"), "compaction");
+			expect(emitNotice).toHaveBeenCalledWith("error", expect.stringContaining("maxMessages: 1"), "compaction", {
+				key: "sessionNotice.compaction.itemLimit",
+				values: { count: "2", limit: "1" },
+			});
 			expect(compactions()).toHaveLength(0);
 		});
 

@@ -6,12 +6,13 @@
  *
  * Terminal look: `read-url` (`src/ui/styles/tools/read-url.ts`), fed by {@link ReadUrlTerm}.
  */
+import { cardText, cardCount, formatFullOutputReference } from "./card-text";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import type { TspText } from "@oh-my-pi/pi-wire";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
 import { parseLineRanges } from "../../tools/line-ranges";
-import { formatFullOutputReference, type OutputMeta } from "../../tools/output-meta-format";
+import { type OutputMeta } from "../../tools/output-meta-format";
 import type { ToolHead, ToolPresenter, ToolView } from "./contract";
 import { resultText } from "./default";
 import { NoteText } from "./run";
@@ -145,7 +146,7 @@ function urlHead(input: string, meta: readonly string[] = []): ToolHead {
 	const link = input ? urlLabel(input) : undefined;
 	const label = link ? plain(link.label) || link.target : "";
 	return {
-		title: "Read",
+		title: cardText("toolCard.read"),
 		...(label ? { target: label } : {}),
 		targetKind: "text",
 		...(link ? { href: link.target } : {}),
@@ -184,16 +185,16 @@ export const readUrlPresenter: ToolPresenter<ReadUrlArgs, ReadUrlDetails> = {
 		if (result.isError || !details) {
 			const url = details?.finalUrl ?? details?.url ?? "";
 			const raw = result.content.find(block => block.type === "text")?.text ?? "";
-			const message = (raw || "No response data").replace(/^Error:\s*/, "");
+			const message = (raw || cardText("toolCard.noResponse")).replace(/^Error:\s*/, "");
 			return {
 				head: urlHead(url),
 				tone: "error",
 				body: (
 					<ErrorText
 						message={
-							plain(resultText(result) || "No response data")
+							plain(resultText(result) || cardText("toolCard.noResponse"))
 								.replace(/^Error:\s*/, "")
-								.trim() || "Read failed"
+								.trim() || cardText("toolCard.readFailed")
 						}
 					/>
 				),
@@ -215,24 +216,27 @@ export const readUrlPresenter: ToolPresenter<ReadUrlArgs, ReadUrlDetails> = {
 		const stats = [
 			plain(details.contentType || "unknown"),
 			details.method ? plain(details.method) : "",
-			`${lines.length} line${lines.length === 1 ? "" : "s"}`,
-			`${body.trim().length} chars`,
-			hidden > 0 ? `… ${hidden} more ${hidden === 1 ? "line" : "lines"}` : "",
+			cardCount(lines.length, "line"),
+			cardText("toolCard.chars", { count: body.trim().length }),
+			hidden > 0 ? `… ${cardCount(hidden, "more line")}` : "",
 			...details.notes.map(note => plain(note)),
 		].filter(Boolean);
 		const notice: TspText | undefined = truncated
 			? truncation?.artifactId
-				? `Output truncated · ${formatFullOutputReference(truncation.artifactId)}`
-				: "Output truncated"
+				? cardText("toolCard.truncatedRef", { reference: formatFullOutputReference(truncation.artifactId) })
+				: cardText("toolCard.truncatedOutput")
 			: undefined;
 		return {
-			head: urlHead(details.finalUrl, redirected ? [`from ${plain(urlDomain(details.url))}`] : []),
+			head: urlHead(
+				details.finalUrl,
+				redirected ? [cardText("toolCard.from", { site: plain(urlDomain(details.url)) })] : [],
+			),
 			...(truncated ? { tone: "warning" as const } : {}),
 			body: [
 				shown.length > 0 ? (
 					<text spans={[{ t: plain(shown.map(line => line.trimEnd()).join("\n")), s: "dim" }]} wrap="word" />
 				) : (
-					<NoteText text="(no content)" />
+					<NoteText text={cardText("toolCard.noContent")} />
 				),
 				stats.length > 0 && (
 					<text spans={[{ t: stats.join(" · "), s: "muted" }]} wrap="word" role="omp.tool.stats" />

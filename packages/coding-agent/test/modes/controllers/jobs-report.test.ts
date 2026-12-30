@@ -3,6 +3,7 @@ import { CommandController } from "@oh-my-pi/pi-coding-agent/modes/controllers/c
 import type { InteractiveModeContext } from "@oh-my-pi/pi-coding-agent/modes/types";
 import type { AsyncJobSnapshotItem } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { printRows } from "../../../src/ui/print-rows";
 
 const WIDTH = 60;
@@ -32,6 +33,16 @@ async function renderFullJobs(running: AsyncJobSnapshotItem[]): Promise<string[]
 }
 
 describe("CommandController /jobs full", () => {
+	it("distinguishes running, completed, cancelled and failed jobs in the Chinese text report", async () => {
+		const states = ["running", "completed", "cancelled", "failed"] as const;
+		const rows = await withLocale("zh-Hans", () =>
+			renderFullJobs(
+				states.map((status, index) => ({ id: `j-${index}`, type: "bash", label: "noop", status, startTime: 1000 })),
+			),
+		);
+		for (const [i, word] of ["运行中", "已完成", "已取消", "失败"].entries())
+			expect(rows.find(row => row.includes(`j-${i} `))).toContain(word);
+	});
 	it("keeps every line of a multi-line or wrapped command indented under its job row", async () => {
 		const longLine = `python /tmp/x.py ${"--flag ".repeat(12)}END`;
 		const command = `cat <<'EOF' > /tmp/x.py\nimport sys\nEOF\n${longLine}`;

@@ -3,6 +3,7 @@
  * questions in an outcome-tinted frame, or the fallback text; nothing while the call waits (the ask panel holds
  * the form).
  */
+import { cardText } from "../../tools/card-text";
 import { type Accessor, signal, type UiNode } from "@oh-my-pi/pi-tui";
 import type { CellSize } from "@oh-my-pi/pi-tui/driver/images/fit";
 import { releaseBlob } from "@oh-my-pi/pi-tui/native/blobs";
@@ -37,7 +38,7 @@ const EXPANDED_ROWS = 10;
 function answerRows(theme: Theme, answer: AskTermAnswer, width: number, expanded: boolean): string[] {
 	const limit = expanded ? EXPANDED_ROWS : COLLAPSED_ROWS;
 	const rows = hangingWrap(" ", " ", theme.fg("text", answer.question), width);
-	if (answer.shown === "") rows.push(`   ${theme.fg("dim", "(no answer)")}`);
+	if (answer.shown === "") rows.push(`   ${theme.fg("dim", cardText("toolCard.noAnswer"))}`);
 	else {
 		const prefix = ` ${theme.fg("success", theme.symbols.symbol("status.success"))} `;
 		const indent = "   ";
@@ -64,7 +65,9 @@ function draftFieldLines(theme: Theme, field: FormField, width: number): string[
 	}
 	if (field.kind === "text") {
 		const value = field.type === "password" ? "•".repeat([...field.value].length) : flattenLine(field.value);
-		const shown = value ? theme.fg("muted", value) : theme.fg("dim", field.placeholder || "type your answer");
+		const shown = value
+			? theme.fg("muted", value)
+			: theme.fg("dim", field.placeholder || cardText("toolCard.answerPlaceholder"));
 		rows.push(truncate(`  ${shown}`, width, "…"));
 		return rows;
 	}
@@ -77,7 +80,10 @@ function draftFieldLines(theme: Theme, field: FormField, width: number): string[
 			rows.push(`${i === 0 ? `  ${glyph(option.checked)} ` : "    "}${part}`);
 		});
 	}
-	if (field.other) rows.push(`  ${glyph(false)} ${theme.fg("text", "Other: ")}${theme.fg("dim", "type your own")}`);
+	if (field.other)
+		rows.push(
+			`  ${glyph(false)} ${theme.fg("text", cardText("toolCard.other"))}${theme.fg("dim", cardText("toolCard.customAnswer"))}`,
+		);
 	return rows;
 }
 
@@ -247,7 +253,7 @@ function paintAsk(node: UiNode, cx: PaintContext): Block {
 		const draft = draftRows(cx, term.draft, frameInner(cx.width), rasters);
 		return {
 			rows: frameRows(theme, cx.width, {
-				head: statusLine(theme, { glyph: statusGlyph(node, cx), title: "Ask" }),
+				head: statusLine(theme, { glyph: statusGlyph(node, cx), title: cardText("toolCard.ask") }),
 				// The transcript's expand state: a live call stays unfolded natively while its body streams.
 				sections: [{ lines: props.term?.expanded === true ? draft.lines : draftTail(theme, draft) }],
 				border: "borderMuted",
@@ -256,7 +262,7 @@ function paintAsk(node: UiNode, cx: PaintContext): Block {
 		};
 	}
 	if (term?.fallback !== undefined) {
-		const head = statusLine(theme, { glyph: statusIcon(cx, "warning"), title: "Ask" });
+		const head = statusLine(theme, { glyph: statusIcon(cx, "warning"), title: cardText("toolCard.ask") });
 		const text = term.fallback ? `${head}\n${theme.fg("dim", term.fallback)}` : head;
 		return { rows: wrap(text, cx.width) };
 	}
@@ -265,12 +271,11 @@ function paintAsk(node: UiNode, cx: PaintContext): Block {
 	const inner = frameInner(width);
 	const expanded = isExpanded(props);
 	const content = term.answers.flatMap(answer => answerRows(theme, answer, inner, expanded));
-	if (term.timedOut)
-		content.push(...hangingWrap(" ", " ", theme.fg("dim", "auto-selected after timeout — not a user choice"), inner));
+	if (term.timedOut) content.push(...hangingWrap(" ", " ", theme.fg("dim", cardText("toolCard.askTimeout")), inner));
 	const glyph = term.timedOut ? statusIcon(cx, "warning") : theme.fg("accent", theme.symbols.symbol("tool.ask"));
 	return {
 		rows: frameRows(theme, width, {
-			head: statusLine(theme, { glyph, title: "Ask" }),
+			head: statusLine(theme, { glyph, title: cardText("toolCard.ask") }),
 			sections: content.length > 0 ? [{ lines: content }] : [],
 			border: "borderMuted",
 			bg: outcomeBg(term.timedOut ? "warning" : "success"),

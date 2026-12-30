@@ -4,6 +4,8 @@
  * Handles `omp update` to check for and install updates.
  * Uses the installer that owns the active omp executable when it can be detected.
  */
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./update.messages.json" with { type: "json" };
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -68,6 +70,8 @@ import {
 
 import { cfgUpdateChannel } from "../modes/settings";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+
+const t = defineMessages(copy);
 
 export { isSourceCheckout };
 
@@ -688,7 +692,7 @@ async function resolveUpdateTarget(options: {
 
 	if (bunBinDir) return { method: "bun" };
 
-	throw new Error(`Could not resolve ${APP_NAME} binary path in PATH`);
+	throw new Error(t("cli.update.binaryPath", { APP_NAME }));
 }
 
 /** Bound on `omp.rename` hops so a broken pointer chain cannot loop forever. */
@@ -703,16 +707,18 @@ async function fetchLatestManifest(
 	const tag = channel === "canary" ? "canary" : "latest";
 	const headers: Record<string, string> = { accept: "application/json" };
 	if (registry.authorization) headers.authorization = registry.authorization;
-	const origin = registry.url === DEFAULT_NPM_REGISTRY ? "" : ` from ${registry.url} (${registry.source})`;
+	const origin =
+		registry.url === DEFAULT_NPM_REGISTRY
+			? ""
+			: t("cli.update.source", { url: registry.url, source: registry.source });
 	const get = async (url: string): Promise<Response> => {
 		try {
 			return await fetch(url, { headers, signal: withTimeoutSignal(timeoutMs) });
 		} catch (err) {
 			if (isTimeoutError(err)) {
-				throw new Error(
-					`Timed out fetching release info for ${pkg}${origin} after ${Math.round(timeoutMs / 1000)}s`,
-					{ cause: err },
-				);
+				throw new Error(t("cli.update.timeout", { pkg, origin, seconds: Math.round(timeoutMs / 1000) }), {
+					cause: err,
+				});
 			}
 			if (isUnsupportedProxyError(err)) throw new Error(unsupportedProxyMessage(), { cause: err });
 			throw err;
@@ -726,12 +732,12 @@ async function fetchLatestManifest(
 		const version = isRecord(distTags) ? distTags[tag] : undefined;
 		if (typeof version !== "string") {
 			if (channel === "canary") throw noCanary();
-			throw new Error(`Malformed npm registry response for ${pkg}${origin}: missing dist-tags.${tag}`);
+			throw new Error(t("cli.update.tags", { pkg, origin, tag }));
 		}
 		const versions = isRecord(packument) ? packument.versions : undefined;
 		const manifest = isRecord(versions) ? versions[version] : undefined;
 		if (!isRecord(manifest)) {
-			throw new Error(`Malformed npm registry response for ${pkg}${origin}: missing versions.${version}`);
+			throw new Error(t("cli.update.versions", { pkg, origin, version }));
 		}
 		return manifest;
 	};
@@ -771,15 +777,14 @@ async function fetchLatestManifest(
 	}
 	if (!response.ok) {
 		if (response.status === 404 && channel === "canary") throw noCanary();
-		const authHint =
-			response.status === 401 || response.status === 403 ? "; check the registry credentials in your .npmrc" : "";
+		const authHint = response.status === 401 || response.status === 403 ? t("security.cli.registryAuth") : "";
 		throw new Error(
-			`Failed to fetch release info for ${pkg}${origin}: ${response.status} ${response.statusText}${authHint}`,
+			t("cli.update.fetch", { pkg, origin, status: response.status, statusText: response.statusText, authHint }),
 		);
 	}
 
 	if (!isRecord(data) || typeof data.version !== "string") {
-		throw new Error(`Malformed npm registry response for ${pkg}${origin}: missing version`);
+		throw new Error(t("cli.update.version", { pkg, origin }));
 	}
 	return { version: data.version, manifest: data };
 }
@@ -1111,12 +1116,8 @@ async function validateExistingUpdateTarget(targetPath: string): Promise<void> {
 
 	if (!hasShebang && (await reportedVersionAtPath(targetPath)) !== undefined) return;
 
-	const reason = hasShebang
-		? "is a shebang script, not an OMP binary"
-		: "does not report an OMP version when run directly";
-	throw new Error(
-		`Refusing to replace ${targetPath}: the resolved foreign symlink target ${reason}. Point PATH directly at the OMP binary you want to update, or reinstall from https://github.com/${FORK_REPO}/releases.`,
-	);
+	const reason = hasShebang ? t("cli.update.script") : t("cli.update.noVersion");
+	throw new Error(t("cli.update.foreign", { targetPath, reason, FORK_REPO }));
 }
 
 /**
@@ -1136,15 +1137,17 @@ export async function verifyInstalledVersion(expectedVersion: string): Promise<I
 
 function printVerifiedVersion(expectedVersion: string, binaryPath?: string): void {
 	const icon = currentTheme().symbols.symbol("status.success");
-	const location = binaryPath ? ` at ${binaryPath}` : "";
-	console.log(chalk.green(`\n${icon} Updated to ${expectedVersion}${location}`));
+	const location = binaryPath ? t("cli.update.location", { binaryPath }) : "";
+	console.log(chalk.green(t("cli.update.success", { icon, expectedVersion, location })));
 }
 
 function formatVerificationFailure(result: InstalledVersionVerification, expectedVersion: string): string {
 	if (result.actual) {
-		return `${APP_NAME} at ${result.path} still reports ${result.actual} (expected ${expectedVersion})`;
+		return t("cli.update.mismatch", { APP_NAME, path: String(result.path), actual: result.actual, expectedVersion });
 	}
-	return `could not verify updated version${result.path ? ` at ${result.path}` : ""}`;
+	return t("cli.update.verify", {
+		location: result.path ? t("cli.update.location", { binaryPath: result.path }) : "",
+	});
 }
 
 /** Publish extension assets from a verified launcher, not from the process that updated it. */
@@ -1171,8 +1174,8 @@ async function finishVerifiedUpdate(result: InstalledVersionVerification, expect
 		await syncRelayAfterVerifiedUpdate(result.path);
 		return;
 	}
-	console.log(chalk.yellow(`\nWarning: ${formatVerificationFailure(result, expectedVersion)}`));
-	console.log(chalk.yellow(`You may need to reinstall: ${installerHint()}`));
+	console.log(chalk.yellow(t("cli.update.warning", { reason: formatVerificationFailure(result, expectedVersion) })));
+	console.log(chalk.yellow(t("cli.update.reinstall", { hint: installerHint() })));
 }
 
 async function unlinkIfExists(filePath: string): Promise<void> {
@@ -1342,10 +1345,10 @@ export async function replaceBinaryForUpdate(options: BinaryReplacementOptions):
 		// TCC permission attribution, so either way a failure here must NOT fail
 		// an otherwise-successful update.
 		if (options.bytecode?.original && !(await removeBackupBestEffort(options.bytecode.backupPath))) {
-			console.warn(`Warning: previous bytecode retained at ${options.bytecode.backupPath}`);
+			console.warn(t("cli.update.backupBytecode", { backupPath: options.bytecode.backupPath }));
 		}
 		if (original && !(await removeBackupBestEffort(backupPath))) {
-			console.warn(`Warning: previous launcher retained at ${backupPath}`);
+			console.warn(t("cli.update.backupLauncher", { backupPath }));
 		}
 		return verification;
 	} catch (err) {
@@ -1361,9 +1364,12 @@ export async function replaceBinaryForUpdate(options: BinaryReplacementOptions):
 			fs.unlinkSync(targetPath);
 			moveExclusive(backupPath, targetPath);
 		} catch (restore) {
-			throw new Error(`${err}; could not restore ${backupPath}: ${restore}`, { cause: err });
+			throw new Error(
+				t("cli.update.restoreFailed", { failure: String(err), backupPath, restoreError: String(restore) }),
+				{ cause: err },
+			);
 		}
-		throw new Error(`${err}; restored previous ${APP_NAME} binary`, { cause: err });
+		throw new Error(t("cli.update.restored", { failure: String(err), APP_NAME }), { cause: err });
 	}
 }
 
@@ -1589,7 +1595,7 @@ export async function cleanupUnusedHomebrewKegs(brewPath?: string): Promise<void
 			if (!inventory.versions.has(version)) return;
 		}
 		if (!(await homebrewRackMatches(rack, latest.versions))) return;
-		console.log(chalk.dim("Cleaning unused Homebrew versions..."));
+		console.log(chalk.dim(t("cli.update.cleanBrew")));
 		const exitCode = await runInstaller([brew, "cleanup", HOMEBREW_FORMULA]);
 		if (exitCode !== 0) logger.debug("Homebrew cleanup did not complete", { exitCode });
 	} catch {
@@ -1637,7 +1643,7 @@ async function runInstaller(
 	env: Record<string, string | undefined> = process.env,
 ): Promise<number> {
 	const bin = $which(name);
-	if (!bin) throw new Error(`${name} not found in PATH`);
+	if (!bin) throw new Error(t("cli.update.missing", { name }));
 	const child = Bun.spawn({ cmd: [bin, ...args], env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
 	return await child.exited;
 }
@@ -1724,17 +1730,15 @@ function packageManagerMigrationSteps(manager: "bun" | "npm", release: ReleaseIn
  *    and verify again; only a repeated failure aborts, with a recovery hint.
  */
 export async function migrateRenamedInstall(release: ReleaseInfo, steps: RenameMigrationSteps): Promise<void> {
-	console.log(chalk.dim(`npm package renamed to ${release.packages.pkg}; migrating this install.`));
+	console.log(chalk.dim(t("cli.update.rename", { pkg: release.packages.pkg })));
 	const installExit = await steps.install();
 	if (installExit !== 0) {
-		throw new Error(
-			`install of ${release.packages.pkg} failed with exit code ${installExit}; the existing install was left untouched`,
-		);
+		throw new Error(t("cli.update.installFailed", { pkg: release.packages.pkg, installExit }));
 	}
 
 	const removeExit = await steps.removeOld();
 	if (removeExit !== 0) {
-		console.log(chalk.yellow(`Warning: could not remove the old ${PACKAGE} package; remove it manually later.`));
+		console.log(chalk.yellow(t("cli.update.removeOld", { PACKAGE })));
 	}
 
 	let verification = await steps.verify();
@@ -1747,7 +1751,10 @@ export async function migrateRenamedInstall(release: ReleaseInfo, steps: RenameM
 	}
 	if (!verification.ok) {
 		throw new Error(
-			`${formatVerificationFailure(verification, release.version)}; reinstall with: ${installerHint()}`,
+			t("cli.update.reinstallHint", {
+				failure: formatVerificationFailure(verification, release.version),
+				hint: installerHint(),
+			}),
 		);
 	}
 	await finishVerifiedUpdate(verification, release.version);
@@ -1778,7 +1785,7 @@ async function npmSupportsReleaseAgeOverride(): Promise<boolean> {
  * verified and reported its own result.
  */
 async function updateViaBun(release: ReleaseInfo): Promise<InstalledVersionVerification | undefined> {
-	console.log(chalk.dim("Updating via bun..."));
+	console.log(chalk.dim(t("cli.update.bun")));
 	let verification: InstalledVersionVerification | undefined;
 	if (release.packages.pkg !== PACKAGE) {
 		await migrateRenamedInstall(release, packageManagerMigrationSteps("bun", release));
@@ -1789,23 +1796,23 @@ async function updateViaBun(release: ReleaseInfo): Promise<InstalledVersionVerif
 		});
 		const exitCode = await runInstaller(["bun", ...args]);
 		if (exitCode !== 0) {
-			throw new Error(`bun install failed with exit code ${exitCode}`);
+			throw new Error(t("cli.update.bunFailed", { exitCode }));
 		}
 		verification = await verifyInstalledVersion(release.version);
 	}
 	try {
 		const pruneResult = await pruneBunCacheAfterGlobalInstall();
 		if (pruneResult && pruneResult.removedEntries > 0) {
-			console.log(chalk.dim(`Pruned ${pruneResult.removedEntries} stale Bun cache entries`));
+			console.log(chalk.dim(t("cli.update.pruned", { removedEntries: pruneResult.removedEntries })));
 		}
 	} catch (err) {
-		console.log(chalk.yellow(`Warning: could not prune stale Bun cache entries: ${err}`));
+		console.log(chalk.yellow(t("cli.update.pruneFailed", { failure: String(err) })));
 	}
 	return verification;
 }
 
 async function updateViaNpm(release: ReleaseInfo): Promise<InstalledVersionVerification | undefined> {
-	console.log(chalk.dim("Updating via npm..."));
+	console.log(chalk.dim(t("cli.update.npm")));
 	if (release.packages.pkg !== PACKAGE) {
 		await migrateRenamedInstall(release, packageManagerMigrationSteps("npm", release));
 		return undefined;
@@ -1818,7 +1825,7 @@ async function updateViaNpm(release: ReleaseInfo): Promise<InstalledVersionVerif
 		buildNpmUpdateEnv(process.env, await npmSupportsReleaseAgeOverride()),
 	);
 	if (exitCode !== 0) {
-		throw new Error(`npm install failed with exit code ${exitCode}`);
+		throw new Error(t("cli.update.npmFailed", { exitCode }));
 	}
 
 	return await verifyInstalledVersion(release.version);
@@ -1913,57 +1920,59 @@ export async function updateViaManager(
 	}
 	console.log(
 		chalk.yellow(
-			`\n${steps.manager} did not install a working ${APP_NAME} ${release.version} launcher (${formatVerificationFailure(result, release.version)}); installing the standalone binary at ${launcherPath}.`,
+			t("cli.update.repair", {
+				manager: steps.manager,
+				APP_NAME,
+				version: release.version,
+				failure: formatVerificationFailure(result, release.version),
+				launcherPath,
+			}),
 		),
 	);
 	try {
 		await steps.repair(launcherPath);
 	} catch (err) {
-		throw new Error(`${steps.manager} update did not produce a working launcher and binary repair failed: ${err}`, {
+		throw new Error(t("cli.update.repairFailed", { manager: steps.manager, failure: String(err) }), {
 			cause: installError ?? err,
 		});
 	}
-	console.log(
-		chalk.yellow(
-			`This install is no longer managed by ${steps.manager}. Removing the old global package may delete this launcher; if it does, reinstall with: ${installerHint()}`,
-		),
-	);
+	console.log(chalk.yellow(t("cli.update.unmanaged", { manager: steps.manager, hint: installerHint() })));
 }
 
 async function updateViaHomebrew(expectedVersion: string, force: boolean): Promise<void> {
-	console.log(chalk.dim("Updating Homebrew formulae..."));
+	console.log(chalk.dim(t("cli.update.formulae")));
 	const updateExitCode = await runInstaller(["brew", "update"]);
 	if (updateExitCode !== 0) {
-		throw new Error(`brew update failed with exit code ${updateExitCode}`);
+		throw new Error(t("cli.update.brewFailed", { updateExitCode }));
 	}
 	if (!force) await cleanupUnusedHomebrewKegs();
 
-	console.log(chalk.dim("Updating via Homebrew..."));
+	console.log(chalk.dim(t("cli.update.brew")));
 	const args = buildHomebrewUpdateArgs(force);
 	const exitCode = await runInstaller(["brew", ...args], buildHomebrewUpdateEnv());
 	if (exitCode !== 0) {
-		throw new Error(`brew ${args[0]} failed with exit code ${exitCode}`);
+		throw new Error(t("cli.update.brewCommand", { action: args[0], exitCode }));
 	}
 
 	await finishVerifiedUpdate(await verifyInstalledVersion(expectedVersion), expectedVersion);
 }
 
 async function updateViaMise(expectedVersion: string, force: boolean, tool: string): Promise<void> {
-	console.log(chalk.dim("Updating via mise..."));
+	console.log(chalk.dim(t("cli.update.mise")));
 	const env = buildMiseUpdateEnv();
 	const help = await $`mise upgrade --help`.env(env).quiet().nothrow();
 	const supportsReleaseAgeOverride = help.exitCode === 0 && /(?:--minimum-release-age|--before)\b/.test(help.text());
 	const args = buildMiseUpgradeArgs(tool, supportsReleaseAgeOverride);
 	const exitCode = await runInstaller(["mise", ...args], env);
 	if (exitCode !== 0) {
-		throw new Error(`mise upgrade failed with exit code ${exitCode}`);
+		throw new Error(t("cli.update.miseUpgrade", { exitCode }));
 	}
 
 	if (force) {
 		const forceArgs = buildMiseForceInstallArgs(tool, expectedVersion);
 		const forceExitCode = await runInstaller(["mise", ...forceArgs], env);
 		if (forceExitCode !== 0) {
-			throw new Error(`mise install --force failed with exit code ${forceExitCode}`);
+			throw new Error(t("cli.update.miseInstall", { forceExitCode }));
 		}
 	}
 
@@ -2025,8 +2034,8 @@ async function installFromPatch(
 	} catch {
 		return false;
 	}
-	const from = patch.fromVersion ? ` from ${patch.fromVersion}` : "";
-	console.log(chalk.dim(`Downloading patch${from} (${formatBytes(patch.size)})…`));
+	const from = patch.fromVersion ? t("cli.update.from", { fromVersion: patch.fromVersion }) : "";
+	console.log(chalk.dim(t("cli.update.patch", { from, size: formatBytes(patch.size) })));
 	try {
 		await downloadBuildFile({
 			url: patch.url,
@@ -2041,17 +2050,20 @@ async function installFromPatch(
 		const result = await fileDigest(paths.tempPath);
 		if (result.size !== build.file.size || result.sha256 !== build.file.sha256) {
 			throw new Error(
-				`patched file is ${result.size} bytes sha256:${result.sha256}, expected ${build.file.size} bytes sha256:${build.file.sha256}`,
+				t("cli.update.patchMismatch", {
+					size: result.size,
+					hash: result.sha256,
+					expectedSize: build.file.size,
+					expectedHash: build.file.sha256,
+				}),
 			);
 		}
 		await fs.promises.chmod(paths.tempPath, 0o755);
-		console.log(chalk.dim(`Patched and verified sha256:${build.file.sha256}`));
+		console.log(chalk.dim(t("cli.update.patched", { sha256: build.file.sha256 })));
 		return true;
 	} catch (err) {
 		await unlinkIfExists(paths.tempPath).catch(() => {});
-		console.log(
-			chalk.dim(`Patch unusable (${err instanceof Error ? err.message : err}); downloading the whole file instead.`),
-		);
+		console.log(chalk.dim(t("cli.update.fallback", { failure: err instanceof Error ? err.message : String(err) })));
 		return false;
 	} finally {
 		await unlinkIfExists(paths.patchPath).catch(() => {});
@@ -2073,7 +2085,7 @@ async function downloadBuild(
 	options: BuildDownloadOptions,
 ): Promise<void> {
 	if (build.patch && (await installFromPatch(build, build.patch, paths, options))) return;
-	console.log(chalk.dim(`Downloading ${build.file.name} (${formatBytes(build.file.size)})…`));
+	console.log(chalk.dim(t("cli.update.download", { name: build.file.name, size: formatBytes(build.file.size) })));
 	await downloadBuildFile({
 		url: build.download,
 		targetPath: paths.tempPath,
@@ -2084,7 +2096,7 @@ async function downloadBuild(
 			options.onProgress?.({ phase: "downloading", version: build.version, received, total: build.file.size }),
 	});
 	await fs.promises.chmod(paths.tempPath, 0o755);
-	console.log(chalk.dim(`Verified sha256:${build.file.sha256}`));
+	console.log(chalk.dim(t("cli.update.verified", { sha256: build.file.sha256 })));
 }
 
 /**
@@ -2133,7 +2145,7 @@ export async function updateViaBinaryAt(
 		// or reclaim each other's live backup/temp files. The download above writes
 		// to a unique temp path and is safe to overlap; only the swap is shared.
 		const verification = await withPublicationLock(targetPath, async () => {
-			console.log(chalk.dim("Installing update..."));
+			console.log(chalk.dim(t("cli.update.install")));
 			if (options.preserveAot) assertNoBunShim(targetPath);
 			const aotPath = stage?.join(`omp-aot${ext}`);
 			const companion = aotPath ? await prepareAotUpdate(targetPath, tempPath, aotPath, build.version) : undefined;
@@ -2154,11 +2166,13 @@ export async function updateViaBinaryAt(
 			return result;
 		});
 		await finishVerifiedUpdate({ ...verification, path: verification.path ?? targetPath }, build.version);
-		console.log(chalk.dim(`Restart ${APP_NAME} to use the new version`));
+		console.log(chalk.dim(t("cli.update.restart", { APP_NAME })));
 	} finally {
 		if (stage) await removeInstallStage(stage);
 		else
-			await unlinkIfExists(tempPath).catch(error => console.warn(`Warning: could not remove ${tempPath}: ${error}`));
+			await unlinkIfExists(tempPath).catch(error =>
+				console.warn(t("cli.update.unlink", { tempPath, failure: String(error) })),
+			);
 	}
 }
 
@@ -2208,7 +2222,7 @@ export async function updateViaShimTakeover(
 	// never retire the same shims or reclaim a live run's backup before its
 	// verification can roll it back.
 	const verification = await withPublicationLock(exePath, async () => {
-		console.log(chalk.dim(`Installing ${APP_NAME}.exe beside the script launcher...`));
+		console.log(chalk.dim(t("cli.update.installExe", { APP_NAME })));
 		await fs.promises.rename(tempPath, exePath);
 		// Retire the shims so PATH resolution lands on the new exe. Renamed, not
 		// deleted: restorable on verification failure, and Windows permits
@@ -2254,7 +2268,10 @@ export async function updateViaShimTakeover(
 			}
 			await unlinkIfExists(exePath);
 			throw new Error(
-				`${formatVerificationFailure(verification, build.version)}; restored previous ${APP_NAME} launcher`,
+				t("cli.update.launcherRestored", {
+					failure: formatVerificationFailure(verification, build.version),
+					APP_NAME,
+				}),
 			);
 		}
 		for (const { backup } of retired) {
@@ -2267,17 +2284,13 @@ export async function updateViaShimTakeover(
 		return verification;
 	});
 	for (const { launcher } of forwarded) {
-		console.log(chalk.dim(`Converted ${launcher} to a forwarder (it could not be removed).`));
+		console.log(chalk.dim(t("cli.update.forwarder", { launcher })));
 	}
 	for (const launcher of stuck) {
-		console.log(
-			chalk.yellow(
-				`Could not retire ${launcher}; shells that prefer it may keep launching the old version until it is deleted manually.`,
-			),
-		);
+		console.log(chalk.yellow(t("cli.update.retire", { launcher })));
 	}
 	await finishVerifiedUpdate({ ...verification, path: exePath }, build.version);
-	console.log(chalk.dim(`Restart ${APP_NAME} to use the new version`));
+	console.log(chalk.dim(t("cli.update.restart", { APP_NAME })));
 }
 
 /** Recovery instructions for upstream package-manager installs. */
@@ -2356,7 +2369,7 @@ function acquireInstallLock(): FileLockHandle {
 	const dir = getUpdateStateDir();
 	fs.mkdirSync(dir, { recursive: true });
 	const lock = tryAcquireFileLock(path.join(dir, "install"));
-	if (!lock) throw new Error(`Another ${APP_NAME} update is already running; try again once it finishes.`);
+	if (!lock) throw new Error(t("cli.update.busy", { APP_NAME }));
 	return lock;
 }
 
@@ -2370,24 +2383,28 @@ function acquireInstallLock(): FileLockHandle {
 function announceOffer(version: string, request: UpdateRequest): boolean {
 	const comparison = compareVersions(version, VERSION);
 	if (comparison < 0 && request.force && !request.isChannelSwitch) {
-		console.log(chalk.yellow(`Not downgrading to ${version}: the running ${VERSION} is newer`));
+		console.log(chalk.yellow(t("cli.update.newer", { version, VERSION })));
 		return false;
 	}
 	if (comparison <= 0 && !request.force && !request.isChannelSwitch) {
 		const icon = currentTheme().symbols.symbol("status.success");
-		console.log(chalk.green(`${icon} Already up to date`));
+		console.log(chalk.green(t("cli.update.latest", { icon })));
 		return false;
 	}
 	if (request.isChannelSwitch) {
 		console.log(
 			chalk.yellow(
-				`Switching to ${request.channel} ${version}${comparison < 0 ? ` (downgrade from ${VERSION})` : ""}`,
+				t("cli.update.switch", {
+					channel: request.channel,
+					version,
+					detail: comparison < 0 ? t("cli.update.downgrade", { VERSION }) : "",
+				}),
 			),
 		);
 	} else if (comparison > 0) {
-		console.log(chalk.cyan(`New version available: ${version}`));
+		console.log(chalk.cyan(t("cli.update.available", { version })));
 	} else {
-		console.log(chalk.yellow(`Forcing reinstall of ${version}`));
+		console.log(chalk.yellow(t("cli.update.force", { version })));
 	}
 	return true;
 }
@@ -2402,7 +2419,7 @@ async function runBinaryUpdate(
 	try {
 		release = await getForkRelease(request.channel, RELEASE_METADATA_TIMEOUT_MS);
 	} catch (err) {
-		throw updateError(`Failed to check ${FORK_REPO} for updates`, err);
+		throw updateError(t("cli.update.checkRepo", { FORK_REPO }), err);
 	}
 	if (!announceOffer(release.version, request)) return { kind: "current" };
 	if (request.check) return { kind: "available", version: release.version };
@@ -2417,7 +2434,7 @@ async function runBinaryUpdate(
 		});
 		if (request.persistChannel) persistChannel(request.channel);
 	} catch (err) {
-		throw updateError("Update failed", err);
+		throw updateError(t("cli.update.failed"), err);
 	}
 	return { kind: "installed", version: release.version };
 }
@@ -2444,16 +2461,21 @@ async function updateToStandaloneBinary(
 	const build = await fetchBuild({ channel }, { fromVersion });
 	if (compareVersions(build.version, release.version) < 0 && compareVersions(build.version, VERSION) <= 0) {
 		throw new Error(
-			`${release.version} ships as a standalone binary, but the newest ${channel} build of it published for this platform is ${build.version}; retry in a few minutes once it finishes uploading, or reinstall with: ${installerHint()}`,
+			t("cli.update.pending", {
+				version: release.version,
+				channel,
+				published: build.version,
+				hint: installerHint(),
+			}),
 		);
 	}
 	if (build.version !== release.version) {
-		console.log(chalk.dim(`Installing the newest published ${channel} build, ${build.version}.`));
+		console.log(chalk.dim(t("cli.update.newest", { channel, version: build.version })));
 	}
-	const unmanaged = `This install is no longer managed by ${manager}. Removing the old global package may delete this launcher; if it does, reinstall with: ${installerHint()}`;
+	const unmanaged = t("cli.update.unmanaged", { manager, hint: installerHint() });
 	if (target.method === "binary") {
 		if (target.replacesSymlink) {
-			console.log(chalk.dim("Replacing the package-manager launcher with the standalone binary."));
+			console.log(chalk.dim(t("cli.update.replaceManager")));
 		}
 		await updateViaBinaryAt(target.path, build, {
 			validateExistingTarget: target.validateExistingTarget,
@@ -2464,8 +2486,8 @@ async function updateToStandaloneBinary(
 	}
 	// Without package-manager routing only a Windows script launcher resolves
 	// to a manager (the bun/npm bin-dir probes are skipped), so its path is known.
-	if (target.method !== "npm" || !target.path) throw new Error(`Could not resolve ${APP_NAME} launcher path in PATH`);
-	console.log(chalk.dim("This release ships as a standalone binary; replacing the script launcher."));
+	if (target.method !== "npm" || !target.path) throw new Error(t("cli.update.launcherPath", { APP_NAME }));
+	console.log(chalk.dim(t("cli.update.replaceScript")));
 	await updateViaShimTakeover(target.path, build, { onProgress });
 	console.log(chalk.yellow(unmanaged));
 	return build.version;
@@ -2484,11 +2506,11 @@ async function runManagedUpdate(
 	try {
 		release = await getLatestRelease({ channel: request.channel });
 	} catch (err) {
-		throw updateError("Failed to check for updates", err);
+		throw updateError(t("cli.update.checkFailed"), err);
 	}
 	if (!announceOffer(release.version, request)) return { kind: "current" };
 	if (release.packages.pkg !== PACKAGE) {
-		console.log(chalk.cyan(`The npm package moved to ${release.packages.pkg}; updating migrates this install.`));
+		console.log(chalk.cyan(t("cli.update.moved", { pkg: release.packages.pkg })));
 	}
 	if (request.check) return { kind: "available", version: release.version };
 
@@ -2500,13 +2522,13 @@ async function runManagedUpdate(
 			(target.method === "nix" || target.method === "brew" || target.method === "mise")
 		) {
 			const reason = "Canary updates are only supported for bun, npm, or binary installs.";
-			console.log(chalk.yellow(reason));
+			console.log(chalk.yellow(t("cli.update.canary")));
 			return { kind: "unsupported", reason };
 		}
 		if (target.method === "nix") {
 			const reason = "This installation is managed by Nix and cannot update itself.";
-			console.log(chalk.yellow(reason));
-			console.log(chalk.dim("Update the flake input or profile that provides omp, then rebuild."));
+			console.log(chalk.yellow(t("cli.update.nix")));
+			console.log(chalk.dim(t("cli.update.rebuild")));
 			return { kind: "unsupported", reason };
 		}
 		const installing = (): void => request.onProgress?.({ phase: "installing", version: release.version });
@@ -2528,7 +2550,7 @@ async function runManagedUpdate(
 		}
 		if (request.persistChannel) persistChannel(request.channel);
 	} catch (err) {
-		throw updateError("Update failed", err);
+		throw updateError(t("cli.update.failed"), err);
 	}
 	return { kind: "installed", version: installed };
 }
@@ -2549,15 +2571,15 @@ export async function runUpdateCommand(opts: UpdateOptions): Promise<UpdateOutco
 	const manager = omp ? await managedInstallName(omp.launcher) : undefined;
 	if (omp && manager) {
 		const reason = `${omp.launcher} is installed and kept up to date by ${manager}; update it from ${manager}.`;
-		console.log(chalk.yellow(reason));
+		console.log(chalk.yellow(t("cli.update.managed", { launcher: omp.launcher, manager })));
 		return { kind: "unsupported", reason };
 	}
 	// `update.channel` picks the channel; --canary/--stable switch and persist it.
 	await Settings.init({ cwd: getProjectDir() });
-	console.log(chalk.dim(`Current version: ${VERSION}`));
+	console.log(chalk.dim(t("cli.update.current", { VERSION })));
 	const persistedChannel = readPersistedChannel() ?? "stable";
 	const channel = opts.channel ?? opts.standaloneChannel ?? persistedChannel;
-	if (channel === "canary") console.log(chalk.dim("Current channel: canary"));
+	if (channel === "canary") console.log(chalk.dim(t("cli.update.channel")));
 	const request: UpdateRequest = {
 		force: opts.force,
 		check: opts.check,

@@ -1,0 +1,13 @@
+{
+	"onboarding.composer.title": ["Choose composer shape", "选择输入框样式"],
+	"onboarding.composer.subtitle": [
+		"Pick the prompt and status line layout for your workflow.",
+		"选择适合你的输入框和状态栏布局。"
+	],
+	"onboarding.composer.step": ["Composer", "输入框"],
+	"onboarding.composer.preview": ["Preview:", "预览："],
+	"onboarding.composer.intro": [
+		"Select a layout; live preview updates below. Press {key} to confirm.",
+		"选择布局后，下方会实时预览。按 {key} 确认。"
+	]
+}

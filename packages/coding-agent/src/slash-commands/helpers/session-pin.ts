@@ -1,7 +1,11 @@
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import type { OAuthAccountSummary } from "../../session/auth-storage";
 import { formatActiveAccountLabel } from "./active-oauth-account";
 
 import type { SessionPinAccount } from "../../modes/view-model/overlays/session-account-selector";
+import messages from "./session-pin.messages.json" with { type: "json" };
+
+const tr = defineMessages(messages);
 
 /** Add stable user-facing labels to provider account summaries. */
 export function toSessionPinAccounts(accounts: readonly OAuthAccountSummary[]): SessionPinAccount[] {
@@ -9,7 +13,9 @@ export function toSessionPinAccounts(accounts: readonly OAuthAccountSummary[]): 
 		const enterpriseUrl = account.enterpriseUrl?.trim();
 		return {
 			...account,
-			label: (formatActiveAccountLabel(account) ?? enterpriseUrl) || `OAuth credential #${account.credentialId}`,
+			label:
+				(formatActiveAccountLabel(account) ?? enterpriseUrl) ||
+				tr("security.slashResult.pin.credential", { id: account.credentialId }),
 		};
 	});
 }

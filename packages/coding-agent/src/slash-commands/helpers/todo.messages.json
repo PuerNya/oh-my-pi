@@ -1,0 +1,54 @@
+{
+	"slash.todo.nothingToExport": ["No todos to export.", "没有可导出的待办事项。"],
+	"slash.todo.writeFailed": ["Failed to write todos: {error}", "写入待办事项失败：{error}"],
+	"slash.todo.written": ["Wrote todos to {target}", "已将待办事项写入 {target}"],
+	"slash.todo.readFailed": ["Failed to read todos: {error}", "读取待办事项失败：{error}"],
+	"slash.todo.parseFailed": ["Could not parse {target}:\n  {errors}", "无法解析 {target}：\n  {errors}"],
+	"slash.todo.imported": [
+		"Imported {phases} phase(s), {tasks} task(s) from {target}.",
+		"已从 {target} 导入 {phases} 个阶段、{tasks} 个任务。"
+	],
+	"slash.todo.appendUsage": ["Usage: /todo append [<phase>] <task...>", "用法：/todo append [<phase>] <task...>"],
+	"slash.todo.appended": ["Appended to {phase}: {content}", "已添加到 {phase}：{content}"],
+	"slash.todo.startUsage": ["Usage: /todo start <task>", "用法：/todo start <task>"],
+	"slash.todo.taskMissing": [
+		"No task matched \"{target}\". Use /todo to list current tasks.",
+		"没有匹配“{target}”的任务。使用 /todo 列出当前任务。"
+	],
+	"slash.todo.started": ["Started: {task}", "已开始：{task}"],
+	"slash.todo.done.all": ["Marked all tasks completed.", "已将所有任务标为已完成。"],
+	"slash.todo.done.task": ["Marked completed: {task}", "已标为已完成：{task}"],
+	"slash.todo.done.phase": ["Marked phase {phase} completed.", "已将阶段 {phase} 标为已完成。"],
+	"slash.todo.drop.all": ["Marked all tasks abandoned.", "已将所有任务标为已放弃。"],
+	"slash.todo.drop.task": ["Marked abandoned: {task}", "已标为已放弃：{task}"],
+	"slash.todo.drop.phase": ["Marked phase {phase} abandoned.", "已将阶段 {phase} 标为已放弃。"],
+	"slash.todo.rm.all": ["Cleared all todos.", "已清空所有待办事项。"],
+	"slash.todo.rm.task": ["Removed: {task}", "已移除：{task}"],
+	"slash.todo.rm.phase": ["Removed phase: {phase}", "已移除阶段：{phase}"],
+	"slash.todo.targetMissing": ["No task or phase matched \"{target}\".", "没有匹配“{target}”的任务或阶段。"],
+	"slash.todo.emptyHint": [
+		"No todos. Use /todo append <task> to start one.",
+		"暂无待办事项。使用 /todo append <task> 添加任务。"
+	],
+	"slash.todo.copy": [
+		"Copy not available in ACP mode; printing instead:\n\n{markdown}",
+		"ACP 模式不支持复制，改为直接输出：\n\n{markdown}"
+	],
+	"slash.todo.empty": ["No todos.", "暂无待办事项。"],
+	"slash.todo.edit": [
+		"/todo edit requires the TUI editor; use /todo export then /todo import for non-interactive edits.",
+		"/todo edit 需要 TUI 编辑器；如需非交互式编辑，请先使用 /todo export，编辑后再使用 /todo import。"
+	],
+	"slash.todo.hud": [
+		"/todo {verb} controls the interactive HUD and is unavailable in this mode.",
+		"/todo {verb} 用于控制交互式 HUD，在当前模式下不可用。"
+	],
+	"slash.todo.unknown": [
+		"Unknown /todo subcommand. Use append, start, done, drop, rm, copy, export, import.",
+		"未知的 /todo 子命令。请使用 append、start、done、drop、rm、copy、export 或 import。"
+	],
+	"slash.todo.help": [
+		"Usage: /todo <verb> [args]\n  /todo                              Show current todos\n  /todo edit                         (TUI only) open in $EDITOR\n  /todo copy                         Print todos as Markdown\n  /todo expand                       (TUI only) expand the sticky HUD\n  /todo collapse                     (TUI only) collapse the sticky HUD\n  /todo export [<path>]              Write todos to file (default: TODO.md)\n  /todo import [<path>]              Replace todos from file (default: TODO.md)\n  /todo append [<phase>] <task...>   Append a task\n  /todo start  <task>                Mark task in_progress (fuzzy match)\n  /todo done   [<task|phase>]        Mark task/phase/all completed\n  /todo drop   [<task|phase>]        Mark task/phase/all abandoned\n  /todo rm     [<task|phase>]        Remove task/phase/all",
+		"用法：/todo <verb> [args]\n  /todo                              显示当前待办事项\n  /todo edit                         （仅限 TUI）在 $EDITOR 中打开\n  /todo copy                         以 Markdown 格式输出待办事项\n  /todo expand                       （仅限 TUI）展开固定 HUD\n  /todo collapse                     （仅限 TUI）折叠固定 HUD\n  /todo export [<path>]              将待办事项写入文件（默认：TODO.md）\n  /todo import [<path>]              用文件内容替换待办事项（默认：TODO.md）\n  /todo append [<phase>] <task...>   添加任务\n  /todo start  <task>                将任务标为 in_progress（模糊匹配）\n  /todo done   [<task|phase>]        将任务、阶段或全部任务标为已完成\n  /todo drop   [<task|phase>]        将任务、阶段或全部任务标为已放弃\n  /todo rm     [<task|phase>]        移除任务、阶段或全部任务"
+	]
+}

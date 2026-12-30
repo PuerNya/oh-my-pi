@@ -1,3 +1,4 @@
+import { webText } from "../locale";
 /**
  * Browser WebSocket wrapper for collab live-session sharing (vendored mirror
  * of `@oh-my-pi/pi-coding-agent/src/collab/relay-client.ts` semantics).
@@ -11,11 +12,11 @@ import { RelayRetry } from "@oh-my-pi/pi-wire/relay-retry";
 import { open, seal } from "./codec";
 import { packEnvelope, unpackEnvelope } from "./link";
 
-const RELAY_CLOSE_REASONS: Record<number, string> = {
-	4001: "room closed",
-	4004: "no such room",
-	4009: "a host is already connected for this room",
-	4029: "room is full",
+const RELAY_CLOSE_REASONS: Record<number, () => string> = {
+	4001: () => webText("collab.roomClosed"),
+	4004: () => webText("collab.roomMissing"),
+	4009: () => webText("collab.existingHost"),
+	4029: () => webText("collab.roomFull"),
 };
 
 /** Max enveloped frames buffered while a reconnect is pending; overflow is dropped. */
@@ -158,7 +159,7 @@ export class CollabSocket {
 				try {
 					frame = (await open(await this.#opts.key, envelope.payload)) as HostFrame;
 				} catch {
-					this.#failFatal("bad key or corrupted frame");
+					this.#failFatal(webText("security.collab.badKey"));
 					return;
 				}
 				if (this.#ws !== ws) return;
@@ -173,8 +174,8 @@ export class CollabSocket {
 
 	#handleClose(code: number, reason: string): void {
 		if (this.#closed) return;
-		const fatalReason = RELAY_CLOSE_REASONS[code];
-		const closeReason = fatalReason ?? (reason || `connection lost (code ${code})`);
+		const fatalReason = RELAY_CLOSE_REASONS[code]?.();
+		const closeReason = fatalReason ?? (reason || webText("collab.lost", { code }));
 		const retryRoom = this.#opts.role === "guest" && (code === 4001 || (code === 4004 && this.#retryMissingRoom));
 		if (retryRoom) {
 			this.#retryMissingRoom = true;

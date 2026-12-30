@@ -1,4 +1,5 @@
 import type { ImageContent } from "@oh-my-pi/pi-ai";
+import { uiText } from "../../i18n/interactive-feedback";
 import type { RichText } from "@oh-my-pi/pi-wire";
 import { shiftImageAtoms } from "../../atoms";
 import type { Composer } from "../../ui/composer/composer";
@@ -40,7 +41,7 @@ export function refuseImages(command: ParsedSlashCommand, runtime: TuiSlashComma
 		images,
 		runtime.input?.imageLinks,
 	);
-	runtime.ctx.showWarning(`/${command.name} takes text only; remove the images to run it`);
+	runtime.ctx.showWarning(uiText("feedbackUI.textOnly", { command: command.name }));
 	return true;
 }
 

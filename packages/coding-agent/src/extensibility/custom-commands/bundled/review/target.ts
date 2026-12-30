@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { uiText } from "../../../../i18n/interactive-feedback";
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import { errorMessage } from "@oh-my-pi/pi-utils";
 import { parseReviewDiffSnapshot, type ReviewDiffSnapshot } from "./diff";
@@ -30,9 +31,24 @@ export interface ReviewTargetUI {
 }
 
 export const LOCAL_REVIEW_CHOICES: ReadonlyArray<{ label: string; kind: LocalReviewKind }> = [
-	{ label: "1. Review against a base branch (PR Style)", kind: "base-branch" },
-	{ label: "2. Review uncommitted changes", kind: "uncommitted" },
-	{ label: "3. Review a specific commit", kind: "commit" },
+	{
+		get label() {
+			return uiText("feedbackUI.review.branch");
+		},
+		kind: "base-branch",
+	},
+	{
+		get label() {
+			return uiText("feedbackUI.review.working");
+		},
+		kind: "uncommitted",
+	},
+	{
+		get label() {
+			return uiText("feedbackUI.review.commit");
+		},
+		kind: "commit",
+	},
 ];
 
 const GIT_UNCOMMITTED_DIFF_INSTRUCTION =
@@ -120,10 +136,10 @@ export async function resolveLocalReviewTarget(
 		case "base-branch": {
 			const branches = await listGitBranches(cwd);
 			if (branches.length === 0) {
-				ui.notify("No git branches found", "error");
+				ui.notify(uiText("feedbackUI.review.noBranches"), "error");
 				return undefined;
 			}
-			const baseBranch = await ui.select("Select base branch to compare against", branches);
+			const baseBranch = await ui.select(uiText("feedbackUI.review.chooseBase"), branches);
 			if (!baseBranch) return undefined;
 			const currentBranch = await currentGitBranch(cwd);
 			let diffText: string;
@@ -135,12 +151,12 @@ export async function resolveLocalReviewTarget(
 				if (!mergeBase) {
 					// No common ancestor: `git diff base...head` aborts here
 					// rather than comparing unrelated trees tip-to-tip.
-					ui.notify(`No common history between ${baseBranch} and ${currentBranch}`, "error");
+					ui.notify(uiText("feedbackUI.review.noBase", { base: baseBranch, current: currentBranch }), "error");
 					return undefined;
 				}
 				diffText = await repository.diffText({ base: mergeBase, head: currentBranch });
 			} catch (error) {
-				ui.notify(`Failed to get diff: ${errorMessage(error)}`, "error");
+				ui.notify(uiText("feedbackUI.review.diffFailed", { error: errorMessage(error) }), "error");
 				return undefined;
 			}
 			return createResolvedReviewTarget(
@@ -154,23 +170,23 @@ export async function resolveLocalReviewTarget(
 			try {
 				return await readUncommittedReviewTarget(cwd);
 			} catch (error) {
-				ui.notify(`Failed to get diff: ${errorMessage(error)}`, "error");
+				ui.notify(uiText("feedbackUI.review.diffFailed", { error: errorMessage(error) }), "error");
 				return undefined;
 			}
 		case "commit": {
 			const commits = await recentCommits(cwd, 20);
 			if (commits.length === 0) {
-				ui.notify("No commits found", "error");
+				ui.notify(uiText("feedbackUI.review.noCommits"), "error");
 				return undefined;
 			}
-			const selectedCommit = await ui.select("Select commit to review", commits);
+			const selectedCommit = await ui.select(uiText("feedbackUI.review.chooseCommit"), commits);
 			if (!selectedCommit) return undefined;
 			const hash = selectedCommit.split(" ")[0];
 			let diffText: string;
 			try {
 				diffText = (await vcs.requireGit(cwd).showCommit(hash)).data.toString("utf8");
 			} catch (error) {
-				ui.notify(`Failed to get commit: ${errorMessage(error)}`, "error");
+				ui.notify(uiText("feedbackUI.review.commitFailed", { error: errorMessage(error) }), "error");
 				return undefined;
 			}
 			return createResolvedReviewTarget(

@@ -1,3 +1,4 @@
+import { webText } from "../locale";
 /** Fallback renderer for tools without a dedicated view. */
 import type { ReactNode } from "react";
 import { Output, ResultImages, ResultText } from "./parts";
@@ -18,7 +19,7 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			{argText && argText !== "{}" && (
-				<Output text={argText} lang="json" variant="code" maxLines={12} title="args" />
+				<Output text={argText} lang="json" variant="code" maxLines={12} title={webText("collab.card.args")} />
 			)}
 			<ResultImages result={result} />
 			<ResultText result={result} maxLines={10} />

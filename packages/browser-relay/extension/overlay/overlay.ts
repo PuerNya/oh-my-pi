@@ -6,6 +6,7 @@
  * delivery check watches the page for mutations, and everything the overlay draws happens inside the closed shadow
  * root where that check can't see it.
  */
+import { setOverlayLanguage } from "./locale";
 import {
 	OVERLAY_HOST_TAG,
 	type OverlayCommand,
@@ -65,14 +66,19 @@ export class Overlay {
 	/** Captures in flight that asked for an invisible overlay. */
 	#conceals = 0;
 	#concealTimer: number | undefined;
+	readonly #settingsReady: Promise<void>;
 	readonly #storageListener = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
+		if (area === "local" && "omp.language" in changes) setOverlayLanguage(changes["omp.language"].newValue);
 		if (area === "local" && SETTINGS_KEY in changes) this.#applySwitches(readSwitches(changes[SETTINGS_KEY].newValue));
 	};
 
 	constructor() {
 		chrome.storage.onChanged.addListener(this.#storageListener);
-		void chrome.storage.local.get(SETTINGS_KEY).then(
-			stored => this.#applySwitches(readSwitches(stored[SETTINGS_KEY])),
+		this.#settingsReady = chrome.storage.local.get([SETTINGS_KEY, "omp.language"]).then(
+			stored => {
+				setOverlayLanguage(stored["omp.language"]);
+				this.#applySwitches(readSwitches(stored[SETTINGS_KEY]));
+			},
 			() => {
 				// No settings to read (the extension is going away): the defaults stand.
 			},
@@ -81,6 +87,7 @@ export class Overlay {
 
 	/** Run one worker command and produce its answer. */
 	async handle(command: OverlayCommand): Promise<OverlayAnswer> {
+		await this.#settingsReady;
 		switch (command.op) {
 			case "mount":
 				this.#mount();

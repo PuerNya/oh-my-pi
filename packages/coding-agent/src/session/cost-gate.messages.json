@@ -1,0 +1,10 @@
+{
+	"security.costGate.capReached": [
+		"Cost cap reached: this session spent {spent} of its {cap} cap (--max-cost / session.maxCost), so the next model request was not sent.",
+		"已达到费用上限：本次会话已花费 {spent}，上限为 {cap}（--max-cost / session.maxCost），因此未发送下一次模型请求。"
+	],
+	"security.costGate.warning": [
+		"Cost warning: this session has spent {spent}, past its {threshold} warning threshold (--warn-cost / session.warnCost).",
+		"费用警告：本次会话已花费 {spent}，已达到 {threshold} 的警告阈值（--warn-cost / session.warnCost）。"
+	]
+}

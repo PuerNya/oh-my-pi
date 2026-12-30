@@ -442,10 +442,10 @@ export function skillData(ext: Extension) {
 
 export function commandData(ext: Extension) {
 	const raw = record(ext.raw) ?? {};
-	const preview = commandPreview(typeof raw.content === "string" ? raw.content : undefined);
+	const preview = commandPreview(typeof raw.content === "string" ? raw.content : undefined, raw);
 	return {
 		...preview,
-		description: field(raw, "description") ?? preview.description ?? sanitizeDisplayField(ext.description),
+		description: preview.description ?? sanitizeDisplayField(ext.description),
 		argumentHint: field(raw, "argumentHint") ?? field(raw, "argument-hint") ?? preview.argumentHint,
 	};
 }

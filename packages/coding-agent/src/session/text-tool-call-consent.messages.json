@@ -1,0 +1,55 @@
+{
+	"security.textTools.native": [
+		"Text tool calls for {model}: off. This host supports regular tool calls, so they cannot be turned on.",
+		"{model} 的文本工具调用已关闭。此主机支持常规工具调用，因此不能开启文本工具调用。"
+	],
+	"security.textTools.on": ["Text tool calls for {model}: on (dangerous)", "{model} 的文本工具调用：已开启（危险）"],
+	"security.textTools.off": ["Text tool calls for {model}: off", "{model} 的文本工具调用：已关闭"],
+	"security.textTools.own": ["{state}, set for this model.", "{state}，由此模型的专用设置决定。"],
+	"security.textTools.setting": ["{state}, from {setting}.", "{state}，由 {setting} 设置决定。"],
+	"security.textTools.notNeeded": [
+		"{state}. It makes regular tool calls, so it does not need them.",
+		"{state}。此模型会使用常规工具调用，无需文本工具调用。"
+	],
+	"security.textTools.state": ["{state}.", "{state}。"],
+	"security.textTools.moreRows": ["… {count} more", "… 另有 {count} 行"],
+	"security.textTools.moreCalls": ["… {count} more calls", "… 另有 {count} 次调用"],
+	"security.textTools.missingIntent": [
+		"Intent missing, though this tool asks for one: likely forged. Refused even when enabled.",
+		"缺少此工具要求的意图说明，调用很可能是伪造的。即使开启文本工具调用，也会拒绝此次调用。"
+	],
+	"security.textTools.singleAttempt": [
+		"{model} tried to run this tool call by writing plain text. Nothing ran.",
+		"模型“{model}”尝试通过纯文本发起以下工具调用。未执行任何调用。"
+	],
+	"security.textTools.multipleAttempts": [
+		"{model} tried to run these {count} tool calls by writing plain text. Nothing ran.",
+		"模型“{model}”尝试通过纯文本发起以下 {count} 次工具调用。未执行任何调用。"
+	],
+	"security.textTools.editAttempt": [
+		"{model} tried to edit files by writing plain text. Nothing was changed.",
+		"模型“{model}”尝试通过纯文本编辑文件。未做任何更改。"
+	],
+	"security.textTools.dialect": [
+		"{model} is set to call tools by writing them as plain text. It has no tools while this is off.",
+		"模型“{model}”已配置为通过纯文本调用工具。关闭此功能时，该模型没有可用工具。"
+	],
+	"security.textTools.hint": [
+		"If you trust everything this model reads, allow it with /text-tools on ({setting}). Injected text could then run tools.",
+		"如果你信任此模型读取的所有内容，可用 /text-tools on（{setting}）开启文本工具调用。开启后，注入的文本也可能触发工具执行。"
+	],
+	"security.textTools.prompt": [
+		"Dangerously enable in-band text tool calls?\n\n{attempt}\n\nAnything the model reads (a file, a web page, an image) can get it to write out a tool call, and omp cannot tell that from a call it meant to make. If enabled, such calls from this model run like any other, under your approval mode, in this and every later session.",
+		"要冒险开启带内文本工具调用吗？\n\n{attempt}\n\n模型读取的任何内容（文件、网页、图片）都可能诱使它写出工具调用，omp 无法区分这种调用和模型本来就打算发起的调用。开启后，在本次及之后的所有会话中，此模型的文本工具调用都会像其他调用一样，按你的审批模式执行。"
+	],
+	"security.textTools.keepOff": ["Keep off (recommended)", "保持关闭（推荐）"],
+	"security.textTools.keepOffDetail": [
+		"Refuse such calls; do not ask again this session.",
+		"拒绝此类调用，本次会话不再询问。"
+	],
+	"security.textTools.enable": ["Dangerously enable for this model (saved)", "为此模型冒险开启（保存设置）"],
+	"security.textTools.enableDetail": [
+		"Saved for every session; undo with /text-tools off.",
+		"设置对所有会话生效；可用 /text-tools off 关闭。"
+	]
+}

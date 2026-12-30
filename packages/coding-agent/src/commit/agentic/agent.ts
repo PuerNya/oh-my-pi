@@ -6,6 +6,7 @@ import { INTENT_FIELD } from "@oh-my-pi/pi-wire";
 import typesDescriptionPrompt from "../../commit/prompts/types-description.md" with { type: "text" };
 import type { ModelRegistry } from "../../config/model-registry";
 import type { Settings } from "../../config/settings";
+import { toolDisplayName } from "../../i18n/tool-names";
 import { createAgentSession } from "../../sdk";
 import type { AgentSessionEvent } from "../../session/agent-session";
 import type { AuthStorage } from "../../session/auth-storage";
@@ -234,7 +235,7 @@ function formatToolLabel(toolName: string): string {
 		.split(/[_-]/)
 		.map(segment => segment.charAt(0).toUpperCase() + segment.slice(1))
 		.join("");
-	return displayName;
+	return toolDisplayName(toolName, displayName);
 }
 
 function formatToolArgs(args?: Record<string, unknown>): string[] {

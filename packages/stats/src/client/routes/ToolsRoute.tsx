@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { getToolDashboardStats } from "../api";
@@ -44,17 +45,16 @@ export interface ToolsRouteProps {
 type CallMetric = "calls" | "errors";
 
 const METRIC_OPTIONS = [
-	{ value: "calls" as const, label: "Calls" },
-	{ value: "errors" as const, label: "Errors" },
+	{ value: "calls" as const, label: statsText("stats.Tools.Calls") },
+	{ value: "errors" as const, label: statsText("stats.nav.Errors") },
 ];
 
 /** Tools stacked individually in the calls chart; the rest fold into "Other". */
 const TOP_TOOLS = 6;
 
-const ATTRIBUTION_NOTE =
-	"Tokens and API-equivalent cost of each invoking turn, split evenly across that turn's tool calls";
+const ATTRIBUTION_NOTE = statsText("stats.Tools.TokensAndAPIEquivalentCostOfEach");
 
-const NO_CALLS = <EmptyState title="No tool calls in this range" />;
+const NO_CALLS = <EmptyState title={statsText("stats.Tools.NoToolCallsInThisRange")} />;
 
 export function ToolsRoute({ active, range }: ToolsRouteProps) {
 	const tools = useQuery(["tools", range], ({ signal }) => getToolDashboardStats(range, signal), { enabled: active });
@@ -73,8 +73,8 @@ export function ToolsRoute({ active, range }: ToolsRouteProps) {
 	return (
 		<div className="page">
 			<PageHeader
-				title="Tools"
-				description={`Which tools omp called in ${meta.windowLabel}, how often they failed, and what they cost.`}
+				title={statsText("stats.nav.Tools")}
+				description={statsText("stats.Tools.WhichToolsOmpCalledInHowOften", { v0: meta.windowLabel })}
 			/>
 
 			<QueryView query={tools} skeleton={<ChartSkeleton height={112} />}>
@@ -84,63 +84,71 @@ export function ToolsRoute({ active, range }: ToolsRouteProps) {
 						<div data-stale={tools.stale} className="stack" style={{ gap: 16 }}>
 							<StatGrid min={190}>
 								<Stat
-									label="Tool calls"
+									label={statsText("stats.Tools.ToolCalls")}
 									value={formatInteger(t.calls)}
-									hint={`${formatInteger(t.errors)} failed`}
+									hint={statsText("stats.Models.Failed", { v0: formatInteger(t.errors) })}
 									spark={view.totalCalls}
 								/>
 								<Stat
-									label="Distinct tools"
+									label={statsText("stats.Tools.DistinctTools")}
 									value={formatInteger(t.tools)}
-									hint={view.rows[0] ? `Most used: ${view.rows[0].tool}` : undefined}
+									hint={
+										view.rows[0] ? statsText("stats.Tools.MostUsed", { v0: view.rows[0].tool }) : undefined
+									}
 								/>
 								<Stat
-									label="Error rate"
-									title="Tool results that came back flagged as errors"
+									label={statsText("stats.Models.ErrorRate")}
+									title={statsText("stats.Tools.ToolResultsThatCameBackFlaggedAs")}
 									value={formatErrorRate(t.calls > 0 ? t.errors / t.calls : 0)}
-									hint={`${formatInteger(t.calls - t.errors)} succeeded`}
+									hint={statsText("stats.Overview.SucceededLabel", { v0: formatInteger(t.calls - t.errors) })}
 									spark={view.totalErrors}
 									sparkColor="var(--bad)"
 								/>
 								<Stat
-									label="Attributed tokens"
+									label={statsText("stats.Tools.AttributedTokens")}
 									title={ATTRIBUTION_NOTE}
 									value={formatCompact(Math.round(t.tokens))}
-									hint={`${formatCompact(Math.round(t.output))} output`}
+									hint={statsText("stats.Overview.Output", { v0: formatCompact(Math.round(t.output)) })}
 								/>
 								<Stat
-									label="Attributed cost"
-									title={`${ATTRIBUTION_NOTE}; API-equivalent estimate`}
+									label={statsText("stats.Tools.AttributedCost")}
+									title={statsText("stats.Tools.APIEquivalentEstimate", { v0: ATTRIBUTION_NOTE })}
 									value={formatEstimatedCost(t.cost, t.unpriced)}
 									hint={
 										t.unpriced > 0
-											? `${formatInteger(Math.round(t.unpriced))} unpriced requests`
-											: "API-equivalent"
+											? statsText("stats.Tools.UnpricedRequests", {
+													v0: formatInteger(Math.round(t.unpriced)),
+												})
+											: statsText("stats.Overview.APIEquivalent")
 									}
 								/>
 							</StatGrid>
 							<StatGrid min={150}>
 								<Stat
 									size="sm"
-									label="Result text"
-									title="Characters of tool-result text fed back into context"
-									value={`${formatCompact(t.resultChars)} chars`}
+									label={statsText("stats.Tools.ResultText")}
+									title={statsText("stats.Tools.CharactersOfToolResultTextFedBack")}
+									value={statsText("stats.Tools.Chars", { v0: formatCompact(t.resultChars) })}
 								/>
 								<Stat
 									size="sm"
-									label="Call arguments"
-									title="Characters of serialized tool-call arguments"
-									value={`${formatCompact(t.argsChars)} chars`}
+									label={statsText("stats.Tools.CallArguments")}
+									title={statsText("stats.Tools.CharactersOfSerializedToolCallArguments")}
+									value={statsText("stats.Tools.Chars", { v0: formatCompact(t.argsChars) })}
 								/>
 								<Stat
 									size="sm"
-									label="Avg result per call"
-									value={`${formatCompact(t.calls > 0 ? Math.round(t.resultChars / t.calls) : 0)} chars`}
+									label={statsText("stats.Tools.AvgResultPerCall")}
+									value={statsText("stats.Tools.Chars", {
+										v0: formatCompact(t.calls > 0 ? Math.round(t.resultChars / t.calls) : 0),
+									})}
 								/>
 								<Stat
 									size="sm"
-									label="Avg arguments per call"
-									value={`${formatCompact(t.calls > 0 ? Math.round(t.argsChars / t.calls) : 0)} chars`}
+									label={statsText("stats.Tools.AvgArgumentsPerCall")}
+									value={statsText("stats.Tools.Chars", {
+										v0: formatCompact(t.calls > 0 ? Math.round(t.argsChars / t.calls) : 0),
+									})}
 								/>
 							</StatGrid>
 						</div>
@@ -150,8 +158,18 @@ export function ToolsRoute({ active, range }: ToolsRouteProps) {
 
 			<Card
 				index={1}
-				title={metric === "calls" ? "Calls over time" : "Errors over time"}
-				description={`Per ${meta.bucketMs < 3_600_000 ? "5 minutes" : meta.bucketMs < 86_400_000 ? "hour" : "day"}, top ${TOP_TOOLS} tools stacked`}
+				title={
+					metric === "calls" ? statsText("stats.Tools.CallsOverTime") : statsText("stats.Tools.ErrorsOverTime")
+				}
+				description={statsText("stats.Tools.PerTopToolsStacked", {
+					v0:
+						meta.bucketMs < 3_600_000
+							? statsText("stats.Models.5Minutes")
+							: meta.bucketMs < 86_400_000
+								? statsText("stats.Models.Hour")
+								: statsText("stats.Models.Day"),
+					v1: TOP_TOOLS,
+				})}
 				actions={<Segmented size="sm" options={METRIC_OPTIONS} value={metric} onChange={setMetric} />}
 				stale={tools.stale}
 			>
@@ -165,7 +183,7 @@ export function ToolsRoute({ active, range }: ToolsRouteProps) {
 								hidden={hidden}
 								height={260}
 								formatTooltip={formatInteger}
-								emptyLabel={metric === "errors" ? "No tool errors in this range" : undefined}
+								emptyLabel={metric === "errors" ? statsText("stats.Tools.NoToolErrorsInThisRange") : undefined}
 							/>
 							<Legend
 								items={chartSeries.map(s => ({
@@ -184,8 +202,8 @@ export function ToolsRoute({ active, range }: ToolsRouteProps) {
 
 			<Card
 				index={2}
-				title="By tool"
-				description={`${ATTRIBUTION_NOTE}. Select a tool to break it down by model.`}
+				title={statsText("stats.Tools.ByTool")}
+				description={statsText("stats.Tools.SelectAToolToBreakItDown", { v0: ATTRIBUTION_NOTE })}
 				flush
 				stale={tools.stale}
 			>
@@ -207,8 +225,8 @@ export function ToolsRoute({ active, range }: ToolsRouteProps) {
 
 			<Card
 				index={3}
-				title="By tool and model"
-				description="Which models call which tools, and how often those calls fail"
+				title={statsText("stats.Tools.ByToolAndModel")}
+				description={statsText("stats.Tools.WhichModelsCallWhichToolsAndHow")}
 				flush
 				stale={tools.stale}
 				actions={
@@ -217,9 +235,9 @@ export function ToolsRoute({ active, range }: ToolsRouteProps) {
 							className="input tools-filter"
 							value={toolFilter ?? ""}
 							onChange={e => setToolFilter(e.target.value || null)}
-							aria-label="Filter by tool"
+							aria-label={statsText("stats.Tools.FilterByTool")}
 						>
-							<option value="">All tools</option>
+							<option value="">{statsText("stats.Tools.AllTools")}</option>
 							{view.toolNames.map(name => (
 								<option key={name} value={name}>
 									{name}
@@ -233,8 +251,8 @@ export function ToolsRoute({ active, range }: ToolsRouteProps) {
 								data-size="sm"
 								data-variant="ghost"
 								data-icon="true"
-								title="Clear tool filter"
-								aria-label="Clear tool filter"
+								title={statsText("stats.Tools.ClearToolFilter")}
+								aria-label={statsText("stats.Tools.ClearToolFilter")}
 								onClick={() => setToolFilter(null)}
 							>
 								<X size={13} />
@@ -334,7 +352,7 @@ function buildToolsView(data: ToolDashboardStats | null, range: TimeRange) {
 function toolColumn<T extends { tool: string }>(colors: ReadonlyMap<string, string>): Column<T> {
 	return {
 		key: "tool",
-		header: "Tool",
+		header: statsText("stats.Tools.Tool"),
 		sort: row => row.tool,
 		render: row => (
 			<span className="row" style={{ gap: 8 }}>
@@ -351,8 +369,8 @@ function toolColumn<T extends { tool: string }>(colors: ReadonlyMap<string, stri
 function resultCharsColumn<T extends { resultChars: number }>(): Column<T> {
 	return {
 		key: "result",
-		header: "Result",
-		title: "Characters of tool-result text fed back into context",
+		header: statsText("stats.Tools.Result"),
+		title: statsText("stats.Tools.CharactersOfToolResultTextFedBack"),
 		align: "right",
 		sort: row => row.resultChars,
 		render: row => <span className="num">{formatCompact(row.resultChars)}</span>,
@@ -380,8 +398,8 @@ function buildToolColumns(
 		toolColumn(colors),
 		{
 			key: "trend",
-			header: "Trend",
-			title: "Calls per bucket over the range",
+			header: statsText("stats.Models.Trend"),
+			title: statsText("stats.Tools.CallsPerBucketOverTheRange"),
 			render: row => {
 				const values = trends.get(row.tool);
 				return values && values.length > 1 ? (
@@ -393,7 +411,7 @@ function buildToolColumns(
 		},
 		{
 			key: "calls",
-			header: "Calls",
+			header: statsText("stats.Tools.Calls"),
 			align: "right",
 			sort: row => row.calls,
 			render: row => (
@@ -401,7 +419,7 @@ function buildToolColumns(
 					value={row.calls}
 					max={maxCalls}
 					display={
-						<span title={`${formatPercent(row.callFraction)} of all tool calls`}>
+						<span title={statsText("stats.Tools.OfAllToolCalls", { v0: formatPercent(row.callFraction) })}>
 							{formatInteger(row.calls)}
 							<span className="dim tools-share">{formatPercent(row.callFraction, 0)}</span>
 						</span>
@@ -411,16 +429,16 @@ function buildToolColumns(
 		},
 		{
 			key: "errorRate",
-			header: "Errors",
-			title: "Calls whose result came back flagged as an error",
+			header: statsText("stats.nav.Errors"),
+			title: statsText("stats.Tools.CallsWhoseResultCameBackFlaggedAs"),
 			align: "right",
 			sort: row => row.errorRate,
 			render: row => <ErrorsCell errors={row.errors} errorRate={row.errorRate} />,
 		},
 		{
 			key: "args",
-			header: "Args",
-			title: "Characters of serialized tool-call arguments",
+			header: statsText("stats.Tools.Args"),
+			title: statsText("stats.Tools.CharactersOfSerializedToolCallArguments"),
 			align: "right",
 			sort: row => row.argsChars,
 			render: row => <span className="num">{formatCompact(row.argsChars)}</span>,
@@ -428,20 +446,23 @@ function buildToolColumns(
 		resultCharsColumn(),
 		{
 			key: "avgResult",
-			header: "Result / call",
-			title: "Mean tool-result characters per call",
+			header: statsText("stats.Tools.ResultCall"),
+			title: statsText("stats.Tools.MeanToolResultCharactersPerCall"),
 			align: "right",
 			sort: row => row.avgResultChars,
 			render: row => <span className="num muted">{formatCompact(Math.round(row.avgResultChars))}</span>,
 		},
 		{
 			key: "tokens",
-			header: "Attr. tokens",
+			header: statsText("stats.Tools.AttrTokens"),
 			title: ATTRIBUTION_NOTE,
 			align: "right",
 			sort: row => row.totalTokensShare,
 			render: row => (
-				<span className="num" title={`${formatPercent(row.tokenFraction)} of attributed tokens`}>
+				<span
+					className="num"
+					title={statsText("stats.Tools.OfAttributedTokens", { v0: formatPercent(row.tokenFraction) })}
+				>
 					{formatCompact(Math.round(row.totalTokensShare))}
 					<span className="dim tools-share">{formatPercent(row.tokenFraction, 0)}</span>
 				</span>
@@ -449,12 +470,15 @@ function buildToolColumns(
 		},
 		{
 			key: "cost",
-			header: "Attr. cost",
-			title: `${ATTRIBUTION_NOTE}; API-equivalent estimate`,
+			header: statsText("stats.Tools.AttrCost"),
+			title: statsText("stats.Tools.APIEquivalentEstimate", { v0: ATTRIBUTION_NOTE }),
 			align: "right",
 			sort: row => row.costShare,
 			render: row => (
-				<span className="num" title={`${formatPercent(row.costFraction)} of attributed cost`}>
+				<span
+					className="num"
+					title={statsText("stats.Tools.OfAttributedCost", { v0: formatPercent(row.costFraction) })}
+				>
 					{formatEstimatedCost(row.costShare, row.unpricedRequestsShare)}
 					<span className="dim tools-share">{formatPercent(row.costFraction, 0)}</span>
 				</span>
@@ -462,7 +486,7 @@ function buildToolColumns(
 		},
 		{
 			key: "lastUsed",
-			header: "Last used",
+			header: statsText("stats.Tools.LastUsed"),
 			align: "right",
 			sort: row => row.lastUsed,
 			render: row => <span className="muted">{formatRelativeTime(row.lastUsed)}</span>,
@@ -501,22 +525,25 @@ function ToolModelTable({
 			toolColumn(colors),
 			{
 				key: "model",
-				header: "Model",
+				header: statsText("stats.Costs.Model"),
 				sort: row => row.model,
 				render: row => (
-					<LabelCell primary={<span className="mono">{row.model || "(unknown)"}</span>} secondary={row.provider} />
+					<LabelCell
+						primary={<span className="mono">{row.model || statsText("stats.Tools.Unknown")}</span>}
+						secondary={row.provider}
+					/>
 				),
 			},
 			{
 				key: "calls",
-				header: "Calls",
+				header: statsText("stats.Tools.Calls"),
 				align: "right",
 				sort: row => row.calls,
 				render: row => <MeterCell value={row.calls} max={maxCalls} display={formatInteger(row.calls)} />,
 			},
 			{
 				key: "errorRate",
-				header: "Errors",
+				header: statsText("stats.nav.Errors"),
 				align: "right",
 				sort: row => row.errorRate,
 				render: row => <ErrorsCell errors={row.errors} errorRate={row.errorRate} />,
@@ -524,7 +551,7 @@ function ToolModelTable({
 			resultCharsColumn(),
 			{
 				key: "tokens",
-				header: "Attr. tokens",
+				header: statsText("stats.Tools.AttrTokens"),
 				title: ATTRIBUTION_NOTE,
 				align: "right",
 				sort: row => row.totalTokensShare,
@@ -532,15 +559,15 @@ function ToolModelTable({
 			},
 			{
 				key: "cost",
-				header: "Attr. cost",
-				title: `${ATTRIBUTION_NOTE}; API-equivalent estimate`,
+				header: statsText("stats.Tools.AttrCost"),
+				title: statsText("stats.Tools.APIEquivalentEstimate", { v0: ATTRIBUTION_NOTE }),
 				align: "right",
 				sort: row => row.costShare,
 				render: row => <span className="num">{formatEstimatedCost(row.costShare, row.unpricedRequestsShare)}</span>,
 			},
 			{
 				key: "lastUsed",
-				header: "Last used",
+				header: statsText("stats.Tools.LastUsed"),
 				align: "right",
 				sort: row => row.lastUsed,
 				render: row => <span className="muted">{formatRelativeTime(row.lastUsed)}</span>,
@@ -556,7 +583,15 @@ function ToolModelTable({
 			initialSort={{ key: "calls", dir: "desc" }}
 			limit={25}
 			dense
-			empty={<EmptyState title={tool ? `No calls to ${tool} in this range` : "No tool calls in this range"} />}
+			empty={
+				<EmptyState
+					title={
+						tool
+							? statsText("stats.Tools.NoCallsToInThisRange", { v0: tool })
+							: statsText("stats.Tools.NoToolCallsInThisRange")
+					}
+				/>
+			}
 		/>
 	);
 }

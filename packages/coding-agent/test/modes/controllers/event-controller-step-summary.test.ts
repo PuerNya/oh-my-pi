@@ -335,6 +335,25 @@ describe("EventController step captions", () => {
 		expect(JSON.stringify(usageEntries(ctx))).not.toContain("unmistakable-digest-marker");
 	});
 
+	it("a persistence wait cannot move the first step's caption to the next request's language", async () => {
+		const persisted = Promise.withResolvers<void>();
+		const ctx = createContext({ session: { settleInFlightMessagePersistence: () => persisted.promise } });
+		let locale = "zh-Hans";
+		Object.defineProperty(ctx.viewSession, "captionLocale", { get: () => locale });
+		const controller = new EventController(ctx);
+		await controller.handleEvent(AGENT_START);
+		await runStep(ctx, controller, "first");
+		locale = "en";
+		persisted.resolve();
+		await nextTurn();
+		await runStep(ctx, controller, "second");
+		const prompts = complete.mock.calls.map(([, context]) => context.systemPrompt?.[0]);
+		expect(prompts).toEqual([
+			expect.stringMatching(/Simplified Chinese\.\s*$/),
+			expect.stringMatching(/English\.\s*$/),
+		]);
+	});
+
 	it("saves a caption behind the step's tool results, once they are persisted", async () => {
 		const persisted = Promise.withResolvers<void>();
 		const ctx = createContext({ session: { settleInFlightMessagePersistence: () => persisted.promise } });

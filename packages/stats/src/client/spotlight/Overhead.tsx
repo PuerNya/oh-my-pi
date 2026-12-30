@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { TriangleAlert } from "lucide-react";
 import { Fragment } from "react";
 import { formatCost, formatDurationMs, formatInteger } from "../data/formatters";
@@ -17,7 +18,10 @@ function Percentiles({ p50, p90 }: { p50: number | null; p90: number | null }) {
 }
 
 /** Causes whose code words don't read well; the rest show their code with spaces. */
-const CAUSE_LABELS: Record<string, string> = { no_credential: "not signed in", transport: "network" };
+const CAUSE_LABELS: Record<string, string> = {
+	no_credential: statsText("stats.Overhead.NotSignedIn"),
+	transport: statsText("stats.Overhead.Network"),
+};
 
 /** A failure cause as the card names it: `http_502` reads "HTTP 502", any other code its words. */
 function causeLabel(cause: string): string {
@@ -34,7 +38,10 @@ function FailureCauses({ causes }: { causes: readonly SpotlightFailureCause[] })
 			{causes.map(({ cause, results, share }, i) => (
 				<Fragment key={cause}>
 					{i > 0 && <span className="dim"> · </span>}
-					<span className="spot-nowrap" title={`${formatInteger(results)} results`}>
+					<span
+						className="spot-nowrap"
+						title={statsText("stats.Overhead.Results", { v0: formatInteger(results) })}
+					>
 						{causeLabel(cause)} <span className="num">{formatShare(share)}</span>
 					</span>
 				</Fragment>
@@ -46,10 +53,10 @@ function FailureCauses({ causes }: { causes: readonly SpotlightFailureCause[] })
 const COLUMNS: Column<SpotlightOverhead>[] = [
 	{
 		key: "failures",
-		header: "Spotlight failures",
+		header: statsText("stats.Overhead.SpotlightFailures"),
 		align: "right",
 		sort: row => row.failureRate ?? -1,
-		title: "Results whose Spotlight calls failed or timed out, of those that called it: they were cut by the no-score fallback",
+		title: statsText("stats.Overhead.ResultsWhoseSpotlightCallsFailedOrTimed"),
 		render: row =>
 			row.failureRate === null ? (
 				<span className="dim">–</span>
@@ -61,19 +68,19 @@ const COLUMNS: Column<SpotlightOverhead>[] = [
 	},
 	{
 		key: "causes",
-		header: "Failure causes",
+		header: statsText("stats.Overhead.FailureCauses"),
 		align: "right",
 		sort: row => row.failureCauses[0]?.share ?? -1,
 		wrap: true,
-		title: "Why the calls failed, as shares of the results that called Spotlight. A result whose calls failed two ways counts under both; unrecorded results were journaled before pi recorded causes",
+		title: statsText("stats.Overhead.WhyTheCallsFailedAsSharesOf"),
 		render: row => <FailureCauses causes={row.failureCauses} />,
 	},
 	{
 		key: "failedWait",
-		header: "Waited on failures",
+		header: statsText("stats.Overhead.WaitedOnFailures"),
 		align: "right",
 		sort: row => row.failedWaitMs,
-		title: "Wall time tool calls spent on Spotlight calls that failed or timed out",
+		title: statsText("stats.Overhead.WallTimeToolCallsSpentOnSpotlight"),
 		render: row =>
 			row.failedWaitMs > 0 ? (
 				<span className="num">{formatDurationMs(row.failedWaitMs)}</span>
@@ -83,31 +90,31 @@ const COLUMNS: Column<SpotlightOverhead>[] = [
 	},
 	{
 		key: "results",
-		header: "Results",
+		header: statsText("stats.Overhead.ResultsLabel"),
 		align: "right",
 		sort: row => row.results,
-		title: "Results Spotlight evaluated, held-out ones included",
+		title: statsText("stats.Overhead.ResultsSpotlightEvaluatedHeldOutOnesIncluded"),
 		render: row => <span className="num">{formatInteger(row.results)}</span>,
 	},
 	{
 		key: "shape",
-		header: "Shaping p50 / p90",
+		header: statsText("stats.Overhead.ShapingP50P90"),
 		align: "right",
 		sort: row => row.shapeMsP50 ?? -1,
-		title: "Wall time shaping added to a tool call",
+		title: statsText("stats.Overhead.WallTimeShapingAddedToATool"),
 		render: row => <Percentiles p50={row.shapeMsP50} p90={row.shapeMsP90} />,
 	},
 	{
 		key: "spotlight",
-		header: "Spotlight p50 / p90",
+		header: statsText("stats.Overhead.SpotlightP50P90"),
 		align: "right",
 		sort: row => row.spotlightMsP50 ?? -1,
-		title: "Spotlight's own request time, over results whose calls all answered",
+		title: statsText("stats.Overhead.SpotlightSOwnRequestTimeOverResults"),
 		render: row => <Percentiles p50={row.spotlightMsP50} p90={row.spotlightMsP90} />,
 	},
 	{
 		key: "usd",
-		header: "Spotlight $",
+		header: statsText("stats.Overhead.Spotlight"),
 		align: "right",
 		sort: row => row.spotlightUsd,
 		render: row => <span className="num">{formatCost(row.spotlightUsd)}</span>,
@@ -130,22 +137,26 @@ function FailureCallout({ overhead }: { overhead: SpotlightOverhead }) {
 			<TriangleAlert size={16} aria-hidden="true" />
 			<div>
 				<div className="spot-callout-head">
-					<span className="num">{formatShare(rate)}</span> of results that called Spotlight failed
+					<span className="num">{formatShare(rate)}</span>{" "}
+					{statsText("stats.Overhead.OfResultsThatCalledSpotlightFailed")}
 				</div>
 				<p className="spot-callout-copy">
-					A failed or timed-out call leaves the cut to the no-score fallback, so those results measure the fallback
-					rather than Spotlight's scorer. Read every comparison on this page with that share in mind.
+					{statsText("stats.Overhead.AFailedOrTimedOutCallLeaves")}
 					{waitedMs > 0 && (
 						<>
 							{" "}
-							Tool calls waited <span className="num">{formatDurationMs(waitedMs)}</span> on those failures.
+							{statsText("stats.Overhead.ToolCallsWaited")}{" "}
+							<span className="num">{formatDurationMs(waitedMs)}</span>{" "}
+							{statsText("stats.Overhead.OnThoseFailures")}
 						</>
 					)}
 					{unsigned && (
 						<>
 							{" "}
-							<span className="num">{formatShare(unsigned.share)}</span> had no Stencil sign-in: run{" "}
-							<code>/login</code> and choose Stencil, or set <code>STENCIL_API_KEY</code>, to restore ranking.
+							<span className="num">{formatShare(unsigned.share)}</span>{" "}
+							{statsText("stats.Overhead.HadNoStencilSignInRun")} <code>/login</code>{" "}
+							{statsText("stats.Overhead.AndChooseStencilOrSet")} <code>STENCIL_API_KEY</code>
+							{statsText("stats.Overhead.ToRestoreRanking")}
 						</>
 					)}
 				</p>
@@ -161,11 +172,11 @@ export function Overhead({ stats, stale }: { stats: SpotlightDashboardStats; sta
 	return (
 		<Card
 			index={3}
-			title="Overhead"
-			description="What shaping costs: Spotlight failures, added latency and its bill"
+			title={statsText("stats.Overhead.Overhead")}
+			description={statsText("stats.Overhead.WhatShapingCostsSpotlightFailuresAddedLatency")}
 			flush
 			stale={stale}
-			footer="Every evaluated result counts, held-out ones included: they were shaped too, just not shown."
+			footer={statsText("stats.Overhead.EveryEvaluatedResultCountsHeldOutOnes")}
 		>
 			{overhead.results > 0 && <FailureCallout overhead={overhead} />}
 			<Table
@@ -173,7 +184,7 @@ export function Overhead({ stats, stale }: { stats: SpotlightDashboardStats; sta
 				rowKey={() => "overhead"}
 				columns={COLUMNS}
 				dense
-				empty={<div className="empty">No evaluated results in this range.</div>}
+				empty={<div className="empty">{statsText("stats.FetchBack.NoEvaluatedResultsInThisRange")}</div>}
 			/>
 		</Card>
 	);

@@ -1,0 +1,211 @@
+{
+	"cli.update.exclusive": ["--canary and --stable are mutually exclusive", "--canary 和 --stable 不能同时使用"],
+	"cli.update.binaryPath": [
+		"Could not resolve {APP_NAME} binary path in PATH",
+		"在 PATH 中找不到 {APP_NAME} 可执行文件"
+	],
+	"cli.update.source": [" from {url} ({source})", " 来自 {url}（{source}）"],
+	"cli.update.timeout": [
+		"Timed out fetching release info for {pkg}{origin} after {seconds}s",
+		"获取 {pkg}{origin} 的发布信息超时（{seconds} 秒）"
+	],
+	"cli.update.tags": [
+		"Malformed npm registry response for {pkg}{origin}: missing dist-tags.{tag}",
+		"npm 注册表返回的 {pkg}{origin} 数据格式错误：缺少 dist-tags.{tag}"
+	],
+	"cli.update.versions": [
+		"Malformed npm registry response for {pkg}{origin}: missing versions.{version}",
+		"npm 注册表返回的 {pkg}{origin} 数据格式错误：缺少 versions.{version}"
+	],
+	"security.cli.registryAuth": ["; check the registry credentials in your .npmrc", "；请检查 .npmrc 中的注册表凭据"],
+	"cli.update.fetch": [
+		"Failed to fetch release info for {pkg}{origin}: {status} {statusText}{authHint}",
+		"获取 {pkg}{origin} 的发布信息失败：{status} {statusText}{authHint}"
+	],
+	"cli.update.version": [
+		"Malformed npm registry response for {pkg}{origin}: missing version",
+		"npm 注册表返回的 {pkg}{origin} 数据格式错误：缺少 version"
+	],
+	"cli.update.script": ["is a shebang script, not an OMP binary", "是带 shebang 的脚本，并非 OMP 二进制文件"],
+	"cli.update.noVersion": ["does not report an OMP version when run directly", "在直接运行时不报告 OMP 版本"],
+	"cli.update.foreign": [
+		"Refusing to replace {targetPath}: the resolved foreign symlink target {reason}. Point PATH directly at the OMP binary you want to update, or reinstall from https://github.com/{FORK_REPO}/releases.",
+		"拒绝替换 {targetPath}：解析出的外部符号链接目标{reason}。请将 PATH 直接指向要更新的 OMP 程序，或从 https://github.com/{FORK_REPO}/releases 重新安装。"
+	],
+	"cli.update.location": [" at {binaryPath}", "（位置：{binaryPath}）"],
+	"cli.update.success": [
+		"\n{icon} Updated to {expectedVersion}{location}",
+		"\n{icon} 已更新至 {expectedVersion}{location}"
+	],
+	"cli.update.mismatch": [
+		"{APP_NAME} at {path} still reports {actual} (expected {expectedVersion})",
+		"位于 {path} 的 {APP_NAME} 仍报告版本 {actual}（预期 {expectedVersion}）"
+	],
+	"cli.update.warning": ["\nWarning: {reason}", "\n警告：{reason}"],
+	"cli.update.reinstall": ["You may need to reinstall: {hint}", "可能需要重新安装：{hint}"],
+	"cli.update.backupBytecode": [
+		"Warning: previous bytecode retained at {backupPath}",
+		"警告：原字节码保留在 {backupPath}"
+	],
+	"cli.update.backupLauncher": [
+		"Warning: previous launcher retained at {backupPath}",
+		"警告：原启动器保留在 {backupPath}"
+	],
+	"cli.update.restoreFailed": [
+		"{failure}; could not restore {backupPath}: {restoreError}",
+		"{failure}；无法还原 {backupPath}：{restoreError}"
+	],
+	"cli.update.restored": [
+		"{failure}; restored previous {APP_NAME} binary",
+		"{failure}；已还原之前的 {APP_NAME} 二进制文件"
+	],
+	"cli.update.cleanBrew": ["Cleaning unused Homebrew versions...", "正在清理未使用的 Homebrew 版本..."],
+	"cli.update.missing": ["{name} not found in PATH", "在 PATH 中找不到 {name}"],
+	"cli.update.rename": [
+		"npm package renamed to {pkg}; migrating this install.",
+		"npm 包已更名为 {pkg}，正在迁移当前安装。"
+	],
+	"cli.update.installFailed": [
+		"install of {pkg} failed with exit code {installExit}; the existing install was left untouched",
+		"安装 {pkg} 失败，退出码为 {installExit}；现有安装未改动"
+	],
+	"cli.update.removeOld": [
+		"Warning: could not remove the old {PACKAGE} package; remove it manually later.",
+		"警告：无法删除旧包 {PACKAGE}，请稍后手动删除。"
+	],
+	"cli.update.reinstallHint": ["{failure}; reinstall with: {hint}", "{failure}；请用以下命令重新安装：{hint}"],
+	"cli.update.bun": ["Updating via bun...", "正在通过 bun 更新..."],
+	"cli.update.bunFailed": ["bun install failed with exit code {exitCode}", "bun install 失败，退出码为 {exitCode}"],
+	"cli.update.pruned": [
+		"Pruned {removedEntries} stale Bun cache entries",
+		"已清理 {removedEntries} 个过期 Bun 缓存条目"
+	],
+	"cli.update.pruneFailed": [
+		"Warning: could not prune stale Bun cache entries: {failure}",
+		"警告：无法清理过期 Bun 缓存条目：{failure}"
+	],
+	"cli.update.npm": ["Updating via npm...", "正在通过 npm 更新..."],
+	"cli.update.npmFailed": ["npm install failed with exit code {exitCode}", "npm install 失败，退出码为 {exitCode}"],
+	"cli.update.repair": [
+		"\n{manager} did not install a working {APP_NAME} {version} launcher ({failure}); installing the standalone binary at {launcherPath}.",
+		"\n{manager} 未能安装可用的 {APP_NAME} {version} 启动器（{failure}）；正在 {launcherPath} 安装独立程序。"
+	],
+	"cli.update.repairFailed": [
+		"{manager} update did not produce a working launcher and binary repair failed: {failure}",
+		"{manager} 更新后启动器不可用，且二进制修复失败：{failure}"
+	],
+	"cli.update.unmanaged": [
+		"This install is no longer managed by {manager}. Removing the old global package may delete this launcher; if it does, reinstall with: {hint}",
+		"当前安装不再由 {manager} 管理。删除旧全局包可能一并删除启动器，如遇此情况请重新安装：{hint}"
+	],
+	"cli.update.formulae": ["Updating Homebrew formulae...", "正在更新 Homebrew 配方..."],
+	"cli.update.brewFailed": [
+		"brew update failed with exit code {updateExitCode}",
+		"brew update 失败，退出码为 {updateExitCode}"
+	],
+	"cli.update.brew": ["Updating via Homebrew...", "正在通过 Homebrew 更新..."],
+	"cli.update.brewCommand": [
+		"brew {action} failed with exit code {exitCode}",
+		"brew {action} 失败，退出码为 {exitCode}"
+	],
+	"cli.update.mise": ["Updating via mise...", "正在通过 mise 更新..."],
+	"cli.update.miseUpgrade": [
+		"mise upgrade failed with exit code {exitCode}",
+		"mise upgrade 失败，退出码为 {exitCode}"
+	],
+	"cli.update.miseInstall": [
+		"mise install --force failed with exit code {forceExitCode}",
+		"mise install --force 失败，退出码为 {forceExitCode}"
+	],
+	"cli.update.from": [" from {fromVersion}", "（从 {fromVersion} 升级）"],
+	"cli.update.patch": ["Downloading patch{from} ({size})…", "正在下载补丁{from}（{size}）…"],
+	"cli.update.patchMismatch": [
+		"patched file is {size} bytes sha256:{hash}, expected {expectedSize} bytes sha256:{expectedHash}",
+		"应用补丁后文件为 {size} 字节 sha256:{hash}，预期 {expectedSize} 字节 sha256:{expectedHash}"
+	],
+	"cli.update.patched": ["Patched and verified sha256:{sha256}", "已应用补丁并验证 sha256:{sha256}"],
+	"cli.update.fallback": [
+		"Patch unusable ({failure}); downloading the whole file instead.",
+		"补丁不可用（{failure}），改为下载完整文件。"
+	],
+	"cli.update.download": ["Downloading {name} ({size})…", "正在下载 {name}（{size}）…"],
+	"cli.update.verified": ["Verified sha256:{sha256}", "已验证 sha256:{sha256}"],
+	"cli.update.install": ["Installing update...", "正在安装更新..."],
+	"cli.update.restart": ["Restart {APP_NAME} to use the new version", "重启 {APP_NAME} 以使用新版本"],
+	"cli.update.unlink": ["Warning: could not remove {tempPath}: {failure}", "警告：无法移除 {tempPath}：{failure}"],
+	"cli.update.installExe": [
+		"Installing {APP_NAME}.exe beside the script launcher...",
+		"正在脚本启动器旁安装 {APP_NAME}.exe..."
+	],
+	"cli.update.launcherRestored": [
+		"{failure}; restored previous {APP_NAME} launcher",
+		"{failure}；已还原原来的 {APP_NAME} 启动器"
+	],
+	"cli.update.forwarder": [
+		"Converted {launcher} to a forwarder (it could not be removed).",
+		"已将 {launcher} 转为转发程序（无法删除它）。"
+	],
+	"cli.update.retire": [
+		"Could not retire {launcher}; shells that prefer it may keep launching the old version until it is deleted manually.",
+		"无法移除 {launcher}；优先使用它的 shell 可能会继续启动旧版，直到手动删除该文件。"
+	],
+	"cli.update.busy": [
+		"Another {APP_NAME} update is already running; try again once it finishes.",
+		"另一个 {APP_NAME} 更新正在运行，请在完成后重试。"
+	],
+	"cli.update.newer": [
+		"Not downgrading to {version}: the running {VERSION} is newer",
+		"不降级到 {version}：运行中的 {VERSION} 版本更新"
+	],
+	"cli.update.latest": ["{icon} Already up to date", "{icon} 已是最新版本"],
+	"cli.update.available": ["New version available: {version}", "有新版本可用：{version}"],
+	"cli.update.force": ["Forcing reinstall of {version}", "正在强制重新安装 {version}"],
+	"cli.update.checkRepo": ["Failed to check {FORK_REPO} for updates", "检查 {FORK_REPO} 更新失败"],
+	"cli.update.failed": ["Update failed", "更新失败"],
+	"cli.update.pending": [
+		"{version} ships as a standalone binary, but the newest {channel} build of it published for this platform is {published}; retry in a few minutes once it finishes uploading, or reinstall with: {hint}",
+		"{version} 以独立程序发布，但此平台最新的 {channel} 构建为 {published}；请等待几分钟，上传完成后重试，或重新安装：{hint}"
+	],
+	"cli.update.newest": [
+		"Installing the newest published {channel} build, {version}.",
+		"正在安装最新发布的 {channel} 构建 {version}。"
+	],
+	"cli.update.replaceManager": [
+		"Replacing the package-manager launcher with the standalone binary.",
+		"正在用独立二进制文件替换包管理器启动器。"
+	],
+	"cli.update.launcherPath": [
+		"Could not resolve {APP_NAME} launcher path in PATH",
+		"在 PATH 中找不到 {APP_NAME} 启动器路径"
+	],
+	"cli.update.replaceScript": [
+		"This release ships as a standalone binary; replacing the script launcher.",
+		"此版本以独立二进制文件发布，正在替换脚本启动器。"
+	],
+	"cli.update.checkFailed": ["Failed to check for updates", "检查更新失败"],
+	"cli.update.moved": [
+		"The npm package moved to {pkg}; updating migrates this install.",
+		"npm 包已迁至 {pkg}，更新将迁移当前安装。"
+	],
+	"cli.update.canary": [
+		"Canary updates are only supported for bun, npm, or binary installs.",
+		"仅通过 bun、npm 或独立程序安装时支持 canary 更新。"
+	],
+	"cli.update.nix": [
+		"This installation is managed by Nix and cannot update itself.",
+		"当前安装由 Nix 管理，无法自行更新。"
+	],
+	"cli.update.rebuild": [
+		"Update the flake input or profile that provides omp, then rebuild.",
+		"更新提供 omp 的 flake 输入或配置档案，然后重新构建。"
+	],
+	"cli.update.managed": [
+		"{launcher} is installed and kept up to date by {manager}; update it from {manager}.",
+		"{launcher} 由 {manager} 安装并维护，请通过 {manager} 更新。"
+	],
+	"cli.update.current": ["Current version: {VERSION}", "当前版本：{VERSION}"],
+	"cli.update.channel": ["Current channel: canary", "当前渠道：canary"],
+	"cli.update.verify": ["could not verify updated version{location}", "无法验证更新后的版本{location}"],
+	"cli.update.downgrade": [" (downgrade from {VERSION})", "（从 {VERSION} 降级）"],
+	"cli.update.switch": ["Switching to {channel} {version}{detail}", "正在切换至 {channel} {version}{detail}"]
+}

@@ -99,6 +99,10 @@ import { cardExpansion } from "../expansion";
 import { RetryDetailsCard } from "./retry-details";
 import { turnHoldEntries } from "./turn-actions";
 import type { FleetView } from "../../fleet/types";
+import { defineMessages, uiLocale } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./assistant-message.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Wrapped rows an error keeps while collapsed. */
 export const ERROR_PREVIEW_ROWS = 8;
@@ -379,7 +383,7 @@ function errorParts(text: string): { code?: string; detail: string } {
 	const code = /^(\d{3})\s+/.exec(lines[0] ?? "");
 	if (code) lines[0] = lines[0]!.slice(code[0].length);
 	const detail = lines.filter((line, index) => !lines.slice(index + 1).some(next => next.startsWith(line)));
-	return { code: code?.[1], detail: detail.join("\n") || "Unknown error" };
+	return { code: code?.[1], detail: detail.join("\n") || t("transcript.reply.unknown") };
 }
 
 const DEFAULT_USAGE_ITEM_SET: ReadonlySet<UsageItem> = new Set(DEFAULT_USAGE_ITEMS);
@@ -399,20 +403,33 @@ export function formatTurnUsage(
 	const seconds =
 		items.has("turn.time") && summary.elapsedMs !== undefined ? formatDuration(summary.elapsedMs) : undefined;
 	const counted = items.has("turn.tokens");
-	const text = [seconds, counted ? `${formatNumber(tokens)} tok` : undefined, cost].filter(part => part !== undefined);
+	const text = [
+		seconds,
+		counted ? t("transcript.reply.shortTokens", { tokens: formatNumber(tokens) }) : undefined,
+		cost,
+	].filter(part => part !== undefined);
 	if (text.length === 0) return undefined;
 	const exact = counted
-		? `${tokens.toLocaleString("en-US")} tokens (${summary.input.toLocaleString("en-US")} in · ${summary.output.toLocaleString("en-US")} out)`
+		? t("transcript.reply.tokens", {
+				total: tokens.toLocaleString(uiLocale()),
+				input: summary.input.toLocaleString(uiLocale()),
+				output: summary.output.toLocaleString(uiLocale()),
+			})
 		: undefined;
 	const title = [seconds, exact, cost].filter(part => part !== undefined).join(" · ");
-	return { text: `${text.join(" · ")} this turn`, title: `This turn: ${title}` };
+	return {
+		text: t("transcript.reply.summary", { text: text.join(" · ") }),
+		title: t("transcript.reply.summaryTitle", { title }),
+	};
 }
 
 /** "Thought for 12s" once the thought's time is known, else "Thought". */
 function thoughtLabel(part: ThinkingPart | undefined): string {
 	const ms = part?.took;
-	if (ms === undefined) return "Thought";
-	return `Thought for ${ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))}s` : formatDuration(ms)}`;
+	if (ms === undefined) return t("transcript.reply.thought");
+	return t("transcript.reply.elapsed", {
+		duration: ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))}s` : formatDuration(ms),
+	});
 }
 
 /** An assistant reply. */
@@ -654,8 +671,7 @@ export function AssistantMessageBlock(props: { model: AssistantMessageModel }): 
 					const picture = native && figure.kind === "embed" && parseEmbed(figure.html)?.kind === "img";
 					if (!picture) pictures = undefined;
 					if (figure.kind === "md") markdown(figure.text, streaming && at === figures.length - 1);
-					else if (figure.kind === "svg" && !showFigureImages())
-						markdown("SVG figure · `/copy` for source", false);
+					else if (figure.kind === "svg" && !showFigureImages()) markdown(t("transcript.reply.svg"), false);
 					else if (picture) {
 						if (pictures) pictures.push(figure.html);
 						else out.set(`embeds:${slot()}`, { kind: "embeds", html: (pictures = [figure.html]) });
@@ -783,7 +799,7 @@ export function AssistantMessageBlock(props: { model: AssistantMessageModel }): 
 					? {
 							hold: turnHoldEntries("assistant", {
 								id: "copy-answer",
-								label: "Copy reply",
+								label: t("transcript.reply.copyReply"),
 								icon: "copy",
 							}),
 						}
@@ -881,7 +897,16 @@ export function AssistantMessageBlock(props: { model: AssistantMessageModel }): 
 				const label = note();
 				return label && <RequestNote label={label} />;
 			}}
-			{() => rewound() && <badge key="rewound" text="↺ rewound" tone="muted" role="omp.assistant.rewound-tag" />}
+			{() =>
+				rewound() && (
+					<badge
+						key="rewound"
+						text={t("transcript.reply.rewound")}
+						tone="muted"
+						role="omp.assistant.rewound-tag"
+					/>
+				)
+			}
 			{() => {
 				const summary = usage();
 				if (!summary) return undefined;
@@ -903,8 +928,8 @@ export function AssistantMessageBlock(props: { model: AssistantMessageModel }): 
 								key="copy"
 								name="copy"
 								role="omp.turn.copy"
-								title="Copy answer"
-								aria="Copy answer"
+								title={t("transcript.reply.copyAnswer")}
+								aria={t("transcript.reply.copyAnswer")}
 								actions={{ click: "copy-answer" }}
 							/>,
 							line && <text key="dot" text="·" />,
@@ -951,7 +976,9 @@ function errorPart(message: AssistantMessage, model: AssistantMessageModel): Err
 }
 
 function thinkingTokenTitle(tokens: number | undefined): string | undefined {
-	return tokens !== undefined && tokens > 0 ? `${formatNumber(tokens)} tokens` : undefined;
+	return tokens !== undefined && tokens > 0
+		? t("transcript.reply.thinkingTokens", { tokens: formatNumber(tokens) })
+		: undefined;
 }
 
 /** Native progress row shared by visible and hidden live thinking. */
@@ -965,7 +992,7 @@ function LiveThinkingHead(props: {
 	return (
 		<row key={props.key} role={props.role} gap="sm" title={() => thinkingTokenTitle(props.progress()?.tokens)}>
 			<spinner style="starburst" role="omp.thinking.spin" />
-			<text spans={[{ t: "Thinking…", s: "muted" }]} />
+			<text spans={[{ t: t("transcript.reply.thinking"), s: "muted" }]} />
 			<elapsed
 				age={() => {
 					const start = props.progress()?.start;
@@ -1262,7 +1289,10 @@ function ErrorPartNode(props: { part: () => Part | undefined }): JSXNode {
 								const attempt = recovered()?.attempt ?? 1;
 								return [
 									{
-										t: `↻ Recovered after ${attempt} ${attempt === 1 ? "retry" : "retries"}`,
+										t:
+											attempt === 1
+												? t("transcript.reply.recoveredOne", { attempt })
+												: t("transcript.reply.recoveredMany", { attempt }),
 										s: "muted",
 									},
 								];
@@ -1300,7 +1330,7 @@ function FailedTurn(props: { error: () => ErrorPart | undefined }): JSXNode {
 			})}
 		>
 			<row key="head" gap="sm">
-				<text spans={[{ t: "Request failed", s: "error strong" }]} />
+				<text spans={[{ t: t("transcript.reply.failed"), s: "error strong" }]} />
 				{() => {
 					const code = failed()?.code;
 					return code && <badge text={code} tone="error" role="omp.error.code" />;
@@ -1327,9 +1357,9 @@ function ErrorActions(): JSXNode {
 	);
 	return (
 		<row key="actions" gap="sm" role="omp.error.actions">
-			{button("retry", "Retry", ["F5"], "Retry the failed turn")}
-			{button("copy-error", "Copy error", [], "Copy the error message")}
-			{button("switch-model", "Switch model", ["⌥P"], "Pick another model for this session")}
+			{() => button("retry", t("transcript.reply.retry"), ["F5"], t("transcript.reply.retryHelp"))}
+			{() => button("copy-error", t("transcript.reply.copyError"), [], t("transcript.reply.copyErrorHelp"))}
+			{() => button("switch-model", t("transcript.reply.switch"), ["⌥P"], t("transcript.reply.switchHelp"))}
 		</row>
 	);
 }

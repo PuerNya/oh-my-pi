@@ -1,0 +1,16 @@
+{
+	"security.slashResult.skills.scriptFiles": ["{id}@{version} ships scripts:", "{id}@{version} 包含以下脚本："],
+	"security.slashResult.skills.executable": [" (executable)", "（可执行）"],
+	"slashResult.skills.noHits": ["No skills found.", "未找到技能。"],
+	"slashResult.skills.downloads": ["{count} weekly downloads", "每周下载 {count} 次"],
+	"slashResult.skills.lastUpdated": ["updated {age}", "更新于 {age}"],
+	"slashResult.skills.publisher": ["by {name}", "发布者：{name}"],
+	"slashResult.skills.more": ["… {count} more (page {page})", "… 另有 {count} 条（第 {page} 页）"],
+	"slashResult.skills.restored": ["(restored)", "（已恢复）"],
+	"slashResult.skills.noInstalls": ["No registry skills installed.", "未安装注册表技能。"],
+	"slashResult.skills.notInstalled": ["not installed", "未安装"],
+	"slashResult.skills.range": ["range {range}", "版本范围 {range}"],
+	"slashResult.skills.missing": ["missing from store; run update", "存储中缺失；请运行 update"],
+	"slashResult.skills.unlisted": ["not in manifest", "不在清单中"],
+	"slashResult.skills.deprecated": ["deprecated: {reason}", "已弃用：{reason}"]
+}

@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 import type { ReactNode } from "react";
 import type { ConnectionPhase, GuestSnapshot } from "../../lib/client";
 
@@ -15,7 +16,7 @@ export function Banners({ phase, endedReason, loading, onRejoin, onNewLink }: Ba
 		return (
 			<div className="sh-banner" role="status">
 				<span className="sh-banner-dot" />
-				{phase === "connecting" ? "Connecting to relay…" : `Joining session…${progress}`}
+				{phase === "connecting" ? webText("collab.connectingRelay") : webText("collab.joining", { progress })}
 			</div>
 		);
 	}
@@ -23,22 +24,22 @@ export function Banners({ phase, endedReason, loading, onRejoin, onNewLink }: Ba
 		return (
 			<div className="sh-banner" role="status">
 				<span className="sh-banner-dot" />
-				{`Reconnecting…${progress}`}
+				{webText("collab.reconnecting", { progress })}
 			</div>
 		);
 	}
 	if (phase === "ended") {
 		return (
-			<div className="sh-ended" role="alertdialog" aria-label="session ended">
+			<div className="sh-ended" role="alertdialog" aria-label={webText("collab.endedAria")}>
 				<div className="sh-ended-card">
-					<div className="sh-ended-title">Session ended</div>
+					<div className="sh-ended-title">{webText("collab.ended")}</div>
 					{endedReason && <div className="sh-ended-reason">{endedReason}</div>}
 					<div className="sh-ended-actions">
 						<button type="button" className="sh-btn sh-btn-primary" onClick={onRejoin}>
-							Rejoin
+							{webText("collab.rejoin")}
 						</button>
 						<button type="button" className="sh-btn" onClick={onNewLink}>
-							New link
+							{webText("collab.newLink")}
 						</button>
 					</div>
 				</div>

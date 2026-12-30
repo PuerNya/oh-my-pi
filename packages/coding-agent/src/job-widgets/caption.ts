@@ -1,10 +1,12 @@
 /**
- * Job captions: one plain-English line saying what a background command does
+ * Job captions: one line saying what a background command does
  * and when it ends, for people reading the jobs sheet. The `widget` role's
  * model writes it once per job, from the command and the intent it was
  * started with; it never sees the job's output.
  */
 import { prompt, truncate } from "@oh-my-pi/pi-utils";
+import { languageScope } from "@oh-my-pi/pi-utils/i18n";
+import { captionLanguage } from "../session/caption-language";
 import { extractTextContent } from "../commit/utils";
 import systemPrompt from "../prompts/system/job-caption-system.md" with { type: "text" };
 import userPrompt from "../prompts/system/job-caption-user.md" with { type: "text" };
@@ -52,14 +54,17 @@ export function normalizeJobCaption(reply: string): string | undefined {
 
 /** A {@link JobCaptionWriter} backed by the `widget` model role. */
 export function createModelJobCaptionWriter(options: ModelJobWidgetAuthorOptions): JobCaptionWriter {
-	return async ({ command, intent, timeoutSec }, signal) => {
+	const scope = languageScope();
+	return async ({ command, intent, timeoutSec, captionLocale }, signal) => {
 		const obfuscate = options.obfuscate?.();
 		const redact = (text: string): string => redactWidgetSample(text, obfuscate);
 		const response = await completeSideRequest(
 			options,
 			{
 				role: "widget",
-				systemPrompt,
+				systemPrompt: prompt.render(systemPrompt, {
+					language: captionLanguage(captionLocale ?? scope?.current.locale),
+				}),
 				prompt: prompt.render(userPrompt, {
 					intent: intent ? truncate(redact(intent), MAX_INTENT_CHARS) : undefined,
 					command: truncate(redact(command.trim()), MAX_COMMAND_CHARS),

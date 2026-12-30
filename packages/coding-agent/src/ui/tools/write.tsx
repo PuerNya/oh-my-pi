@@ -9,6 +9,7 @@
  * Terminal looks: `write` (files) and `write-card` (URL writes), both in
  * `src/ui/styles/tools/write.ts`.
  */
+import { cardText, cardCount, cardState } from "./card-text";
 import * as path from "node:path";
 import type { TspSpan, TspTone } from "@oh-my-pi/pi-wire";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
@@ -177,8 +178,8 @@ function messageView(target: string, body: string, result: ToolResult<WriteDetai
 	const tone = (outcome: string): TspTone => RECEIPT_TONE[outcome] ?? "success";
 	if (receipts.length === 1) meta.push({ s: tone(receipts[0]!.outcome), t: receipts[0]!.outcome });
 	else if (receipts.length > 1) {
-		if (delivered) meta.push({ s: "success", t: `${delivered} delivered` });
-		if (failed) meta.push({ s: "error", t: `${failed} failed` });
+		if (delivered) meta.push({ s: "success", t: cardText("toolCard.delivered", { count: delivered }) });
+		if (failed) meta.push({ s: "error", t: cardText("toolCard.failedCount", { count: failed }) });
 	}
 	const error = result?.isError === true || (failed > 0 && delivered === 0);
 	const icon = result === undefined ? "pending" : error ? "error" : "irc";
@@ -197,7 +198,7 @@ function messageView(target: string, body: string, result: ToolResult<WriteDetai
 		return {
 			label,
 			tone: "error",
-			body: <ErrorText message={resultText(result) || "Message delivery failed."} />,
+			body: <ErrorText message={resultText(result) || cardText("toolCard.deliveryFailed")} />,
 			term,
 		};
 	}
@@ -207,7 +208,7 @@ function messageView(target: string, body: string, result: ToolResult<WriteDetai
 		body: [
 			<QuotedPreview body={body} />,
 			result !== undefined && receipts.length === 0 ? (
-				<NoteText message={resultText(result) || "No live peers to broadcast to."} />
+				<NoteText message={resultText(result) || cardText("toolCard.noPeers")} />
 			) : undefined,
 			receipts.length > 1 || failed > 0 ? (
 				<list role="omp.tool.irc.receipts">
@@ -257,14 +258,14 @@ interface ProcDetails {
 function daemonFacts(daemon: ProcDaemon): TspSpan[] {
 	const state = daemon.state ?? "unknown";
 	const stateTone = state === "ready" || state === "running" ? "success" : state === "failed" ? "error" : "warning";
-	const facts: TspSpan[] = [{ s: stateTone, t: state }];
+	const facts: TspSpan[] = [{ s: stateTone, t: cardState(state) }];
 	if (daemon.pid !== undefined) facts.push({ t: `pid ${daemon.pid}` });
 	if (daemon.startedAt !== undefined)
 		facts.push({
-			t: `${daemon.exitedAt === undefined ? "up" : "ran"} ${formatDuration(Math.max(0, (daemon.exitedAt ?? Date.now()) - daemon.startedAt))}`,
+			t: `${daemon.exitedAt === undefined ? cardText("toolCard.up") : cardText("toolCard.ran")} ${formatDuration(Math.max(0, (daemon.exitedAt ?? Date.now()) - daemon.startedAt))}`,
 		});
-	if (daemon.detached) facts.push({ t: "detached" });
-	else if (daemon.persist) facts.push({ t: "persistent" });
+	if (daemon.detached) facts.push({ t: cardText("toolCard.detached") });
+	else if (daemon.persist) facts.push({ t: cardText("toolCard.persistent") });
 	return facts;
 }
 
@@ -302,13 +303,17 @@ function procView(target: string, content: string | undefined, result: ToolResul
 	const daemon = details?.daemon;
 	const mode = action === "mode" && content ? cleanText(content) : undefined;
 	const facts = daemon ? daemonFacts(daemon) : undefined;
-	const label = toolHead(`Proc ${action}`, { s: "accent", t: shown }, facts ? facts.map(f => f.t).join(" · ") : mode);
+	const label = toolHead(
+		cardText("toolCard.processId", { id: action }),
+		{ s: "accent", t: shown },
+		facts ? facts.map(f => f.t).join(" · ") : mode,
+	);
 	const icon = result === undefined ? "pending" : result.isError ? "error" : action === "kill" ? "aborted" : "success";
 	const term = {
 		look: "write-card",
 		card: {
 			icon,
-			title: `Proc ${action} ${shown}`,
+			title: cardText("toolCard.procAction", { action, id: shown }),
 			meta: facts ?? (mode ? [{ t: mode }] : []),
 		},
 	};
@@ -316,7 +321,7 @@ function procView(target: string, content: string | undefined, result: ToolResul
 		return {
 			label,
 			tone: "error",
-			body: <ErrorText message={resultText(result) || "Process operation failed."} />,
+			body: <ErrorText message={resultText(result) || cardText("toolCard.procFailed")} />,
 			term,
 		};
 	return {
@@ -336,12 +341,15 @@ function cfgView(url: string, content: string | undefined, result: ToolResult<Wr
 	const save = details?.save ?? target.endsWith("/save");
 	const settingPath = details?.path ?? target.replace(/\/save$/, "").replaceAll("/", ".");
 	const badges: { label: string; color: string }[] = [
-		{ label: save ? "persist" : "session", color: save ? "accent" : "muted" },
+		{
+			label: save ? cardText("toolCard.persist") : cardText("toolCard.sessionOnly"),
+			color: save ? "accent" : "muted",
+		},
 	];
-	if (details?.outcome === "declined") badges.push({ label: "declined", color: "warning" });
-	if (details?.outcome === "unchanged") badges.push({ label: "unchanged", color: "muted" });
-	if (details?.presetEdit !== undefined) badges.push({ label: "preset edit", color: "warning" });
-	if (details?.sessionEdit) badges.push({ label: "session edit", color: "warning" });
+	if (details?.outcome === "declined") badges.push({ label: cardText("toolCard.declined"), color: "warning" });
+	if (details?.outcome === "unchanged") badges.push({ label: cardText("toolCard.unchanged"), color: "muted" });
+	if (details?.presetEdit !== undefined) badges.push({ label: cardText("toolCard.presetEdit"), color: "warning" });
+	if (details?.sessionEdit) badges.push({ label: cardText("toolCard.sessionEdit"), color: "warning" });
 	const icon =
 		result === undefined
 			? "pending"
@@ -352,17 +360,17 @@ function cfgView(url: string, content: string | undefined, result: ToolResult<Wr
 					: "success";
 	const term = {
 		look: "write-card",
-		card: { icon, title: "Config", description: settingPath, badges },
+		card: { icon, title: cardText("toolCard.config"), description: settingPath, badges },
 	};
 	if (result?.isError) {
 		return {
-			label: toolHead("Config", settingPath),
+			label: toolHead(cardText("toolCard.config"), settingPath),
 			tone: "error",
 			body: <ErrorText message={resultText(result) || "Settings write failed."} />,
 			term: { ...term, card: { ...term.card, badges: [] } },
 		};
 	}
-	const label = toolHead("Config", settingPath);
+	const label = toolHead(cardText("toolCard.config"), settingPath);
 	label.push({ t: " " }, { s: save ? "accent strong" : "muted", t: save ? "persist" : "session" });
 	if (details?.outcome === "declined") label.push({ t: " " }, { s: "warning strong", t: "declined" });
 	if (details?.outcome === "unchanged") label.push({ t: " " }, { s: "muted", t: "unchanged" });
@@ -385,7 +393,7 @@ function cfgView(url: string, content: string | undefined, result: ToolResult<Wr
 					spans={[
 						{
 							s: "warning",
-							t: `still ${cleanText(details.effective)}: a higher-precedence layer overrides the saved value`,
+							t: cardText("toolCard.configOverride", { value: cleanText(details.effective) }),
 						},
 					]}
 					wrap="word"
@@ -448,11 +456,11 @@ function fileHead(raw: string, content: string, details?: WriteDetails): ToolHea
 	const diagnostics = diagnosticsBadge([details?.diagnostics]);
 	if (diagnostics) badges.push(diagnostics);
 	return {
-		title: "Write",
+		title: cardText("toolCard.write"),
 		target: raw ? cleanText(displayPath(raw)) : undefined,
 		targetKind: "path",
 		href: fileHref(details?.resolvedPath),
-		meta: lines > 0 ? [`${lines} line${lines === 1 ? "" : "s"}`] : undefined,
+		meta: lines > 0 ? [cardCount(lines, "line")] : undefined,
 		badges: badges.length > 0 ? badges : undefined,
 	};
 }
@@ -462,19 +470,19 @@ export const writePresenter: ToolPresenter<WriteArgs, WriteDetails> = {
 	streamsBody: true,
 	activity(args): ToolActivity {
 		const raw = rawPathOf(args);
-		if (!raw) return { label: "Write" };
+		if (!raw) return { label: cardText("toolCard.write") };
 		const card = urlCard(raw);
 		if (card?.kind === "message")
 			return {
-				label: "Message",
+				label: cardText("toolCard.message"),
 				detail: card.target === "all" ? "broadcast" : card.target,
 			};
 		if (card?.kind === "proc") {
 			const { id, action } = procTarget(card.target);
-			return { label: "Process", detail: `${action} ${shortenHome(id)}` };
+			return { label: cardText("toolCard.process"), detail: `${action} ${shortenHome(id)}` };
 		}
-		if (card?.kind === "cfg") return { label: "Config", detail: card.target };
-		return { label: "Write", detail: shortenHome(raw) };
+		if (card?.kind === "cfg") return { label: cardText("toolCard.config"), detail: card.target };
+		return { label: cardText("toolCard.write"), detail: shortenHome(raw) };
 	},
 	figure: writeFigure,
 	call(args, state) {
@@ -485,7 +493,7 @@ export const writePresenter: ToolPresenter<WriteArgs, WriteDetails> = {
 		// A card URL still streaming in: only the tool's label until the URL settles which card it is.
 		if (stringPath && !settled && couldBecomeCardUrl(raw.toLowerCase())) {
 			const label = state.renderContext?.label;
-			return { label: [{ s: "toolTitle", t: typeof label === "string" ? label : "Write" }] };
+			return { label: [{ s: "toolTitle", t: typeof label === "string" ? label : cardText("toolCard.write") }] };
 		}
 		const card = urlCard(raw);
 		if (card) return cardView(card, raw, args, undefined);

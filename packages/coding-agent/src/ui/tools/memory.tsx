@@ -6,6 +6,7 @@
  *
  * Terminal look: `memory` (`src/ui/styles/tools/memory.ts`).
  */
+import { cardText } from "./card-text";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import type { ToolPresenter, ToolResult, ToolView } from "./contract";
@@ -61,7 +62,7 @@ function queryOf(args: QueryArgs | undefined): string | undefined {
 }
 
 function errorView(title: string, result: ToolResult, query: string | undefined): ToolView {
-	const message = resultText(result).trim() || `${title} failed`;
+	const message = resultText(result).trim() || cardText("toolCard.operationFailed", { title });
 	return {
 		label: label(title, query),
 		tone: "error",
@@ -88,7 +89,7 @@ function retainItems(args: RetainArgs | undefined): string[] {
 function retainView(args: RetainArgs | undefined, outcome: string | undefined, result: boolean): ToolView {
 	const items = retainItems(args);
 	return {
-		label: label("Retain", outcome),
+		label: label(cardText("toolCard.retain"), outcome),
 		preview: { lines: RETAIN_PREVIEW },
 		body:
 			items.length > 0 ? (
@@ -101,7 +102,7 @@ function retainView(args: RetainArgs | undefined, outcome: string | undefined, r
 		term: {
 			look: "memory",
 			result,
-			title: "Retain",
+			title: cardText("toolCard.retain"),
 			outcome,
 			items,
 		} satisfies MemoryTerm,
@@ -113,7 +114,7 @@ export const retainPresenter: ToolPresenter<RetainArgs> = {
 	merge: true,
 	call: args => retainView(args, undefined, false),
 	result(result, _state, args) {
-		if (result.isError) return errorView("Retain", result, undefined);
+		if (result.isError) return errorView(cardText("toolCard.retain"), result, undefined);
 		const text = resultText(result).trim().replace(/\.$/, "");
 		return retainView(args, text || undefined, true);
 	},
@@ -127,42 +128,42 @@ export const recallPresenter: ToolPresenter<QueryArgs> = {
 	call: args => {
 		const query = queryOf(args);
 		return {
-			label: label("Recall", query),
-			term: { look: "memory", title: "Recall", query } satisfies MemoryTerm,
+			label: label(cardText("toolCard.recall"), query),
+			term: { look: "memory", title: cardText("toolCard.recall"), query } satisfies MemoryTerm,
 		};
 	},
 	result(result, _state, args): ToolView {
 		const query = queryOf(args);
-		if (result.isError) return errorView("Recall", result, query);
+		if (result.isError) return errorView(cardText("toolCard.recall"), result, query);
 		const text = resultText(result).trim();
 		const found = FOUND.exec(text);
 		if (!found) {
 			return {
-				label: label("Recall", query, "no matches"),
+				label: label(cardText("toolCard.recall"), query, cardText("toolCard.noMatches")),
 				tone: "warning",
 				term: {
 					look: "memory",
 					result: true,
-					title: "Recall",
+					title: cardText("toolCard.recall"),
 					query,
-					outcome: "no matches",
+					outcome: cardText("toolCard.noMatches"),
 				} satisfies MemoryTerm,
 			};
 		}
-		const outcome = `${found[1]} found`;
+		const outcome = cardText("toolCard.found", { count: found[1] });
 		const lines = text
 			.split("\n")
 			.slice(1)
 			.filter(line => line.trim() !== "")
 			.map(replaceTabs);
 		return {
-			label: label("Recall", query, outcome),
+			label: label(cardText("toolCard.recall"), query, outcome),
 			preview: { lines: 0 },
 			body: <text spans={[{ s: "muted", t: lines.join("\n") }]} wrap="word" />,
 			term: {
 				look: "memory",
 				result: true,
-				title: "Recall",
+				title: cardText("toolCard.recall"),
 				query,
 				outcome,
 				lines,
@@ -190,26 +191,26 @@ export const reflectPresenter: ToolPresenter<QueryArgs> = {
 	call: args => {
 		const query = queryOf(args);
 		return {
-			label: label("Reflect", query),
-			term: { look: "memory", title: "Reflect", query } satisfies MemoryTerm,
+			label: label(cardText("toolCard.reflect"), query),
+			term: { look: "memory", title: cardText("toolCard.reflect"), query } satisfies MemoryTerm,
 		};
 	},
 	result(result, _state, args): ToolView {
 		const query = queryOf(args);
-		if (result.isError) return errorView("Reflect", result, query);
+		if (result.isError) return errorView(cardText("toolCard.reflect"), result, query);
 		const text = resultText(result).trim();
 		const lines = text
 			.split("\n")
 			.filter(line => line.trim() !== "")
 			.map(replaceTabs);
 		return {
-			label: label("Reflect", query),
+			label: label(cardText("toolCard.reflect"), query),
 			preview: { lines: REFLECT_PREVIEW },
 			body: text ? <md role="omp.memory.reflect" text={firstLines(text, REFLECT_NATIVE_LINES)} /> : undefined,
 			term: {
 				look: "memory",
 				result: true,
-				title: "Reflect",
+				title: cardText("toolCard.reflect"),
 				query,
 				lines,
 				collapsedLines: REFLECT_PREVIEW,
@@ -234,7 +235,12 @@ function learnView(args: LearnArgs | undefined, outcome: string | undefined, res
 	const scope = args?.scope === "global" ? "global" : undefined;
 	const skill = args?.skill?.name?.trim();
 	return {
-		label: label("Learn", scope, skill ? `skill ${skill}` : undefined, outcome),
+		label: label(
+			cardText("toolCard.learn"),
+			scope,
+			skill ? cardText("toolCard.skill", { name: skill }) : undefined,
+			outcome,
+		),
 		preview: { lines: RETAIN_PREVIEW },
 		body:
 			memory || context ? (
@@ -246,7 +252,7 @@ function learnView(args: LearnArgs | undefined, outcome: string | undefined, res
 		term: {
 			look: "memory",
 			result,
-			title: "Learn",
+			title: cardText("toolCard.learn"),
 			outcome,
 			items: memory ? [replaceTabs(memory)] : [],
 		} satisfies MemoryTerm,
@@ -258,7 +264,7 @@ export const learnPresenter: ToolPresenter<LearnArgs> = {
 	merge: true,
 	call: args => learnView(args, undefined, false),
 	result(result, _state, args) {
-		if (result.isError) return errorView("Learn", result, undefined);
+		if (result.isError) return errorView(cardText("toolCard.learn"), result, undefined);
 		return learnView(args, undefined, true);
 	},
 };

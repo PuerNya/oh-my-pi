@@ -58,6 +58,7 @@ function spawnChild(temp: TempDir, args: string[], timeout = 20_000) {
 			CI: "true",
 			PI_NO_TITLE: "1",
 			PI_TEST_RUNTIME: "1",
+			OMP_LANG: "en-US",
 		},
 		stdin: "pipe",
 		stdout: "pipe",

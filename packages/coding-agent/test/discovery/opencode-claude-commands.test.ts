@@ -5,8 +5,11 @@ import { loadCapability } from "@oh-my-pi/pi-coding-agent/discovery";
 import { commandPreview } from "@oh-my-pi/pi-coding-agent/extensibility/inventory/inspector-model";
 import { applyFilter } from "@oh-my-pi/pi-coding-agent/extensibility/inventory/state-manager";
 import type { Extension } from "@oh-my-pi/pi-coding-agent/extensibility/inventory/types";
-import { loadSlashCommands } from "@oh-my-pi/pi-coding-agent/extensibility/slash-commands";
+import { expandSlashCommand, loadSlashCommands } from "@oh-my-pi/pi-coding-agent/extensibility/slash-commands";
 import { currentTheme, setCurrentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
+import { fileDescription } from "@oh-my-pi/pi-coding-agent/slash-commands/menu-description";
+import { commandData } from "@oh-my-pi/pi-coding-agent/ui/overlays/panels/extensions-data";
 import { useDiscoveryDirs, writeFile } from "../helpers/tcodingagen30-discovery-builtin";
 
 const restoreTheme = currentTheme();
@@ -33,6 +36,31 @@ function dashboardCommand(command: SlashCommand): Extension {
 
 describe("OpenCode and Claude slash-command frontmatter", () => {
 	const dirs = useDiscoveryDirs("omp-provider-commands-");
+
+	test.each([".omp", ".opencode"])(
+		"%s keeps translations across language switches without changing the prompt",
+		async dir => {
+			writeFile(
+				path.join(dirs.project, dir, "commands", "cleanup.md"),
+				"---\ndescription-translations:\n  zh-Hans: 清理选定项目\n  fr: Nettoyer\n  de: false\n---\n# Cleanup\n\nClean $ARGUMENTS",
+			);
+			const commands = await withLocale("en-US", () => loadSlashCommands({ cwd: dirs.project }));
+			const entry = commands.find(c => c.name === "cleanup")!;
+			const { items } = await loadCapability<SlashCommand>(slashCommandCapability.id, { cwd: dirs.project });
+			const ext = dashboardCommand(items.find(c => c.name === "cleanup")!);
+			withLocale("zh-Hans", () => {
+				expect(fileDescription(entry)).toEqual({ description: "清理选定项目", searchDescriptions: ["# cleanup"] });
+				expect(commandData(ext).description).toBe("清理选定项目");
+				expect(expandSlashCommand("/cleanup draft", commands)).toBe("# Cleanup\n\nClean draft");
+			});
+			expect(withLocale("fr", () => fileDescription(entry).description)).toBe("Nettoyer");
+			expect(withLocale("de", () => fileDescription(entry).description)).toBe("# Cleanup");
+			expect(withLocale("en-US", () => fileDescription(entry))).toEqual({
+				description: "# Cleanup",
+				searchDescriptions: ["清理选定项目"],
+			});
+		},
+	);
 
 	// OpenCode strips parsed frontmatter from the content; Claude keeps it raw and resolves it through commandPreview.
 	test.each([

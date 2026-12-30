@@ -8,6 +8,7 @@
  *
  * Terminal look: `bash` (`src/ui/styles/tools/bash.ts`), fed by {@link BashTerm}.
  */
+import { cardText, cardState } from "./card-text";
 import { INTENT_FIELD, toolIntentLabel } from "@oh-my-pi/pi-wire";
 import { sanitizeText, spillUrl } from "@oh-my-pi/pi-utils";
 import type { JSXNode, UiEvent } from "@oh-my-pi/pi-tui";
@@ -346,30 +347,30 @@ function footerStats(
 	const service = details?.service;
 	if (service) {
 		stats.push({ icon: "icon.server", text: service.name });
-		stats.push({ icon: serviceStateIcon(service.state), text: service.state });
+		stats.push({ icon: serviceStateIcon(service.state), text: cardState(service.state) });
 		stats.push(
 			service.ready
-				? { icon: "status.success", text: "ready" }
+				? { icon: "status.success", text: cardText("toolCard.ready") }
 				: service.timedOut
-					? { icon: "status.warning", text: "ready timed out" }
-					: { icon: "status.error", text: "not ready" },
+					? { icon: "status.warning", text: cardText("toolCard.readyTimeout") }
+					: { icon: "status.error", text: cardText("toolCard.notReady") },
 		);
 		if (service.pid !== undefined) stats.push({ icon: "icon.pid", iconSeparator: "", text: String(service.pid) });
 	}
 	const timeoutDisabled = details?.timeoutDisabled === true || contextTimeout === 0;
 	const timeoutSeconds = timeoutDisabled ? undefined : (details?.timeoutSeconds ?? contextTimeout);
 	let timeoutLabel: string | undefined;
-	if (timeoutDisabled) timeoutLabel = "disabled";
+	if (timeoutDisabled) timeoutLabel = cardText("toolCard.disabled");
 	else if (typeof timeoutSeconds === "number") {
 		timeoutLabel = shortDuration(timeoutSeconds * 1000);
 		const requested = details?.requestedTimeoutSeconds;
 		if (requested !== undefined && requested !== timeoutSeconds)
-			timeoutLabel += ` (requested ${shortDuration(requested * 1000)} clamped)`;
+			timeoutLabel += cardText("toolCard.clamped", { time: shortDuration(requested * 1000) });
 	}
 	if (details?.wallTimeMs !== undefined) {
 		const elapsed = shortDuration(details.wallTimeMs);
 		stats.push({ icon: "icon.time", text: timeoutLabel === undefined ? elapsed : `${elapsed}/${timeoutLabel}` });
-	} else if (timeoutDisabled) stats.push({ icon: "status.disabled", text: "disabled" });
+	} else if (timeoutDisabled) stats.push({ icon: "status.disabled", text: cardText("toolCard.disabled") });
 	else if (timeoutLabel !== undefined) stats.push({ icon: "status.pending", text: timeoutLabel });
 	if (artifactId) stats.push({ icon: "icon.output", text: spillUrl(artifactId) });
 	const minimized = details?.meta?.minimized;
@@ -388,15 +389,22 @@ function footerStats(
 /** The run box's quiet foot facts. */
 function footFacts(details: BashDetails | undefined, artifactId: string | undefined, live: boolean): string[] {
 	const facts: string[] = [];
-	if (live && details?.async?.state === "running") facts.push(`Job ${details.async.jobId}`);
+	if (live && details?.async?.state === "running") facts.push(cardText("toolCard.job", { id: details.async.jobId }));
 	const service = details?.service;
 	if (service) {
-		facts.push(`Service ${service.name}`, service.state);
-		facts.push(service.ready ? "ready" : service.timedOut ? "ready timed out" : "not ready");
+		facts.push(cardText("toolCard.service", { name: service.name }), cardState(service.state));
+		facts.push(
+			service.ready
+				? cardText("toolCard.ready")
+				: service.timedOut
+					? cardText("toolCard.readyTimeout")
+					: cardText("toolCard.notReady"),
+		);
 		if (service.pid !== undefined) facts.push(`PID ${service.pid}`);
 	}
-	if (artifactId) facts.push(`Artifact ${artifactId}`);
-	if (details?.meta?.minimized) facts.push(`Minimized ${formatMinimized(details.meta.minimized)}`);
+	if (artifactId) facts.push(cardText("toolCard.artifact", { id: artifactId }));
+	if (details?.meta?.minimized)
+		facts.push(cardText("toolCard.minimized", { value: formatMinimized(details.meta.minimized) }));
 	const earlier = details?.toolCommandsOmitted;
 	if (earlier) facts.push(formatToolCommandsOmitted(earlier));
 	const omitted = changesOmitted(details);
@@ -423,7 +431,7 @@ function shellHead(
 		...(intent ? { target: intent, targetKind: "text" as const } : {}),
 		command,
 		...(exit !== undefined ? { exit } : {}),
-		...(settled && details?.timedOut === true ? { note: "timed out" } : {}),
+		...(settled && details?.timedOut === true ? { note: cardText("toolCard.timeout") } : {}),
 	};
 }
 
@@ -668,7 +676,10 @@ export interface BashArgs {
 }
 
 export const bashPresenter = shellPresenter<BashArgs>({
-	title: args => (args?.name ? `Bash · ${String(args.name)}` : "Bash"),
+	title: args => {
+		const title = cardText("toolCard.bash");
+		return args?.name ? `${title} · ${replaceTabs(sanitizeText(String(args.name)))}` : title;
+	},
 	command: args => args?.command,
 	env: args => args?.env,
 	header: false,

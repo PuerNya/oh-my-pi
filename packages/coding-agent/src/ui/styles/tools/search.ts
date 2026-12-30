@@ -3,6 +3,7 @@
  * (`🔍 Grep: needle in src 2 matches · 2 files`), branch trees of items with
  * a trailing `… N more` summary, and file paths with a dim directory.
  */
+import { cardText, cardQuantity } from "../../tools/card-text";
 import type { TspText } from "@oh-my-pi/pi-wire";
 import type { PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { styledText } from "@oh-my-pi/pi-tui/term/painters/layout";
@@ -61,7 +62,7 @@ export function searchHeadText(theme: Theme, head: SearchHead, cx?: PaintContext
 			cx?.hyperlinks && head.scopeLink
 				? `${theme.fg("muted", " ")}${fileLink(cx, theme.fg("muted", scope), head.scopeLink)}`
 				: theme.fg("muted", ` ${scope}`);
-		out += `${theme.fg("muted", " ")}${theme.fg("dim", "in")}${shown}`;
+		out += `${theme.fg("muted", " ")}${theme.fg("dim", cardText("toolCard.scopePrefix"))}${shown}`;
 	}
 	if (head.meta && head.meta.length > 0) out += ` ${theme.fg("dim", head.meta.join(" · "))}`;
 	return out;
@@ -94,7 +95,7 @@ export function treeRows(theme: Theme, items: readonly TreeItem[], width: number
 
 /** `… N more <noun>` as a muted tree item. */
 export function moreItem(theme: Theme, count: number, noun: string): TreeItem {
-	return [theme.fg("muted", `${theme.symbols.ellipsis} ${count} more ${noun}`)];
+	return [theme.fg("muted", `${theme.symbols.ellipsis} ${cardQuantity(count, `more ${noun}`)}`)];
 }
 
 /** A path with a dim directory and the name in the file color. */

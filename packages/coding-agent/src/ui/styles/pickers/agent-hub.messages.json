@@ -1,0 +1,77 @@
+{
+	"hubTerm.fallback": ["fallback →", "回退 →"],
+	"hubTerm.Flat": ["Flat", "平铺"],
+	"hubTerm.By_parent": ["By parent", "按父级"],
+	"hubTerm.Roster": ["Roster", "列表"],
+	"hubTerm.agent_time": ["agent time —", "智能体用时 —"],
+	"hubTerm.read_only": ["read-only", "只读"],
+	"hubTerm.Loading_saved_agents": ["Loading saved agents…", "正在加载已保存的智能体…"],
+	"hubTerm.No_agents_in_this_session": ["No agents in this session", "本会话没有智能体"],
+	"hubTerm.Finished_parked_and_killed_subagents_remain": [
+		"Finished, parked, and killed subagents remain with the session that created them.",
+		"已完成、已挂起和已终止的子智能体保留在创建它们的会话中。"
+	],
+	"hubTerm.Resume_that_session_with_omp_dev": [
+		"Resume that session with omp-dev --continue, or spawn a task here.",
+		"使用 omp-dev --continue 恢复该会话，或在此启动任务。"
+	],
+	"hubTerm.Select_an_agent_to_inspect": ["Select an agent to inspect", "选择要查看的智能体"],
+	"hubTerm.Task": ["Task", "任务"],
+	"hubTerm.Current": ["Current", "当前活动"],
+	"hubTerm.Usage": ["Usage", "用量"],
+	"hubTerm.usage": ["Usage —{sep}0/{count} measured", "用量 —{sep}已统计 0/{count}"],
+	"hubTerm.Lineage": ["Lineage", "层级关系"],
+	"hubTerm.Changes": ["Changes", "变更"],
+	"hubTerm.Read_only_0_LoC": ["Read-only · 0 LoC", "只读 · 0 行代码"],
+	"hubTerm.Shared_workspace_per_agent_LoC_not": [
+		"Shared workspace · per-agent LoC not attributable",
+		"共享工作区 · 无法按智能体统计代码行数"
+	],
+	"hubTerm.Recent_activity": ["Recent activity", "最近活动"],
+	"hubTerm.No_response_or_tool_activity_yet": ["No response or tool activity yet", "暂无回复或工具活动"],
+	"hubTerm.by_parent": ["by parent", "按父级"],
+	"hubTerm.flat": ["flat", "平铺"],
+	"hubTerm.Agent_Hub": ["Agent Hub", "智能体中心"],
+	"hubTerm.1_Agents": ["1 Agents", "1 智能体"],
+	"hubTerm.2_Activity": ["2 Activity", "2 活动"],
+	"hubTerm.following": ["following", "跟随中"],
+	"hubTerm.paused": ["paused", "已暂停"],
+	"hubTerm.No_matching_activity": ["No matching activity", "没有匹配的活动"],
+	"hubTerm.No_agent_activity_recorded_yet": ["No agent activity recorded yet", "暂无智能体活动记录"],
+	"hubTerm.status_running": ["running", "运行中"],
+	"hubTerm.status_idle": ["idle", "空闲"],
+	"hubTerm.status_parked": ["parked", "已挂起"],
+	"hubTerm.status_aborted": ["aborted", "已中止"],
+	"hubTerm.previous": ["(was {previous})", "（原为 {previous}）"],
+	"hubTerm.agentTime": ["{time} agent time", "智能体用时 {time}"],
+	"hubTerm.requests": ["{count} req", "{count} 次请求"],
+	"hubTerm.tools": ["{count} tools", "{count} 次调用"],
+	"hubTerm.tokens": ["{count} tok", "{count} 词元"],
+	"hubTerm.timed": ["{count}/{total} timed", "已计时 {count}/{total}"],
+	"hubTerm.measured": ["{count}/{total} measured", "已统计 {count}/{total}"],
+	"hubTerm.age": ["usage {sep} {age}", "用量 {sep} {age}"],
+	"hubTerm.more": ["… {count} more", "… 另有 {count} 个"],
+	"hubTerm.active": ["active {age}", "活跃于 {age}"],
+	"hubTerm.spawned": ["Spawned by {parent}", "由 {parent} 创建"],
+	"hubTerm.children": ["{count} children", "{count} 个子智能体"],
+	"hubTerm.registered": ["Registered {time}", "注册于 {time}"],
+	"hubTerm.hintsDetail": [
+		"{filter}1:agents  2:activity  {tab}:roster  {pages}:scroll  {ok}:open  t:{next}  {esc}:roster",
+		"{filter}1:智能体  2:活动  {tab}:列表  {pages}:滚动  {ok}:打开  t:{next}  {esc}:列表"
+	],
+	"hubTerm.hintsNarrow": [
+		"{filter}j/k:select  {ok}:open  t:{next}  {tab}:details  r/x:manage  {esc}:close",
+		"{filter}j/k:选择  {ok}:打开  t:{next}  {tab}:详情  r/x:管理  {esc}:关闭"
+	],
+	"hubTerm.hintsWide": [
+		"{filter}1:agents  2:activity  j/k/wheel:select  {pages}:details  {ok}/click:open  t:{next}  r:revive  x:kill  {esc}:close",
+		"{filter}1:智能体  2:活动  j/k/滚轮:选择  {pages}:详情  {ok}/点击:打开  t:{next}  r:恢复  x:终止  {esc}:关闭"
+	],
+	"hubTerm.search": ["search: {query}", "搜索：{query}"],
+	"hubTerm.noSearch": ["search: —", "搜索：—"],
+	"hubTerm.earlier": ["… {count} earlier", "… 此前还有 {count} 条"],
+	"hubTerm.activityKeys": [
+		"1:agents  j/k:select  {confirm}:transcript  {space}:follow  f:filter  s:scope  /:search  {cancel}:close",
+		"1:智能体  j/k:选择  {confirm}:记录  {space}:跟随  f:筛选  s:范围  /:搜索  {cancel}:关闭"
+	]
+}

@@ -1,3 +1,6 @@
+import { translate } from "@oh-my-pi/pi-utils/i18n";
+import { formatKeyHint } from "../ui/keys/hints";
+import { chineseDescriptions, subcommandDescription, t } from "./slash-i18n";
 import { clearSubmittedText, restoreDetachedDraft } from "./helpers/draft";
 import type { AutocompleteItem, SlashCommand } from "../autocomplete/autocomplete";
 import { COLLAB_GUEST_ALLOWED_COMMANDS } from "../collab/guest";
@@ -44,7 +47,9 @@ export type { BuiltinSlashCommand, SubcommandDef } from "./types";
 export type BuiltinSlashCommandRuntime = TuiSlashCommandRuntime;
 
 export interface TuiBuiltinSlashCommand
-	extends BuiltinSlashCommand, Pick<SlashCommand, "runInline" | "getInlineArgumentCompletions"> {
+	extends
+		BuiltinSlashCommand,
+		Pick<SlashCommand, "runInline" | "getInlineArgumentCompletions" | "searchDescriptions"> {
 	getArgumentCompletions?: (prefix: string) => AutocompleteItem[] | null | Promise<AutocompleteItem[] | null>;
 	getInlineHint?: (argumentText: string) => string | null;
 	getAutocompleteDescription?: () => string | undefined;
@@ -95,8 +100,32 @@ function materializeTuiBuiltinSlashCommand(
 	cmd: BuiltinSlashCommand,
 	runtime?: TuiSlashCommandRuntime,
 ): TuiBuiltinSlashCommand {
-	const materialized: TuiBuiltinSlashCommand = { ...cmd };
-	const { subcommands, inlineHint } = cmd;
+	const key = `commands.${cmd.name}.description`;
+	const zh = chineseDescriptions[key];
+	const shortcut =
+		cmd.name === "loop"
+			? "escape"
+			: cmd.name === "switch"
+				? "alt+p"
+				: cmd.name === "effort"
+					? "shift+tab"
+					: undefined;
+	const materialized: TuiBuiltinSlashCommand = {
+		...cmd,
+		get description() {
+			if (!shortcut) return translate(key, cmd.description, zh);
+			const hint = formatKeyHint(shortcut);
+			return translate(key, cmd.description.replace(hint, "{key}"), zh, { key: hint });
+		},
+		searchDescriptions: zh ? [cmd.description.toLowerCase(), zh.toLowerCase()] : undefined,
+		subcommands: cmd.subcommands?.map(sub => ({
+			...sub,
+			get description() {
+				return subcommandDescription(cmd.name, sub.name, sub.description);
+			},
+		})),
+	};
+	const { subcommands, inlineHint } = materialized;
 	// `/mcp`, `/effort`, and `/compact` narrow their declarative lists to live
 	// session state so the dropdown never offers a value the session cannot use.
 	if (subcommands && runtime && cmd.name === "mcp") {
@@ -141,9 +170,13 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<TuiBuiltinSlashCommand> = BUI
 );
 
 /** Both the picker and dispatch draw from these exact, finite choices. */
-function inlineArgumentCompleter(command: SlashCommandSpec, runtime: TuiSlashCommandRuntime) {
+function inlineArgumentCompleter(
+	command: SlashCommandSpec,
+	runtime: TuiSlashCommandRuntime,
+	item?: TuiBuiltinSlashCommand,
+) {
 	if (command.inlineArgumentCompleter) return command.inlineArgumentCompleter(runtime);
-	const reviewed = command.subcommands?.filter(sub => sub.inline);
+	const reviewed = (item ?? command).subcommands?.filter(sub => sub.inline);
 	return reviewed?.length ? buildArgumentCompletions(reviewed) : undefined;
 }
 
@@ -156,7 +189,7 @@ export function buildTuiBuiltinSlashCommands(
 		const spec = BUILTIN_SLASH_COMMAND_LOOKUP.get(cmd.name)!;
 		if (runInline && spec.inline) {
 			item.runInline = () => runInline(cmd.name);
-			const complete = inlineArgumentCompleter(spec, runtime);
+			const complete = inlineArgumentCompleter(spec, runtime, item);
 			if (complete) {
 				item.getInlineArgumentCompletions = prefix => {
 					const { ctx } = runtime;
@@ -240,7 +273,7 @@ async function dispatchBuiltinSlashCommand(
 	// Collab guests run a read-mostly replica: session-mutating builtins are
 	// host-only; the allowlist covers purely local/read-only commands.
 	if (runtime.ctx.collabGuest && !COLLAB_GUEST_ALLOWED_COMMANDS[command.name]) {
-		runtime.ctx.showStatus(`/${command.name} is host-only during a collab session`);
+		runtime.ctx.showStatus(t("slash.hostOnly", { command: command.name }));
 		// A detached draft already left the editor: give it back, images included.
 		if (runtime.draftDetached) {
 			restoreDetachedDraft(

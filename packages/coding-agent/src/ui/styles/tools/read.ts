@@ -8,6 +8,7 @@
  *
  * Reads {@link ReadTerm} (and the `md` child of a Markdown read).
  */
+import { cardText, cardCount } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { displayLines } from "@oh-my-pi/pi-tui/text/sanitize";
@@ -35,7 +36,11 @@ function paintRead(node: UiNode, cx: PaintContext): Block {
 	if (phase === "call") {
 		return {
 			rows: wrap(
-				statusLine(theme, { glyph: statusIcon(cx, "pending"), title: "Read", description: display || "…" }),
+				statusLine(theme, {
+					glyph: statusIcon(cx, "pending"),
+					title: cardText("toolCard.read"),
+					description: display || "…",
+				}),
 				width,
 			),
 		};
@@ -43,14 +48,19 @@ function paintRead(node: UiNode, cx: PaintContext): Block {
 	if (phase === "error") {
 		return {
 			rows: frameRows(theme, width, {
-				head: statusLine(theme, { glyph: statusIcon(cx, "error"), title: display ? `Read ${display}` : "Read" }),
+				head: statusLine(theme, {
+					glyph: statusIcon(cx, "error"),
+					title: display ? cardText("toolCard.readPath", { path: display }) : cardText("toolCard.read"),
+				}),
 				sections: [{ lines: displayLines(term?.error ?? "").map(line => theme.fg("error", line)) }],
 				border: "error",
 				bg: outcomeBg("error"),
 			}),
 		};
 	}
-	const correction = term?.correctedFrom ? ` ${theme.fg("dim", `(corrected from ${term.correctedFrom})`)}` : "";
+	const correction = term?.correctedFrom
+		? ` ${theme.fg("dim", cardText("toolCard.correction", { path: term.correctedFrom }))}`
+		: "";
 	const warnings = (term?.warnings ?? []).map(warning =>
 		theme.fg(warning.color, bracketed(theme, replaceTabs(sanitizeText(warning.text)))),
 	);
@@ -62,12 +72,12 @@ function paintRead(node: UiNode, cx: PaintContext): Block {
 			rows: frameRows(theme, width, {
 				head: statusLine(theme, {
 					glyph: statusIcon(cx, term?.correctedFrom ? "warning" : "success"),
-					title: "Read",
+					title: cardText("toolCard.read"),
 					description: `${display}${correction}`,
 				}),
 				sections: [
 					{
-						label: theme.fg("toolTitle", "Details"),
+						label: theme.fg("toolTitle", cardText("toolCard.details")),
 						lines: lines.length > 0 ? lines : [theme.fg("dim", "(image)")],
 					},
 				],
@@ -76,11 +86,13 @@ function paintRead(node: UiNode, cx: PaintContext): Block {
 			}),
 		};
 	}
-	let title = display ? `Read ${display}${correction}` : "Read";
+	let title = display
+		? cardText("toolCard.readCorrected", { path: display, note: correction })
+		: cardText("toolCard.read");
 	if (term?.summarySpans !== undefined)
-		title += ` (summary: ${term.summarySpans} elided span${term.summarySpans === 1 ? "" : "s"})`;
+		title += ` (${cardText("toolCard.summary", { spans: cardCount(term.summarySpans, "elided span") })})`;
 	if (term?.conflicts)
-		title += ` ${theme.fg("warning", `(${theme.symbols.symbol("status.warning")} ${term.conflicts} conflict${term.conflicts === 1 ? "" : "s"})`)}`;
+		title += ` ${theme.fg("warning", `(${theme.symbols.symbol("status.warning")} ${cardCount(term.conflicts, "conflict")})`)}`;
 	const output = warnings.length > 0 ? warnings.join("\n") : undefined;
 	if (phase === "markdown") {
 		const md = node.children().find(child => child.kind === "md");

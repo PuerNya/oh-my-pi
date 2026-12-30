@@ -6,6 +6,8 @@
  * metadata. Styling belongs to the screen that draws the rows.
  */
 import { isRecord, sanitizeText } from "@oh-my-pi/pi-utils";
+import { toolDisplayName } from "../../../i18n/tool-names";
+import { cardText } from "../../../ui/tools/card-text";
 import { formatIdleCompactionLabel } from "../../../session/compaction/labels";
 import { compactionEntryLabel, shakeDeltaMarker } from "../../../session/compaction/transcript-label";
 import { shortenPath, toPathList } from "../../../utils/render-utils";
@@ -150,6 +152,7 @@ export function stripSystemWrapperTags(content: string): string {
 
 /** A tool result's label from the call that produced it (`[read: src/a.ts:1-20]`, `[grep: /x/ in a, b]`). */
 export function formatToolCall(name: string, args: Record<string, unknown>): string {
+	const title = toolDisplayName(name);
 	switch (name) {
 		case "read": {
 			const path = shortenPath(String(args.path || args.file_path || ""));
@@ -161,19 +164,18 @@ export function formatToolCall(name: string, args: Record<string, unknown>): str
 				const end = limit !== undefined ? start + limit - 1 : "";
 				display += `:${start}${end ? `-${end}` : ""}`;
 			}
-			return `[read: ${display}]`;
+			return `[${title}: ${display}]`;
 		}
 		case "write":
-			return `[write: ${shortenPath(String(args.path || args.file_path || ""))}]`;
 		case "edit":
-			return `[edit: ${shortenPath(String(args.path || args.file_path || ""))}]`;
+			return `[${title}: ${shortenPath(String(args.path || args.file_path || ""))}]`;
 		case "bash": {
 			const rawCmd = String(args.command || "");
 			const cmd = rawCmd
 				.replace(/[\n\t]/g, " ")
 				.trim()
 				.slice(0, 50);
-			return `[bash: ${cmd}${rawCmd.length > 50 ? "..." : ""}]`;
+			return `[${title}: ${cmd}${rawCmd.length > 50 ? "..." : ""}]`;
 		}
 		case "grep": {
 			const pattern = String(args.pattern || "");
@@ -184,7 +186,8 @@ export function formatToolCall(name: string, args: Record<string, unknown>): str
 						? args.path
 						: undefined;
 			const paths = toPathList(input);
-			return `[grep: /${pattern}/ in ${shortenPath(paths.length > 0 ? paths.join(", ") : ".")}]`;
+			const scope = cardText("toolCard.inScope", { path: shortenPath(paths.length > 0 ? paths.join(", ") : ".") });
+			return `[${title}: /${pattern}/ ${scope}]`;
 		}
 		case "glob": {
 			const input =
@@ -194,14 +197,14 @@ export function formatToolCall(name: string, args: Record<string, unknown>): str
 						? args.paths
 						: undefined;
 			const paths = toPathList(input);
-			return `[glob: ${shortenPath(paths.length > 0 ? paths.join(", ") : ".")}]`;
+			return `[${title}: ${shortenPath(paths.length > 0 ? paths.join(", ") : ".")}]`;
 		}
 		case "ls":
 			return `[ls: ${shortenPath(String(args.path || "."))}]`;
 		default: {
 			// Custom tool: its name and truncated JSON arguments.
 			const json = JSON.stringify(args);
-			return `[${name}: ${json.slice(0, 40)}${json.length > 40 ? "..." : ""}]`;
+			return `[${title}: ${json.slice(0, 40)}${json.length > 40 ? "..." : ""}]`;
 		}
 	}
 }

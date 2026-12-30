@@ -4,6 +4,7 @@
  * source highlighted in its file's language, and fitting file groups into a
  * row budget with a `… N more` summary.
  */
+import { cardText, cardQuantity } from "../../tools/card-text";
 import type { PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { highlightCode, supportsLanguage } from "@oh-my-pi/pi-tui/text/highlight";
 import { languageFromPath } from "@oh-my-pi/pi-tui/text/lang";
@@ -23,7 +24,7 @@ import { pathText } from "./search";
 
 /** `… 3 more matches`. */
 export function moreText(count: number, noun: string): string {
-	return `… ${count} more ${count === 1 ? noun : `${noun}${noun.endsWith("h") ? "es" : "s"}`}`;
+	return `… ${cardQuantity(count, `more ${count === 1 ? noun : `${noun}${noun.endsWith("h") ? "es" : "s"}`}`)}`;
 }
 
 /**
@@ -180,7 +181,7 @@ export function scopedHead(
 		out += ": ";
 		if (subject) out += theme.fg("muted", replaceTabs(subject));
 		if (head.scope)
-			out += `${theme.fg("muted", subject ? " " : "")}${theme.fg("dim", "in")}${theme.fg("muted", ` ${replaceTabs(head.scope)}`)}`;
+			out += `${theme.fg("muted", subject ? " " : "")}${theme.fg("dim", cardText("toolCard.scopePrefix"))}${theme.fg("muted", ` ${replaceTabs(head.scope)}`)}`;
 	}
 	const meta = (head.meta ?? []).filter(part => part.length > 0);
 	if (meta.length > 0) out += ` ${theme.fg("dim", meta.join(theme.symbols.symbol("sep.dot")))}`;
@@ -193,7 +194,8 @@ export function parseIssueRows(theme: Theme, errors: readonly string[] | undefin
 	const count = total ?? errors.length;
 	const shown = errors.slice(0, PARSE_ERRORS_LIMIT);
 	const rows = shown.map(error => theme.fg("warning", `  - ${error}`));
-	if (count > shown.length) rows.push(theme.fg("dim", `  … ${count - shown.length} more`));
+	if (count > shown.length)
+		rows.push(theme.fg("dim", cardText("toolCard.moreIndented", { count: count - shown.length })));
 	return rows;
 }
 
@@ -202,5 +204,5 @@ export function errorDetail(theme: Theme, message: string): string {
 	const clean = stripControl(message)
 		.replace(/^Error:\s*/, "")
 		.trim();
-	return `  ${theme.fg("error", clean ? replaceTabs(truncate(clean, 110)) : "Unknown error")}`;
+	return `  ${theme.fg("error", clean ? replaceTabs(truncate(clean, 110)) : cardText("toolCard.unknownError"))}`;
 }

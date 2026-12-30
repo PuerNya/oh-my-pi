@@ -9,9 +9,11 @@
  * frame (`term.frame`: `composer`, `line`, `wall`) and the line look's text
  * (`term.line`, `term.meta`); wall card texts name their part (`term.part`).
  */
+import { cardText, cardState } from "./card-text";
 import type { TspCardStatus, TspSpan, TspTone } from "@oh-my-pi/pi-wire";
 import { toolIntentLabel } from "@oh-my-pi/pi-wire";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
+import { toolDisplayName } from "../../i18n/tool-names";
 import type { VibeCli, VibeOp, VibeScreenSnapshot, VibeSessionState, VibeToolDetails } from "../../tools/details/vibe";
 import type { ToolPresenter, ToolResult, ToolView, ToolViewState } from "./contract";
 import { cleanText, ErrorText, NoteText, oneLine } from "./agent-common";
@@ -45,22 +47,26 @@ function callLabel(op: VibeOp, args: VibeArgs | undefined, cut: boolean): string
 	const name = (text: string, max: number) => (cut ? oneLine(text, max) : text);
 	switch (op) {
 		case "spawn":
-			return `spawn ${args?.cli ?? "?"}${args?.name ? ` · ${name(args.name, NAME_MAX)}` : ""}`;
+			return `${cardText("toolCard.vibeSpawnAction")} ${args?.cli ?? "?"}${args?.name ? ` · ${name(args.name, NAME_MAX)}` : ""}`;
 		case "send":
-			return `send → ${args?.session ? name(args.session, NAME_MAX) : "?"}`;
+			return `${cardText("toolCard.vibeSendAction")} ${args?.session ? name(args.session, NAME_MAX) : "?"}`;
 		case "wait":
 			return args?.sessions?.length
-				? `wait on ${name(args.sessions.join(", "), LIST_MAX)}`
-				: "wait on running sessions";
+				? cardText("toolCard.vibeWaitOn", { sessions: name(args.sessions.join(", "), LIST_MAX) })
+				: cardText("toolCard.waitSessions");
 		case "kill":
-			return `kill ${args?.session ? name(args.session, NAME_MAX) : "?"}`;
+			return `${cardText("toolCard.vibeKillAction")} ${args?.session ? name(args.session, NAME_MAX) : "?"}`;
 		case "list":
-			return "sessions";
+			return cardText("toolCard.vibeSessions");
 	}
 }
 
 function vibeHead(detail: string, note?: string): TspSpan[] {
-	const spans: TspSpan[] = [{ s: "toolTitle strong", t: "Vibe" }, { t: " " }, { s: "muted", t: detail }];
+	const spans: TspSpan[] = [
+		{ s: "toolTitle strong", t: toolDisplayName("vibe", "Vibe") },
+		{ t: " " },
+		{ s: "muted", t: detail },
+	];
 	if (note) spans.push({ t: " " }, { s: "muted", t: note });
 	return spans;
 }
@@ -130,7 +136,7 @@ function ScreenCard(props: {
 	const [status, tone] = screenStatus(screen, settled);
 	const head: TspSpan[] = [
 		live ? { t: screen.id, s: "accent", fx: "shimmer" } : { t: screen.id, s: working ? "accent" : "toolOutput" },
-		{ s: "dim", t: ` ${settled ?? screen.state}` },
+		{ s: "dim", t: ` ${cardState(settled ?? screen.state)}` },
 		{
 			s: "muted",
 			t: ` ${screen.turns}t${screen.queued > 0 ? `+${screen.queued}q` : ""}`,
@@ -168,7 +174,7 @@ function ScreenCard(props: {
 			const spans: TspSpan[] = [
 				{
 					s: "muted",
-					t: cleanText(`${screen.currentTool}${detail ? `: ${detail}` : ""}`),
+					t: cleanText(`${toolDisplayName(screen.currentTool)}${detail ? `: ${detail}` : ""}`),
 				},
 			];
 			body.push(
@@ -186,7 +192,7 @@ function ScreenCard(props: {
 	if (settled) {
 		body.push(
 			<text
-				spans={[{ s: SETTLED_TONE[settled], t: `turn ${settled} — result delivered` }]}
+				spans={[{ s: SETTLED_TONE[settled], t: cardText("toolCard.turnSettled", { state: cardState(settled) }) }]}
 				term={{ part: "settled" }}
 			/>,
 		);
@@ -209,14 +215,16 @@ function ScreenCard(props: {
 
 function callView(op: VibeOp, args: VibeArgs, state: ToolViewState): ToolView {
 	const label = vibeHead(callLabel(op, args, false));
-	const line = `vibe ${callLabel(op, args, true)}`;
+	const line = `${toolDisplayName("vibe")} ${callLabel(op, args, true)}`;
 	if (op !== "spawn" && op !== "send") return { label, term: { look: "vibe", frame: "line", line, call: true } };
 	return {
 		label,
 		body: [
 			<Composer message={composerMessage(op, args)} />,
 			state.cancelled ? undefined : (
-				<spinner label={[{ s: "dim", t: op === "spawn" ? "booting CLI…" : "delivering…" }]} />
+				<spinner
+					label={[{ s: "dim", t: cardText(op === "spawn" ? "toolCard.vibeBooting" : "toolCard.vibeDelivering") }]}
+				/>
 			),
 		],
 		preview: { lines: 3 },
@@ -232,9 +240,9 @@ function resultView(
 ): ToolView {
 	const details = result.details;
 	const label = callLabel(op, args, false);
-	const line = `vibe ${callLabel(op, args, true)}`;
+	const line = `${toolDisplayName("vibe")} ${callLabel(op, args, true)}`;
 	if (result.isError) {
-		const message = resultText(result) || "vibe failed";
+		const message = resultText(result) || cardText("toolCard.vibeFailed");
 		return {
 			label: vibeHead(label),
 			tone: "error",
@@ -254,7 +262,7 @@ function resultView(
 		const head: TspSpan[] =
 			op === "spawn"
 				? [
-						...vibeHead("spawn"),
+						...vibeHead(cardText("toolCard.vibeSpawnAction")),
 						{ t: " " },
 						{ s: "accent strong", t: details.spawned?.cli ?? args?.cli ?? "?" },
 						{ t: " " },
@@ -263,20 +271,28 @@ function resultView(
 							t: cleanText(details.spawned?.id ?? args?.name ?? ""),
 						},
 					]
-				: [...vibeHead("send →"), { t: " " }, { s: "accent", t: cleanText(args?.session ?? "?") }];
+				: [
+						...vibeHead(cardText("toolCard.vibeSendAction")),
+						{ t: " " },
+						{ s: "accent", t: cleanText(args?.session ?? "?") },
+					];
 		const ack: TspSpan =
 			op === "spawn"
 				? {
 						s: "success",
-						t: `turn started${details.spawned ? ` (job ${details.spawned.jobId})` : ""}`,
+						t: details.spawned
+							? cardText("toolCard.vibeStartedJob", { id: details.spawned.jobId })
+							: cardText("toolCard.vibeStarted"),
 					}
 				: details.send?.mode === "steered"
-					? { s: "success", t: "steered into the running turn" }
+					? { s: "success", t: cardText("toolCard.vibeSteered") }
 					: details.send?.mode === "queued"
-						? { s: "warning", t: "mid-turn — queued as the next turn" }
+						? { s: "warning", t: cardText("toolCard.vibeQueued") }
 						: {
 								s: "success",
-								t: `turn started${details.send?.jobId ? ` (job ${details.send.jobId})` : ""}`,
+								t: details.send?.jobId
+									? cardText("toolCard.vibeStartedJob", { id: details.send.jobId })
+									: cardText("toolCard.vibeStarted"),
 							};
 		return {
 			label: head,
@@ -290,26 +306,33 @@ function resultView(
 		const id = details.killed?.id ?? args?.session ?? "?";
 		const cancelled = details.killed?.cancelledTurn === true;
 		return {
-			label: vibeHead(`kill ${id}`, cancelled ? "in-flight turn cancelled" : undefined),
+			label: vibeHead(
+				`${cardText("toolCard.vibeKillAction")} ${id}`,
+				cancelled ? cardText("toolCard.turnCancelled") : undefined,
+			),
 			term: {
 				look: "vibe",
 				frame: "line",
-				line: `vibe kill ${oneLine(id, NAME_MAX)}${cancelled ? " (in-flight turn cancelled)" : ""}`,
+				line: `${toolDisplayName("vibe")} ${cardText("toolCard.vibeKillAction")} ${oneLine(id, NAME_MAX)}${cancelled ? ` (${cardText("toolCard.turnCancelled")})` : ""}`,
 			},
 		};
 	}
 	const screens = details.screens;
 	const hiddenKilled = details.hiddenKilled?.length ?? 0;
 	const killedMeta: TspSpan | undefined =
-		hiddenKilled > 0 ? { s: "dim", t: ` · ${hiddenKilled} killed hidden` } : undefined;
+		hiddenKilled > 0 ? { s: "dim", t: cardText("toolCard.hiddenKilled", { count: hiddenKilled }) } : undefined;
 	if (screens.length === 0) {
-		const gist = hiddenKilled > 0 ? "no live sessions" : resultText(result).trim() || "no sessions";
-		const head = vibeHead(op, gist);
+		const gist =
+			hiddenKilled > 0
+				? cardText("toolCard.vibeNoLive")
+				: resultText(result).trim() || cardText("toolCard.vibeNoSessions");
+		const action = cardText(op === "wait" ? "toolCard.vibeWaitAction" : "toolCard.vibeListAction");
+		const head = vibeHead(action, gist);
 		if (killedMeta) head.push(killedMeta);
 		return {
 			label: head,
 			tone: "warning",
-			term: { look: "vibe", frame: "line", line: `vibe ${op}`, gist },
+			term: { look: "vibe", frame: "line", line: `${toolDisplayName("vibe")} ${action}`, gist },
 		};
 	}
 	const settledById = new Map(details.wait?.settled.map(entry => [entry.id, entry.status] as const) ?? []);
@@ -317,13 +340,13 @@ function resultView(
 	const title =
 		op === "wait"
 			? details.wait?.waiting === true
-				? "wait — watching the wall"
-				: "wait"
-			: `sessions (${screens.length})`;
-	const head: TspSpan[] = [{ s: "toolTitle strong", t: "Vibe" }, { t: " " }, { s: "muted", t: title }];
-	if (running > 0) head.push({ s: "accent", t: ` · ${running} on air` });
-	if (settledById.size > 0) head.push({ s: "success", t: ` · ${settledById.size} settled` });
-	if (details.wait?.timedOut) head.push({ s: "warning", t: " · timed out" });
+				? cardText("toolCard.vibeWatching")
+				: cardText("toolCard.vibeWaitAction")
+			: cardText("toolCard.sessionCount", { count: screens.length });
+	const head = vibeHead(title);
+	if (running > 0) head.push({ s: "accent", t: cardText("toolCard.onAir", { count: running }) });
+	if (settledById.size > 0) head.push({ s: "success", t: cardText("toolCard.settled", { count: settledById.size }) });
+	if (details.wait?.timedOut) head.push({ s: "warning", t: ` · ${cardText("toolCard.vibeTimedOut")}` });
 	if (killedMeta) head.push(killedMeta);
 	const now = Date.now();
 	return {
@@ -333,7 +356,7 @@ function resultView(
 			<ScreenCard screen={screen} settled={settledById.get(screen.id)} now={now} frozen={frozen} />
 		)),
 		preview: "auto",
-		term: { look: "vibe", frame: "wall", line: `vibe ${title}`, running },
+		term: { look: "vibe", frame: "wall", line: `${toolDisplayName("vibe")} ${title}`, running },
 	};
 }
 

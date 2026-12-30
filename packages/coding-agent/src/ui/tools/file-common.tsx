@@ -3,6 +3,7 @@
  * Pieces the file-changing tools (write, edit) share: display paths and file
  * links, LSP diagnostics (section and head chip) and line counts.
  */
+import { cardText } from "./card-text";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { TspSpan, TspTone } from "@oh-my-pi/pi-wire";
@@ -120,7 +121,10 @@ export function fileNames(paths: readonly string[]): string {
 	}
 	const names = [...new Set(files.map((_, i) => label(i)))];
 	if (names.length <= LISTED_FILES + 1) return names.join(", ");
-	return [...names.slice(0, LISTED_FILES), `${names.length - LISTED_FILES} more files`].join(", ");
+	return [
+		...names.slice(0, LISTED_FILES),
+		cardText("toolCard.moreFiles", { count: names.length - LISTED_FILES }),
+	].join(", ");
 }
 
 /** The native link (`href`) of an absolute path: a `file:` URI, or the configured `PI_LINK_SCHEME` handler's. */
@@ -229,11 +233,17 @@ export function DiagnosticsSection(props: {
 	const shown = rows.slice(0, DIAGNOSTIC_ROWS);
 	const hidden = rows.length - shown.length;
 	if (hidden > 0)
-		shown.push(<text propKey="more" role="omp.tool.stats" spans={[{ s: "muted", t: `+${hidden} more` }]} />);
+		shown.push(
+			<text
+				propKey="more"
+				role="omp.tool.stats"
+				spans={[{ s: "muted", t: cardText("toolCard.moreBare", { count: hidden }) }]}
+			/>,
+		);
 	return (
 		<section
 			key="diagnostics"
-			head={[{ t: "Diagnostics" }]}
+			head={[{ t: cardText("toolCard.diagnostics") }]}
 			tone={diagnostics.errored ? "error" : "warning"}
 			role="omp.tool.diagnostics"
 			term={{ diagnostics }}
@@ -256,7 +266,7 @@ export function diagnosticsBadge(
 	}
 	if (count === 0) return undefined;
 	return {
-		text: count === 1 ? "1 diagnostic" : `${count} diagnostics`,
+		text: count === 1 ? cardText("toolCard.oneDiagnostic") : cardText("toolCard.diagnosticCount", { count }),
 		tone: errored ? "error" : "warning",
 	};
 }

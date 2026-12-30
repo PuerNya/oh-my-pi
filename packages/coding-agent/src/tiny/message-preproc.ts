@@ -52,6 +52,8 @@ export interface CleanMessageOptions {
 	 * paired tag was, so a reader knows text is missing. Default: a space.
 	 */
 	placeholders?: boolean;
+	/** Set false when code is not evidence, even if little prose remains. */
+	keepCodeOnly?: boolean;
 }
 
 /** Keep `edgeChars` from each end of `message` when it exceeds twice that. */
@@ -110,8 +112,8 @@ export function truncateTinyMessage(message: string, max = MAX_TINY_MESSAGE_CHAR
  * prose that actually describes the task. Inline code (single backticks) is kept
  * — it is short, high-signal context like `/login`.
  *
- * Falls back to the original message when stripping leaves too little to title
- * (a message that is essentially just a code block).
+ * By default, falls back to the original message when stripping leaves too
+ * little to title; `keepCodeOnly: false` keeps the cleaned result instead.
  */
 export function stripCodeBlocks(message: string, options?: CleanMessageOptions): string {
 	const cleaned = collapseWhitespace(
@@ -119,7 +121,7 @@ export function stripCodeBlocks(message: string, options?: CleanMessageOptions):
 			? message.replace(FENCED_CODE_BLOCK, codePlaceholder)
 			: message.replace(FENCED_CODE_BLOCK, " "),
 	);
-	return cleaned.length >= MIN_STRIPPED_TITLE_CHARS ? cleaned : message;
+	return options?.keepCodeOnly === false || cleaned.length >= MIN_STRIPPED_TITLE_CHARS ? cleaned : message;
 }
 
 /** `[code, N lines]` for a fenced block; the fence lines do not count. */

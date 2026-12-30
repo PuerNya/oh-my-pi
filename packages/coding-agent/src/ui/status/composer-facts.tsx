@@ -29,7 +29,7 @@ import { sanitizeStatusText } from "../../modes/view-model/chrome/shared";
 import type { PromptCacheStatus } from "../../modes/view-model/status-line/host";
 import { promptCacheBrief, promptCacheLook } from "../../modes/view-model/status-line/prompt-cache";
 import type { StatusLineSettings } from "../../modes/view-model/status-line/types";
-import { compactionLabel } from "../../session/compaction/labels";
+import { compactionLabel } from "./compaction";
 import {
 	CANCEL_COMPACTION_ACTION,
 	type ComposerPendingCompaction,
@@ -47,6 +47,10 @@ import {
 	thinkingWord,
 } from "./segments";
 import { SegMotionNode } from "./status-line";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./composer-facts.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Composer bar items drawn outside its facts: the usage readout and Tern's own chips. */
 const HOMED: Partial<Record<ComposerBarItem, true>> = {
@@ -165,13 +169,14 @@ function cacheFactProps(
  */
 function pendingCompactionMark(pending: ComposerPendingCompaction, at: number): TspMeterMark {
 	const budget = pendingCompactionBudget(pending);
-	const target = budget ? ` to ${budget} tokens` : "";
-	const trigger = pending.reason === "model-switch" ? " (model switch)" : pending.reason ? " (cold resume)" : "";
+	const target = budget ? t("status.composer.target", { budget }) : "";
+	const trigger =
+		pending.reason === "model-switch" ? t("status.composer.switch") : pending.reason ? t("status.composer.cold") : "";
 	return {
 		at,
 		icon: "context.shrink",
 		tone: "accent",
-		title: `${compactionLabel(pending.method, "pending")}${target} on send${trigger} · ⌫ at start or click to cancel`,
+		title: t("status.composer.pending", { method: compactionLabel(pending.method, "pending"), target, trigger }),
 		act: CANCEL_COMPACTION_ACTION,
 	};
 }
@@ -244,16 +249,21 @@ export function composerFacts(props: {
 		const { percent, window, tokens, compactions } = state.context;
 		const boundaries = state.autoCompact ? state.compaction : undefined;
 		const lines = [
-			percent === null ? "Context usage unknown" : `Context ${Math.round(percent)}% used`,
-			window > 0 ? `${formatNumber(tokens)} of ${formatNumber(window)} tokens` : "No context window",
+			percent === null
+				? t("status.composer.unknown")
+				: t("status.composer.percent", { percent: Math.round(percent) }),
+			window > 0
+				? t("status.composer.window", { used: formatNumber(tokens), window: formatNumber(window) })
+				: t("status.composer.noWindow"),
 		];
-		if (compactions) lines.push(`Compacted ${compactions === 1 ? "once" : `${compactions} times`}`);
+		if (compactions)
+			lines.push(compactions === 1 ? t("status.composer.once") : t("status.composer.times", { count: compactions }));
 		// The compaction mark is a dim span: hosts set it smaller than the window it follows.
 		const mark = compactionMark(state.context);
 		const total: TspText = mark ? [{ t: formatNumber(window) }, { t: mark, s: "dim" }] : formatNumber(window);
-		if (boundaries) lines.push(`Auto-compact at ${Math.round(boundaries.thresholdPercent)}%`);
-		if (state.speculation === "running") lines.push("Compaction summary in progress");
-		else if (state.speculation === "armed") lines.push("Compaction summary ready");
+		if (boundaries) lines.push(t("status.composer.auto", { percent: Math.round(boundaries.thresholdPercent) }));
+		if (state.speculation === "running") lines.push(t("status.composer.summaryRunning"));
+		else if (state.speculation === "armed") lines.push(t("status.composer.summaryReady"));
 		const used = percent === null ? null : Math.min(1, percent / 100);
 		const speculationAt =
 			boundaries?.speculationPercent == null ? null : Math.min(1, boundaries.speculationPercent / 100);
@@ -263,14 +273,14 @@ export function composerFacts(props: {
 				marks.push({
 					at: speculationAt,
 					icon: "context.speculation",
-					title: `Compaction summary starts at ${Math.round(speculationAt * 100)}%`,
+					title: t("status.composer.threshold", { percent: Math.round(speculationAt * 100) }),
 					...(state.speculation && state.speculation !== "idle" ? { tone: "accent" as const } : {}),
 				});
 			}
 			marks.push({
 				at: Math.min(1, boundaries.thresholdPercent / 100),
 				icon: "context.compaction",
-				title: `Auto-compact at ${Math.round(boundaries.thresholdPercent)}%`,
+				title: t("status.composer.auto", { percent: Math.round(boundaries.thresholdPercent) }),
 			});
 		}
 		// The compaction queued for the next send: marked at its target, the share it cuts hatched.
@@ -366,7 +376,7 @@ export function composerFacts(props: {
 				text={cost}
 				spend={() => (cost() ? spendTotals(props.facts()) : undefined)}
 				wrap="none"
-				title={() => (cost() ? `Session cost ${cost()}` : undefined)}
+				title={() => (cost() ? t("status.composer.cost", { cost: cost()! }) : undefined)}
 				actions={{ click: "status.cost" }}
 			/>
 		),

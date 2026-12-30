@@ -1,0 +1,18 @@
+{
+	"ui.model-browser-state.new": ["new", "新上线"],
+	"ui.model-browser-state.beta": ["beta", "测试版"],
+	"ui.model-browser-state.recommended": ["recommended", "推荐"],
+	"ui.model-browser-state.reasoning": ["reasoning", "推理"],
+	"ui.model-browser-state.vision": ["vision", "视觉"],
+	"ui.model-browser-state.free": ["free", "免费"],
+	"ui.model-browser-state.recent": ["Recent", "最近使用"],
+	"ui.model-browser-state.context": ["{count} ctx", "上下文 {count}"],
+	"ui.model-browser-state.output": ["{count} out", "输出 {count}"],
+	"ui.model-browser-state.ttft": ["{time} ttft", "首词延迟 {time}"],
+	"ui.model-browser-state.over": ["ctx>{count}", "上下文>{count}"],
+	"ui.model-browser-state.warning": [
+		"Context {count} exceeds this model's limit; picking it compacts first",
+		"当前上下文 {count} 超出此模型的限制，选择后会先压缩上下文"
+	],
+	"ui.model-browser-state.intelligence": ["Intelligence {score}", "智能水平 {score}"]
+}

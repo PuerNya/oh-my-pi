@@ -1,0 +1,4 @@
+{
+	"jobs.retryWait": ["retrying {attempt}/{maxAttempts} in {duration}", "{duration} 后重试 {attempt}/{maxAttempts}"],
+	"jobs.retryDue": ["retry {attempt}/{maxAttempts} due", "重试 {attempt}/{maxAttempts} 等待结束"]
+}

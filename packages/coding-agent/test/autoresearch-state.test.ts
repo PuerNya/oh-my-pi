@@ -21,6 +21,8 @@ import type {
 import type { VcsGitRepo, VcsGitRepoInfo } from "@oh-my-pi/pi-natives";
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import { TempDir } from "@oh-my-pi/pi-utils";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
+import { extensionDescription } from "@oh-my-pi/pi-coding-agent/slash-commands/menu-description";
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -302,7 +304,7 @@ function commandHarness(cwd: string, dirty = false) {
 	const notifications: Array<{ message: string; type?: string }> = [];
 	const widgetUpdates: string[] = [];
 	const handlers = new Set<string>();
-	const commands = new Map<string, RegisteredCommand["handler"]>();
+	const commands = new Map<string, RegisteredCommand>();
 	const shortcuts = new Map<string, (ctx: ExtensionCommandContext) => Promise<void> | void>();
 	const noop = () => {};
 
@@ -332,7 +334,7 @@ function commandHarness(cwd: string, dirty = false) {
 	createAutoresearchExtension({
 		appendEntry: noop,
 		on: (event: string) => handlers.add(event),
-		registerCommand: (name: string, command: RegisteredCommand) => commands.set(name, command.handler),
+		registerCommand: (name: string, command: RegisteredCommand) => commands.set(name, command),
 		registerShortcut: (
 			key: string,
 			{ handler }: { handler: (ctx: ExtensionCommandContext) => Promise<void> | void },
@@ -351,8 +353,10 @@ function commandHarness(cwd: string, dirty = false) {
 			setWidget: (key: string) => widgetUpdates.push(key),
 		},
 	} as unknown as ExtensionCommandContext;
+	const command = commands.get("autoresearch")!;
 	return {
-		invoke: (args = "") => commands.get("autoresearch")!(args, ctx),
+		command,
+		invoke: (args = "") => command.handler(args, ctx),
 		toggle: () => shortcuts.get("ctrl+x")!(ctx),
 		branch: () => branch,
 		sentMessages,
@@ -374,6 +378,31 @@ describe("autoresearch slash command", () => {
 		dbDir.removeSync();
 	});
 
+	it("changes the menu and option descriptions without translating off or clear", () => {
+		using dir = makeTempDir();
+		const { command } = commandHarness(dir.path());
+		withLocale(
+			{ current: { locale: "zh-Hans", messages: new Map([["approval.autoresearch.clear", "Keep files"]]) } },
+			() => {
+				expect(extensionDescription(command).description).toContain("自动研究");
+				expect(command.getArgumentCompletions?.("c")).toEqual([
+					expect.objectContaining({
+						value: "clear",
+						label: "clear",
+						description: expect.stringContaining("重置"),
+					}),
+				]);
+				expect(command.getArgumentCompletions?.("o")?.[0]).toMatchObject({
+					value: "off",
+					description: expect.stringContaining("退出"),
+				});
+			},
+		);
+		withLocale("en-US", () => {
+			expect(extensionDescription(command).description).toContain("Toggle builtin autoresearch");
+			expect(command.getArgumentCompletions?.("c")?.[0].description).toContain("Reset worktree");
+		});
+	});
 	it("activates a bare command without prompting and lets Ctrl+X redraw before the first result", async () => {
 		using dir = makeTempDir();
 		const host = commandHarness(dir.path());

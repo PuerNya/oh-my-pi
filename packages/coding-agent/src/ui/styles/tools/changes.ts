@@ -4,6 +4,7 @@
  * each with its `+a -r`, {@link FOLDED_ROWS} rows at most; unfolded, the head over each file's own
  * edit or write card.
  */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { stack } from "@oh-my-pi/pi-tui/term/painters/layout";
@@ -72,9 +73,9 @@ function paintChanges(node: UiNode, cx: PaintContext): Block {
 	const term = props.term as unknown as ChangesTerm;
 	const theme = cx.theme;
 	const width = cx.width;
-	const glyph = theme.fg("accent", theme.symbols.symbol(term.title === "Write" ? "tool.write" : "tool.edit"));
+	const glyph = theme.fg("accent", theme.symbols.symbol(term.kind === "created" ? "tool.write" : "tool.edit"));
 	let head = `${glyph} ${theme.style("toolTitle strong", term.title)} ${theme.fg("muted", term.count)}`;
-	if (term.dir) head += `${theme.fg("dim", " in ")}${theme.fg("muted", term.dir)}`;
+	if (term.dir) head += `${theme.fg("dim", cardText("toolCard.infix"))}${theme.fg("muted", term.dir)}`;
 	const counts = stats(
 		cx,
 		term.files.reduce((sum, file) => sum + file.added, 0),
@@ -94,7 +95,10 @@ function paintChanges(node: UiNode, cx: PaintContext): Block {
 		while (shown > FOLDED_ROWS && columnRows(cells.slice(0, shown), inner).length > FOLDED_ROWS) shown--;
 		grid = [
 			...columnRows(cells.slice(0, shown), inner),
-			theme.fg("muted", `${theme.symbols.ellipsis} ${cells.length - shown} more files`),
+			theme.fg(
+				"muted",
+				cardText("toolCard.moreFilesSymbol", { symbol: theme.symbols.ellipsis, count: cells.length - shown }),
+			),
 		];
 	}
 	for (const row of grid) rows.push(pad + row);

@@ -1,4 +1,5 @@
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
+import { uiText } from "../i18n/interactive-feedback";
 import type { AudioContent, ImageContent, TextContent } from "@oh-my-pi/pi-ai";
 import { flattenRichText, type RichTextPart } from "@oh-my-pi/pi-wire";
 import { richTextToPlainCopy } from "../atoms/format";
@@ -249,7 +250,7 @@ export async function invokeSkillCommandFromText(
 		if (options?.propagateErrors) {
 			throw err;
 		}
-		ctx.showError(`Failed to load skill: ${err instanceof Error ? err.message : String(err)}`);
+		ctx.showError(uiText("feedbackUI.skills.failed", { error: err instanceof Error ? err.message : String(err) }));
 		return true;
 	} finally {
 		if (optimistic && ctx.optimisticSkillMessagePending) {

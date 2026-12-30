@@ -20,6 +20,7 @@ import { getOAuthProviders, isLoginListed } from "@oh-my-pi/pi-ai/oauth";
 import { toolWireSchema } from "@oh-my-pi/pi-ai/utils/schema";
 import { routedModelsAreEqual } from "@oh-my-pi/pi-catalog/models";
 import { $env, isRecord, logger, Snowflake, stringifyJsonLine, toError } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import { modelPresetsState } from "../../config/model-presets";
 import { COMPUTER_PRELUDE } from "../../eval/mentionable-preludes";
 import {
@@ -60,6 +61,7 @@ import {
 	wordCompletionQuery,
 } from "../view-model/prompt/word-completion";
 import { requestTextPrediction, textPredictionBackend } from "../../predict/client";
+import { extensionLanguage } from "../../i18n/service";
 import { type AgentSession, type NavigateTreeResult, SessionBusyError } from "../../session/agent-session";
 import { computeSessionContextCategories } from "../../session/context-view";
 import type { AgentSessionHandle } from "../../session/agent-session-handle";
@@ -105,7 +107,8 @@ import { isRpcHostToolResult, isRpcHostToolUpdate, RpcHostToolBridge } from "./h
 import { isRpcHostUriResult, RpcHostUriBridge } from "./host-uris";
 import { MAX_RPC_FRAME_BYTES, MAX_RPC_REASSEMBLED_BYTES, RpcFrameEncoder } from "./rpc-frame";
 import { claimRpcInput, readRpcInputFrames } from "./rpc-input";
-import { pageRpcMessages, RPC_MESSAGES_PAGE_BUSY_ERROR, RpcMessagesPageError } from "./rpc-messages";
+import { pageRpcMessages, rpcMessagesPageBusyError, RpcMessagesPageError } from "./rpc-messages";
+import messages from "./rpc-mode.messages.json" with { type: "json" };
 import { RpcBtwController } from "./rpc-btw";
 import { RpcGoalController } from "./rpc-goal";
 import { RpcLoopController } from "./rpc-loop";
@@ -153,7 +156,7 @@ import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import type { ExtensionTheme } from "../../extensibility/extensions/render-types";
 import { extensionTheme } from "../../ui/extensions/render-output";
 
-const INVALID_TEXT_CURSOR_ERROR = "cursor must be an integer UTF-16 offset within text";
+const t = defineMessages(messages);
 
 function isTextCursor(text: unknown, cursor: unknown): text is string {
 	return (
@@ -700,7 +703,7 @@ export class RpcInputDispatcher {
 			});
 		} catch (err: unknown) {
 			const message = err instanceof Error ? err.message : String(err);
-			this.#deps.output(this.#deps.errorResponse(undefined, "parse", `Failed to parse command: ${message}`));
+			this.#deps.output(this.#deps.errorResponse(undefined, "parse", t("rpc.host.parse", { error: message })));
 		}
 	}
 
@@ -923,14 +926,14 @@ export async function handleRpcSteerSubagent(
 	subagentId: string,
 	message: string,
 ): Promise<string | undefined> {
-	const notRunning = `Subagent not running: ${subagentId}`;
+	const notRunning = t("rpc.host.notRunning", { id: subagentId });
 	// An agent an extension runs elsewhere takes the message through its bus receiver, as Agent Hub chat does.
 	if (resolveOwnedRunningSubagent(subagentRegistry, subagentId)?.runsElsewhere) {
 		try {
 			await sendOperatorMessage(subagentId, message, { lifecycle: AgentLifecycleManager.global() });
 			return undefined;
 		} catch (err) {
-			return `Subagent refused the message: ${err instanceof Error ? err.message : String(err)}`;
+			return t("rpc.host.refused", { error: err instanceof Error ? err.message : String(err) });
 		}
 	}
 	const owned = resolveOwnedLiveSubagent(subagentRegistry, subagentId);
@@ -961,7 +964,7 @@ export async function handleRpcSteerSubagent(
 		await accepted.promise;
 		return undefined;
 	} catch (err) {
-		return `Subagent refused the message: ${err instanceof Error ? err.message : String(err)}`;
+		return t("rpc.host.refused", { error: err instanceof Error ? err.message : String(err) });
 	} finally {
 		unsubscribe();
 	}
@@ -1020,7 +1023,7 @@ export async function handleRpcSessionChange(
 			return { type: "fork", data: { cancelled } };
 		}
 	}
-	throw new Error("Unsupported RPC session change command");
+	throw new Error(t("rpc.host.sessionChange"));
 }
 
 type RpcSessionLookup = Pick<AgentSession["sessionManager"], "getCwd" | "getSessionDir">;
@@ -1063,12 +1066,12 @@ export async function findRpcOpenSessionTarget(
 	session: RpcOpenSessionSession,
 	params: { sessionDir?: string; sessionId?: string },
 ): Promise<RpcOpenSessionTarget> {
-	if (!session.sessionFile) throw new Error("open_session requires session persistence (omit --no-session)");
+	if (!session.sessionFile) throw new Error(t("rpc.host.persistence"));
 	const { sessionId } = params;
 	const dir = params.sessionDir === undefined ? undefined : path.resolve(params.sessionDir);
 	const current = path.resolve(session.sessionFile);
 	if (sessionId === undefined) {
-		if (dir === undefined) throw new Error("sessionDir or sessionId is required");
+		if (dir === undefined) throw new Error(t("rpc.host.sessionDir"));
 		const recent = await findMostRecentNonEmptySession(dir);
 		const resume = recent ? ((await findRecentSessionContinuation(recent))?.session.path ?? recent) : null;
 		const alreadyOpen = resume
@@ -1148,12 +1151,12 @@ async function resolveRpcSessionPath(
 ): Promise<string> {
 	const { sessionPath, sessionId } = command;
 	if (sessionPath !== undefined) {
-		if (sessionId !== undefined) throw new Error("Give sessionPath or sessionId, not both");
+		if (sessionId !== undefined) throw new Error(t("rpc.host.sessionConflict"));
 		return sessionPath;
 	}
-	if (sessionId === undefined) throw new Error("sessionPath or sessionId is required");
+	if (sessionId === undefined) throw new Error(t("rpc.host.sessionPath"));
 	const found = await findSessionFileById(sessionManager, sessionId);
-	if (!found) throw new Error(`Session ${JSON.stringify(sessionId)} not found`);
+	if (!found) throw new Error(t("rpc.host.sessionMissing", { id: JSON.stringify(sessionId) }));
 	return found;
 }
 
@@ -1182,9 +1185,9 @@ async function resolveRequestedRpcModel(
 ): Promise<Model | undefined> {
 	const { provider, modelId } = command;
 	if (provider === undefined && modelId === undefined) return undefined;
-	if (provider === undefined || modelId === undefined) throw new Error("provider and modelId must be given together");
+	if (provider === undefined || modelId === undefined) throw new Error(t("rpc.host.modelPair"));
 	const model = await findRpcModel(session, provider, modelId);
-	if (!model) throw new Error(`Model not found: ${provider}/${modelId}`);
+	if (!model) throw new Error(t("rpc.host.modelMissing", { provider, modelId }));
 	return model;
 }
 
@@ -1192,14 +1195,14 @@ function normalizeHostToolDefinitions(tools: RpcHostToolDefinition[]): RpcHostTo
 	return tools.map((tool, index) => {
 		const name = typeof tool.name === "string" ? tool.name.trim() : "";
 		if (!name) {
-			throw new Error(`Host tool at index ${index} must provide a non-empty name`);
+			throw new Error(t("rpc.host.tool.name", { index }));
 		}
 		const description = typeof tool.description === "string" ? tool.description.trim() : "";
 		if (!description) {
-			throw new Error(`Host tool "${name}" must provide a non-empty description`);
+			throw new Error(t("rpc.host.tool.description", { name }));
 		}
 		if (!tool.parameters || typeof tool.parameters !== "object" || Array.isArray(tool.parameters)) {
-			throw new Error(`Host tool "${name}" must provide a JSON Schema object`);
+			throw new Error(t("rpc.host.tool.schema", { name }));
 		}
 		const label = typeof tool.label === "string" && tool.label.trim() ? tool.label.trim() : name;
 		return {
@@ -1317,43 +1320,41 @@ function parseAskDialogResponse(
 	}
 	const answers: unknown = "answers" in response ? response.answers : undefined;
 	if (!Array.isArray(answers) || answers.length !== questions.length) {
-		throw new Error(`Ask dialog response must carry ${questions.length} answers in question order`);
+		throw new Error(t("rpc.host.ask.count", { count: questions.length }));
 	}
 	return {
 		kind: "submit",
 		results: questions.map((question, index) => {
 			const answer: unknown = answers[index];
 			if (!isRecord(answer) || answer.id !== question.id) {
-				throw new Error(`Ask dialog answer ${index} must have id ${JSON.stringify(question.id)}`);
+				throw new Error(t("rpc.host.ask.id", { index, id: JSON.stringify(question.id) }));
 			}
 			const labels = question.options.map(option => option.label);
 			const multi = question.multi ?? false;
 			const { selectedOptions, customInput } = answer;
 			if (!Array.isArray(selectedOptions)) {
-				throw new Error(`Ask dialog answer ${JSON.stringify(question.id)} must carry a selectedOptions array`);
+				throw new Error(t("rpc.host.ask.options", { id: JSON.stringify(question.id) }));
 			}
 			const selected: string[] = [];
 			for (const label of selectedOptions) {
 				if (typeof label !== "string" || !labels.includes(label)) {
 					throw new Error(
-						`Ask dialog answer ${JSON.stringify(question.id)} selected unknown option ${JSON.stringify(label)}`,
+						t("rpc.host.ask.unknown", { id: JSON.stringify(question.id), option: JSON.stringify(label) }),
 					);
 				}
 				if (selected.includes(label)) {
 					throw new Error(
-						`Ask dialog answer ${JSON.stringify(question.id)} selected ${JSON.stringify(label)} twice`,
+						t("rpc.host.ask.duplicate", { id: JSON.stringify(question.id), option: JSON.stringify(label) }),
 					);
 				}
 				selected.push(label);
 			}
 			if (customInput !== undefined && typeof customInput !== "string") {
-				throw new Error(`Ask dialog answer ${JSON.stringify(question.id)} customInput must be a string`);
+				throw new Error(t("rpc.host.ask.custom", { id: JSON.stringify(question.id) }));
 			}
 			const custom = customInput?.trim() || undefined;
 			if (!multi && (selected.length > 1 || (selected.length > 0 && custom !== undefined))) {
-				throw new Error(
-					`Ask dialog answer ${JSON.stringify(question.id)} is single-select but carries more than one answer`,
-				);
+				throw new Error(t("rpc.host.ask.single", { id: JSON.stringify(question.id) }));
 			}
 			return {
 				id: question.id,
@@ -1404,27 +1405,27 @@ function parseFormChoice(field: ChoiceField, value: unknown): HtmlFormValue | un
 	// An omitted field means nothing checked: an empty array for array choices, as `choiceValue` gives everywhere else.
 	if (value === undefined) return choiceValue(field, new Set());
 	const array = isArrayChoice(field);
-	const shape = array ? "an array of strings" : "one string, not an array";
-	if (array !== Array.isArray(value)) throw new Error(`Form field ${label} must carry ${shape}`);
+	const shape = array ? "rpc.host.form.array" : "rpc.host.form.single";
+	if (array !== Array.isArray(value)) throw new Error(t(shape, { label }));
 	const entries: unknown[] = array ? (value as unknown[]) : [value];
 
 	// Map each entry to an option index, keeping at most one unmatched entry as the "Other" text.
 	const checked = new Set<number>();
 	let other: string | undefined;
 	for (const entry of entries) {
-		if (typeof entry !== "string") throw new Error(`Form field ${label} must carry ${shape}`);
+		if (typeof entry !== "string") throw new Error(t(shape, { label }));
 		// Prefer an enabled option, so a disabled duplicate of the same value earlier in the group cannot shadow it.
 		const enabled = field.options.findIndex(option => !option.disabled && option.value === entry);
 		const index = enabled >= 0 ? enabled : field.options.findIndex(option => option.value === entry);
 		if (index >= 0 && field.options[index]!.disabled) {
-			throw new Error(`Form field ${label} carries disabled option ${JSON.stringify(entry)}`);
+			throw new Error(t("rpc.host.form.disabled", { label, option: JSON.stringify(entry) }));
 		}
 		if (index >= 0 && !checked.has(index)) {
 			checked.add(index);
 		} else if (index < 0 && field.other && other === undefined) {
 			other = entry;
 		} else {
-			throw new Error(`Form field ${label} carries unexpected value ${JSON.stringify(entry)}`);
+			throw new Error(t("rpc.host.form.unexpected", { label, value: JSON.stringify(entry) }));
 		}
 	}
 	return choiceValue(field, checked, other);
@@ -1461,7 +1462,8 @@ function parseFormText(field: TextField, value: unknown): HtmlFormValue {
 	if (typeof value === "string" || (numeric && typeof value === "number" && Number.isFinite(value))) {
 		return textValue(field, String(value));
 	}
-	throw new Error(`Form field ${JSON.stringify(field.name)} must carry a string${numeric ? " or a number" : ""}`);
+	const label = JSON.stringify(field.name);
+	throw new Error(numeric ? t("rpc.host.form.numeric", { label }) : t("rpc.host.form.string", { label }));
 }
 
 /** Validates submitted `form` data against the parsed form; any mismatch throws instead of guessing. */
@@ -1475,7 +1477,7 @@ function parseFormDialogResponse(
 		return undefined;
 	}
 	const submitted: unknown = "data" in response ? response.data : undefined;
-	if (!isRecord(submitted)) throw new Error("Form dialog response must carry a data object");
+	if (!isRecord(submitted)) throw new Error(t("rpc.host.form.data"));
 
 	// Reject names the form does not have; hidden inputs may be echoed but keep the form's own values.
 	const named = form.fields.filter(field => field.name);
@@ -1485,7 +1487,7 @@ function parseFormDialogResponse(
 		...form.cards.map(card => card.name),
 	]);
 	for (const name of Object.keys(submitted)) {
-		if (!names.has(name)) throw new Error(`Form dialog data carries unknown field ${JSON.stringify(name)}`);
+		if (!names.has(name)) throw new Error(t("rpc.host.form.unknown", { name: JSON.stringify(name) }));
 	}
 
 	// One entry answers every field of its name, as in HTML form data. Each field that can carry the entry takes it;
@@ -1524,7 +1526,7 @@ function parseFormDialogResponse(
 	for (const { name } of form.cards) {
 		if (!name || !Object.hasOwn(submitted, name)) continue;
 		const value = submitted[name];
-		if (typeof value !== "boolean") throw new Error(`Form card ${JSON.stringify(name)} must carry true or false`);
+		if (typeof value !== "boolean") throw new Error(t("rpc.host.form.card", { name: JSON.stringify(name) }));
 		data[name] = value;
 	}
 	return { data };
@@ -1546,9 +1548,7 @@ export async function requestRpcFormDialog(
 	// A throwaway id measures the frame: Snowflake ids are always 16 characters, so it encodes to the real id's length.
 	const bytes = encodedBytes({ type: "extension_ui_request", id: Snowflake.next(), ...request });
 	if (bytes > maxFrameBytes) {
-		throw new Error(
-			`Form is too large for the RPC host (${bytes} bytes, limit ${maxFrameBytes}); use fewer or smaller images, or split the form`,
-		);
+		throw new Error(t("rpc.host.form.size", { bytes, limit: maxFrameBytes }));
 	}
 
 	const form = parseHtmlForm(html);
@@ -1726,12 +1726,12 @@ export function registerRpcPersistenceSurface(
 ): () => void {
 	const unsubscribeFailures = session.sessionManager.onPersistenceError(error => {
 		onFailure?.(error);
-		const message = formatPersistenceFailure(error.message);
+		const message = formatPersistenceFailure(error.message, true);
 		output({ type: "notice", level: "error", message, source: "session-persistence" });
 		process.stderr.write(`${message}\n`);
 	});
 	const unsubscribeNotices = session.sessionManager.onPersistenceNotice(notice => {
-		const message = formatPersistenceNotice(notice);
+		const message = formatPersistenceNotice(notice, true);
 		output({ type: "notice", level: "warning", message, source: "session-persistence" });
 		process.stderr.write(`${message}\n`);
 	});
@@ -1951,6 +1951,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	 * Extension UI context that uses the RPC protocol.
 	 */
 	class RpcExtensionUIContext implements ExtensionUIContext {
+		readonly language = extensionLanguage();
 		readonly supportsEditor = true;
 		/** Set by `set_ask_dialog`; extension ask dialogs use select/editor until the host opts in. */
 		askDialogEnabled = false;
@@ -2141,7 +2142,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 		setTheme(_theme: string | Theme): Promise<{ success: boolean; error?: string }> {
 			// Theme switching not supported in RPC mode
-			return Promise.resolve({ success: false, error: "Theme switching not supported in RPC mode" });
+			return Promise.resolve({ success: false, error: t("rpc.host.theme") });
 		}
 
 		getToolsExpanded() {
@@ -2185,7 +2186,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	// Input ending while startup still runs means no client is left to answer a dialog it awaits: reject them.
 	const inputRead = readRpcInputFrames(input, receiveFrame, message => output(error(undefined, "parse", message)));
 	const rejectStartupDialogs = (): void => {
-		if (heldFrames) pendingExtensionRequests.rejectAll("RPC client disconnected during startup");
+		if (heldFrames) pendingExtensionRequests.rejectAll(t("rpc.host.startupDisconnect"));
 	};
 	inputRead.then(rejectStartupDialogs, rejectStartupDialogs);
 
@@ -2297,7 +2298,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			// process ends (review 3983906393).
 			await outputWriter.close();
 			try {
-				await writeStderrLineFlushed(formatPersistenceDurabilityFailure(persistenceFailure.message));
+				await writeStderrLineFlushed(formatPersistenceDurabilityFailure(persistenceFailure.message, true));
 			} catch {
 				// A mirror that cannot be written must not cost the exit code.
 			}
@@ -2532,7 +2533,11 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 		switch (command.type) {
 			case "negotiate_protocol": {
 				if (command.protocolVersion !== 2)
-					return error(id, "negotiate_protocol", `Unsupported RPC protocol version: ${command.protocolVersion}`);
+					return error(
+						id,
+						"negotiate_protocol",
+						t("rpc.host.version", { version: String(command.protocolVersion) }),
+					);
 				return success(id, "negotiate_protocol", {
 					protocolVersion: 2,
 					...(command.supportsUltra === true && { supportsUltra: true }),
@@ -2580,10 +2585,10 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "remove_queued_message": {
 				if (typeof command.message !== "string") {
-					return error(id, "remove_queued_message", "message must be a string");
+					return error(id, "remove_queued_message", t("rpc.host.message"));
 				}
 				if (command.queue !== "steering" && command.queue !== "followUp") {
-					return error(id, "remove_queued_message", 'queue must be "steering" or "followUp"');
+					return error(id, "remove_queued_message", t("rpc.host.queue"));
 				}
 				return fitRemoveQueuedMessageResponse(
 					id,
@@ -2594,7 +2599,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "promote_queued_message": {
 				if (typeof command.message !== "string") {
-					return error(id, "promote_queued_message", "message must be a string");
+					return error(id, "promote_queued_message", t("rpc.host.message"));
 				}
 				return success(id, "promote_queued_message", { promoted: session.promoteQueuedMessage(command.message) });
 			}
@@ -2602,7 +2607,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "abort": {
 				goalController.stopForHostAbort();
 				loopController.stopForHostAbort();
-				abortBuiltinCommands("RPC command aborted by host");
+				abortBuiltinCommands(t("rpc.host.aborted"));
 				await session.abort({ reason: USER_INTERRUPT_LABEL });
 				return success(id, "abort");
 			}
@@ -2614,7 +2619,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				const restored = promptResults.withdraw(() => session.clearQueue({ forInterrupt: true }));
 				goalController.stopForHostAbort();
 				loopController.stopForHostAbort();
-				abortBuiltinCommands("RPC command aborted by host");
+				abortBuiltinCommands(t("rpc.host.aborted"));
 				await session.abort({
 					reason: USER_INTERRUPT_LABEL,
 					detachTools: restored.steering.length + restored.followUp.length > 0,
@@ -2651,7 +2656,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "abort_and_prompt": {
 				goalController.stopForHostAbort();
 				loopController.stopForHostAbort();
-				abortBuiltinCommands("RPC command aborted by host");
+				abortBuiltinCommands(t("rpc.host.aborted"));
 				await session.abort({ reason: USER_INTERRUPT_LABEL });
 				const ticket = promptResults.begin(id);
 				void dispatchOrderedUserInput(command, ticket).then(
@@ -2679,7 +2684,12 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				try {
 					const result = await session.resetSessionContext();
 					if (!result) {
-						return error(id, "clear_context", new SessionBusyError("clear the context").message, "session_busy");
+						return error(
+							id,
+							"clear_context",
+							new SessionBusyError(t("rpc.host.busy.clear")).message,
+							"session_busy",
+						);
 					}
 					inputGate.commitSessionChange(command);
 					// Clearing can close a paused run without an agent_end for its prompts or settle subscribers.
@@ -2699,7 +2709,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				// Fast refusal before the goal controller voids a waiting continuation;
 				// fork() repeats the check after each of its own awaits.
 				if (command.type === "fork" && session.isBusyForSnapshot) {
-					return error(id, "fork", new SessionBusyError("fork the session").message, "session_busy");
+					return error(id, "fork", new SessionBusyError(t("rpc.host.busy.fork")).message, "session_busy");
 				}
 				const requestedModel =
 					command.type === "switch_session" ? await resolveRequestedRpcModel(session, command) : undefined;
@@ -2747,14 +2757,19 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			}
 
 			case "navigate_tree": {
-				if (typeof command.entryId !== "string") return error(id, "navigate_tree", "entryId must be a string");
+				if (typeof command.entryId !== "string") return error(id, "navigate_tree", t("rpc.host.entryId"));
 				// Validation first: a refused navigation must not cancel the running side question or touch the goal.
 				if (!session.sessionManager.getEntry(command.entryId)) {
-					return error(id, "navigate_tree", `Entry ${command.entryId} not found`, "entry_not_found");
+					return error(
+						id,
+						"navigate_tree",
+						t("rpc.host.entryMissing", { id: command.entryId }),
+						"entry_not_found",
+					);
 				}
 				// As `fork`: a run would keep writing into the branch the leaf just left.
 				if (session.isBusyForSnapshot) {
-					const busy = new SessionBusyError("navigate the session tree");
+					const busy = new SessionBusyError(t("rpc.host.busy.navigate"));
 					return error(id, "navigate_tree", busy.message, "session_busy");
 				}
 				// Held from the first await to the response, as a session change holds it.
@@ -2784,12 +2799,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 						await goalController.settled();
 					}
 					if (result.reopenAsk) {
-						return error(
-							id,
-							"navigate_tree",
-							"Re-answering an ask is not available over RPC; select another entry",
-							"ask_reanswer_unsupported",
-						);
+						return error(id, "navigate_tree", t("rpc.host.reanswer"), "ask_reanswer_unsupported");
 					}
 					return success(id, "navigate_tree", {
 						cancelled: result.cancelled,
@@ -2807,9 +2817,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			}
 
 			case "set_label": {
-				if (typeof command.entryId !== "string") return error(id, "set_label", "entryId must be a string");
+				if (typeof command.entryId !== "string") return error(id, "set_label", t("rpc.host.entryId"));
 				if (command.label !== undefined && typeof command.label !== "string") {
-					return error(id, "set_label", "label must be a string");
+					return error(id, "set_label", t("rpc.host.label"));
 				}
 				session.sessionManager.appendLabelChange(command.entryId, command.label);
 				return success(id, "set_label");
@@ -2921,7 +2931,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "set_fast_mode": {
 				const supported = session.setFastMode(command.enabled);
 				if (command.enabled && !supported) {
-					return error(id, "set_fast_mode", "Fast mode is unavailable for the current model.");
+					return error(id, "set_fast_mode", t("rpc.host.fast"));
 				}
 				return success(id, "set_fast_mode", {
 					enabled: session.isFastModeEnabled(),
@@ -2932,11 +2942,11 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "set_slow_mode": {
 				// A truthy non-boolean must not flip a persisted global setting.
 				if (typeof command.enabled !== "boolean") {
-					return error(id, "set_slow_mode", "set_slow_mode requires boolean enabled");
+					return error(id, "set_slow_mode", t("rpc.host.slowFlag"));
 				}
 				const supported = session.setSlowMode(command.enabled);
 				if (command.enabled && !supported) {
-					return error(id, "set_slow_mode", "Slow mode is unavailable for the current model.");
+					return error(id, "set_slow_mode", t("rpc.host.slow"));
 				}
 				return success(id, "set_slow_mode", { enabled: session.isSlowModeEnabled() });
 			}
@@ -2997,11 +3007,11 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				const sdpOffer = command.type === "live_connect" ? command.sdpOffer : undefined;
 				// The frame is untyped input: without an offer, live_connect would open the host microphone.
 				if (command.type === "live_connect" && (typeof sdpOffer !== "string" || !sdpOffer.trim())) {
-					return error(id, command.type, "live_connect requires a non-empty sdpOffer");
+					return error(id, command.type, t("rpc.host.offer"));
 				}
-				if (dictationBridge.active) return error(id, command.type, "End dictation before starting live voice");
+				if (dictationBridge.active) return error(id, command.type, t("rpc.host.endDictation"));
 				if (sessionChangesInProgress > 0 || shutdownState.requested)
-					return error(id, command.type, "Session is changing or shutting down");
+					return error(id, command.type, t("rpc.host.changing"));
 				try {
 					return success(
 						id,
@@ -3027,11 +3037,10 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			}
 
 			case "dictation_start": {
-				if (liveBridge.active) return error(id, "dictation_start", "End live voice before starting dictation");
+				if (liveBridge.active) return error(id, "dictation_start", t("rpc.host.endVoice"));
 				if (sessionChangesInProgress > 0 || shutdownState.requested)
-					return error(id, "dictation_start", "Session is changing or shutting down");
-				if (!cfgSttEnabled.get(session.settings))
-					return error(id, "dictation_start", "Speech-to-text is disabled. Enable it in settings: stt.enabled");
+					return error(id, "dictation_start", t("rpc.host.changing"));
+				if (!cfgSttEnabled.get(session.settings)) return error(id, "dictation_start", t("rpc.host.stt"));
 				await dictationBridge.start(command.captureId);
 				return success(id, "dictation_start");
 			}
@@ -3051,14 +3060,10 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "set_subagent_subscription": {
 				if (!subagentRegistry) {
-					return error(id, "set_subagent_subscription", "Subagent event bus is unavailable");
+					return error(id, "set_subagent_subscription", t("rpc.host.bus"));
 				}
 				if (!isSubagentSubscriptionLevel(command.level)) {
-					return error(
-						id,
-						"set_subagent_subscription",
-						`Invalid subagent subscription level: ${String(command.level)}`,
-					);
+					return error(id, "set_subagent_subscription", t("rpc.host.level", { level: String(command.level) }));
 				}
 				subagentRegistry.setSubscriptionLevel(command.level);
 				return success(id, "set_subagent_subscription", { level: subagentRegistry.getSubscriptionLevel() });
@@ -3070,11 +3075,11 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					events !== null &&
 					(!Array.isArray(events) || !events.every(event => typeof event === "string" && event.length > 0))
 				) {
-					return error(id, "set_event_filter", "events must be null or an array of non-empty event type strings");
+					return error(id, "set_event_filter", t("rpc.host.events"));
 				}
 				const messageUpdates = command.messageUpdates === undefined ? "full" : command.messageUpdates;
 				if (messageUpdates !== "full" && messageUpdates !== "delta") {
-					return error(id, "set_event_filter", 'messageUpdates must be "full" or "delta"');
+					return error(id, "set_event_filter", t("rpc.host.updates"));
 				}
 				return success(id, "set_event_filter", {
 					events: sessionEvents.setFilter(events, messageUpdates),
@@ -3084,18 +3089,18 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "get_subagents": {
 				if (!subagentRegistry) {
-					return error(id, "get_subagents", "Subagent event bus is unavailable");
+					return error(id, "get_subagents", t("rpc.host.bus"));
 				}
 				return success(id, "get_subagents", { subagents: subagentRegistry.getSubagents() });
 			}
 
 			case "get_subagent_messages": {
 				if (!subagentRegistry) {
-					return error(id, "get_subagent_messages", "Subagent event bus is unavailable");
+					return error(id, "get_subagent_messages", t("rpc.host.bus"));
 				}
 				try {
 					if (command.fromByte !== undefined && !Number.isFinite(command.fromByte)) {
-						return error(id, "get_subagent_messages", "fromByte must be a finite number");
+						return error(id, "get_subagent_messages", t("rpc.host.fromByte"));
 					}
 					const sessionFile = subagentRegistry.resolveSessionFile(command);
 					const transcript = await readRpcSubagentTranscript(sessionFile, command.fromByte);
@@ -3107,10 +3112,10 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "cancel_subagent": {
 				if (!subagentRegistry) {
-					return error(id, "cancel_subagent", "Subagent event bus is unavailable");
+					return error(id, "cancel_subagent", t("rpc.host.bus"));
 				}
 				if (typeof command.subagentId !== "string" || command.subagentId.length === 0) {
-					return error(id, "cancel_subagent", "`subagentId` must be a non-empty string.");
+					return error(id, "cancel_subagent", t("rpc.host.subagentId"));
 				}
 				try {
 					const cancelled = await handleRpcCancelSubagent(subagentRegistry, command.subagentId);
@@ -3122,13 +3127,13 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "steer_subagent": {
 				if (!subagentRegistry) {
-					return error(id, "steer_subagent", "Subagent event bus is unavailable");
+					return error(id, "steer_subagent", t("rpc.host.bus"));
 				}
 				if (typeof command.subagentId !== "string" || command.subagentId.length === 0) {
-					return error(id, "steer_subagent", "`subagentId` must be a non-empty string.");
+					return error(id, "steer_subagent", t("rpc.host.subagentId"));
 				}
 				if (typeof command.message !== "string" || !command.message.trim()) {
-					return error(id, "steer_subagent", "`message` is required for steer_subagent.");
+					return error(id, "steer_subagent", t("rpc.host.steerMessage"));
 				}
 				const failure = await handleRpcSteerSubagent(subagentRegistry, command.subagentId, command.message);
 				return failure ? error(id, "steer_subagent", failure) : success(id, "steer_subagent");
@@ -3141,7 +3146,11 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "set_model": {
 				const model = await findRpcModel(session, command.provider, command.modelId);
 				if (!model) {
-					return error(id, "set_model", `Model not found: ${command.provider}/${command.modelId}`);
+					return error(
+						id,
+						"set_model",
+						t("rpc.host.modelMissing", { provider: command.provider, modelId: command.modelId }),
+					);
 				}
 				await session.setModel(model, command.role, { resumeRetry: true });
 				if (command.thinkingLevel !== undefined) session.setThinkingLevel(command.thinkingLevel);
@@ -3165,7 +3174,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "get_model_picker": {
 				const limit = command.limit ?? DEFAULT_MODEL_PICKER_LIMIT;
 				if (!Number.isInteger(limit) || limit < 1) {
-					return error(id, "get_model_picker", "`limit` must be a positive integer.");
+					return error(id, "get_model_picker", t("rpc.host.limit"));
 				}
 				await session.modelRegistry.awaitBackgroundRefresh();
 				return success(id, "get_model_picker", modelPicker.query(command.query ?? "", limit));
@@ -3239,7 +3248,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "set_cache_warming": {
 				if (!CACHE_WARMING_MODES.includes(command.mode)) {
-					return error(id, "set_cache_warming", `Invalid cache warming mode: ${String(command.mode)}`);
+					return error(id, "set_cache_warming", t("rpc.host.cache", { mode: String(command.mode) }));
 				}
 				const mode = session.setCacheWarmingMode(command.mode);
 				return success(id, "set_cache_warming", { mode });
@@ -3266,7 +3275,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "bash": {
 				// Reject rather than coerce: a falsy non-boolean such as `null` would silently share the output.
 				if (command.excludeFromContext !== undefined && typeof command.excludeFromContext !== "boolean") {
-					return error(id, "bash", "excludeFromContext must be a boolean");
+					return error(id, "bash", t("rpc.host.exclude"));
 				}
 				const result = await session.executeBash(command.command, undefined, {
 					excludeFromContext: command.excludeFromContext,
@@ -3293,11 +3302,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "get_context_breakdown": {
 				const breakdown = computeSessionContextCategories(session);
 				if (!breakdown) {
-					return error(
-						id,
-						"get_context_breakdown",
-						"Context usage is unavailable: no model is selected or its context window is unknown",
-					);
+					return error(id, "get_context_breakdown", t("rpc.host.context"));
 				}
 				return success(id, "get_context_breakdown", breakdown);
 			}
@@ -3305,7 +3310,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "get_session_lease": {
 				const { sessionIds } = command;
 				if (!Array.isArray(sessionIds) || !sessionIds.every(sessionId => typeof sessionId === "string")) {
-					return error(id, "get_session_lease", "sessionIds must be an array of strings");
+					return error(id, "get_session_lease", t("rpc.host.sessionIds"));
 				}
 				return success(id, "get_session_lease", probeSessionLeases(sessionIds));
 			}
@@ -3328,19 +3333,18 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "set_session_name": {
 				const name = command.name.trim();
 				if (!name) {
-					return error(id, "set_session_name", "Session name cannot be empty");
+					return error(id, "set_session_name", t("rpc.host.sessionName"));
 				}
 				const applied = await session.setSessionName(name, "user");
 				if (!applied) {
-					return error(id, "set_session_name", "Session name cannot be empty");
+					return error(id, "set_session_name", t("rpc.host.sessionName"));
 				}
 				return success(id, "set_session_name");
 			}
 
 			case "handoff": {
 				if (command.local) {
-					if (command.customInstructions)
-						return error(id, "handoff", "Local handoff does not take custom instructions");
+					if (command.customInstructions) return error(id, "handoff", t("rpc.host.handoff"));
 					const manager = session.sessionManager;
 					const savedPath = await saveLocalHandoff(manager.getBranchView(), manager.getCwd(), manager);
 					return success(id, "handoff", savedPath ? { savedPath } : null);
@@ -3359,7 +3363,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "get_messages_page": {
 				if (session.isStreaming || session.isCompacting)
-					return error(id, "get_messages_page", RPC_MESSAGES_PAGE_BUSY_ERROR, "session_busy");
+					return error(id, "get_messages_page", rpcMessagesPageBusyError(), "session_busy");
 				const messages = session.messages;
 				try {
 					return success(
@@ -3406,7 +3410,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "login": {
 				const knownProvider = getOAuthProviders().find(p => p.id === command.providerId);
 				if (!knownProvider) {
-					return error(id, "login", `Unknown OAuth provider: ${command.providerId}`);
+					return error(id, "login", t("security.rpc.host.unknownProvider", { provider: command.providerId }));
 				}
 				const uiCtx = new RpcExtensionUIContext(pendingExtensionRequests, output);
 				// Track whether onAuth has fired. Providers that require interactive
@@ -3432,20 +3436,16 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 						},
 						onPrompt: async prompt => {
 							if (prompt.secret) {
-								throw new OAuthError(
-									`Provider '${command.providerId}' requires secret input, ` +
-										"which is not supported in RPC mode. Use the terminal UI to log in.",
-									{ kind: "configuration", provider: command.providerId },
-								);
+								throw new OAuthError(t("security.rpc.host.secret", { provider: command.providerId }), {
+									kind: "configuration",
+									provider: command.providerId,
+								});
 							}
 							if (!authEmitted && !prompt.riskAcknowledgement) {
 								// onPrompt called before any auth URL — provider requires
 								// interactive input that cannot be satisfied headlessly.
 								return Promise.reject(
-									new Error(
-										`Provider '${command.providerId}' requires interactive prompts ` +
-											"which are not supported in RPC mode. Use the terminal UI to log in.",
-									),
+									new Error(t("security.rpc.host.interactive", { provider: command.providerId })),
 								);
 							}
 							return (await uiCtx.input(prompt.message, prompt.placeholder, { timeout: 600_000 })) ?? "";
@@ -3461,7 +3461,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			case "get_logout_accounts": {
 				// An absent provider would list every provider's credentials.
 				if (typeof command.providerId !== "string") {
-					return error(id, "get_logout_accounts", "providerId must be a string");
+					return error(id, "get_logout_accounts", t("security.rpc.host.providerId"));
 				}
 				const accounts = await listLogoutAccounts(
 					session.modelRegistry.authStorage,
@@ -3473,7 +3473,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "logout": {
 				if (typeof command.providerId !== "string" || !Number.isInteger(command.credentialId)) {
-					return error(id, "logout", "providerId must be a string and credentialId an integer");
+					return error(id, "logout", t("security.rpc.host.logout"));
 				}
 				const { removed, remainingSource, signOutError } = await logoutCredential(
 					session,
@@ -3481,7 +3481,11 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					command.credentialId,
 				);
 				if (!removed) {
-					return error(id, "logout", `Credential ${command.credentialId} is not stored for ${command.providerId}`);
+					return error(
+						id,
+						"logout",
+						t("security.rpc.host.credential", { id: command.credentialId, provider: command.providerId }),
+					);
 				}
 				return success(id, "logout", { remainingSource, ...(signOutError === undefined ? {} : { signOutError }) });
 			}
@@ -3511,7 +3515,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "predict_word": {
 				if (!isTextCursor(command.text, command.cursor)) {
-					return error(id, "predict_word", INVALID_TEXT_CURSOR_ERROR);
+					return error(id, "predict_word", t("rpc.host.cursor"));
 				}
 				try {
 					const method = cfgSpellingAutocomplete.get(session.settings);
@@ -3524,10 +3528,10 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "predict_word_feedback": {
 				if (!isTextCursor(command.text, command.cursor)) {
-					return error(id, "predict_word_feedback", INVALID_TEXT_CURSOR_ERROR);
+					return error(id, "predict_word_feedback", t("rpc.host.cursor"));
 				}
 				if (typeof command.suggestion !== "string" || typeof command.accepted !== "boolean") {
-					return error(id, "predict_word_feedback", "suggestion must be a string and accepted a boolean");
+					return error(id, "predict_word_feedback", t("rpc.host.feedback"));
 				}
 				const method = cfgSpellingAutocomplete.get(session.settings);
 				if (method !== "off") {
@@ -3546,7 +3550,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			default: {
 				const unknownCommand = command as { type: string };
-				return error(id, unknownCommand.type, `Unknown command: ${unknownCommand.type}`);
+				return error(id, unknownCommand.type, t("rpc.host.unknown", { command: unknownCommand.type }));
 			}
 		}
 	};
@@ -3607,16 +3611,16 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 	// stdin closed — RPC client is gone. Fail pending side-channel requests
 	// first so active/queued commands can settle, then drain accepted work.
-	pendingExtensionRequests.rejectAll("RPC client disconnected before extension UI response completed");
-	hostToolBridge.close("RPC client disconnected before host tool execution completed");
-	hostUriBridge.clear("RPC client disconnected before host URI request completed");
+	pendingExtensionRequests.rejectAll(t("rpc.host.uiDisconnect"));
+	hostToolBridge.close(t("rpc.host.toolDisconnect"));
+	hostUriBridge.clear(t("rpc.host.uriDisconnect"));
 	dictationBridge.dispose();
 	await liveBridge.stop();
 	await inputDispatcher.drain();
 	// A backgrounded builtin (e.g. a /mcp reauth browser wait) must not park
 	// the drain: tear it down now that the client is gone.
-	abortBuiltinCommands("RPC client disconnected");
-	if (session.isBackgroundCompacting) session.abortCompaction("RPC client disconnected");
+	abortBuiltinCommands(t("rpc.host.disconnect"));
+	if (session.isBackgroundCompacting) session.abortCompaction(t("rpc.host.disconnect"));
 	await shutdownCoordinator.drain();
 	subagentRegistry?.dispose();
 	// Dispose the main session before exiting so the browser reaper and other

@@ -32,6 +32,8 @@ import { KeybindingsManager } from "../../config/keybindings/keybindings";
 import { KEYBINDINGS, type Keybinding } from "../../config/keybindings/app-keybindings";
 import { appApproveKeys, appFollowUpKeys } from "../../config/keybindings/matchers";
 import { isProjectTrusted, isRecord, logger } from "@oh-my-pi/pi-utils";
+import { languageScope } from "@oh-my-pi/pi-utils/i18n";
+import { originalNotice, renderHostNotice } from "../../i18n/session-notices";
 import { refreshShellConfigCache } from "@oh-my-pi/pi-utils/procmgr";
 import { MAIN_AGENT_RULE_NAME } from "../../capability/rule";
 import type { ModelRegistry } from "../../config/model-registry";
@@ -665,6 +667,7 @@ type ExtensionReloader = () => Promise<
 >;
 
 export class ExtensionRunner {
+	readonly #language = languageScope();
 	#uiContext: ExtensionHostUIContext;
 	#ownedUi = new Map<string, ExtensionUIContext>();
 	#mode: ExtensionMode = "print";
@@ -1861,7 +1864,12 @@ export class ExtensionRunner {
 							// An async presenter: nothing awaits its Promise, so a rejection must not go unhandled.
 							if (answer instanceof Promise) answer.catch(() => {});
 							if (!reported)
-								report({ error: `Unknown transcript presentation ${Bun.inspect(answer, { depth: 1 })}` });
+								report({
+									error: renderHostNotice(this.#language, {
+										key: "sessionNotice.extension.unknownPresentation",
+										values: { value: Bun.inspect(answer, { depth: 1 }) },
+									}),
+								});
 						} catch (error) {
 							if (!reported) {
 								report(
@@ -2094,7 +2102,10 @@ export class ExtensionRunner {
 			this.emitError({
 				extensionPath: "<todo.backend>",
 				event: "todo_backend",
-				error: `No enabled extension registers the todo backend "${sanitizeDisplayLine(pending.backend)}"; the todo list is not mirrored.`,
+				error: renderHostNotice(this.#language, {
+					key: "sessionNotice.extension.todoMissing",
+					values: { backend: sanitizeDisplayLine(pending.backend) },
+				}),
 			});
 			return;
 		}
@@ -2136,7 +2147,10 @@ export class ExtensionRunner {
 			this.emitError({
 				extensionPath: extension.path,
 				event: "todo_backend",
-				error: `This extension's todo backend "${sanitizeDisplayLine(id)}" is ignored: an extension loaded earlier registers the same id.`,
+				error: renderHostNotice(this.#language, {
+					key: "sessionNotice.extension.todoShadowed",
+					values: { backend: sanitizeDisplayLine(id) },
+				}),
 			});
 		}
 	}
@@ -2521,7 +2535,8 @@ export class ExtensionRunner {
 		}
 		if (handlerResult === EXTENSION_HANDLER_ABORTED) return undefined;
 		if (handlerResult === EXTENSION_HANDLER_TIMEOUT) {
-			const error = `handler timed out after ${timeoutMs}ms`;
+			const key = "sessionNotice.extension.handlerTimeout";
+			const values = { timeoutMs };
 			logger.warn("Extension handler timed out", {
 				extensionPath: ext.path,
 				event: event.type,
@@ -2530,9 +2545,9 @@ export class ExtensionRunner {
 			this.emitError({
 				extensionPath: ext.path,
 				event: event.type,
-				error,
+				error: renderHostNotice(this.#language, { key, values }),
 			});
-			return onFailure?.("timeout", error);
+			return onFailure?.("timeout", originalNotice(key, values));
 		}
 		if (handlerFailure) {
 			const message =
@@ -2800,7 +2815,7 @@ export class ExtensionRunner {
 					this.emitError({
 						extensionPath: ext.path,
 						event: "assistant_message",
-						error: "content replacement may only change text in existing blocks; block positions, non-text blocks, and other metadata must remain unchanged",
+						error: renderHostNotice(this.#language, { key: "sessionNotice.extension.invalidReplacement" }),
 					});
 					continue;
 				}
@@ -3149,7 +3164,10 @@ export class ExtensionRunner {
 						this.emitError({
 							extensionPath: ext.path,
 							event: "context",
-							error: `context handler returned ${count} message(s) without valid content; they were not sent`,
+							error: renderHostNotice(this.#language, {
+								key: "sessionNotice.extension.invalidContext",
+								values: { count },
+							}),
 						}),
 					);
 				}

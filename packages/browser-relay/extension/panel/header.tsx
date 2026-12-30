@@ -1,4 +1,5 @@
 /** The 44px header: mark, session switcher, New chat and the More menu. */
+import { t } from "./locale";
 import { OmpMark } from "@oh-my-pi/collab-web/src/components/shell/OmpMark";
 import { formatCompactAge } from "@oh-my-pi/pi-utils/format";
 import { Check, ChevronDown, Ellipsis, FolderPlus, Plus } from "lucide-react";
@@ -21,7 +22,7 @@ function basename(path: string): string {
 /** How long ago a past chat was last active: “now”, “12m”, “3h”, “4d”, else its date. */
 function age(at: number): string {
 	const seconds = Math.floor((Date.now() - at) / 1000);
-	if (seconds < 60) return "now";
+	if (seconds < 60) return t("relay.now");
 	if (seconds < 7 * 86_400) return formatCompactAge(seconds);
 	return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
@@ -139,7 +140,7 @@ function SessionSwitcher(props: {
 			ref={rootRef}
 			className="pn-switcher"
 			role="listbox"
-			aria-label="Sessions"
+			aria-label={t("relay.sessions")}
 			tabIndex={-1}
 			onKeyDown={event => {
 				if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -154,17 +155,17 @@ function SessionSwitcher(props: {
 				}
 			}}
 		>
-			<div className="pn-switcher-caption">Running omp</div>
+			<div className="pn-switcher-caption">{t("relay.runningOmp")}</div>
 			{hosts.length === 0 && (
 				<div className="pn-switcher-empty">
-					No omp is sharing a session. Run <code>/collab</code> in a terminal session to attach to it here.
+					{t("relay.noOmpIsSharingASessionRun")}<code>/collab</code>{t("relay.inATerminalSessionToAttachToItHere")}
 				</div>
 			)}
 			{hosts.map(row => (
 				<div key={row.id} className="pn-switcher-row" {...rowProps(row)} onClick={() => pick(row)}>
 					<span
 						className={`pn-session-dot${row.host.inputRequired ? " pn-session-dot--input" : row.host.busy ? " pn-session-dot--busy" : ""}`}
-						title={row.host.inputRequired ? "needs input" : row.host.busy ? "working" : "idle"}
+						title={row.host.inputRequired ? t("relay.needsInput") : row.host.busy ? t("relay.working") : t("relay.idle")}
 					/>
 					<span className="pn-switcher-name">{hostTitle(row.host)}</span>
 					<span className="pn-switcher-meta">{basename(row.host.cwd)}</span>
@@ -175,7 +176,7 @@ function SessionSwitcher(props: {
 			{sessions.length > 0 && (
 				<>
 					<div className="pn-menu-sep" />
-					<div className="pn-switcher-caption">Panel sessions</div>
+					<div className="pn-switcher-caption">{t("relay.panelSessions")}</div>
 					{sessions.map(row => (
 						<div key={row.id} className="pn-switcher-row" {...rowProps(row)} onClick={() => pick(row)}>
 							<span className="pn-session-dot" />
@@ -187,7 +188,7 @@ function SessionSwitcher(props: {
 				</>
 			)}
 			<div className="pn-menu-sep" />
-			<div className="pn-switcher-caption">New session in…</div>
+			<div className="pn-switcher-caption">{t("relay.newSessionIn")}</div>
 			<div
 				className="pn-switcher-new"
 				data-active={activeId === "new" || undefined}
@@ -199,7 +200,7 @@ function SessionSwitcher(props: {
 					className="pn-switcher-input"
 					value={cwd}
 					spellCheck={false}
-					aria-label="Directory for a new session"
+					aria-label={t("relay.directoryForANewSession")}
 					placeholder={props.defaultCwd}
 					onFocus={() => setActiveId("new")}
 					onChange={event => setCwd(event.target.value)}
@@ -212,7 +213,7 @@ function SessionSwitcher(props: {
 						leave();
 					}}
 				>
-					Start
+					{t("relay.start")}
 				</button>
 			</div>
 			{dirs.map(row => (
@@ -226,13 +227,13 @@ function SessionSwitcher(props: {
 				</div>
 			))}
 			<div className="pn-menu-sep" />
-			<div className="pn-switcher-caption">Previous chats</div>
-			{props.pastSessions === null && <div className="pn-switcher-empty">Loading…</div>}
+			<div className="pn-switcher-caption">{t("relay.previousChats")}</div>
+			{props.pastSessions === null && <div className="pn-switcher-empty">{t("relay.loading")}</div>}
 			{props.pastSessions?.ok === false && (
-				<div className="pn-switcher-empty">Couldn’t list previous chats: {props.pastSessions.error}</div>
+				<div className="pn-switcher-empty">{t("relay.couldnTListPreviousChatsError", { error: props.pastSessions.error })}</div>
 			)}
 			{props.pastSessions?.ok === true && past.length === 0 && (
-				<div className="pn-switcher-empty">No previous chats yet.</div>
+				<div className="pn-switcher-empty">{t("relay.noPreviousChatsYet")}</div>
 			)}
 			{past.map(row => (
 				<div key={row.id} className="pn-switcher-row" {...rowProps(row)} onClick={() => pick(row)}>
@@ -282,7 +283,7 @@ export function Header(props: HeaderProps): ReactNode {
 					aria-expanded={props.switcherOpen}
 					onClick={() => props.onSwitcher(!props.switcherOpen)}
 				>
-					{props.working && <span className="pn-busy-dot" title="working" />}
+					{props.working && <span className="pn-busy-dot" title={t("relay.working")} />}
 					<span className="pn-session-name">{props.title}</span>
 					<ChevronDown size={10} strokeWidth={2.5} className="pn-session-caret" />
 				</button>
@@ -303,12 +304,12 @@ export function Header(props: HeaderProps): ReactNode {
 				)}
 			</span>
 			<span className="pn-header-actions">
-				<IconButton label="New chat" onClick={props.onNewChat}>
+				<IconButton label={t("relay.newChat")} onClick={props.onNewChat}>
 					<Plus size={16} />
 				</IconButton>
 				<span className="pn-pop-anchor">
 					<IconButton
-						label="More"
+						label={t("relay.more")}
 						tip={more ? "none" : "below"}
 						active={more}
 						onClick={() => setMore(open => !open)}

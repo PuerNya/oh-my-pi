@@ -71,7 +71,8 @@ import {
 	type UrlWriteReport,
 	UrlFsError,
 } from "../internal-urls/url-filesystem";
-import { PipeTextSources, TextTap } from "../job-widgets";
+import { needsJobCaption, PipeTextSources, TextTap } from "../job-widgets";
+import { localCaptionLocale } from "../session/agent-session-handle";
 import bashDescription from "../prompts/tools/bash.md" with { type: "text" };
 import { enforceInlineByteCap, saveOutputArtifact } from "./streaming-output";
 import { resolveCliEntryCmd } from "../subprocess/worker-client";
@@ -1733,6 +1734,9 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 			awaitingApproval: () => verdictWait(deadline),
 		};
 
+		const captionLocale = needsJobCaption(observableCommand)
+			? localCaptionLocale(this.session.getAgentSession?.())
+			: undefined;
 		const jobId = manager.register(
 			"bash",
 			label,
@@ -1944,6 +1948,7 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 					brief: () => ({
 						kind: "bash",
 						command: observableCommand,
+						captionLocale,
 						timeoutSec: options.timeoutSec,
 						intent: options.intent,
 					}),

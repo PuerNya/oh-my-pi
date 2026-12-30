@@ -1,0 +1,148 @@
+{
+	"security.slashResult.reset.listUnavailable": ["unavailable ({error})", "不可用（{error}）"],
+	"security.slashResult.reset.listCounts": [
+		"{saved} saved, {usable} usable now",
+		"已保存 {saved} 次，当前可用 {usable} 次"
+	],
+	"security.slashResult.reset.listExpiry": [", expires {expires}", "，到期时间：{expires}"],
+	"security.slashResult.reset.listActive": [" (active)", "（当前账户）"],
+	"security.slashResult.reset.identity": ["account", "账户"],
+	"security.slashResult.reset.choose": [
+		"Choose an account with `{command} <provider>/<credential id>`.",
+		"请使用 `{command} <provider>/<credential id>` 选择账户。"
+	],
+	"security.slashResult.reset.unknown": [
+		"Unknown reset provider \"{provider}\". Use anthropic, openai-codex or stencil.",
+		"未知的重置提供商“{provider}”。请使用 anthropic、openai-codex 或 stencil。"
+	],
+	"security.slashResult.reset.colon": [
+		"Name the saved reset after the colon, as `{command}` lists it, or leave the colon out.",
+		"请在冒号后填写 `{command}` 列出的重置标识，或省略冒号。"
+	],
+	"security.slashResult.reset.clears": ["clears {windows}", "重置 {windows}"],
+	"security.slashResult.reset.offeredFirst": [", {next} is offered first", "，优先提供 {next}"],
+	"security.slashResult.reset.notUsable": [
+		"not usable now ({status}{offeredFirst})",
+		"当前不可用（{status}{offeredFirst}）"
+	],
+	"security.slashResult.reset.usable": ["usable now", "当前可用"],
+	"security.slashResult.reset.next": [", offered next", "，下次提供"],
+	"security.slashResult.reset.remaining": [" · {count} left", " · 剩余 {count} 次"],
+	"security.slashResult.reset.expiry": [" · expires {expires}", " · 到期时间：{expires}"],
+	"security.slashResult.reset.noMatch": [
+		"No stored account matches \"{arg}\". List choices with `{command}`.",
+		"没有与“{arg}”匹配的已保存账户。使用 `{command}` 查看选项。"
+	],
+	"security.slashResult.reset.unavailable": [
+		"{who}: saved resets unavailable ({error}), so nothing was spent.",
+		"{who}：无法获取已保存的重置次数（{error}），未消耗任何次数。"
+	],
+	"security.slashResult.reset.offered": [
+		"Claude offers {offered} next, not {chosen}. Spend the offered one with `{command}`, or wait until it is used or expires.",
+		"Claude 接下来提供的是 {offered}，而非 {chosen}。使用 `{command}` 消耗该次重置，或等待其被使用或过期。"
+	],
+	"security.slashResult.reset.noSpend": ["{who}: {offer} Nothing was spent.", "{who}：{offer}未消耗任何次数。"],
+	"security.slashResult.reset.none": [
+		"{who}: no saved resets usable right now{reason}.",
+		"{who}：当前没有可用的重置次数{reason}。"
+	],
+	"security.slashResult.reset.multiple": [
+		"{who}: this account holds saved resets that clear different limits, so name the one to spend. Nothing was spent.",
+		"{who}：此账户中的重置次数适用于不同的限制，请指定要使用的重置。未消耗任何次数。"
+	],
+	"security.slashResult.reset.unsafe": [
+		"the provider did not identify a grant that can be safely spent",
+		"提供商未明确指出可安全使用的重置额度"
+	],
+	"security.slashResult.reset.notNow": ["not usable right now", "当前不可用"],
+	"security.slashResult.reset.claude": [
+		"Claude's 5h session limit has been refreshed; weekly limits are unchanged",
+		"Claude 的 5 小时会话限额已重置，周限额不变"
+	],
+	"security.slashResult.reset.refreshed": ["your rate-limit window has been refreshed", "速率限制窗口已重置"],
+	"security.slashResult.reset.applied": [
+		"Reset applied for {label}{provider} — {scope}.",
+		"已为 {label}{provider} 应用重置：{scope}。"
+	],
+	"security.slashResult.reset.redeemed": [
+		"{label}{provider}: that reset was already redeemed.",
+		"{label}{provider}：该重置已使用。"
+	],
+	"security.slashResult.reset.noSaved": [
+		"{label}{provider}: no saved resets available to spend{reason}.",
+		"{label}{provider}：没有可用的重置次数{reason}。"
+	],
+	"security.slashResult.reset.network": [
+		"{label}{provider}: couldn't load this account's saved resets (network/auth) — nothing was spent, try again.",
+		"{label}{provider}：无法加载此账户的重置次数（网络或认证错误）。未消耗任何次数，请重试。"
+	],
+	"security.slashResult.reset.noNeed": [
+		"{label}{provider}: nothing to reset right now — your covered limits aren't constrained, so no credit was spent.",
+		"{label}{provider}：适用的限额尚未用尽，无需重置，未消耗任何次数。"
+	],
+	"security.slashResult.reset.inactive": [
+		"{label}{provider}: the omp pass plan is not active, so no reset was spent.",
+		"{label}{provider}：omp pass 套餐未激活，未消耗重置次数。"
+	],
+	"security.slashResult.reset.login": [
+		"{label}{provider}: saved resets need an omp login, not an API key — run /login stencil.",
+		"{label}{provider}：使用重置次数需要登录 omp，不能使用 API 密钥。请运行 /login stencil。"
+	],
+	"security.slashResult.reset.missing": [
+		"Could not find the stored account {label}{provider}.",
+		"未找到已保存的账户 {label}{provider}。"
+	],
+	"security.slashResult.reset.auth": [
+		"{label}{provider}: could not authenticate this account — try /login.",
+		"{label}{provider}：账户认证失败，请尝试 /login。"
+	],
+	"security.slashResult.reset.specify": [
+		"{label}{provider}: this account holds saved resets that clear different limits, so nothing was spent. Name the one to spend with `<provider>/<credential id>:<credit id>`.",
+		"{label}{provider}：此账户中的重置次数适用于不同的限制，未消耗任何次数。使用 `<provider>/<credential id>:<credit id>` 指定要使用的重置。"
+	],
+	"security.slashResult.reset.pending": [
+		"{label}{provider}: a reset is already in progress.",
+		"{label}{provider}：重置已在进行中。"
+	],
+	"security.slashResult.reset.uncertain": [
+		"{label}{provider}: couldn't confirm whether the reset applied — check /usage before trying again{reason}.",
+		"{label}{provider}：无法确认重置是否生效。请先查看 /usage 再重试{reason}。"
+	],
+	"security.slashResult.reset.unconfirmed": [
+		"{label}{provider}: reset was not confirmed ({code}){reason}.",
+		"{label}{provider}：未确认重置（{code}）{reason}。"
+	],
+	"security.slashResult.reset.first": [
+		"not offered next; Claude offers {next} first",
+		"并非下一次可用的重置；Claude 优先提供 {next}"
+	],
+	"security.slashResult.reset.noOffer": ["Claude offers no saved reset now", "Claude 当前没有可用的重置次数"],
+	"security.slashResult.reset.unusable": ["not usable now", "当前不可用"],
+	"security.slashResult.reset.unavailableFallback": ["unavailable", "不可用"],
+	"security.slashResult.reset.unknownCredit": [
+		"{who}: no saved reset \"{credit}\" on this account{known}, so nothing was spent. List them with `{command}`.",
+		"{who}：此账户中没有“{credit}”重置{known}，未消耗任何次数。请使用 `{command}` 查看列表。"
+	],
+	"security.slashResult.reset.known": [" (it has {known})", "（已有 {known}）"],
+	"security.slashResult.reset.noClaudeOffer": [
+		"Claude offers no saved reset to spend right now, so {credit} can't be spent{reason}.",
+		"Claude 当前不提供重置，无法使用 {credit}{reason}。"
+	],
+	"security.slashResult.reset.cannotUse": [
+		"{who}: {credit} is not usable right now{reason}, so nothing was spent.",
+		"{who}：{credit} 当前不可用{reason}，未消耗任何次数。"
+	],
+	"security.slashResult.reset.oneWindow": [
+		"the covered rate-limit window has been refreshed",
+		"适用的速率限制窗口已重置"
+	],
+	"security.slashResult.reset.windows": [
+		"the covered rate-limit windows have been refreshed",
+		"适用的速率限制窗口均已重置"
+	],
+	"security.slashResult.reset.changed": [
+		"{label}{provider}: the saved reset offer changed{detail}, so nothing was spent. List it again with `/usage reset` or `omp usage reset`.",
+		"{label}{provider}：可用的重置已变更{detail}，未消耗任何次数。请使用 `/usage reset` 或 `omp usage reset` 重新查看。"
+	],
+	"security.slashResult.reset.notNext": [" ({id} is not the one offered next)", "（{id} 不是下一次可用的重置）"]
+}

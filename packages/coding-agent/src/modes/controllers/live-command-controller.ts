@@ -36,6 +36,10 @@ import { LiveModelPicker } from "../../ui/apps/live-visualizer/model-picker";
 import type { LiveCallDevices } from "../../ui/apps/live-visualizer";
 import { bottomSheetView, firstOfKind } from "./selector-views";
 import { type PowerAssertionHandle, startPowerAssertion } from "../../session/power-assertion-backend";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./live-command-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 const ANIMATION_INTERVAL_MS = 80;
 type LiveSessionFactory = (options: LiveSessionControllerOptions) => LiveSessionController;
@@ -44,9 +48,13 @@ type LiveStartOutcome = { session: LiveSessionController } | { error: Error };
 
 /** How the live bar names the microphone and speaker of `route`. */
 function routeDevices(route: LiveRoute, host: HostAudioDevices): LiveCallDevices {
-	if (route.kind === "remote") return { input: `Remote: ${route.label}`, output: `Remote: ${route.label}` };
+	if (route.kind === "remote") {
+		const label = t("status.liveCommand.remote", { label: route.label });
+		return { input: label, output: label };
+	}
 	const name = (devices: HostAudioDevices["inputs"], id: string | undefined): string =>
-		(devices.find(device => device.id === id) ?? devices.find(device => device.isDefault))?.name ?? "System default";
+		(devices.find(device => device.id === id) ?? devices.find(device => device.isDefault))?.name ??
+		t("status.liveCommand.defaultDevice");
 	return { input: name(host.inputs, route.inputDevice), output: name(host.outputs, route.outputDevice) };
 }
 
@@ -310,7 +318,7 @@ export class LiveCommandController {
 		const session = this.#session;
 		const route = session?.route;
 		if (!session || !route) {
-			this.#ctx.showStatus("This call's audio runs on the app that started it");
+			this.#ctx.showStatus(t("status.liveCommand.remoteAudio"));
 			return;
 		}
 		const remote = remoteAudioEndpoints.state();
@@ -337,7 +345,7 @@ export class LiveCommandController {
 		if (!session || !current) return;
 		const { route } = session;
 		if (!route) {
-			this.#ctx.showStatus("This call's audio runs on the app that started it");
+			this.#ctx.showStatus(t("status.liveCommand.remoteAudio"));
 			return;
 		}
 		const { authStorage } = this.#ctx.session.modelRegistry;
@@ -383,7 +391,7 @@ export class LiveCommandController {
 		const { provider, label } = LIVE_VOICE_MODELS[model];
 		cfgLiveProvider.override(this.#ctx.settings, provider);
 		if (model !== LIVE_MODEL) cfgLiveModel.override(this.#ctx.settings, model);
-		this.#ctx.showStatus(`Session-only voice model: ${label}. Set live.provider and live.model to keep it.`);
+		this.#ctx.showStatus(t("status.liveCommand.sessionModel", { label }));
 	}
 
 	/** Shows why `session` refused a switch; a failed reconnect ended the call, whose end showed the error. */
@@ -417,7 +425,10 @@ export class LiveCommandController {
 		} else if (session.endedIdleAfterMinutes !== undefined) {
 			const minutes = session.endedIdleAfterMinutes;
 			this.#ctx.showStatus(
-				`Live call ended after ${minutes} ${minutes === 1 ? "minute" : "minutes"} without speech or agent work`,
+				t("status.liveCommand.idleEnd", {
+					minutes,
+					unit: minutes === 1 ? t("status.liveCommand.minute") : t("status.liveCommand.minutes"),
+				}),
 			);
 		}
 		const settling = session.stop().catch(cause => {

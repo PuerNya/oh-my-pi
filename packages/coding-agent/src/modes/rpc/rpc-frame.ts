@@ -1,6 +1,10 @@
 import { escapeJsonLineBreakers, stringifyJsonLine } from "@oh-my-pi/pi-utils/json";
 import { isRecord } from "@oh-my-pi/pi-utils/type-guards";
 import type { RpcChunkFrame } from "./rpc-types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-frame.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Maximum UTF-8 size of one newline-delimited RPC frame, including the newline. */
 export const MAX_RPC_FRAME_BYTES = 1024 * 1024;
@@ -170,8 +174,7 @@ function* encodeChunkedRpcFrames(frame: object, json: string, chunkId: string): 
 				.toString("base64"),
 		};
 		const line = `${JSON.stringify(chunk)}\n`;
-		if (serializedFrameBytes(line.slice(0, -1)) > MAX_RPC_FRAME_BYTES)
-			throw new Error("RPC chunk exceeded the transport limit");
+		if (serializedFrameBytes(line.slice(0, -1)) > MAX_RPC_FRAME_BYTES) throw new Error(t("rpc.frame.chunkLimit"));
 		yield line;
 	}
 }
@@ -186,9 +189,9 @@ function decodeBase64(data: unknown): Buffer {
 		data.length === 0 ||
 		!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)
 	)
-		throw new Error("invalid rpc chunk data");
+		throw new Error(t("rpc.frame.data"));
 	const bytes = Buffer.from(data, "base64");
-	if (bytes.toString("base64") !== data) throw new Error("invalid rpc chunk data");
+	if (bytes.toString("base64") !== data) throw new Error(t("rpc.frame.data"));
 	return bytes;
 }
 
@@ -198,8 +201,8 @@ export class RpcFrameDecoder {
 
 	push(value: unknown): object | undefined {
 		if (!isRpcChunkFrame(value)) {
-			if (this.#pending) throw new Error("rpc chunk sequence interrupted");
-			if (!isRecord(value)) throw new Error("rpc frame must be an object");
+			if (this.#pending) throw new Error(t("rpc.frame.interrupted"));
+			if (!isRecord(value)) throw new Error(t("rpc.frame.object"));
 			return value;
 		}
 		const { chunkId, index, count, byteLength } = value;
@@ -217,12 +220,12 @@ export class RpcFrameDecoder {
 			byteLength < MAX_RPC_FRAME_BYTES ||
 			byteLength > MAX_RPC_REASSEMBLED_BYTES
 		)
-			throw new Error("invalid rpc chunk metadata");
+			throw new Error(t("rpc.frame.metadata"));
 		const bytes = decodeBase64(value.data);
-		if (bytes.byteLength > RPC_CHUNK_PAYLOAD_BYTES) throw new Error("rpc chunk payload exceeds the transport limit");
+		if (bytes.byteLength > RPC_CHUNK_PAYLOAD_BYTES) throw new Error(t("rpc.frame.payload"));
 
 		if (!this.#pending) {
-			if (index !== 0) throw new Error("rpc chunk sequence must start at index 0");
+			if (index !== 0) throw new Error(t("rpc.frame.index"));
 			this.#pending = { chunkId, count, byteLength, nextIndex: 0, chunks: [], receivedBytes: 0 };
 		}
 		const pending = this.#pending;
@@ -232,18 +235,18 @@ export class RpcFrameDecoder {
 			pending.byteLength !== byteLength ||
 			pending.nextIndex !== index
 		)
-			throw new Error("rpc chunk sequence mismatch");
+			throw new Error(t("rpc.frame.mismatch"));
 		pending.chunks.push(bytes);
 		pending.receivedBytes += bytes.byteLength;
 		pending.nextIndex++;
-		if (pending.receivedBytes > pending.byteLength) throw new Error("rpc chunk sequence exceeds declared length");
+		if (pending.receivedBytes > pending.byteLength) throw new Error(t("rpc.frame.exceeds"));
 		if (pending.nextIndex < pending.count) return undefined;
-		if (pending.receivedBytes !== pending.byteLength) throw new Error("rpc chunk sequence length mismatch");
+		if (pending.receivedBytes !== pending.byteLength) throw new Error(t("rpc.frame.length"));
 
 		this.#pending = undefined;
 		const decoded = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(pending.chunks));
 		const frame: unknown = JSON.parse(decoded);
-		if (!isRecord(frame)) throw new Error("rpc frame must be an object");
+		if (!isRecord(frame)) throw new Error(t("rpc.frame.object"));
 		return frame;
 	}
 }
@@ -275,14 +278,14 @@ function compactTerminalFrame(
 }
 
 function overflowFrame(frame: object): object {
-	if (!isRecord(frame)) return { type: "rpc_frame_error", error: "RPC frame exceeded the transport limit" };
+	if (!isRecord(frame)) return { type: "rpc_frame_error", error: t("rpc.frame.overflow") };
 	if (frame.type === "response") {
 		return {
 			id: typeof frame.id === "string" ? shrinkString(frame.id, METADATA_STRING_CAP) : undefined,
 			type: "response",
 			command: typeof frame.command === "string" ? shrinkString(frame.command, METADATA_STRING_CAP) : "unknown",
 			success: false,
-			error: "RPC response exceeded the transport limit",
+			error: t("rpc.frame.response"),
 		};
 	}
 	if (frame.type === "agent_end") {
@@ -295,7 +298,7 @@ function overflowFrame(frame: object): object {
 	return {
 		type: "rpc_frame_error",
 		originalType: typeof frame.type === "string" ? shrinkString(frame.type, METADATA_STRING_CAP) : undefined,
-		error: "RPC frame exceeded the transport limit",
+		error: t("rpc.frame.overflow"),
 	};
 }
 
@@ -334,7 +337,7 @@ export class RpcFrameEncoder {
 	#chunkCounter = 0;
 
 	setProtocolVersion(version: number): void {
-		if (version !== 1 && version !== 2) throw new Error(`Unsupported RPC protocol version: ${version}`);
+		if (version !== 1 && version !== 2) throw new Error(t("rpc.frame.version", { version }));
 		this.#protocolVersion = version;
 	}
 

@@ -55,12 +55,21 @@ import { replaceTabs } from "../utils/text-width";
 import { tapeHighlight, traceCommands } from "../tools/shell-commands";
 import { jobDisplayLabel } from "../async/job-label";
 import { type AgentProgress, isWaitingOnOwnWork } from "../task/task-details";
-import { formatCount, formatDuration, formatNumber, sanitizeText, tryParseJson } from "@oh-my-pi/pi-utils";
+import { formatDuration, formatNumber, sanitizeText, tryParseJson } from "@oh-my-pi/pi-utils";
 import type { AsyncJob, AsyncJobManagerApi } from "../async";
 import { agentRunOf } from "../async/job-control";
 import type { IrcBusApi } from "../irc/bus";
 import type { AsyncJobSnapshot } from "../session/agent-session-types";
 import { retryStatusText } from "../session/retry-display";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { toolDisplayName } from "../i18n/tool-names";
+import copy from "./tray.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
+
+function statusLabel(status: TspTrayStatus | "waiting"): string {
+	return t(`trayCard.status_${status}`);
+}
 
 /** A running call earns an elapsed marker in the closer look once it outlasts this (as the ANSI live preview's). */
 const TRAY_CALL_ELAPSED_MIN_MS = 5000;
@@ -249,7 +258,7 @@ interface TapeLog {
 		| {
 				readonly tool: string;
 				readonly t0: number;
-				readonly label: string;
+				readonly subject: string;
 				readonly target?: TspFleetTarget;
 				readonly commands?: readonly TspTapeCommand[];
 		  }
@@ -373,11 +382,12 @@ function plainDoing(text: string): TrayDoing {
 	return { tool: "", text, added: 0, removed: 0, callFailed: false };
 }
 
-/** A tool's name as a card's verb: `edit` → `Edit`, `ast_grep` → `Ast grep`. */
-const callVerbs = new HomeTextMemo(tool => {
+/** A tool's name as a card's verb, localized for the active display language. */
+function callVerb(tool: string): string {
 	const words = line(tool.replace(/_+/g, " "), TRUNCATE_LENGTHS.SHORT);
-	return words.charAt(0).toUpperCase() + words.slice(1);
-});
+	const fallback = words.charAt(0).toUpperCase() + words.slice(1);
+	return line(toolDisplayName(tool, fallback), TRUNCATE_LENGTHS.SHORT);
+}
 
 /** {@link callSubject}'s memos, by argument key. */
 const callSubjects = new Map<string | undefined, HomeTextMemo>();
@@ -407,7 +417,7 @@ function callDoing(
 	outcome?: { readonly added?: number; readonly removed?: number; readonly isError?: boolean },
 ): TrayDoing {
 	return {
-		tool: callVerbs.get(tool),
+		tool: callVerb(tool),
 		text: callSubject(args, argsKey),
 		added: outcome?.added ?? 0,
 		removed: outcome?.removed ?? 0,
@@ -426,7 +436,7 @@ function runningDoing(progress: AgentProgress | undefined, activity: string | un
 	if (streaming?.kind === "call") return callDoing(streaming.tool, streaming.args, streaming.argsKey);
 	const recent = progress?.recentTools[0];
 	if (recent) return callDoing(recent.tool, recent.args, recent.argsKey, recent);
-	return plainDoing(activity ? line(activity) : "Thinking");
+	return plainDoing(activity ? line(activity) : t("trayCard.Thinking"));
 }
 
 function agentDoing(
@@ -441,7 +451,7 @@ function agentDoing(
 	const progress = session?.progress;
 	switch (status) {
 		case "queued":
-			return plainDoing("Queued");
+			return plainDoing(t("trayCard.Queued"));
 		case "running":
 			if (session?.status === "active" && progress?.retryState?.progress) {
 				return plainDoing(retryStatusText(progress.retryState.progress, now));
@@ -449,11 +459,11 @@ function agentDoing(
 			// A revived agent's observer snapshot is its previous run's; the registry's gist is current.
 			return runningDoing(session?.status === "active" ? progress : undefined, ref?.activity);
 		case "done":
-			return plainDoing(agentOutcome(memory, id, session, ref) || "Done");
+			return plainDoing(agentOutcome(memory, id, session, ref) || t("trayCard.Done"));
 		case "failed":
-			return plainDoing(agentFailure(session, job) || "Failed");
+			return plainDoing(agentFailure(session, job) || t("trayCard.Failed"));
 		default:
-			return plainDoing("Stopped");
+			return plainDoing(t("trayCard.Stopped"));
 	}
 }
 
@@ -504,7 +514,10 @@ function servedModel(session: ObservableSession | undefined, ref: AgentRecordLik
 	const served = chip.was === undefined ? session?.progress?.resolvedThinkingLevel : undefined;
 	const level = served ? (served !== "off" && served !== "inherit" ? served : undefined) : chip.level;
 	const text = level ? `${chip.text} · ${level}` : chip.text;
-	return line(chip.was === undefined ? text : `${text} (was ${chip.was})`, TRUNCATE_LENGTHS.TITLE);
+	return line(
+		chip.was === undefined ? text : t("trayCard.previous", { text, previous: chip.was }),
+		TRUNCATE_LENGTHS.TITLE,
+	);
 }
 
 /**
@@ -531,14 +544,9 @@ function agentStats(progress: AgentProgress | undefined): string {
 	if (!progress) return "";
 	const { contextTokens, contextWindow, tokens } = progress;
 	if (contextTokens !== undefined && contextWindow) return `${Math.round((contextTokens / contextWindow) * 100)}%`;
-	return tokens > 0 ? `${formatNumber(tokens)} tok` : "";
+	return tokens > 0 ? t("trayCard.tokens", { count: formatNumber(tokens) }) : "";
 }
 
-/**
- * What a card calls agent `id`: its id, the unique name the agent was spawned
- * under (the registry's display name is its type, shared by every agent of
- * that type).
- */
 function agentTitle(id: string): string {
 	return line(id, TRUNCATE_LENGTHS.TITLE);
 }
@@ -603,13 +611,6 @@ function rememberAgent(
 	return entry;
 }
 
-/** A call as a Tape span's label: `Edit dialog.css`. */
-function callLabel(tool: string, args: string | undefined, argsKey: string | undefined): string {
-	const subject = callSubject(args, argsKey);
-	const verb = callVerbs.get(tool);
-	return subject ? `${verb} ${subject}` : verb;
-}
-
 /** What a call acts on, as the Tape's door: the first file a path argument names, or a URL. */
 function callTarget(args: string | undefined, argsKey: string | undefined): TspFleetTarget | undefined {
 	if (!args) return undefined;
@@ -631,16 +632,20 @@ function closedHighlight(
 	return command && command.t1 === undefined ? { ...command, t1, state } : command;
 }
 
-/** An open call closed at `t1`. */
-function callSpan(call: NonNullable<TapeLog["call"]>, t1: number, state: TspTapeState): TapeSpan {
+/** Keep the tool and subject separate so even a closed span can change language. */
+function callSpan(call: NonNullable<TapeLog["call"]>, at: number, state: TspTapeState): TapeSpan {
+	const { tool, subject } = call;
 	return {
 		t0: call.t0,
-		t1,
+		t1: state === "run" ? undefined : at,
 		state,
-		label: call.label,
+		get label() {
+			const verb = callVerb(tool);
+			return subject ? `${verb} ${subject}` : verb;
+		},
 		target: call.target,
-		tool: call.tool,
-		command: closedHighlight(call.commands, t1, state),
+		tool,
+		command: state === "run" ? tapeHighlight(call.commands, at) : closedHighlight(call.commands, at, state),
 	};
 }
 
@@ -679,15 +684,20 @@ function recordAgent(
 			if (call.endMs <= log.lastEnd) continue;
 			const open = log.call?.tool === call.tool && log.call.t0 <= call.endMs ? log.call : undefined;
 			if (open) log.call = undefined;
-			closeSpan(log, {
-				t0: open?.t0 ?? Math.min(call.endMs, Math.max(log.lastEnd, run.start)),
-				t1: call.endMs,
-				state: call.isError ? "err" : "ok",
-				label: open?.label ?? callLabel(call.tool, call.args, call.argsKey),
-				target: open?.target ?? callTarget(call.args, call.argsKey),
-				tool: call.tool,
-				command: closedHighlight(call.commands ?? open?.commands, call.endMs, call.isError ? "err" : "ok"),
-			});
+			closeSpan(
+				log,
+				callSpan(
+					{
+						t0: open?.t0 ?? Math.min(call.endMs, Math.max(log.lastEnd, run.start)),
+						tool: call.tool,
+						subject: open?.subject ?? callSubject(call.args, call.argsKey),
+						target: open?.target ?? callTarget(call.args, call.argsKey),
+						commands: call.commands ?? open?.commands,
+					},
+					call.endMs,
+					call.isError ? "err" : "ok",
+				),
+			);
 			log.lastEnd = call.endMs;
 		}
 		const current = session?.status === "active" ? progress.currentTool : undefined;
@@ -702,7 +712,7 @@ function recordAgent(
 			log.call = {
 				tool: current,
 				t0: startMs,
-				label: callLabel(current, progress.currentToolArgs, progress.currentToolArgsKey),
+				subject: callSubject(progress.currentToolArgs, progress.currentToolArgsKey),
 				...(target ? { target } : {}),
 				commands: progress.currentToolCommands,
 			};
@@ -722,11 +732,11 @@ function recordAgent(
 		closeSpan(log, callSpan(log.call, end, status === "failed" ? "err" : "ok"));
 		log.call = undefined;
 	}
-	let label = "Stopped";
-	if (status === "failed") label = why ? `Failed: ${why}` : "Failed";
+	let label = t("trayCard.Stopped");
+	if (status === "failed") label = why ? t("trayCard.failure", { why }) : t("trayCard.Failed");
 	else if (status === "done") {
 		const said = outcomeLine(session, undefined);
-		label = said ? `Done: ${said}` : "Done";
+		label = said ? t("trayCard.success", { said }) : t("trayCard.Done");
 	}
 	closeSpan(log, {
 		t0: Math.min(end, Math.max(log.lastEnd, run.start)),
@@ -768,8 +778,9 @@ function agentItem(
 	} else if (memory.dismissed.has(key) || agentResultReached(job, input.consumed)) {
 		return undefined;
 	}
-	const name = agentTitle(id);
-	const type = agentType(id, session, ref, name);
+	const description = session?.description?.trim() || session?.progress?.description?.trim();
+	const name = agentTitle(description || id);
+	const type = description && description !== id ? id : agentType(id, session, ref, name);
 	const doing = agentDoing(memory, id, status, session, ref, job, input.now);
 	const tools = session?.progress?.toolCount;
 	// A revived agent's observer snapshot is its previous run's: only a live session says what it is in now.
@@ -777,9 +788,9 @@ function agentItem(
 	const aria = [
 		name,
 		type,
-		waiting ? "waiting" : status,
+		statusLabel(waiting ? "waiting" : status),
 		trayDoingText(doing),
-		tools !== undefined ? formatCount("tool", tools) : "",
+		tools !== undefined ? (tools === 1 ? t("trayCard.toolOne") : t("trayCard.toolMany", { count: tools })) : "",
 	];
 	return {
 		item: "agent",
@@ -857,10 +868,11 @@ function finishedAgentItem(
 ): TrayAgentItem {
 	const job = input.agentJob(id);
 	const status = finishedStatus(memory, id, session, ref, job);
-	const name = agentTitle(id);
-	const type = agentType(id, session, ref, name);
+	const description = session?.description?.trim() || session?.progress?.description?.trim();
+	const name = agentTitle(description || id);
+	const type = description && description !== id ? id : agentType(id, session, ref, name);
 	const why = status === "failed" ? agentFailure(session, job) : "";
-	const text = status === "failed" ? why || "Failed" : agentOutcome(memory, id, session, ref);
+	const text = status === "failed" ? why || t("trayCard.Failed") : agentOutcome(memory, id, session, ref);
 	const progress = session?.progress;
 	const metrics = ref?.history?.metrics;
 	const duration = progress?.durationMs || metrics?.durationMs || undefined;
@@ -873,13 +885,19 @@ function finishedAgentItem(
 		contextTokens !== undefined && contextWindow
 			? `${Math.round((contextTokens / contextWindow) * 100)}%`
 			: tokens > 0
-				? `${formatNumber(tokens)} tok`
+				? t("trayCard.tokens", { count: formatNumber(tokens) })
 				: "",
 		cost > 0 ? formatCost(cost) : "",
 	]
 		.filter(Boolean)
 		.join(" · ");
-	const aria = [name, type, status, text, tools !== undefined ? formatCount("tool", tools) : ""];
+	const aria = [
+		name,
+		type,
+		statusLabel(status),
+		text,
+		tools !== undefined ? (tools === 1 ? t("trayCard.toolOne") : t("trayCard.toolMany", { count: tools })) : "",
+	];
 	const acted = ref?.lastActivity ?? session?.lastUpdate ?? 0;
 	const start = acted - (duration ?? 0);
 	recordAgent(memory, `agent:${id}`, status, session, { start, duration: duration ?? 0 }, input.now, why);
@@ -1008,12 +1026,19 @@ function doneEntry(
 		const meta = [
 			servedModel(session, ref),
 			duration > 0 ? formatDuration(duration) : "",
-			tools > 0 ? formatCount("tool", tools) : "",
+			tools > 0 ? (tools === 1 ? t("trayCard.toolOne") : t("trayCard.toolMany", { count: tools })) : "",
 			cost > 0 ? formatCost(cost) : "",
 		]
 			.filter(Boolean)
 			.join(" · ");
-		return { id: ref.id, name: agentTitle(ref.id), status, meta, line: outcomeLine(session, ref), openable };
+		return {
+			id: ref.id,
+			name: agentTitle(session?.description?.trim() || progress?.description?.trim() || ref.id),
+			status,
+			meta,
+			line: outcomeLine(session, ref),
+			openable,
+		};
 	});
 }
 
@@ -1056,17 +1081,19 @@ function doneItem(
 	const previous = memory.doneEntries;
 	if (previous?.length !== entries.length || previous.some((entry, i) => !sameFace(entry, entries[i]!)))
 		memory.doneEntries = entries;
-	const names = newest.map(ref => agentTitle(ref.id));
+	const names = entries.map(entry => entry.name);
 	const shown = names.slice(0, TRAY_DONE_NAMES).join(", ");
-	const summary = names.length > TRAY_DONE_NAMES ? `${shown} +${names.length - TRAY_DONE_NAMES}` : shown;
-	const name = more ? `${done.length} more done` : `${done.length} done`;
+	const summary = newest.length > TRAY_DONE_NAMES ? `${shown} +${newest.length - TRAY_DONE_NAMES}` : shown;
+	const name = more
+		? t("trayCard.moreDone", { count: done.length })
+		: t("trayCard.numberDone", { count: done.length });
 	return {
 		item: "done",
 		key: "done",
 		ref: "done",
 		name,
 		status: "done",
-		aria: `${name}, finished and delivered, ${summary}`,
+		aria: t("trayCard.delivered", { name, summary }),
 		count: done.length,
 		names: summary,
 		entries: memory.doneEntries!,
@@ -1271,16 +1298,7 @@ export function buildTape(input: TrayInput, memory: TrayMemory, items: readonly 
 	const agentLane = (lanes: TapeLane[], ref: string, name: string, status: TspTrayStatus, meta: string): void => {
 		const log = memory.tape.get(`agent:${ref}`);
 		const spans: TapeSpan[] = log ? [...log.spans] : [];
-		if (log?.call)
-			spans.push({
-				t0: log.call.t0,
-				t1: undefined,
-				state: "run",
-				label: log.call.label,
-				target: log.call.target,
-				tool: log.call.tool,
-				command: tapeHighlight(log.call.commands, now),
-			});
+		if (log?.call) spans.push(callSpan(log.call, now, "run"));
 		spans.sort((a, b) => a.t0 - b.t0);
 		if (spans[0]) start = Math.min(start, spans[0].t0);
 		lanes.push({ ref, name, kind: "agent", status, meta, spans });
@@ -1331,7 +1349,13 @@ export function trayCaption(items: readonly TrayItem[]): string {
 		else settled++;
 	}
 	// A quiet tray gets no caption, so settled cards stand beside a failure.
-	return live > 0 ? `${formatCount("agent", live)} in the background` : `${formatCount("agent", settled)} finished`;
+	return live > 0
+		? t("trayCard.background", {
+				agents: live === 1 ? t("trayCard.agentOne") : t("trayCard.agentMany", { count: live }),
+			})
+		: t("trayCard.finished", {
+				agents: settled === 1 ? t("trayCard.agentOne") : t("trayCard.agentMany", { count: settled }),
+			});
 }
 
 // =============================================================================

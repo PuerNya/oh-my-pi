@@ -9,6 +9,7 @@ import type { SlashCommandRuntime } from "@oh-my-pi/pi-coding-agent/slash-comman
 import { TextToolCallConsent, textToolCallsAllowed } from "@oh-my-pi/pi-coding-agent/session/text-tool-call-consent";
 import { createSubagentSettings } from "@oh-my-pi/pi-coding-agent/task/executor";
 import { TempDir } from "@oh-my-pi/pi-utils";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { LeanSessionKit } from "../helpers/sdk-lean-session";
 
 const ENABLE = "Dangerously enable for this model (saved)";
@@ -39,6 +40,18 @@ describe("TextToolCallConsent", () => {
 		const notice = vi.fn((_message: string) => {});
 		return { settings, select, notice, gate: new TextToolCallConsent({ settings, ui: () => ({ select }), notice }) };
 	}
+
+	it("only acts on the option actually offered in the current prompt", async () => {
+		const { gate, select } = consent(undefined);
+		select.mockImplementationOnce(async (_title, items) => {
+			const offered = items[1]!;
+			const label = typeof offered === "string" ? offered : offered.label;
+			expect(label).toContain("开启");
+			return label;
+		});
+		expect(await withLocale("zh-Hans", () => gate.ask(call, model))).toBe(true);
+		expect(await withLocale("zh-Hans", () => consent(ENABLE).gate.ask(call, other))).toBe(false);
+	});
 
 	it.each([KEEP_OFF, undefined])("stays off and is not asked twice when answered %p", async answer => {
 		const { settings, select, gate } = consent(answer);

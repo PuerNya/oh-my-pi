@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { emitLocalizedNotice } from "../i18n/session-notices";
 import {
 	type Agent,
 	type AgentMessage,
@@ -2482,10 +2483,19 @@ export class SessionTools {
 		const shownAdded = addedNames.filter(name => !isStartupMount(current.get(name)));
 		const shownRemoved = removedNames.filter(name => !isStartupMount(previous.get(name)));
 		if (shownAdded.length === 0 && shownRemoved.length === 0) return;
-		const parts: string[] = [];
-		if (shownAdded.length > 0) parts.push(`added ${shownAdded.join(", ")}`);
-		if (shownRemoved.length > 0) parts.push(`removed ${shownRemoved.join(", ")}`);
-		this.#host.emitNotice("info", `Tool commands: ${parts.join("; ")}`, "toolCommands");
+		const key =
+			shownAdded.length === 0
+				? "sessionNotice.tools.removed"
+				: shownRemoved.length === 0
+					? "sessionNotice.tools.added"
+					: "sessionNotice.tools.changed";
+		emitLocalizedNotice(
+			this.#host,
+			"info",
+			key,
+			{ added: shownAdded.join(", "), removed: shownRemoved.join(", ") },
+			"toolCommands",
+		);
 	}
 
 	/**

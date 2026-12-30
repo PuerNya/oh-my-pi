@@ -8,6 +8,7 @@ import type { InteractiveModeContext } from "@oh-my-pi/pi-coding-agent/modes/typ
 import { UiHelpers } from "@oh-my-pi/pi-coding-agent/modes/utils/ui-helpers";
 import type { AgentSessionEvent } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { activityClock } from "../../../src/ui/overlays/pickers/agent-hub-model";
 import { contextDisplay, createInteractiveModeContext, renderTranscript } from "../../helpers/interactive-mode-context";
 import { nativeShell } from "../../helpers/native-shell";
@@ -104,6 +105,25 @@ afterEach(() => {
 });
 
 describe("concise tool activity", () => {
+	it("keeps the localized live heading in Tern and the terminal through completion", async () => {
+		await withLocale("zh-Hans", async () => {
+			const { ctx, controller } = await streamed(testCall);
+			expect(text(ctx)).toContain("命令行 Running tests");
+			await using ui = await nativeShell(ctx.shell);
+			await start(controller, testCall);
+			expect(ui.node("tool").p).toMatchObject({
+				name: "bash",
+				title: "命令行",
+				status: "running",
+				target: "Running tests",
+			});
+			expect(text(ctx)).toContain(`${glyph("running")} 命令行 Running tests`);
+			await end(controller, testCall, LIST_OUTPUT);
+			expect(ui.node("tool").p).toMatchObject({ name: "bash", title: "命令行", status: "done" });
+			expect(text(ctx)).toContain(`${glyph("success")} 命令行 Running tests`);
+		});
+	});
+
 	it("draws a live turn as one status row per call: running, done and failed, without arguments or output", async () => {
 		const { ctx, controller } = await streamed(listCall, readCall, testCall);
 
@@ -183,6 +203,11 @@ describe("concise tool activity", () => {
 			`${activityClock(at + 60_005)} ${glyph("success")} read src/a.ts`,
 		]);
 		expect(text(concise)).not.toContain(LIST_OUTPUT);
+		withLocale("zh-Hans", () => {
+			const replay = text(render("concise"));
+			expect(replay).toContain("命令行 Listing files");
+			expect(replay).toContain("读取 src/a.ts");
+		});
 
 		// Detailed draws the full cards, as before the mode existed.
 		const detailed = text(render("detailed"));

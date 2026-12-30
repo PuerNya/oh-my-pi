@@ -1,0 +1,8 @@
+{
+	"panel.env.fallback": [" Unset, it falls back to ${name}.", " 未设置时使用环境变量 ${name}。"],
+	"panel.env.override": [
+		" ${name} overrides this setting while it is set.",
+		" 环境变量 ${name} 已生效，会覆盖此设置。"
+	],
+	"panel.unknown": ["Unknown setting: {path}", "未知设置：{path}"]
+}

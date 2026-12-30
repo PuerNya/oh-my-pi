@@ -1,0 +1,118 @@
+{
+	"slashResult.market.helpConfigured": ["List configured marketplaces", "列出已配置的插件市场"],
+	"slashResult.market.noneConfigured": ["No marketplaces configured.", "尚未配置插件市场。"],
+	"slashResult.market.shortList": ["Marketplaces:\n{lines}", "插件市场：\n{lines}"],
+	"slashResult.market.discoverHint": ["browse with /marketplace discover", "使用 /marketplace discover 浏览插件"],
+	"slashResult.market.unknownVerb": [
+		"Unknown /marketplace subcommand: {verb}. Use /marketplace help for available commands.",
+		"未知的 /marketplace 子命令：{verb}。使用 /marketplace help 查看可用命令。"
+	],
+	"slashResult.market.picker": [
+		"Interactive plugin pickers are TUI-only. Pass an explicit name@marketplace argument.",
+		"只有 TUI 支持交互式插件选择器。请明确指定 name@marketplace 参数。"
+	],
+	"slashResult.market.helpTitle": ["Marketplace commands:", "插件市场命令："],
+	"slashResult.market.helpBrowse": ["Browse and install plugins", "浏览并安装插件"],
+	"slashResult.market.helpAdd": [
+		"  /marketplace add <source>                  Add a marketplace (e.g. owner/repo)",
+		"  /marketplace add <source>                  添加插件市场（例如 owner/repo）"
+	],
+	"slashResult.market.helpRemove": [
+		"  /marketplace remove <name>                 Remove a marketplace",
+		"  /marketplace remove <name>                 移除插件市场"
+	],
+	"slashResult.market.helpUpdate": [
+		"  /marketplace update [name]                 Re-fetch catalog(s)",
+		"  /marketplace update [name]                 重新获取目录"
+	],
+	"slashResult.market.helpList": [
+		"  /marketplace list                          List configured marketplaces",
+		"  /marketplace list                          列出已配置的插件市场"
+	],
+	"slashResult.market.helpDiscover": [
+		"  /marketplace discover [marketplace]        Browse available plugins",
+		"  /marketplace discover [marketplace]        浏览可用插件"
+	],
+	"slashResult.market.helpInstall": [
+		"  /marketplace install <name@marketplace>    Install a plugin",
+		"  /marketplace install <name@marketplace>    安装插件"
+	],
+	"slashResult.market.helpUninstall": [
+		"  /marketplace uninstall <name@marketplace>  Uninstall a plugin",
+		"  /marketplace uninstall <name@marketplace>  卸载插件"
+	],
+	"slashResult.market.helpInstalled": [
+		"  /marketplace installed                     List installed plugins",
+		"  /marketplace installed                     列出已安装的插件"
+	],
+	"slashResult.market.helpUpgrade": [
+		"  /marketplace upgrade [name@marketplace]    Upgrade plugin(s)",
+		"  /marketplace upgrade [name@marketplace]    升级插件"
+	],
+	"slashResult.market.start": ["Quick start:", "快速入门："],
+	"slashResult.market.open": [
+		"  /marketplace                               (opens interactive browser)",
+		"  /marketplace                               （打开交互式浏览器）"
+	],
+	"slashResult.market.list": [
+		"Marketplaces:\n{lines}\n\nUse /marketplace discover to browse plugins, or /marketplace help for all commands",
+		"插件市场：\n{lines}\n\n使用 /marketplace discover 浏览插件，或使用 /marketplace help 查看所有命令"
+	],
+	"slashResult.market.browse": [
+		"browse plugins with /marketplace or /marketplace discover",
+		"使用 /marketplace 或 /marketplace discover 浏览插件"
+	],
+	"slashResult.market.empty": [
+		"No marketplaces configured.\n\nGet started:\n  {command}\n\nThen {browse}",
+		"尚未配置插件市场。\n\n快速入门：\n  {command}\n\n然后{browse}"
+	],
+	"slashResult.market.addUsage": ["Usage: /marketplace add <source>", "用法：/marketplace add <source>"],
+	"slashResult.market.added": ["Added marketplace: {name}", "已添加插件市场：{name}"],
+	"slashResult.market.removeUsage": ["Usage: /marketplace remove <name>", "用法：/marketplace remove <name>"],
+	"slashResult.market.removed": ["Removed marketplace: {rest}", "已移除插件市场：{rest}"],
+	"slashResult.market.updated": ["Updated marketplace: {rest}", "已更新插件市场：{rest}"],
+	"slashResult.market.updatedAll": ["Updated {count} marketplace(s)", "已更新 {count} 个插件市场"],
+	"slashResult.market.suggest": [
+		"No marketplaces configured. Try:\n  {command}",
+		"尚未配置插件市场。请尝试：\n  {command}"
+	],
+	"slashResult.market.noPlugins": [
+		"No plugins available in configured marketplaces",
+		"已配置的插件市场中没有可用插件"
+	],
+	"slashResult.market.available": ["Available plugins:", "可用插件："],
+	"slashResult.market.installed": [
+		"Installed {pluginName} from {marketplace}",
+		"已从 {marketplace} 安装 {pluginName}"
+	],
+	"slashResult.market.uninstalled": ["Uninstalled {id}", "已卸载 {id}"],
+	"slashResult.market.notInstalled": ["No marketplace plugins installed", "未安装任何市场插件"],
+	"slashResult.market.installedList": ["Installed plugins:\n{lines}", "已安装的插件：\n{lines}"],
+	"slashResult.market.upgraded": ["Upgraded {id} to {version}", "已将 {id} 升级到 {version}"],
+	"slashResult.market.current": ["All marketplace plugins are up to date", "所有市场插件均已是最新版本"],
+	"slashResult.market.upgradedAll": ["Upgraded {count} plugin(s):\n{lines}", "已升级 {count} 个插件：\n{lines}"],
+	"slashResult.plugins.npm": ["npm plugins:", "npm 插件："],
+	"slashResult.plugins.disabled": [" (disabled)", "（已禁用）"],
+	"slashResult.plugins.market": ["marketplace plugins:", "市场插件："],
+	"slashResult.plugins.shadowed": [" [shadowed]", " [已被覆盖]"],
+	"slashResult.plugins.empty": ["No plugins installed", "未安装插件"],
+	"slashResult.plugins.title": ["Installed Plugins", "已安装的插件"],
+	"slashResult.plugins.error": ["Plugin error: {error}", "插件错误：{error}"],
+	"slashResult.market.error": ["Marketplace error: {error}", "插件市场错误：{error}"],
+	"slashResult.market.uninstallUsage": [
+		"Usage: /marketplace uninstall [--scope user|project] <name@marketplace>",
+		"用法：/marketplace uninstall [--scope user|project] <name@marketplace>"
+	],
+	"slashResult.market.upgradeUsage": [
+		"Usage: /marketplace upgrade [--scope user|project] <name@marketplace>",
+		"用法：/marketplace upgrade [--scope user|project] <name@marketplace>"
+	],
+	"slashResult.market.entry": ["{count} entry", "{count} 个条目"],
+	"slashResult.plugins.syntax": [
+		"Usage: /plugins {verb} [--scope user|project] <plugin>",
+		"用法：/plugins {verb} [--scope user|project] <plugin>"
+	],
+	"slashResult.plugins.toggle": ["{state} {id}", "{state} {id}"],
+	"slashResult.plugins.enabledState": ["Enabled", "已启用"],
+	"slashResult.plugins.disabledState": ["Disabled", "已禁用"]
+}

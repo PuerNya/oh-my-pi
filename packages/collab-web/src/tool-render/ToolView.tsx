@@ -1,3 +1,4 @@
+import { webText } from "../locale";
 /**
  * Tool card chrome + per-tool dispatch. Works in the collab-web app and inside
  * the `<omp-tool-view>` web component embedded in HTML session exports.
@@ -98,7 +99,7 @@ export function ToolView(props: ToolViewProps): ReactNode {
 					title={label}
 				>
 					{status === "run" ? (
-						<span className="tv-spin" aria-label="running" />
+						<span className="tv-spin" aria-label={webText("collab.card.running")} />
 					) : (
 						<span className={`tv-status tv-status--${status}`} aria-hidden="true" />
 					)}

@@ -17,6 +17,9 @@ import {
 import { jsx } from "@oh-my-pi/pi-tui/jsx-runtime";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { withTimeout } from "@oh-my-pi/pi-utils";
+import { type LanguageScope, withLocale } from "@oh-my-pi/pi-utils/i18n";
+import * as clipboard from "@oh-my-pi/pi-coding-agent/utils/clipboard";
+import type { SessionReport } from "../../src/modes/view-model/overlays/session-info";
 import { createDashboardController } from "../../src/autoresearch/dashboard";
 import { createExperimentState } from "../../src/autoresearch/state";
 import type { AutoresearchDashboardRuntime } from "../../src/ui/apps/autoresearch";
@@ -106,32 +109,27 @@ describe("sheets Tern draws", () => {
 
 	it("mounts /session as the Session info sheet and closes it on Escape", async () => {
 		await using ui = await nativeShell(mode.shell);
-		const theme = currentTheme();
-		const report = [
-			`${theme.fg("dim", "File:")} /tmp/s.jsonl`,
-			`${theme.fg("dim", "ID:")} 0193-abcd`,
-			"",
-			theme.style("strong", "Provider"),
-			`${theme.fg("dim", "Name:")} parity`,
-			"",
-			theme.style("strong", "Messages"),
-			`${theme.fg("dim", "User:")} 2`,
-			"",
-			theme.style("strong", "MCP Servers"),
-			theme.fg("dim", "None connected"),
-		].join("\n");
+		const report: SessionReport = {
+			id: "0193-abcd",
+			file: "/tmp/s.jsonl",
+			local: "/work",
+			sections: () => [
+				{ kind: "provider", head: "Provider", rows: [{ label: "Name", value: [{ t: "parity" }] }] },
+				{ kind: "messages", head: "Messages", rows: [{ label: "User", value: [{ t: "2" }] }] },
+				{ kind: "mcp", head: "MCP servers", rows: [{ value: [{ s: "dim", t: "None connected" }] }] },
+			],
+		};
 		const closed = await overDraft(ui, () => mode.showSessionInfo(report));
 
 		const screen = expectLayout(ui, "sessionInfo", "md", "center", "Session info");
 		expect(screen.k).toBe("col");
 		// The id leads the identity fields.
 		const [identity] = ui.children(screen);
-		expect(ui.children(identity!).map(field => field.id.split("/").at(-1))).toEqual(["id", "file"]);
+		expect(ui.children(identity!).map(field => field.id.split("/").at(-1))).toEqual(["id", "file", "local"]);
 		expect(ui.node("kv").p).toMatchObject({
 			role: "omp.info.kv",
 			items: [{ k: "Name", v: [{ s: "mono", t: "parity" }] }],
 		});
-		// A line that is no `Key: value` pair is a note of its group.
 		const servers = ui.children(screen).at(-2)!;
 		expect(servers.p.head).toBe("MCP servers");
 		expect(ui.children(servers).map(note => [note.k, note.p.role, note.p.spans])).toEqual([
@@ -140,6 +138,99 @@ describe("sheets Tern draws", () => {
 
 		ui.type(ESCAPE);
 		closed();
+	});
+
+	it("keeps each /session copy action on its original value across translated and identical labels", async () => {
+		const revision = signal(0);
+		const language: LanguageScope = { current: { locale: "zh-Hans" }, track: revision };
+		await withLocale(language, async () => {
+			await using ui = await nativeShell(mode.shell, { cols: 40 });
+			const { session } = harness;
+			const file = "C:\\会话\\" + "Long Folder\\".repeat(12) + "history.jsonl";
+			const id = "local-id:0193";
+			const local = session.localRoot;
+			const stats = session.getSessionStats();
+			const snapshot = vi.spyOn(session, "getSessionStats").mockReturnValue({
+				...stats,
+				sessionFile: file,
+				sessionId: id,
+				cost: 1.25,
+				premiumRequests: 2,
+				tokens: { ...stats.tokens, input: 12345, total: 12345 },
+			});
+			vi.spyOn(session, "getPromptCacheStatus").mockReturnValue({
+				state: "cold",
+				inferred: false,
+				touchedAt: 0,
+				tier: "short",
+				cachedTokens: 0,
+				nextTokens: 60,
+				reason: { kind: "model", from: "A", to: "B" },
+			});
+			const copy = vi.spyOn(clipboard, "copyToClipboard").mockResolvedValue(undefined);
+			const home = mode.shell.focused();
+			await executeBuiltinSlashCommand("/session info", { ctx: mode });
+			snapshot.mockRestore();
+			const focus = mode.shell.focused();
+			expect(sheetOf(ui).props.head).toBe("会话信息");
+			const fieldLabels = () => ui.children(ui.node("col", "identity")).map(field => ui.children(field)[0]!.p.spans);
+			expect(fieldLabels()).toEqual([[{ t: "标识：" }], [{ t: "文件：" }], [{ t: "本地目录：" }]]);
+			expect(ui.children(ui.node("section", "cache"))[0]?.p.items).toContainEqual({
+				k: "未缓存原因",
+				v: [{ s: "warning", t: "模型已变更：A → B" }],
+			});
+			// The native host consumes its built-in copy action without sending an event to OMP.
+			for (const field of ["id", "file", "local"]) {
+				expect(ui.node("row", `${field}/value`).p.actions).toEqual({ click: "copy-field" });
+			}
+			ui.click("row", "id/value");
+			expect(copy).toHaveBeenLastCalledWith(id);
+			const labels = ["file", "id", "local", "name", "provider", "total", "user", "cost", "tokens", "messages"];
+			language.current = {
+				locale: "fr-FR",
+				messages: new Map(labels.map(key => [`status.command.${key}`, "Même"])),
+			};
+			revision.set(1);
+			expect(fieldLabels()).toEqual([[{ t: "Même" }], [{ t: "Même" }], [{ t: "Même" }]]);
+			expect(mode.shell.focused()).toBe(focus);
+			ui.click("row", "file/value");
+			expect(copy).toHaveBeenLastCalledWith(file);
+			ui.click("row", "local/value");
+			expect(copy).toHaveBeenLastCalledWith(local);
+			const totals = (key: string) =>
+				ui.children(ui.node("section", key)).find(n => n.p.role === "omp.info.total")?.p.items;
+			expect(totals("tokens")).toEqual([{ k: "Même", v: [{ s: "mono", t: (12345).toLocaleString("fr-FR") }] }]);
+			expect(totals("cost")).toEqual([{ k: "Même", v: [{ s: "mono", t: "$1.2500" }] }]);
+			expect(ui.children(ui.node("section", "provider"))[0]?.p.items).toContainEqual({
+				k: "Même",
+				v: [{ s: "mono", t: session.model!.provider }],
+			});
+			language.current = { locale: "en-US" };
+			revision.set(2);
+			expect(sheetOf(ui).props.head).toBe("Session info");
+			expect(ui.node("row", "id/value").p.title).toBe("Copy session ID");
+			expect(copy).toHaveBeenCalledTimes(3);
+			ui.type(ESCAPE);
+			expect(mode.shell.overlays.open()).toBe(false);
+			expect(mode.shell.focused()).toBe(home);
+		});
+	});
+
+	it("keeps the in-memory session ID and local directory copyable, not the missing file", async () => {
+		await withLocale("zh-Hans", async () => {
+			await using ui = await nativeShell(mode.shell);
+			const { session } = harness;
+			vi.spyOn(session, "getSessionStats").mockReturnValue({ ...session.getSessionStats(), sessionFile: undefined });
+			await executeBuiltinSlashCommand("/session", { ctx: mode });
+			const targets = ui.children(ui.node("col", "identity")).flatMap(field =>
+				ui
+					.children(field)
+					.filter(child => child.p.actions)
+					.map(child => child.id.split("/").at(-2)),
+			);
+			expect(targets).toEqual(["id", "local"]);
+			expect(ui.children(ui.node("row", "file"))[1]?.p.spans).toEqual([{ s: "muted", t: "仅内存" }]);
+		});
 	});
 
 	it("shows Fast and computer use together in the native /session info sheet", async () => {

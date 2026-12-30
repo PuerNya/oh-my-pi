@@ -6,6 +6,7 @@ import { getProjectDir } from "@oh-my-pi/pi-utils";
 import { slashCommandName } from "@oh-my-pi/pi-utils/slash-command";
 import type { TspText } from "@oh-my-pi/pi-wire";
 import { isOsJunkName } from "./os-junk";
+import { t } from "../slash-commands/slash-i18n";
 
 import {
 	extractAtFilePrefix,
@@ -158,6 +159,7 @@ export type ModelMentionCompletion =
 	| { kind: "matched"; suggestions: { items: AutocompleteItem[]; prefix: string }; pending?: Promise<void> };
 
 export interface SlashCommand {
+	searchDescriptions?: readonly string[];
 	/** Offer this command's bare invocation as an action in a draft. */
 	runInline?: () => void;
 	name: string;
@@ -299,10 +301,13 @@ function nativeCommandText(
 	hint: string | undefined,
 ): Pick<AutocompleteItem, "nativeDetail" | "state"> {
 	if (!liveDesc || liveDesc === staticDesc) return {};
-	const colon = liveDesc.indexOf(": ");
+	const colon = liveDesc.search(/: |：/);
 	if (colon <= 0) return {};
 	const detail = staticDesc || liveDesc.slice(0, colon);
-	return { nativeDetail: hint ? `${hint} - ${detail}` : detail, state: liveDesc.slice(colon + 2) };
+	return {
+		nativeDetail: hint ? `${hint} - ${detail}` : detail,
+		state: liveDesc.slice(colon + (liveDesc[colon] === "：" ? 1 : 2)),
+	};
 }
 
 /** Whether the text before the cursor is still a slash command name (`/cmd` with no space after it). */
@@ -347,7 +352,16 @@ function buildSlashCommandCompletions(
 
 	const rank = (cmd: CommandEntry, name: string, nameScore: number, inline?: () => void): boolean => {
 		const staticDesc = getStaticCommandDescription(cmd);
-		const descScore = !inline && staticDesc ? subsequenceScore(lowerPrefix, staticDesc.toLowerCase()) * 0.5 : 0;
+		let descScore = 0;
+		if (!inline && lowerPrefix) {
+			const display = staticDesc.toLowerCase();
+			descScore = subsequenceScore(lowerPrefix, display) * 0.5;
+			if ("searchDescriptions" in cmd && cmd.searchDescriptions) {
+				for (const text of cmd.searchDescriptions) {
+					if (text !== display) descScore = Math.max(descScore, subsequenceScore(lowerPrefix, text) * 0.5);
+				}
+			}
+		}
 		let score = Math.max(nameScore, descScore);
 		let value = name;
 		let label = "name" in cmd ? name : cmd.label;
@@ -425,7 +439,7 @@ function buildSlashCommandCompletions(
 	if (skillCount) {
 		const group = {
 			name: SKILL_NAMESPACE,
-			description: `${skillCount} skill${skillCount === 1 ? "" : "s"}`,
+			description: t(skillCount === 1 ? "slash.skill.one" : "slash.skill.many", { count: skillCount }),
 			...(skillIcon && { icon: skillIcon }),
 			...(skillIconName && { iconName: skillIconName }),
 		};

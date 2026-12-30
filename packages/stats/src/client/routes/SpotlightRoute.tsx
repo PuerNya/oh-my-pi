@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { ScanSearch } from "lucide-react";
 import { useState } from "react";
 import { getSpotlightDashboardStats } from "../api";
@@ -25,13 +26,29 @@ export interface SpotlightRouteProps {
 }
 
 const AGENT_OPTIONS = [
-	{ value: "all", label: "All", title: "Every experiment session, subagents and advisors included" },
-	{ value: "main", label: "Main", title: "Sessions you drove: the main agent only" },
-	{ value: "subagent", label: "Subagents", title: "Sessions the task tool spawned" },
+	{
+		value: "all",
+		label: statsText("stats.range.All"),
+		title: statsText("stats.Spotlight.EveryExperimentSessionSubagentsAndAdvisorsIncluded"),
+	},
+	{
+		value: "main",
+		label: statsText("stats.Spotlight.Main"),
+		title: statsText("stats.Spotlight.SessionsYouDroveTheMainAgentOnly"),
+	},
+	{
+		value: "subagent",
+		label: statsText("stats.Overview.Subagents"),
+		title: statsText("stats.Spotlight.SessionsTheTaskToolSpawned"),
+	},
 ] as const;
 
 /** Prose for the scope in empty states ("main-agent "). */
-const AGENT_SCOPE_PROSE: Record<SpotlightAgentScope, string> = { all: "", main: "main-agent ", subagent: "subagent " };
+const AGENT_SCOPE_PROSE: Record<SpotlightAgentScope, string> = {
+	all: "",
+	main: statsText("stats.Spotlight.MainAgent"),
+	subagent: statsText("stats.Spotlight.Subagent"),
+};
 
 /** The page reads as four questions, in order; each heading opens the cards that answer one. */
 function SectionHeading({ id, title, children }: { id: string; title: string; children: string }) {
@@ -58,8 +75,15 @@ export function SpotlightRoute({ active, range }: SpotlightRouteProps) {
 		<div className="page spot-page">
 			<PageHeader
 				title="Spotlight"
-				description={`What shaping tool output saved in ${meta.windowLabel} against what pi would have shown unshaped, after taking back what the agent fetched again because of a cut.`}
-				actions={<Segmented aria-label="Sessions" options={AGENT_OPTIONS} value={agent} onChange={setAgent} />}
+				description={statsText("stats.Spotlight.WhatShapingToolOutputSavedInAgainst", { v0: meta.windowLabel })}
+				actions={
+					<Segmented
+						aria-label={statsText("stats.Spotlight.Sessions")}
+						options={AGENT_OPTIONS}
+						value={agent}
+						onChange={setAgent}
+					/>
+				}
 			/>
 
 			<QueryView
@@ -74,21 +98,23 @@ export function SpotlightRoute({ active, range }: SpotlightRouteProps) {
 							</span>
 							<h2 className="spot-empty-title">
 								{experimentStart === null
-									? "The Spotlight experiment hasn't run yet"
-									: `No ${AGENT_SCOPE_PROSE[agent]}experiment sessions in ${meta.windowLabel}`}
+									? statsText("stats.Spotlight.TheSpotlightExperimentHasnTRunYet")
+									: statsText("stats.Spotlight.NoExperimentSessionsIn", {
+											v0: AGENT_SCOPE_PROSE[agent],
+											v1: meta.windowLabel,
+										})}
 							</h2>
 							<p className="spot-empty-hint">
 								{experimentStart === null ? (
 									<>
-										Turn it on with <code>spotlight.experiment.enabled</code> in your settings or{" "}
-										<code>PI_SPOTLIGHT_EXPERIMENT=1</code>. Every session then shapes tool output, a random
-										share of results is held out unshaped as the counterfactual, and this page tracks what the
-										cuts save as you work.
+										{statsText("stats.Spotlight.TurnItOnWith")} <code>spotlight.experiment.enabled</code>{" "}
+										{statsText("stats.Spotlight.InYourSettingsOr")} <code>PI_SPOTLIGHT_EXPERIMENT=1</code>
+										{statsText("stats.Spotlight.EverySessionThenShapesToolOutputA")}
 									</>
 								) : agent === "all" ? (
-									"Try a longer range, or start a session with the experiment enabled."
+									statsText("stats.Spotlight.TryALongerRangeOrStartA")
 								) : (
-									"Try a longer range, or switch to All sessions."
+									statsText("stats.Spotlight.TryALongerRangeOrSwitchTo")
 								)}
 							</p>
 						</div>
@@ -99,8 +125,8 @@ export function SpotlightRoute({ active, range }: SpotlightRouteProps) {
 					<>
 						<SpotlightHero stats={data} windowLabel={meta.windowLabel} stale={stats.stale} />
 
-						<SectionHeading id="spot-saved" title="What it saved">
-							Where the saving came from, what fetch-backs took back, and what later requests no longer carry.
+						<SectionHeading id="spot-saved" title={statsText("stats.Spotlight.WhatItSaved")}>
+							{statsText("stats.Spotlight.WhereTheSavingCameFromWhatFetch")}
 						</SectionHeading>
 						<div className="grid grid-main-side">
 							<SavingsOverTime stats={data} range={range} stale={stats.stale} />
@@ -109,22 +135,21 @@ export function SpotlightRoute({ active, range }: SpotlightRouteProps) {
 						<Compounding stats={data} active={active} stale={stats.stale} />
 						<ShareTrend stats={data} range={range} stale={stats.stale} />
 
-						<SectionHeading id="spot-cost" title="What it cost">
-							Agent time, Spotlight's latency and failures, and whether shaped sessions got worse.
+						<SectionHeading id="spot-cost" title={statsText("stats.Spotlight.WhatItCost")}>
+							{statsText("stats.Spotlight.AgentTimeSpotlightSLatencyAndFailures")}
 						</SectionHeading>
 						<TimeCost stats={data} stale={stats.stale} />
 						<Overhead stats={data} stale={stats.stale} />
 
-						<SectionHeading id="spot-work" title="Is Spotlight doing the work?">
-							Whether its heat finds the lines the agent needs, and whether its cuts come back less than cuts
-							made without it.
+						<SectionHeading id="spot-work" title={statsText("stats.Spotlight.IsSpotlightDoingTheWork")}>
+							{statsText("stats.Spotlight.WhetherItsHeatFindsTheLinesThe")}
 						</SectionHeading>
 						<Ranking stats={data} stale={stats.stale} />
 						<FetchBack stats={data} stale={stats.stale} />
 						<FetchBackGaps stats={data} stale={stats.stale} />
 
-						<SectionHeading id="spot-tune" title="Where to tune">
-							Which steps, sizes and tools pay, and which tools Spotlight doesn't shape yet.
+						<SectionHeading id="spot-tune" title={statsText("stats.Spotlight.WhereToTune")}>
+							{statsText("stats.Spotlight.WhichStepsSizesAndToolsPayAnd")}
 						</SectionHeading>
 						<Steps stats={data} stale={stats.stale} />
 						<Economics stats={data} stale={stats.stale} />

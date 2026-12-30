@@ -3,6 +3,10 @@
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import type { SessionPinAccount } from "../../../modes/view-model/overlays/session-account-selector";
 import { SelectSheet } from "./select-sheet";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./session-account-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface SessionAccountSelectorProps {
 	readonly provider: string;
@@ -24,10 +28,10 @@ export function SessionAccountSelector(props: SessionAccountSelectorProps): JSXN
 	const active = props.accounts.find(account => account.active);
 	return (
 		<SelectSheet
-			title={`${props.provider} account`}
-			subtitle="Pin the account this session sends its requests with"
+			title={t("onboarding.pin.account", { provider: props.provider })}
+			subtitle={t("onboarding.pin.subtitle")}
 			icon="key-round"
-			noun="accounts"
+			noun={t("onboarding.pin.accounts")}
 			items={props.accounts.map(account => ({
 				id: String(account.credentialId),
 				label: account.label,
@@ -35,15 +39,18 @@ export function SessionAccountSelector(props: SessionAccountSelectorProps): JSXN
 				mark: { text: account.email ?? account.label, seed: account.label },
 			}))}
 			current={active ? [String(active.credentialId)] : []}
-			confirmLabel="Pin"
+			confirmLabel={t("onboarding.pin.pin")}
 			// Natively the active account carries the current check; the terminal list says it in words.
 			term={{
-				title: `Select a ${props.provider.replace(/\s+/g, " ")} account for this session`,
+				title: t("onboarding.pin.select", { provider: props.provider.replace(/\s+/g, " ") }),
 				hint: null,
 				labels: Object.fromEntries(
 					props.accounts.map(account => [
 						String(account.credentialId),
-						{ label: account.label, detail: account.active ? "active for this session" : undefined },
+						{
+							label: account.label,
+							detail: account.active ? t("onboarding.pin.active") : undefined,
+						},
 					]),
 				),
 			}}

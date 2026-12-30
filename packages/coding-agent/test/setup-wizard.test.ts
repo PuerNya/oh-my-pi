@@ -8,6 +8,7 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import {
 	cfgSetupVersion,
 	cfgSteeringTarget,
+	cfgDisplayLanguage,
 	cfgSymbolPreset,
 	cfgThemeDark,
 } from "@oh-my-pi/pi-coding-agent/modes/settings";
@@ -613,6 +614,26 @@ describe("setup wizard mouse wheel", () => {
 		} finally {
 			term.dispose();
 		}
+	});
+});
+
+describe("setup wizard language scene", () => {
+	it("preserves the previous preference on skip and saves only a confirmed language", async () => {
+		const settings = Settings.isolated();
+		cfgDisplayLanguage.set(settings, "en-US");
+		const host = createSetupHost({ settings } as InteractiveModeContext);
+		await withScene("language", host, async (term, finished) => {
+			term.handleInput("3");
+			term.handleInput("\x1b");
+			expect(await finished).toBe("skipped");
+			expect(cfgDisplayLanguage.get(settings)).toBe("en-US");
+		});
+		await withScene("language", host, async (term, finished) => {
+			term.handleInput("3");
+			term.handleInput("\r");
+			expect(await finished).toBe("done");
+			expect(cfgDisplayLanguage.get(settings)).toBe("zh-Hans");
+		});
 	});
 });
 

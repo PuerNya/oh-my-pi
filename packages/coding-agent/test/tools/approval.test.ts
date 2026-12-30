@@ -20,6 +20,7 @@ import {
 import { BashTool } from "@oh-my-pi/pi-coding-agent/tools/bash";
 import { WriteTool } from "@oh-my-pi/pi-coding-agent/tools/write";
 import * as natives from "@oh-my-pi/pi-natives";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { Settings } from "../../src/config/settings";
 import { EditTool } from "../../src/edit";
 import { MCPTool } from "../../src/mcp/tool-bridge";
@@ -30,6 +31,32 @@ type ApprovalTool = Pick<AgentTool, "name" | "approval" | "formatApprovalDetails
 type Policy = "allow" | "prompt" | "deny";
 type Overrides = Record<string, unknown>;
 type ApprovalPrompt = { full: string; compact: string };
+
+for (const locale of ["en", "zh-Hans"] as const) {
+	it(`keeps select-only approval hosts on their wire choices under ${locale}`, async () =>
+		withLocale(locale, async () => {
+			const prompt = {
+				full: "Allow tool: demo\nReason: keep this",
+				compact: "Allow tool: demo",
+				grants: [{ scope: "target" as const, label: "Custom", alwaysLabel: "Custom always" }],
+			};
+			const select = (answer: string | undefined) =>
+				presentApproval(
+					{
+						select: async (title, options) => {
+							expect(title).toBe(prompt.full);
+							expect(options).toEqual(["Custom", "Custom always", "Approve Once", "Deny"]);
+							return answer;
+						},
+					},
+					prompt,
+				);
+			expect(await select("Approve Once")).toBe("once");
+			expect(await select("Custom always")).toEqual({ grant: "target", always: true });
+			expect(await select("仅允许一次")).toBe("deny");
+			expect(await select(undefined)).toBe("deny");
+		}));
+}
 
 function tool(
 	name: string,

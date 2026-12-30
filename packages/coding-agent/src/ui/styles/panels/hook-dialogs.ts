@@ -18,6 +18,10 @@ import { keyLabel } from "../../keys/hints";
 import { bindingGlyph, boxRows, keyLabels, propsOf, termOf } from "./common";
 import { findNode } from "../../node-tree";
 import { appExternalEditorKeys, appFollowUpKeys, appInterruptKeys } from "../../../config/keybindings/matchers";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "../../overlays/panels/interactive-dialogs.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** The interrupt key (`app.interrupt`) as hint glyphs. */
 function interruptGlyph(theme: Theme): string {
@@ -34,7 +38,7 @@ defineRolePainter("col", "omp.overlay.hook-input", (node, cx): Block => {
 	const field = `> ${inputLine(text, props.cursor ?? text.length, inner - 2, "")}`;
 	const hints = theme.fg(
 		"dim",
-		`${bindingGlyph("tui.input.submit", "enter", theme)} submit  ${interruptGlyph(theme)} cancel`,
+		`${bindingGlyph("tui.input.submit", "enter", theme)} ${t("approval.hook.submitHint")}  ${interruptGlyph(theme)} ${t("approval.hook.cancelHint")}`,
 	);
 	const title = termOf<{ title: string }>(node).title ?? "";
 	return { rows: boxRows(theme, title, ["", field, "", ...wrap(hints, inner), ""], cx.width) };
@@ -112,11 +116,11 @@ defineRolePainter("col", "omp.overlay.hook-editor", (node, cx): Block => {
 		});
 	}
 	const cancel = term.prompt ? keyLabel(theme, "escape") : interruptGlyph(theme);
-	const tail = `${cancel} cancel  ${keyLabel(theme, appExternalEditorKeys()[0] ?? "ctrl+g")} external editor`;
+	const tail = `${cancel} ${t("approval.hook.cancelHint")}  ${keyLabel(theme, appExternalEditorKeys()[0] ?? "ctrl+g")} ${t("approval.hook.external")}`;
 	const followUp = appFollowUpKeys();
 	const hint = term.prompt
-		? `${keyLabel(theme, "enter")} or ${keyLabel(theme, followUp[0]!)} submit  ${tail}`
-		: `${keyLabels(theme, followUp)} submit  ${tail}`;
+		? `${keyLabel(theme, "enter")} ${t("approval.hook.or")} ${keyLabel(theme, followUp[0]!)} ${t("approval.hook.submitHint")}  ${tail}`
+		: `${keyLabels(theme, followUp)} ${t("approval.hook.submitHint")}  ${tail}`;
 	content.push("", ...wrap(theme.fg("dim", hint), inner), "");
 	return { rows: boxRows(theme, term.title ?? "", content, cx.width) };
 });

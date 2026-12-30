@@ -9,6 +9,10 @@ import { actionKey } from "../../ui/keys/hints";
 import { CleansePanel, CleanseRun } from "../../ui/overlays/panels/cleanse-panel";
 import type { CleanseTargetChoice } from "../view-model/apps/cleanse-picker";
 import type { InteractiveModeContext } from "../types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./cleanse-command-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 interface ActiveCleanse {
 	panel: CleanseRun;
@@ -58,14 +62,12 @@ export class CleanseCommandController {
 
 	async start(args: string): Promise<void> {
 		if (this.#active) {
-			this.ctx.showStatus(
-				`A /cleanse run is already active — ${actionKey("app.interrupt", this.ctx.keybindings)} cancels it.`,
-			);
+			this.ctx.showStatus(t("status.cleanse.active", { key: actionKey("app.interrupt", this.ctx.keybindings) }));
 			return;
 		}
 		const parsed = parseCleanseArgs(args);
 		if (parsed.error) {
-			this.ctx.showStatus(parsed.error);
+			this.ctx.showStatus(t("status.cleanse.usage"));
 			return;
 		}
 		const run: ActiveCleanse = {

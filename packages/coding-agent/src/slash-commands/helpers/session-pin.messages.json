@@ -1,0 +1,3 @@
+{
+	"security.slashResult.pin.credential": ["OAuth credential #{id}", "OAuth 凭据 #{id}"]
+}

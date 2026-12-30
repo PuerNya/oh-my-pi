@@ -11,6 +11,7 @@
  * path ⟦persist⟧`), the message quoted behind a rail, receipts on branches,
  * a setting's `previous → value`.
  */
+import { cardText, cardCount } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import { type Block, EMPTY_BLOCK, type PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { highlightCode } from "@oh-my-pi/pi-tui/text/highlight";
@@ -52,7 +53,7 @@ interface WriteTerm {
 /** An error message as a detail line: `Error:` dropped, cut, two cells in. */
 export function errorDetail(theme: Theme, message: string): string {
 	const clean = message.replace(/^Error:\s*/, "").trim();
-	return `  ${theme.fg("error", clean ? replaceTabs(truncate(clean, LINE_MAX)) : "Unknown error")}`;
+	return `  ${theme.fg("error", clean ? replaceTabs(truncate(clean, LINE_MAX)) : cardText("toolCard.unknownError"))}`;
 }
 
 function codeLines(theme: Theme, text: string, lang: string | undefined, plainTail: boolean): string[] {
@@ -76,7 +77,7 @@ function sourceRows(cx: PaintContext, source: UiNode, term: WriteTerm, expanded:
 		const start = expanded ? 0 : Math.max(0, total - STREAM_ROWS);
 		// Highlight from the top so the shown tail keeps the file's lexical state.
 		const highlighted = codeLines(theme, text, lang ?? "text", term.streaming === true).slice(start);
-		if (start > 0) rows.push(theme.fg("dim", `… (${start} earlier line${start === 1 ? "" : "s"})`));
+		if (start > 0) rows.push(theme.fg("dim", `… (${cardCount(start, "earlier line")})`));
 		highlighted.forEach((line, i) =>
 			rows.push(...wrapGutterRow(theme, start + i + 1, gutter, replaceTabs(line), inner)),
 		);
@@ -87,8 +88,7 @@ function sourceRows(cx: PaintContext, source: UiNode, term: WriteTerm, expanded:
 		rows.push(...wrapGutterRow(theme, i + 1, gutter, replaceTabs(line), inner)),
 	);
 	const hidden = total - shown;
-	if (!expanded && hidden > 0)
-		rows.push(theme.fg("dim", `… ${hidden} more line${hidden === 1 ? "" : "s"} ${expandHint(theme)}`));
+	if (!expanded && hidden > 0) rows.push(theme.fg("dim", `… ${cardCount(hidden, "more line")} ${expandHint(theme)}`));
 	return rows;
 }
 
@@ -108,9 +108,10 @@ function fileHead(cx: PaintContext, props: ToolProps, term: WriteTerm): string {
 	if (!term.call && !failed) {
 		const lines = props.meta?.[0];
 		if (lines !== undefined) description += theme.fg("dim", ` · ${typeof lines === "string" ? lines : ""}`);
-		if (term.executable) description += `${theme.fg("dim", " · ")}${theme.fg("success", "made executable!")}`;
+		if (term.executable)
+			description += `${theme.fg("dim", " · ")}${theme.fg("success", cardText("toolCard.madeExecutable"))}`;
 	}
-	const title = `${theme.fg("accent", "Write")}: ${theme.fg("muted", description)}`;
+	const title = `${theme.fg("accent", cardText("toolCard.write"))}: ${theme.fg("muted", description)}`;
 	return glyph ? `${glyph} ${title}` : title;
 }
 
@@ -236,7 +237,7 @@ function quoteRows(theme: Theme, body: string, spine: boolean, expanded: boolean
 		rows.push(`${prefix}${theme.fg("dim", truncate(text, cap))}`);
 	}
 	if (hidden > 0 || cut) {
-		const marker = hidden > 0 ? `… +${hidden} more lines` : "…";
+		const marker = hidden > 0 ? cardText("toolCard.morePlus", { count: hidden }) : "…";
 		rows.push(`${prefix}${theme.fg("dim", `${marker}${expanded ? "" : ` ${expandHint(theme)}`}`)}`);
 	}
 	return rows;
@@ -263,7 +264,7 @@ function receiptRows(theme: Theme, list: UiNode, expanded: boolean): string[] {
 	const hidden = items.length - shown.length;
 	if (hidden > 0)
 		rows.push(
-			`  ${theme.fg("dim", theme.symbols.symbol("tree.last"))} ${theme.fg("muted", `… ${hidden} more recipients`)}`,
+			`  ${theme.fg("dim", theme.symbols.symbol("tree.last"))} ${theme.fg("muted", cardText("toolCard.moreRecipients", { count: hidden }))}`,
 		);
 	return rows;
 }

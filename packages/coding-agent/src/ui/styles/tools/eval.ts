@@ -9,6 +9,7 @@
  *
  * Reads {@link EvalTerm}.
  */
+import { cardText, formatArtifactErrorNotice, formatTruncationMetaNotice } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { jsonRows } from "@oh-my-pi/pi-tui/term/painters/json";
@@ -18,9 +19,10 @@ import { replaceTabs, truncate, visibleWidth, wrap } from "@oh-my-pi/pi-tui/text
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
 import { formatDuration, formatNumber, sanitizeText } from "@oh-my-pi/pi-utils";
 import { splitAroundViews } from "@oh-my-pi/pi-utils/view-split";
+import { toolDisplayName } from "../../../i18n/tool-names";
 import { formatChangesOmitted } from "../../../tools/details/bash";
 import type { EvalStatusEvent } from "../../../tools/details/eval";
-import { formatArtifactErrorNotice, formatTruncationMetaNotice } from "../../../tools/output-meta-format";
+
 import { FEED_MODEL_BADGE_WIDTH, isFeedModelBadgeEnabled } from "../../../utils/render-utils";
 import { expandKeyLabel } from "../../keys/hints";
 import { feedModel } from "../../tools/agent-common";
@@ -71,13 +73,15 @@ function statusEventLines(theme: Theme, event: EvalStatusEvent, expanded: boolea
 	const items = face.items?.names ?? [];
 	for (const name of items.slice(0, STATUS_ITEMS)) lines.push(`   ${theme.fg("dim", replaceTabs(name))}`);
 	const more = (face.items?.more ?? 0) + Math.max(0, items.length - STATUS_ITEMS);
-	if (more > 0) lines.push(`   ${theme.fg("dim", `… ${more} more`)}`);
+	if (more > 0) lines.push(`   ${theme.fg("dim", cardText("toolCard.more", { count: more }))}`);
 	if (face.preview) {
 		const all = face.preview.text.trimEnd().split("\n");
 		for (const row of all.slice(0, STATUS_PREVIEW_ROWS))
 			lines.push(`   ${theme.fg("toolOutput", truncate(replaceTabs(sanitizeText(row)), 80))}`);
 		if (all.length > STATUS_PREVIEW_ROWS)
-			lines.push(`   ${theme.fg("dim", `… ${all.length - STATUS_PREVIEW_ROWS} more lines`)}`);
+			lines.push(
+				`   ${theme.fg("dim", cardText("toolCard.moreEllipsis", { count: all.length - STATUS_PREVIEW_ROWS }))}`,
+			);
 	}
 	return lines;
 }
@@ -97,7 +101,7 @@ function statusRows(theme: Theme, events: readonly EvalStatusEvent[], expanded: 
 	const rows: string[] = [];
 	if (hidden > 0)
 		rows.push(
-			`${theme.fg("dim", visible.length > 0 ? tree.branch : tree.last)} ${theme.fg("dim", `… ${hidden} earlier`)}`,
+			`${theme.fg("dim", visible.length > 0 ? tree.branch : tree.last)} ${theme.fg("dim", cardText("toolCard.earlierMark", { count: hidden }))}`,
 		);
 	visible.forEach((event, i) => {
 		const last = i === visible.length - 1;
@@ -246,7 +250,7 @@ function agentRows(cx: PaintContext, events: readonly EvalStatusEvent[], width: 
 		if (status !== "running") return;
 		const hook = symbol("tree.hook");
 		if (tool) {
-			let toolLine = `${cont}${hook} ${theme.fg("muted", tool)}`;
+			let toolLine = `${cont}${hook} ${theme.fg("muted", replaceTabs(sanitizeText(toolDisplayName(tool))))}`;
 			const detail = intent ?? text("currentToolArgs");
 			if (detail) toolLine += `: ${theme.fg("dim", truncate(replaceTabs(detail), AGENT_DETAIL_WIDTH))}`;
 			rows.push(truncate(toolLine, width));
@@ -272,10 +276,11 @@ function imagePlaceholderRows(node: UiNode, cx: PaintContext): string[] {
 /** Call-level notes: timeout, notice, files changed without a card, background job, truncation warning. */
 function callNotes(theme: Theme, term: EvalTerm): string[] {
 	const notes: string[] = [];
-	if (typeof term.timeout === "number") notes.push(theme.fg("dim", bracketed(theme, `Timeout: ${term.timeout}s`)));
+	if (typeof term.timeout === "number")
+		notes.push(theme.fg("dim", bracketed(theme, cardText("toolCard.timeoutSeconds", { seconds: term.timeout }))));
 	if (term.notice) notes.push(theme.fg("dim", bracketed(theme, term.notice)));
 	if (term.changesOmitted) notes.push(theme.fg("dim", formatChangesOmitted(term.changesOmitted)));
-	if (term.jobId) notes.push(theme.fg("dim", bracketed(theme, `Backgrounded: ${term.jobId}`)));
+	if (term.jobId) notes.push(theme.fg("dim", bracketed(theme, cardText("toolCard.backgrounded", { id: term.jobId }))));
 	const meta = term.meta;
 	if (meta?.truncation || meta?.artifactError) {
 		const parts: string[] = [];
@@ -331,9 +336,11 @@ function paintEval(node: UiNode, cx: PaintContext): Block {
 			const output = cellOutputRows(theme, cell, expanded, previewLines, width);
 			const lines = [...output.rows];
 			if (!expanded && output.hidden > 0)
-				lines.push(theme.fg("dim", `… ${output.hidden} more lines (${expandKeyLabel(theme)} to expand)`));
+				lines.push(
+					theme.fg("dim", cardText("toolCard.moreOutput", { count: output.hidden, key: expandKeyLabel(theme) })),
+				);
 			if (status.length > 0) {
-				if (lines.length > 0) lines.push(theme.fg("dim", "Status"));
+				if (lines.length > 0) lines.push(theme.fg("dim", cardText("toolCard.status")));
 				lines.push(...status);
 			}
 			rows.push(
@@ -367,7 +374,7 @@ function paintEval(node: UiNode, cx: PaintContext): Block {
 		resultPictures(node, cx).length,
 	).trimEnd();
 	const status = statusRows(theme, term.events ?? [], expanded, term.elided);
-	const statusBlock = status.length > 0 ? [theme.fg("dim", "Status"), ...status] : [];
+	const statusBlock = status.length > 0 ? [theme.fg("dim", cardText("toolCard.status")), ...status] : [];
 	if (!output && status.length === 0) return { rows: notes.length > 0 ? wrap(notes.join("\n"), width) : [] };
 	if (!output || expanded) {
 		const styled = output ? output.split("\n").map(line => theme.fg("toolOutput", line)) : [];
@@ -384,7 +391,12 @@ function paintEval(node: UiNode, cx: PaintContext): Block {
 			truncate(
 				theme.fg(
 					"dim",
-					`… (${tail.skipped} earlier lines, showing ${tail.rows.length} of ${tail.skipped + tail.rows.length}) (${expandKeyLabel(theme)} to expand)`,
+					cardText("toolCard.windowExpand", {
+						hidden: tail.skipped,
+						shown: tail.rows.length,
+						total: tail.skipped + tail.rows.length,
+						key: expandKeyLabel(theme),
+					}),
 				),
 				width,
 			),

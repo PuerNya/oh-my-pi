@@ -9,6 +9,7 @@ import {
 	shouldUseProviderNativeCompaction,
 } from "@oh-my-pi/pi-agent-core/compaction";
 import type { Model } from "@oh-my-pi/pi-ai";
+import { uiText, originalUiText } from "../../i18n/interactive-feedback";
 import { sendsImageInputOnWire } from "@oh-my-pi/pi-ai/providers/vision-guard";
 import {
 	canCacheMidTurnSideTurn,
@@ -310,7 +311,7 @@ export function findCompactMode(name: string): CompactModeDef | undefined {
  * as focus instructions (preserving historical `/compact <focus>` behavior). A
  * recognized mode with `rejectsFocus` and trailing text returns an error.
  */
-export function parseCompactArgs(args: string): ParsedCompactArgs | { error: string } {
+export function parseCompactArgs(args: string, tui = false): ParsedCompactArgs | { error: string } {
 	const trimmed = args.trim();
 	if (!trimmed) return {};
 
@@ -324,7 +325,7 @@ export function parseCompactArgs(args: string): ParsedCompactArgs | { error: str
 	const focus = spaceIndex === -1 ? "" : trimmed.slice(spaceIndex + 1).trim();
 	if (mode.rejectsFocus && focus) {
 		return {
-			error: `/compact ${mode.name} does not take focus instructions.`,
+			error: (tui ? uiText : originalUiText)("feedbackUI.compact.focus", { mode: mode.name }),
 		};
 	}
 	return { mode: mode.name, instructions: focus || undefined };

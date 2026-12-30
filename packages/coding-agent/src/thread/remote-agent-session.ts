@@ -56,6 +56,7 @@ import type { AgentCostSnapshot } from "../modes/view-model/overlays/agent-hub-p
 import { AgentRegistry, type AgentRegistryApi, MAIN_AGENT_ID } from "../registry/agent-registry";
 import type { AgentSession } from "../session/agent-session";
 import type { AgentSessionEvent, AgentSessionEventListener } from "../session/agent-session-events";
+import { fromThreadNotice } from "../i18n/session-notices";
 import {
 	type AgentModelChange,
 	type AgentModelSelectionState,
@@ -1221,6 +1222,8 @@ export class RemoteAgentSession implements AgentViewSession {
 			} as AgentSessionEvent;
 		}
 		switch (forwarded.type) {
+			case "notice":
+				return fromThreadNotice(forwarded);
 			case "message_start":
 				this.#streamBase = forwarded.message.role === "assistant" ? forwarded.message : undefined;
 				break;

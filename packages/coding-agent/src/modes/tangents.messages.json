@@ -1,0 +1,5 @@
+{
+	"tangentFeed.starting": ["Starting…", "正在启动…"],
+	"tangentFeed.waiting": ["Waiting on its own work", "正在等待自身任务完成"],
+	"tangentFeed.working": ["Working…", "处理中…"]
+}

@@ -79,6 +79,8 @@ export function fakeHost(options: FakeHostOptions = {}): FakeHost {
 		colorBlindMode: false,
 		themeName: "dark",
 		autoUpdate: options.autoUpdate ?? true,
+		displayLanguage: "auto",
+		saveDisplayLanguage: async language => void events.push(`saveDisplayLanguage ${language}`),
 		disabledProviders: [],
 		authStorage,
 		agentDir: "/corpus-home/.omp/agent",

@@ -2,6 +2,7 @@
  * The composer's text field: a plain-text contenteditable whose only rich nodes are shortcut chips. A chip shows
  * `/name` and stands for the shortcut's whole prompt, which is substituted when the message is sent.
  */
+import { t } from "./locale";
 import {
 	type ClipboardEvent,
 	type KeyboardEvent,
@@ -44,7 +45,7 @@ interface SlashToken {
 	end: number;
 }
 
-const PLACEHOLDERS = ["Ask about this page…", "Type / for commands"];
+const PLACEHOLDERS = ["relay.askAboutThisPage", "relay.typeForCommands"] as const;
 const SLASH = /(?:^|\s)\/([a-z0-9_-]*)$/i;
 
 function chipId(node: Node): string | null {
@@ -258,7 +259,7 @@ export function Editor(props: EditorProps): ReactNode {
 		props.onPasteFiles(files);
 	};
 
-	const placeholder = props.placeholder ?? PLACEHOLDERS[hint];
+	const placeholder = props.placeholder ?? t(PLACEHOLDERS[hint]);
 	return (
 		<div className="pn-editor-wrap">
 			<div
@@ -266,7 +267,7 @@ export function Editor(props: EditorProps): ReactNode {
 				className="pn-editor"
 				role="textbox"
 				aria-multiline="true"
-				aria-label="Message omp"
+				aria-label={t("relay.messageOmp")}
 				aria-disabled={props.disabled}
 				contentEditable={props.disabled ? false : "plaintext-only"}
 				suppressContentEditableWarning

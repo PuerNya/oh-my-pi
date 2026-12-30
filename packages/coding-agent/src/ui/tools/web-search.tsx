@@ -9,6 +9,7 @@
  * with Query / Answer / Sources / Metadata sections; plain-text results as a
  * `Response` tree.
  */
+import { cardText } from "./card-text";
 import { formatCompactAge, sanitizeText } from "@oh-my-pi/pi-utils";
 import { PREVIEW_LIMITS, sanitizeDisplayLines } from "../../utils/render-utils";
 import type { ToolHead, ToolPresenter, ToolView } from "./contract";
@@ -121,7 +122,7 @@ function excerptLines(snippet: string | undefined): string[] | undefined {
 
 /** A provider id as people read it. */
 export function providerName(provider: string | undefined): string {
-	if (!provider) return "Web";
+	if (!provider) return cardText("toolCard.web");
 	return PROVIDER_NAMES[provider] ?? `${provider[0]!.toUpperCase()}${provider.slice(1)}`;
 }
 
@@ -141,7 +142,7 @@ function domainOf(url: string): string {
 
 function searchHead(query: string | undefined, extra?: Partial<ToolHead>): ToolHead {
 	return {
-		title: "Web search",
+		title: cardText("toolCard.webSearch"),
 		...(query ? { target: query } : {}),
 		targetKind: "query",
 		...extra,
@@ -151,10 +152,10 @@ function searchHead(query: string | undefined, extra?: Partial<ToolHead>): ToolH
 function usageText(usage: WebSearchResponse["usage"]): string | undefined {
 	if (!usage) return undefined;
 	const parts: string[] = [];
-	if (usage.inputTokens !== undefined) parts.push(`in ${usage.inputTokens}`);
-	if (usage.outputTokens !== undefined) parts.push(`out ${usage.outputTokens}`);
-	if (usage.totalTokens !== undefined) parts.push(`total ${usage.totalTokens}`);
-	if (usage.searchRequests !== undefined) parts.push(`search ${usage.searchRequests}`);
+	if (usage.inputTokens !== undefined) parts.push(cardText("toolCard.input", { count: usage.inputTokens }));
+	if (usage.outputTokens !== undefined) parts.push(cardText("toolCard.out", { count: usage.outputTokens }));
+	if (usage.totalTokens !== undefined) parts.push(cardText("toolCard.total", { count: usage.totalTokens }));
+	if (usage.searchRequests !== undefined) parts.push(cardText("toolCard.search", { count: usage.searchRequests }));
 	return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
@@ -172,7 +173,7 @@ export const webSearchPresenter: ToolPresenter<WebSearchArgs, WebSearchDetails> 
 		const query = rawQuery ? flatText(sanitizeText(rawQuery)) : undefined;
 		if (!response) {
 			const text = resultText(result).trim();
-			const message = text || "No response data";
+			const message = text || cardText("toolCard.noResponse");
 			return {
 				head: searchHead(query),
 				tone: "warning",
@@ -212,13 +213,13 @@ export const webSearchPresenter: ToolPresenter<WebSearchArgs, WebSearchDetails> 
 		let fallback: string[] | undefined;
 		if (!answer && sources.length === 0) {
 			fallback = sanitizeDisplayLines(resultText(result).trim()).filter(line => line.trim());
-			if (fallback.length === 0) fallback.push("No answer text returned");
+			if (fallback.length === 0) fallback.push(cardText("toolCard.noAnswerText"));
 		}
 		const termSources = sources.map((source): WebSearchTermSource => {
 			const url = source.url?.trim() || undefined;
 			const age = formatAge(source.ageSeconds);
 			return {
-				title: flatText(sanitizeText(source.title?.trim() || url || "Untitled")),
+				title: flatText(sanitizeText(source.title?.trim() || url || cardText("toolCard.untitled"))),
 				domain: url ? flatText(sanitizeText(domainOf(url))) : "",
 				age,
 				publishedDate: !age && source.publishedDate ? flatText(sanitizeText(source.publishedDate)) : undefined,
@@ -261,7 +262,7 @@ export const webSearchPresenter: ToolPresenter<WebSearchArgs, WebSearchDetails> 
 						})}
 					</col>
 				) : (
-					<text spans={[{ s: "muted", t: "No sources returned" }]} wrap="word" />
+					<text spans={[{ s: "muted", t: cardText("toolCard.noSources") }]} wrap="word" />
 				),
 			],
 			term: {

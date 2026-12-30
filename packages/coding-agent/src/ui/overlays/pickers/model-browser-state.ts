@@ -32,7 +32,6 @@ import {
 	heldRolesByModel,
 	inProviderScope,
 	isFreeModel,
-	MODEL_PICKER_COLUMNS,
 	type ModelBrowserItem,
 	type ModelBrowserPerf,
 	type ModelBrowserSource,
@@ -60,6 +59,12 @@ import type { ConfiguredThinkingLevel } from "../../../utils/render-utils";
 import { editLine, type LineState } from "../settings/line-edit";
 import { matchesSelectCancel, selectKeyId } from "../../../config/keybindings/matchers";
 import { providerIconsRevision } from "../../../config/provider-icons";
+import { uiLocale } from "@oh-my-pi/pi-utils/i18n";
+import { modelColumns, speedLabel } from "./model-labels";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./model-browser-state.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** The rule between the Recent block and the rest. */
 export const SEPARATOR = Object.freeze({ separator: true as const });
@@ -93,7 +98,7 @@ type MeasuredPerf = { perf: ModelBrowserPerf; tier?: string };
 function perfText(item: ModelBrowserItem, measured: MeasuredPerf | undefined, mode: "tps" | "full"): string {
 	if (measured) {
 		const tps = formatTps(measured.perf.tps);
-		const tier = measured.tier ? ` ${measured.tier}` : "";
+		const tier = measured.tier ? ` ${speedLabel(measured.tier)}` : "";
 		if (mode === "full" && measured.perf.ttftMs !== null) return `${formatTtft(measured.perf.ttftMs)} ${tps}${tier}`;
 		return `${tps}${tier}`;
 	}
@@ -103,6 +108,7 @@ function perfText(item: ModelBrowserItem, measured: MeasuredPerf | undefined, mo
 
 /** Every input a picker row reads besides its item (and the service tier, kept per row). */
 interface PickerRowKey {
+	readonly locale: string;
 	readonly roles: RoleAssignments;
 	readonly perf: ReadonlyMap<string, ModelBrowserPerf>;
 	/** The source's preference store (role labels and visibility). */
@@ -135,6 +141,7 @@ let sharedPickerRows: PickerRowStore | undefined;
 /** Whether `store` serves `key` now, its perf map aside (the clock is read only while a price change is pending). */
 function storeServes(store: PickerRowStore, key: PickerRowKey): boolean {
 	return (
+		store.locale === key.locale &&
 		store.roles === key.roles &&
 		store.preferences === key.preferences &&
 		store.revision === key.revision &&
@@ -652,21 +659,23 @@ export class ModelBrowserState {
 		const model = item.model;
 		const facts: TspText[] = [];
 		if (options.badges) {
-			if (model.isNew) facts.push("new");
-			if (model.isBeta) facts.push("beta");
-			if (model.isRecommended) facts.push("recommended");
+			if (model.isNew) facts.push(t("ui.model-browser-state.new"));
+			if (model.isBeta) facts.push(t("ui.model-browser-state.beta"));
+			if (model.isRecommended) facts.push(t("ui.model-browser-state.recommended"));
 		}
-		if (model.contextWindow) facts.push(`${tokenCount(model.contextWindow)} ctx`);
-		if (model.maxTokens) facts.push(`${tokenCount(model.maxTokens)} out`);
+		if (model.contextWindow)
+			facts.push(t("ui.model-browser-state.context", { count: tokenCount(model.contextWindow) }));
+		if (model.maxTokens) facts.push(t("ui.model-browser-state.output", { count: tokenCount(model.maxTokens) }));
 		facts.push(formatCostDetail(model));
-		if (model.reasoning) facts.push("reasoning");
-		if (model.input.includes("image")) facts.push("vision");
+		if (model.reasoning) facts.push(t("ui.model-browser-state.reasoning"));
+		if (model.input.includes("image")) facts.push(t("ui.model-browser-state.vision"));
 		const int = intelligenceOf(model);
 		if (int !== undefined) facts.push(`${(options.symbol ?? glyph)("icon.intelligence")} ${int}`);
 		const measured = this.measured(item);
 		if (measured) {
-			facts.push(`~${formatTps(measured.perf.tps)}${measured.tier ? ` ${measured.tier}` : ""}`);
-			if (measured.perf.ttftMs !== null) facts.push(`${formatTtft(measured.perf.ttftMs)} ttft`);
+			facts.push(`~${formatTps(measured.perf.tps)}${measured.tier ? ` ${speedLabel(measured.tier)}` : ""}`);
+			if (measured.perf.ttftMs !== null)
+				facts.push(t("ui.model-browser-state.ttft", { time: formatTtft(measured.perf.ttftMs) }));
 		} else if (model.tps != null && Number.isFinite(model.tps) && model.tps > 0) {
 			facts.push(`~${formatTps(model.tps)}`);
 		}
@@ -766,6 +775,7 @@ export class ModelBrowserState {
 	#pickerRowStore(): PickerRowStore {
 		const perf = this.#perf();
 		const key: PickerRowKey = {
+			locale: uiLocale(),
 			roles: this.#roles(),
 			perf,
 			preferences: this.source.preferences ?? this.source,
@@ -811,14 +821,14 @@ export class ModelBrowserState {
 		const badges: { text: string; tone?: "accent" | "warning" | "success"; title?: string }[] = [];
 		if (overContext) {
 			badges.push({
-				text: `ctx>${tokenCount(model.contextWindow ?? 0)}`,
+				text: t("ui.model-browser-state.over", { count: tokenCount(model.contextWindow ?? 0) }),
 				tone: "warning",
-				title: `Context ${tokenCount(this.#contextTokens)} exceeds this model's limit; picking it compacts first`,
+				title: t("ui.model-browser-state.warning", { count: tokenCount(this.#contextTokens) }),
 			});
 		}
-		if (model.isNew) badges.push({ text: "new", tone: "accent" });
-		if (model.isBeta) badges.push({ text: "beta", tone: "warning" });
-		if (isFreeModel(model)) badges.push({ text: "free", tone: "success" });
+		if (model.isNew) badges.push({ text: t("ui.model-browser-state.new"), tone: "accent" });
+		if (model.isBeta) badges.push({ text: t("ui.model-browser-state.beta"), tone: "warning" });
+		if (isFreeModel(model)) badges.push({ text: t("ui.model-browser-state.free"), tone: "success" });
 		const chips = (store.held.get(modelIdentityKey(model)) ?? []).map(({ role, assignment }) => {
 			const dot = thinkingDotToken(assignment.thinkingLevel);
 			return {
@@ -833,7 +843,9 @@ export class ModelBrowserState {
 		const label = this.pickerLabel(item);
 		const title = [
 			...(item.provider !== "" && label !== item.selector ? [item.selector] : []),
-			...(model.int != null && Number.isFinite(model.int) ? [`Intelligence ${Math.round(model.int)}`] : []),
+			...(model.int != null && Number.isFinite(model.int)
+				? [t("ui.model-browser-state.intelligence", { score: Math.round(model.int) })]
+				: []),
 		].join(" · ");
 		const row: TspPickerItem = {
 			id: item.selector,
@@ -939,7 +951,7 @@ export class ModelBrowserState {
 		if (grouping.rest === null) push(visible);
 		else {
 			if (recent.length > 0) {
-				order.push({ group: "recent", label: "Recent", count: recent.length });
+				order.push({ group: "recent", label: t("ui.model-browser-state.recent"), count: recent.length });
 				push(recent);
 			}
 			if (grouping.providers) {
@@ -983,7 +995,7 @@ export class ModelBrowserState {
 		return {
 			query: this.query,
 			cursor: this.cursor,
-			columns: MODEL_PICKER_COLUMNS,
+			columns: modelColumns(),
 			...catalogue,
 			order: view.order,
 			...(view.hits ? { hits: view.hits } : {}),

@@ -4,6 +4,7 @@
  * and path rows, and the `@` paths of dialog fields (ask answers and notes).
  */
 import type { JSXNode } from "@oh-my-pi/pi-tui";
+import { nativeText } from "./native";
 import { stripControl } from "@oh-my-pi/pi-tui/text/sanitize";
 import { joinText } from "@oh-my-pi/pi-tui/text/spans";
 import { flattenLine } from "@oh-my-pi/pi-utils";
@@ -50,7 +51,7 @@ export function CompletionPopup(props: CompletionPopupProps): JSXNode {
 			<col role="omp.select">
 				<list
 					key="list"
-					empty="No items"
+					empty={nativeText("nativeComposer.empty")}
 					max={{ lines: props.maxLines }}
 					selected={items[props.selected]?.value}
 					onSelect={pick}

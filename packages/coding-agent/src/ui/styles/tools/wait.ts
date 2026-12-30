@@ -16,16 +16,17 @@
  * job or service `ⓘ Background job output ssh-xeon-7 (4 lines)` over its
  * latest lines (all of them expanded).
  */
+import { cardText, cardQuantity, cardCount, cardState, formatArtifactErrorNotice } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { shimmerTiers } from "@oh-my-pi/pi-tui/term/painters/shimmer";
 import { shimmerText } from "@oh-my-pi/pi-tui/text/shimmer";
 import { replaceTabs, truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
-import { formatCount, formatDuration } from "@oh-my-pi/pi-utils";
+import { formatDuration } from "@oh-my-pi/pi-utils";
 import { jobDisplayLabel } from "../../../async/job-label";
 import type { AgentActivitySnapshot, JobSnapshot } from "../../../tools/details/wait";
-import { formatArtifactErrorNotice, stripOutputNotice } from "../../../tools/output-meta-format";
+import { stripOutputNotice } from "../../../tools/output-meta-format";
 import { FEED_MODEL_BADGE_WIDTH, isFeedModelBadgeEnabled, PREVIEW_LIMITS } from "../../../utils/render-utils";
 import { countText, feedModel } from "../../tools/agent-common";
 import {
@@ -145,7 +146,7 @@ function jobItem(paint: WaitPaint, job: JobSnapshot, term: WaitTermJobs, rowWidt
 	const exit =
 		job.exitCode === undefined
 			? ""
-			: `${sep(theme)}${theme.fg(job.exitCode === 0 ? "muted" : "error", `exit ${job.exitCode}`)}`;
+			: `${sep(theme)}${theme.fg(job.exitCode === 0 ? "muted" : "error", cardText("toolCard.exit", { code: job.exitCode }))}`;
 	const icon = `${jobIcon(paint, job.status, live)}${exit}`;
 	const type = badge(theme, job.type, STATUS_COLOR[job.status]);
 	const completion =
@@ -167,7 +168,7 @@ function jobItem(paint: WaitPaint, job: JobSnapshot, term: WaitTermJobs, rowWidt
 	} else {
 		const id = truncate(oneLine(job.id), Math.max(0, rowWidth - visibleWidth(`${icon} ${type} ${durationText}`)));
 		const label = rowLabel(job);
-		const labelLines = (label || "(no label)").split(/\r?\n/);
+		const labelLines = (label || cardText("toolCard.noLabel")).split(/\r?\n/);
 		const maxLines = expanded ? LABEL_LINES_EXPANDED : LABEL_LINES_COLLAPSED;
 		const shown = labelLines.slice(0, maxLines).map(line => truncate(replaceTabs(line), LABEL_MAX_WIDTH));
 		if (labelLines.length > maxLines && shown.length > 0) shown[shown.length - 1] = `${shown[shown.length - 1]} …`;
@@ -205,7 +206,7 @@ function jobItem(paint: WaitPaint, job: JobSnapshot, term: WaitTermJobs, rowWidt
 function agentItem(paint: WaitPaint, agent: AgentActivitySnapshot, rowWidth: number): string[] {
 	const theme = paint.theme;
 	const icon = agent.live ? jobIcon(paint, "running", paint.live) : statusIcon(paint.cx, "warning");
-	const tag = agent.live ? badge(theme, "agent", "accent") : badge(theme, "agent · no turn", "warning");
+	const tag = agent.live ? badge(theme, "agent", "accent") : badge(theme, cardText("toolCard.noTurn"), "warning");
 	const id = truncate(oneLine(agent.id), Math.max(0, rowWidth - visibleWidth(`${icon}  ${tag}`)));
 	const gist = agent.activity
 		? ` ${theme.fg("toolOutput", truncate(replaceTabs(agent.activity), LABEL_MAX_WIDTH))}`
@@ -226,7 +227,8 @@ function treeRows<T>(
 	const shown = paint.expanded ? items : items.slice(0, COLLAPSED_ITEMS);
 	const hidden = items.length - shown.length;
 	const entries = shown.map(entry => item(entry, Math.max(0, paint.width - 3)));
-	if (hidden > 0) entries.push([theme.fg("muted", `… ${hidden} more ${hidden === 1 ? noun : `${noun}s`}`)]);
+	if (hidden > 0)
+		entries.push([theme.fg("muted", `… ${cardQuantity(hidden, `more ${hidden === 1 ? noun : `${noun}s`}`)}`)]);
 	const rows: string[] = [];
 	entries.forEach((lines, index) => {
 		const last = index === entries.length - 1;
@@ -249,10 +251,10 @@ function compactRows(paint: WaitPaint, sorted: readonly JobSnapshot[]): string[]
 	const live = running > 0 && paint.live;
 	for (const job of settled.slice(0, COLLAPSED_ITEMS)) {
 		const icon = jobIcon(paint, job.status, false);
-		const word = job.status === "completed" ? "done" : job.status;
+		const word = cardState(job.status === "completed" ? "done" : job.status);
 		const exit =
 			job.exitCode !== undefined && job.exitCode !== 0
-				? `${sep(theme)}${theme.fg("error", `exit ${job.exitCode}`)}`
+				? `${sep(theme)}${theme.fg("error", cardText("toolCard.exit", { code: job.exitCode }))}`
 				: "";
 		// The outcome is reserved first; a long id gives way.
 		const outcome = ` ${theme.fg(STATUS_COLOR[job.status], word)}${exit}${sep(theme)}${theme.fg("dim", formatDuration(job.durationMs))}`;
@@ -275,7 +277,8 @@ function compactRows(paint: WaitPaint, sorted: readonly JobSnapshot[]): string[]
 		if (artifactError) rows.push(theme.fg("warning", truncate(formatArtifactErrorNotice(artifactError), width)));
 	}
 	const hiddenSettled = settled.length - COLLAPSED_ITEMS;
-	if (hiddenSettled > 0) rows.push(`${indent}${theme.fg("dim", `… ${hiddenSettled} more settled`)}`);
+	if (hiddenSettled > 0)
+		rows.push(`${indent}${theme.fg("dim", cardText("toolCard.moreSettled", { count: hiddenSettled }))}`);
 	const shownWidgets = widgetJobs.slice(0, COLLAPSED_ITEMS);
 	for (const job of shownWidgets) {
 		const meta = [
@@ -289,7 +292,7 @@ function compactRows(paint: WaitPaint, sorted: readonly JobSnapshot[]): string[]
 	}
 	const quiet = running - shownWidgets.length;
 	if (quiet > 0 && (settled.length > 0 || shownWidgets.length < widgetJobs.length))
-		rows.push(`${indent}${theme.fg("dim", `${quiet} still running`)}`);
+		rows.push(`${indent}${theme.fg("dim", cardText("toolCard.runningCount", { count: quiet }))}`);
 	return rows;
 }
 
@@ -300,13 +303,12 @@ function runRows(cx: PaintContext, run: WaitRun, expanded: boolean): string[] {
 	for (const report of run.reports) {
 		const total = report.lines.length + report.omitted;
 		rows.push(
-			`${statusIcon(cx, "info")} ${theme.fg("accent", `${notifySourceLabel(report)} ${report.id}`)} ${theme.fg("dim", `(${formatCount("line", total)})`)}`,
+			`${statusIcon(cx, "info")} ${theme.fg("accent", `${notifySourceLabel(report)} ${report.id}`)} ${theme.fg("dim", `(${cardCount(total, "line")})`)}`,
 		);
 		const shown = expanded ? report.lines : report.lines.slice(-PREVIEW_LIMITS.OUTPUT_EXPANDED);
-		if (total > shown.length)
-			rows.push(`   ${theme.fg("dim", `… ${formatCount("more line", total - shown.length)}`)}`);
+		if (total > shown.length) rows.push(`   ${theme.fg("dim", `… ${cardCount(total - shown.length, "more line")}`)}`);
 		for (const line of shown) rows.push(`   ${theme.fg("dim", replaceTabs(line))}`);
-		if (report.stopped) rows.push(`   ${theme.fg("warning", "Matched too often: notify is off for it")}`);
+		if (report.stopped) rows.push(`   ${theme.fg("warning", cardText("toolCard.notifyOff"))}`);
 	}
 	return rows.map(row => truncate(row, width));
 }
@@ -317,11 +319,12 @@ function jobsRows(paint: WaitPaint, term: WaitTermJobs, runMeta: readonly string
 	const counts = { completed: 0, failed: 0, cancelled: 0, running: 0 };
 	for (const job of jobs) counts[job.status]++;
 	const meta: string[] = [];
-	if (counts.completed > 0) meta.push(theme.fg("success", `${counts.completed} done`));
-	if (counts.failed > 0) meta.push(theme.fg("error", `${counts.failed} failed`));
-	if (counts.cancelled > 0) meta.push(theme.fg("warning", `${counts.cancelled} cancelled`));
-	if (agents.length > 0 && jobs.length > 0)
-		meta.push(theme.fg("accent", `${agents.length} agent${agents.length === 1 ? "" : "s"}`));
+	if (counts.completed > 0)
+		meta.push(theme.fg("success", cardText("toolCard.doneCount", { count: counts.completed })));
+	if (counts.failed > 0) meta.push(theme.fg("error", cardText("toolCard.failedCount", { count: counts.failed })));
+	if (counts.cancelled > 0)
+		meta.push(theme.fg("warning", cardText("toolCard.cancelledCount", { count: counts.cancelled })));
+	if (agents.length > 0 && jobs.length > 0) meta.push(theme.fg("accent", cardCount(agents.length, "agent")));
 	meta.push(...runMeta);
 	const glyph = statusIcon(
 		cx,
@@ -362,10 +365,10 @@ function paintWait(node: UiNode, cx: PaintContext): Block {
 	const runMeta = run && run.waits > 1 ? [theme.fg("muted", countText(run.waits, "wait"))] : [];
 	const reports = run ? runRows(cx, run, expanded) : [];
 	const line = (glyph: string, meta: string[] = []): string =>
-		truncate(statusLine(theme, { glyph, title: "Wait", meta: [...meta, ...runMeta] }), width);
+		truncate(statusLine(theme, { glyph, title: cardText("toolCard.wait"), meta: [...meta, ...runMeta] }), width);
 	if (!wait) return { rows: [line(statusIcon(cx, "pending")), ...reports] };
 	if (wait.kind === "run") return { rows: [line(statusIcon(cx, "info")), ...reports] };
-	if (wait.kind === "interrupted") return { rows: [line(statusIcon(cx, "info"), ["interrupted by message"])] };
+	if (wait.kind === "interrupted") return { rows: [line(statusIcon(cx, "info"), [cardText("toolCard.interrupted")])] };
 	if (wait.kind === "empty")
 		return {
 			rows: [

@@ -1,4 +1,5 @@
 import type { CustomCommandAPI, CustomCommandContext } from "../../../../extensibility/custom-commands/types";
+import { uiText } from "../../../../i18n/interactive-feedback";
 import { parseCommandArgs } from "../../../../utils/command-args";
 import type { AutocompleteItem } from "../../../../autocomplete/autocomplete";
 import { CombinedAutocompleteProvider } from "../../../../autocomplete/autocomplete";
@@ -90,17 +91,23 @@ const ANNOTATE_MODE_COMPLETIONS: readonly AutocompleteItem[] = [
 	{
 		value: "last ",
 		label: "last",
-		description: "Annotate the latest assistant reply",
+		get description() {
+			return uiText("feedbackUI.annotate.last");
+		},
 	},
 	{
 		value: "session ",
 		label: "session",
-		description: "Annotate a message or code block from this session",
+		get description() {
+			return uiText("feedbackUI.annotate.session");
+		},
 	},
 	{
 		value: "code-review ",
 		label: "code-review",
-		description: "Annotate local changes, a GitHub pull request, or a GitLab merge request",
+		get description() {
+			return uiText("feedbackUI.annotate.code");
+		},
 	},
 ];
 
@@ -108,14 +115,22 @@ const ANNOTATE_GUIDANCE_COMPLETIONS: readonly AutocompleteItem[] = [
 	{
 		value: "./",
 		label: "<file path>",
-		description: "Annotate a file by path",
-		hint: "Annotate a file; paths with spaces stay unquoted",
+		get description() {
+			return uiText("feedbackUI.annotate.file");
+		},
+		get hint() {
+			return uiText("feedbackUI.annotate.spaces");
+		},
 	},
 	{
 		value: '"',
 		label: '"prompt text"',
-		description: "Annotate literal prompt text",
-		hint: "Wrap literal prompt text in matching quotes",
+		get description() {
+			return uiText("feedbackUI.annotate.literal");
+		},
+		get hint() {
+			return uiText("feedbackUI.annotate.quotes");
+		},
 	},
 ];
 
@@ -124,7 +139,7 @@ function buildUnclosedLiteralCompletion(argumentPrefix: string, quote: '"' | "'"
 	return {
 		value,
 		label: value,
-		hint: "Finish with the matching quote to annotate literal prompt text",
+		hint: uiText("feedbackUI.annotate.closeQuote"),
 	};
 }
 
@@ -276,7 +291,7 @@ export async function runAnnotateCommand(
 				source = await textDependencies.selectSessionTextReviewSource(ctx);
 				break;
 			case "file": {
-				const filePath = await ctx.ui.input("File path to annotate");
+				const filePath = await ctx.ui.input(uiText("feedbackUI.annotate.path"));
 				if (filePath !== undefined) source = await textDependencies.acquireFileTextReviewSource(ctx, filePath);
 				break;
 			}
@@ -288,14 +303,14 @@ export async function runAnnotateCommand(
 			case "draft": {
 				const drafts = await loadAnnotationDrafts(ctx.sessionManager);
 				if (drafts.length === 0) {
-					ctx.ui.notify("No saved annotation drafts in this session.", "info");
+					ctx.ui.notify(uiText("feedbackUI.annotate.noDraft"), "info");
 					return undefined;
 				}
 				const labels = drafts.map(
 					({ source, state }, index) =>
 						`${index + 1}. ${source.kind === "diff" ? source.target.mode : source.source.label} — ${state.annotations.length} note(s)${state.editor?.text ? " + unfinished note" : ""}`,
 				);
-				resumed = drafts[labels.indexOf((await ctx.ui.select("Resume an annotation draft", labels)) ?? "")];
+				resumed = drafts[labels.indexOf((await ctx.ui.select(uiText("feedbackUI.annotate.resume"), labels)) ?? "")];
 				if (!resumed) return undefined;
 				if (resumed.source.kind === "diff") {
 					const { target, focus } = resumed.source;
@@ -313,22 +328,16 @@ export async function runAnnotateCommand(
 	if (result.editedText !== undefined) source = { ...source, text: result.editedText };
 	let contextSummary: string | undefined;
 	if (shouldSummarizeTextReviewSource(source)) {
-		ctx.ui.setStatus("annotate-summary", "Rephrasing annotation source with the session model…");
+		ctx.ui.setStatus("annotate-summary", uiText("feedbackUI.annotate.summarizing"));
 		try {
 			const generated = await textDependencies.generateTextReviewContextSummary(ctx, source.text);
 			contextSummary =
 				typeof generated === "string" ? normalizeTextReviewContextSummary(generated) || undefined : undefined;
 			if (!contextSummary) {
-				ctx.ui.notify(
-					"Source summary unavailable; including the full source verbatim beyond the normal 999-character context limit.",
-					"warning",
-				);
+				ctx.ui.notify(uiText("feedbackUI.annotate.unavailable"), "warning");
 			}
 		} catch {
-			ctx.ui.notify(
-				"Source summary failed; including the full source verbatim beyond the normal 999-character context limit.",
-				"warning",
-			);
+			ctx.ui.notify(uiText("feedbackUI.annotate.failed"), "warning");
 		} finally {
 			ctx.ui.setStatus("annotate-summary", undefined);
 		}

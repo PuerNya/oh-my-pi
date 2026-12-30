@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+
+- Collaboration and exported conversation controls can display Simplified Chinese without translating messages.
+
 
 ## [19.9.0] - 2026-12-29
 

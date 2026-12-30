@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -53,7 +54,12 @@ export function Toasts({ notices }: { notices: readonly Notice[] }): ReactNode {
 				<div key={n.id} className={`sh-toast sh-toast-${n.level}`} role="status">
 					<span className="sh-toast-msg">{n.message}</span>
 					{n.level === "error" && (
-						<button type="button" className="sh-toast-close" onClick={() => close(n.id)} title="dismiss">
+						<button
+							type="button"
+							className="sh-toast-close"
+							onClick={() => close(n.id)}
+							title={webText("collab.dismiss")}
+						>
 							<X size={12} />
 						</button>
 					)}

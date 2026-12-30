@@ -20,6 +20,8 @@ export interface SlashCommand {
 	level: "user" | "project" | "native";
 	/** Already-parsed display description, when discovery stripped frontmatter from `content`. */
 	description?: string;
+	/** Optional descriptions by interface language, retained when a provider strips frontmatter. */
+	descriptionTranslations?: Readonly<Record<string, string>>;
 	/** Already-parsed argument hint (`argumentHint` or `argument-hint`). */
 	argumentHint?: string;
 	/** Already-parsed `side: true` frontmatter (literal boolean only), when discovery stripped it from `content`. */

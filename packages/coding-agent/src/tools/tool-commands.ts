@@ -128,7 +128,7 @@ export interface ToolCommandState {
 	readonly tools: Map<string, Tool>;
 	/** Ordered names currently presented as mounted commands. */
 	readonly mountedNames: Set<string>;
-	/** Names originating from built-in factories, used only for prompt presentation. */
+	/** Built-in provenance for prompt presentation and the display of mounted commands. */
 	readonly builtInNames: Set<string>;
 	/** Whether a name is active at the top level. */
 	readonly isActive: (name: string) => boolean;

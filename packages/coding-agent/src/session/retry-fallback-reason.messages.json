@@ -1,0 +1,37 @@
+{
+	"retryFallback.request": ["Request failed: {reason}", "请求失败：{reason}"],
+	"retryFallback.noProviderDetail": ["provider returned an error without details", "提供商返回错误，未提供详情"],
+	"retryFallback.stopped": ["Turn stopped: {reason}", "本轮已停止：{reason}"],
+	"retryFallback.noLoopDetail": ["the agent loop gave no details", "智能体循环未提供详情"],
+	"retryFallback.applied": ["Fallback: {from} -> {to}{reason}", "模型回退：{from} -> {to}{reason}"],
+	"retryFallback.manual": [
+		"Standing in for {selector} while its usage is low; pick it to switch back",
+		"{selector} 的可用额度较低，暂时使用当前模型；选择原模型即可切回"
+	],
+	"retryFallback.auto": [
+		"Standing in for {selector} while its usage is low; switches back once it recovers{reset}",
+		"{selector} 的可用额度较低，暂时使用当前模型；额度恢复后将自动切回{reset}"
+	],
+	"retryFallback.reset": [" (reset in {duration})", "（{duration} 后重置）"],
+	"retryFallback.reserve": [
+		"available quota is at or below the {percent}% reserve",
+		"可用额度已降至或低于 {percent}% 的预留额度"
+	],
+	"retryFallback.ineligible": [
+		"no account is eligible for this model's plan requirements",
+		"没有账户满足该模型的套餐要求"
+	],
+	"retryFallback.exhausted": [
+		"all eligible accounts are quota-exhausted or temporarily blocked",
+		"所有符合条件的账户均已用尽额度或暂时受限"
+	],
+	"retryFallback.earliest": [" Earliest reported reset in {duration}.", "已知最早的重置时间为 {duration} 后。"],
+	"retryFallback.return": [
+		" The session returns to it once its usage recovers.",
+		"原模型的额度恢复后，会话将切回该模型。"
+	],
+	"retryFallback.preflight": [
+		"Usage preflight: {condition}.{reset} No request was sent to the source model for this attempt.{back}",
+		"用量预检：{condition}。{reset}本次尝试未向原模型发送请求。{back}"
+	]
+}

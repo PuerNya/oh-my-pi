@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -64,7 +65,7 @@ export function Drawer({ open, onClose, title, subtitle, actions, width, childre
 						data-variant="ghost"
 						data-icon="true"
 						onClick={onClose}
-						aria-label="Close"
+						aria-label={statsText("stats.CloseButton.Close")}
 					>
 						<X size={16} />
 					</button>

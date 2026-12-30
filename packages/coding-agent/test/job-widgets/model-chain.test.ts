@@ -8,6 +8,7 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { createModelJobWidgetAuthor } from "@oh-my-pi/pi-coding-agent/job-widgets/author";
 import { createModelJobCaptionWriter } from "@oh-my-pi/pi-coding-agent/job-widgets/caption";
 import { CostGate } from "@oh-my-pi/pi-coding-agent/session/cost-gate";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { createAssistantMessage } from "../helpers/agent-session-setup";
 import { rejectionOf } from "../helpers/rejection";
 
@@ -60,13 +61,13 @@ function setup(backupReply: AssistantMessage) {
 		resolver: () => async () => "test-key",
 	} as unknown as ModelRegistry;
 	const sent: string[] = [];
-	vi.spyOn(ai, "completeSimple").mockImplementation(async model => {
+	const complete = vi.spyOn(ai, "completeSimple").mockImplementation(async model => {
 		sent.push(model.id);
 		return model.id === primary.id ? completion("", "primary route down") : backupReply;
 	});
 	const costGate = new CostGate(settings, 0, () => {});
 	const options = { settings, modelRegistry, sessionId: () => "sess", costGate: () => costGate };
-	return { options, sent, costGate };
+	return { options, sent, costGate, complete };
 }
 
 describe("job widget model chain", () => {
@@ -91,6 +92,37 @@ describe("job widget model chain", () => {
 		]);
 		expect(reported[0]!.prompt).toContain("make");
 		expect(reported[1]!.prompt).toBe(reported[0]!.prompt);
+	});
+
+	it("keeps the launch language through a role fallback, not the language of the viewer or shell command", async () => {
+		const { options, complete } = setup(completion("等待测试结束"));
+		const caption = withLocale("fr", () => createModelJobCaptionWriter(options));
+		await withLocale("en", () => caption({ ...request.brief, captionLocale: "zh-Hans" }, signal));
+		await withLocale("en", () => caption(request.brief, signal));
+		const prompts = complete.mock.calls.map(([, context]) => context.systemPrompt?.[0]);
+		expect(prompts).toEqual([
+			expect.stringMatching(/Simplified Chinese\.\s*$/),
+			expect.stringMatching(/Simplified Chinese\.\s*$/),
+			expect.stringMatching(/French\.\s*$/),
+			expect.stringMatching(/French\.\s*$/),
+		]);
+		for (const [, context, stream] of complete.mock.calls) {
+			const input = JSON.stringify(context.messages);
+			expect(input).toContain(request.brief.command);
+			expect(input).not.toContain("zh-Hans");
+			expect(stream?.disableReasoning).toBe(true);
+		}
+	});
+
+	it("never treats an external job's locale as free-form instructions", async () => {
+		const { options, complete } = setup(completion("Build finished"));
+		await createModelJobCaptionWriter(options)(
+			{ ...request.brief, captionLocale: "en\nUNTRUSTED_INSTRUCTION" },
+			signal,
+		);
+		const [, context] = complete.mock.calls[0]!;
+		expect(JSON.stringify(context)).not.toContain("UNTRUSTED_INSTRUCTION");
+		expect(context.systemPrompt?.[0]).toMatch(/English\.\s*$/);
 	});
 
 	it("fails with the last error once every candidate has failed", async () => {

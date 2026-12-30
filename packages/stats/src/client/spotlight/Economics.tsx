@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { formatCompact, formatCost, formatInteger } from "../data/formatters";
 import type { SpotlightCutEconomics, SpotlightDashboardStats } from "../types";
 import { Card } from "../ui";
@@ -20,11 +21,14 @@ const TOOL_COLUMN_PX = 120;
 
 function cellTitle(cell: SpotlightCutEconomics): string {
 	return [
-		`${cell.tool}: ${formatInteger(cell.cuts)} cuts`,
-		`Saved ${formatCompact(cell.savedTokens)} tokens (${formatCost(cell.savedUsd)})`,
-		`Fetched back ${formatCompact(cell.recoveredTokens)} tokens (${formatCost(cell.recoveryUsd)})`,
-		`${formatInteger(cell.extraTurns)} extra turns (${formatCost(cell.turnUsd)})`,
-		`Net ${formatSignedCost(cell.netUsd)}`,
+		statsText("stats.Economics.Cuts", { v0: cell.tool, v1: formatInteger(cell.cuts) }),
+		statsText("stats.Economics.SavedTokens", { v0: formatCompact(cell.savedTokens), v1: formatCost(cell.savedUsd) }),
+		statsText("stats.Economics.FetchedBackTokens", {
+			v0: formatCompact(cell.recoveredTokens),
+			v1: formatCost(cell.recoveryUsd),
+		}),
+		statsText("stats.Economics.ExtraTurns", { v0: formatInteger(cell.extraTurns), v1: formatCost(cell.turnUsd) }),
+		statsText("stats.Economics.Net", { v0: formatSignedCost(cell.netUsd) }),
 	].join("\n");
 }
 
@@ -79,8 +83,8 @@ export function Economics({ stats, stale }: EconomicsProps) {
 	return (
 		<Card
 			index={3}
-			title="What cuts earn, by tool"
-			description="Net dollars per 100 cuts after fetch-backs, extra turns and Spotlight's own bill"
+			title={statsText("stats.Economics.WhatCutsEarnByTool")}
+			description={statsText("stats.Economics.NetDollarsPer100CutsAfterFetch")}
 			actions={
 				maxAbs > 0 && (
 					<span className="spot-econ-scale" aria-hidden="true">
@@ -91,10 +95,10 @@ export function Economics({ stats, stale }: EconomicsProps) {
 				)
 			}
 			stale={stale}
-			footer="Shortened results only; held-out ones save nothing. Every fetch-back counts against the cut here, the share held-out results show comes back anyway included, so this is the cautious view. An extra turn is a request whose every tool call fetched back output these cuts hid. Dollars price saved and fetched-back tokens as carried context, like Compounding."
+			footer={statsText("stats.Economics.ShortenedResultsOnlyHeldOutOnesSave")}
 		>
 			{tools.length === 0 ? (
-				<div className="empty">No shortened results in this range.</div>
+				<div className="empty">{statsText("stats.Economics.NoShortenedResultsInThisRange")}</div>
 			) : (
 				<div className="spot-econ-scroll">
 					<table className="spot-econ" style={{ minWidth: `${tools.length * TOOL_COLUMN_PX}px` }}>
@@ -121,7 +125,7 @@ export function Economics({ stats, stale }: EconomicsProps) {
 										return (
 											<td key={tool}>
 												<div className="spot-econ-cell" data-empty="true">
-													<span className="dim">No cuts</span>
+													<span className="dim">{statsText("stats.Economics.NoCuts")}</span>
 												</div>
 											</td>
 										);
@@ -141,15 +145,15 @@ export function Economics({ stats, stale }: EconomicsProps) {
 												<span className="spot-econ-net num">{formatSignedCost(net)}</span>
 												<dl className="spot-econ-facts">
 													<div>
-														<dt>cuts</dt>
+														<dt>{statsText("stats.Economics.CutsLabel")}</dt>
 														<dd className="num">{formatInteger(cell.cuts)}</dd>
 													</div>
 													<div>
-														<dt>saved</dt>
+														<dt>{statsText("stats.Economics.Saved")}</dt>
 														<dd className="num">{formatCompact(cell.savedTokens)}</dd>
 													</div>
 													<div>
-														<dt>extra turns /100</dt>
+														<dt>{statsText("stats.Economics.ExtraTurns100")}</dt>
 														<dd className="num">{cell.extraTurnsPer100Cuts.toFixed(1)}</dd>
 													</div>
 												</dl>

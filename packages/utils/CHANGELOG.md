@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+
+- CLI help and localized message catalogs support per-invocation language selection.
+
 
 ## [19.8.16] - 2026-12-29
 

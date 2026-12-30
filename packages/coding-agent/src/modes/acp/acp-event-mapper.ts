@@ -19,6 +19,8 @@ import type { AsyncResultDetails } from "../../ui/transcript/messages/async-card
 import { resolveToCwd, splitPathAndSelPreferringLiteralSync } from "../../tools/path-utils";
 import type { TodoStatus } from "../../tools/details/todo";
 import { canonicalizeMessage } from "../../session/transcript/thinking-display";
+import { acpText as t } from "./acp-text";
+import { toolDisplayName } from "../../i18n/tool-names";
 
 interface MessageProgress {
 	textEmitted: boolean;
@@ -342,7 +344,7 @@ function mapAssistantMessageUpdate(
 			break;
 		case "error":
 			sessionUpdate = "agent_message_chunk";
-			text = event.assistantMessageEvent.error.errorMessage ?? "Unknown error";
+			text = event.assistantMessageEvent.error.errorMessage ?? t("acp.tool.unknownError");
 			// The surfaced error is the message's visible text: keeps the
 			// message_end / agent_end fallbacks from emitting again.
 			if (text.length > 0 && progress) {
@@ -409,14 +411,18 @@ export function displayedNoteContent(message: { customType?: unknown; content?: 
 			: undefined;
 	const summary = jobDetails?.jobs
 		?.map(job => {
-			const took = job.durationMs === undefined ? "" : ` after ${formatDuration(job.durationMs)}`;
+			const duration =
+				job.durationMs === undefined ? "" : t("acp.job.duration", { duration: formatDuration(job.durationMs) });
 			const outcome =
 				job.status === "failed"
-					? `failed${job.exitCode === undefined ? "" : ` (exit code ${job.exitCode})`}`
+					? job.exitCode === undefined
+						? t("acp.job.failed")
+						: t("acp.job.exit", { code: job.exitCode })
 					: job.status === "cancelled"
-						? "was cancelled"
-						: "finished";
-			return `Background job ${job.jobId} ${outcome}${took}${job.label ? `: ${job.label}` : ""}`;
+						? t("acp.job.cancelled")
+						: t("acp.job.finished");
+			const status = t("acp.job.summary", { id: String(job.jobId), outcome, duration });
+			return job.label ? t("acp.job.label", { summary: status, label: job.label }) : status;
 		})
 		.join("\n");
 	const { content } = message;
@@ -686,10 +692,10 @@ function buildToolTitle(toolName: string, args: unknown, intentLabel: string | u
 		// Internal URLs (skill://react, help://read/sources, …) name their target fully;
 		// prefixing the transport tool reads as a file write to a fake path.
 		if (INTERNAL_URL_SUBJECT.test(subject)) return subject;
-		return `${toolName}: ${subject}`;
+		return `${toolDisplayName(toolName)}: ${subject}`;
 	}
 
-	return toolName;
+	return toolDisplayName(toolName);
 }
 
 /**

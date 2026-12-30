@@ -1,0 +1,34 @@
+{
+	"cli.config.hint": [
+		"\nRun '{APP_NAME} config list' to see available keys",
+		"\n运行 '{APP_NAME} config list' 查看可用的键"
+	],
+	"cli.config.project": [
+		"Project settings override this value here; edit or remove it there for the saved value to apply.",
+		"当前项目设置覆盖此值；编辑或删除项目中的设置后，保存的值才会生效。"
+	],
+	"cli.config.overlay": [
+		"A --config / PI_CONFIG_FILES overlay overrides this value for this process.",
+		"本进程使用 --config 或 PI_CONFIG_FILES 的配置覆盖此值。"
+	],
+	"cli.config.runtime": [
+		"A runtime override supplies the effective value for this process.",
+		"本进程使用运行时覆盖值。"
+	],
+	"cli.config.unset": ["(not set)", "（未设置）"],
+	"cli.config.scopeOnly": ["--scope applies to `config list` only", "--scope 仅适用于 `config list`"],
+	"cli.config.settings": ["Settings:\n", "设置：\n"],
+	"cli.config.scope": ["Settings in the {scope} layer:\n", "{scope} 层的设置：\n"],
+	"cli.config.usage": ["Usage: {APP_NAME} config {usage}", "用法：{APP_NAME} config {usage}"],
+	"cli.config.unknown": ["Unknown setting: {key}", "未知设置：{key}"],
+	"cli.config.set": ["{icon} Set {id} = {value}", "{icon} 已设置 {id} = {value}"],
+	"cli.config.fallback": [
+		"${name} is used as a fallback while the saved value is blank.",
+		"保存的值为空时，使用 ${name} 作为后备值。"
+	],
+	"cli.config.env": [
+		"${name} overrides this value; unset it for the saved value to apply.",
+		"${name} 覆盖此值；取消此环境变量后，保存的值才会生效。"
+	],
+	"cli.config.reset": ["{icon} Reset {id} to {shown}", "{icon} 已将 {id} 重置为 {shown}"]
+}

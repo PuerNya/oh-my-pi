@@ -1,4 +1,8 @@
 import { resolveUsedFraction, type UsageLimit } from "@oh-my-pi/pi-ai/usage";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./usage-amounts.messages.json" with { type: "json" };
+
+const tr = defineMessages(messages);
 
 /**
  * Formatting for usage limits that carry an absolute amount but no fraction,
@@ -42,10 +46,13 @@ const fractionalAmount = new Intl.NumberFormat("en-US", { maximumSignificantDigi
 
 /** `"$9.20 left"`, or `"$1.50 debt"` for an overdrawn dollar balance. */
 export function formatRemaining(value: number, unit: UsageLimit["amount"]["unit"]): string {
-	if (unit === "usd") return value < 0 ? `$${(-value).toFixed(2)} debt` : `$${value.toFixed(2)} left`;
-	if (unit === "kwh") return `${formatKwh(value)} left`;
+	if (unit === "usd") {
+		const amount = `$${Math.abs(value).toFixed(2)}`;
+		return value < 0 ? tr("usageAmount.debt", { amount }) : tr("usageAmount.left", { amount });
+	}
+	if (unit === "kwh") return tr("usageAmount.left", { amount: formatKwh(value) });
 	const formatted = (Math.abs(value) < 1 ? fractionalAmount : compactAmount).format(value);
-	return `${formatted} ${unit} left`;
+	return tr("usageAmount.left", { amount: `${formatted} ${unit}` });
 }
 
 /** Four decimals: a single request uses a tiny fraction of a kWh. */

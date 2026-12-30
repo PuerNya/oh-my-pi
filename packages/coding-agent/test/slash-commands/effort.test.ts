@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { ThinkingLevel } from "@oh-my-pi/pi-agent-core/thinking";
 import { Effort } from "@oh-my-pi/pi-catalog/effort";
 import type { Model } from "@oh-my-pi/pi-catalog/types";
@@ -92,6 +93,47 @@ function harness(
 }
 
 describe("/effort slash command", () => {
+	it("finds descriptions in either language without turning a translated description into an inline action", () => {
+		const provider = new CombinedAutocompleteProvider([...BUILTIN_SLASH_COMMANDS], process.cwd());
+		withLocale("en", () => {
+			const row = provider.trySyncSlashCompletion("/思考等级")?.items.find(item => item.value === "effort");
+			expect(row?.description).toContain("reasoning effort");
+			expect(row?.descriptionMatch).toBe(true);
+		});
+		withLocale("zh-Hans", () => {
+			const row = provider.trySyncSlashCompletion("/intelligence")?.items.find(item => item.value === "effort");
+			expect(row?.description).toContain("思考等级");
+			expect(row?.descriptionMatch).toBe(true);
+			const draft = "draft /思考等级";
+			const actions = new CombinedAutocompleteProvider([
+				{
+					name: "effort",
+					description: row?.description,
+					runInline: () => {
+						throw new Error("unexpected action");
+					},
+				},
+			]);
+			expect(actions.trySyncMidPromptSlashCompletion([draft], 0, draft.length)).toBeNull();
+			expect(lookupBuiltinSlashCommand("effort")?.description).toContain("reasoning effort");
+		});
+	});
+
+	it("shows the localized current level while preserving the exact effort argument and native state", async () => {
+		const h = harness();
+		await h.run("low");
+		await withLocale("zh-Hans", async () => {
+			const effort = h.effort;
+			if (!effort) throw new Error("Missing effort command");
+			const rows = await effort.getArgumentCompletions?.("lo");
+			expect(rows?.[0]?.value).toBe("low ");
+			expect(rows?.[0]?.description).toContain("当前");
+			const provider = new CombinedAutocompleteProvider([effort]);
+			const item = provider.trySyncSlashCompletion("/effort")?.items[0];
+			expect(item?.nativeDetail).toContain("推理强度");
+			expect(item?.state).toBe("low");
+		});
+	});
 	it("is found by thinking and intelligence without registering a thinking alias", async () => {
 		const provider = new CombinedAutocompleteProvider([...BUILTIN_SLASH_COMMANDS], process.cwd());
 		for (const query of ["/thinking", "/intelligence"]) {

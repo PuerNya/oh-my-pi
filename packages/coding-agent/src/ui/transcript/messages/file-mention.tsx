@@ -9,9 +9,10 @@
  */
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
-import { formatBytes, formatCount } from "@oh-my-pi/pi-utils";
+import { formatBytes } from "@oh-my-pi/pi-utils";
 import type { FileMentionMessage } from "../../../session/transcript/messages";
 import { styledPath } from "../../styles/tools/file-common";
+import { cardCount, cardText } from "../../tools/card-text";
 import { statusFacts } from "./async-cards";
 import { StatusBlock, type StatusRow } from "./notices";
 
@@ -21,22 +22,23 @@ export type MentionedFile = FileMentionMessage["files"][number];
 /** What the row says about a file after its path. */
 function mentionDetail(file: MentionedFile): string {
 	if (file.skippedReason === "tooLarge" || file.skippedReason === "binary") {
-		const size = typeof file.byteSize === "number" ? formatBytes(file.byteSize) : "unknown size";
-		return file.skippedReason === "binary" ? `skipped: binary, ${size}` : `skipped: ${size}`;
+		const size = typeof file.byteSize === "number" ? formatBytes(file.byteSize) : cardText("toolCard.unknownSize");
+		return cardText(file.skippedReason === "binary" ? "toolCard.skipBinary" : "toolCard.skipSize", { size });
 	}
-	if (file.image) return "image";
-	return file.lineCount === undefined ? "unknown lines" : formatCount("line", file.lineCount);
+	if (file.image) return cardText("toolCard.imageMention");
+	return file.lineCount === undefined ? cardText("toolCard.unknownLines") : cardCount(file.lineCount, "line");
 }
 
 /** Rows of a `fileMention` message; `indent` pads them. */
 export function fileMentionRows(files: readonly MentionedFile[], indent: number): StatusRow[] {
 	const theme = currentTheme();
+	const title = cardText("toolCard.read");
 	return files.map(file => {
 		const detail = mentionDetail(file);
 		return {
 			parts: [
 				{ text: theme.symbols.symbol("tree.last"), color: "dim" },
-				{ text: "Read", color: "muted" },
+				{ text: title, color: "muted" },
 				{ text: styledPath(theme, file.path) },
 				{ text: `(${detail})`, color: "dim" },
 			],
@@ -44,7 +46,7 @@ export function fileMentionRows(files: readonly MentionedFile[], indent: number)
 			native: {
 				tone: "info",
 				icon: "read",
-				message: [{ t: "Read" }, { t: " " }, { t: file.path, s: "path" }, ...statusFacts([detail])],
+				message: [{ t: title }, { t: " " }, { t: file.path, s: "path" }, ...statusFacts([detail])],
 			},
 		};
 	});
@@ -55,5 +57,5 @@ export function fileMentionRows(files: readonly MentionedFile[], indent: number)
  * them inside its own gutter (0), a body without one pads its rows (1).
  */
 export function FileMentions(props: { files: readonly MentionedFile[]; indent?: number }): JSXNode {
-	return <StatusBlock rows={fileMentionRows(props.files, props.indent ?? 0)} />;
+	return () => <StatusBlock rows={fileMentionRows(props.files, props.indent ?? 0)} />;
 }

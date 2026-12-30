@@ -1,0 +1,26 @@
+{
+	"notice.transcript.recap": ["Recap while you were away", "离开期间的进展回顾"],
+	"notice.transcript.elidedCall": [
+		"{count} tool call elided — no result on this branch",
+		"已省略 {count} 次工具调用，此分支上没有对应结果"
+	],
+	"notice.transcript.elidedCalls": [
+		"{count} tool calls elided — no result on this branch",
+		"已省略 {count} 次工具调用，此分支上没有对应结果"
+	],
+	"notice.transcript.unknown": ["unknown", "未知"],
+	"notice.transcript.dispatched": ["Tangent dispatched", "已派发支线任务"],
+	"notice.transcript.task": ["task", "任务"],
+	"notice.transcript.failed": ["Tangent failed", "支线任务失败"],
+	"notice.transcript.finished": ["Tangent finished", "支线任务已完成"],
+	"notice.transcript.tokens": ["{count} tok", "{count} 个词元"],
+	"notice.transcript.expand": [" ({key} to expand)", "（按 {key} 展开）"],
+	"notice.transcript.injectRule": ["Injecting rule: {name}", "正在注入规则：{name}"],
+	"notice.transcript.moreRules": ["… +{count} more", "… 另有 {count} 条规则"],
+	"notice.transcript.injectRules": ["Injecting {count} rules:", "正在注入 {count} 条规则："],
+	"notice.transcript.ruleApplied": ["Rule applied: ", "已应用规则："],
+	"notice.transcript.rulesApplied": ["{count} rules applied: ", "已应用 {count} 条规则："],
+	"notice.transcript.reminder": ["reminder {attempt}/{max}", "提醒 {attempt}/{max}"],
+	"notice.transcript.todo": ["{count} incomplete todo - {note}", "{count} 项待办未完成 - {note}"],
+	"notice.transcript.todos": ["{count} incomplete todos - {note}", "{count} 项待办未完成 - {note}"]
+}

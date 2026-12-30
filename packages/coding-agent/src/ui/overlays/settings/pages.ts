@@ -1,5 +1,9 @@
 /** The settings window's pages: label and lead sentence per settings tab. */
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./pages.messages.json" with { type: "json" };
 import type { SettingTab } from "../../../config/settings-defs";
+
+const t = defineMessages(copy);
 
 /** A settings page's title and the sentence under it. */
 export interface SettingsPage {
@@ -8,14 +12,84 @@ export interface SettingsPage {
 }
 
 export const SETTINGS_PAGES: Readonly<Record<SettingTab, SettingsPage>> = {
-	appearance: { label: "Appearance", lead: "Theme, composer, status line and how the transcript renders." },
-	model: { label: "Model", lead: "Thinking, sampling, the system prompt, retries and the helper models." },
-	interaction: { label: "Interaction", lead: "Input, approvals, notifications, speech and what happens at startup." },
-	context: { label: "Context", lead: "What the model sees, and when and how the conversation compacts." },
-	memory: { label: "Memory", lead: "What omp remembers across sessions and where it keeps it." },
-	files: { label: "Files", lead: "How files are read, summarized and edited, and the language servers." },
-	shell: { label: "Shell", lead: "The bash tool and the eval runtimes." },
-	tools: { label: "Tools", lead: "Which tools the model has, their limits and the external integrations." },
-	tasks: { label: "Tasks", lead: "Modes, subagents, isolation and custom commands." },
-	providers: { label: "Providers", lead: "Services, provider protocols, timeouts and privacy." },
+	appearance: {
+		get label() {
+			return t("pages.appearance.label");
+		},
+		get lead() {
+			return t("pages.appearance.lead");
+		},
+	},
+	model: {
+		get label() {
+			return t("pages.model.label");
+		},
+		get lead() {
+			return t("pages.model.lead");
+		},
+	},
+	interaction: {
+		get label() {
+			return t("pages.interaction.label");
+		},
+		get lead() {
+			return t("pages.interaction.lead");
+		},
+	},
+	context: {
+		get label() {
+			return t("pages.context.label");
+		},
+		get lead() {
+			return t("pages.context.lead");
+		},
+	},
+	memory: {
+		get label() {
+			return t("pages.memory.label");
+		},
+		get lead() {
+			return t("pages.memory.lead");
+		},
+	},
+	files: {
+		get label() {
+			return t("pages.files.label");
+		},
+		get lead() {
+			return t("pages.files.lead");
+		},
+	},
+	shell: {
+		get label() {
+			return t("pages.shell.label");
+		},
+		get lead() {
+			return t("pages.shell.lead");
+		},
+	},
+	tools: {
+		get label() {
+			return t("pages.tools.label");
+		},
+		get lead() {
+			return t("pages.tools.lead");
+		},
+	},
+	tasks: {
+		get label() {
+			return t("pages.tasks.label");
+		},
+		get lead() {
+			return t("pages.tasks.lead");
+		},
+	},
+	providers: {
+		get label() {
+			return t("pages.providers.label");
+		},
+		get lead() {
+			return t("pages.providers.lead");
+		},
+	},
 };

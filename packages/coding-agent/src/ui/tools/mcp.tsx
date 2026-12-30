@@ -9,6 +9,7 @@
  * (`src/ui/styles/tools/mcp.ts`).
  */
 
+import { cardText } from "./card-text";
 import { argsSummaryChars, visibleArgKeys } from "./args";
 import type { ToolHead, ToolPresenter, ToolView } from "./contract";
 import { resultText } from "./default";
@@ -59,7 +60,7 @@ function mcpHead(label: string, args: Record<string, unknown> | undefined): Tool
 
 function ArgsSection(props: { readonly args: Readonly<Record<string, unknown>> }) {
 	return (
-		<section key="args" head={[{ s: "muted", t: "Args" }]} collapsible collapsed>
+		<section key="args" head={[{ s: "muted", t: cardText("toolCard.args") }]} collapsible collapsed>
 			<json value={argsValue(props.args)} />
 		</section>
 	);
@@ -123,7 +124,7 @@ export function mcpPresenter(
 				preview: { lines: PREVIEW_LINES },
 			};
 			if (result.isError) {
-				const message = text || "Unknown error";
+				const message = text || cardText("toolCard.unknownError");
 				return {
 					...base,
 					tone: "error",
@@ -143,7 +144,7 @@ export function mcpPresenter(
 				return {
 					...base,
 					body: [
-						<text spans={[{ s: "muted", t: "(no output)" }]} wrap="word" />,
+						<text spans={[{ s: "muted", t: cardText("toolCard.noOutput") }]} wrap="word" />,
 						record ? <ArgsSection args={record} /> : undefined,
 					],
 					term: { look: "mcp", result: true, args: record } satisfies McpTerm,

@@ -1,0 +1,10 @@
+{
+	"memory.cwd.mnemopiFailed": [
+		"Mnemopi backend failed to initialise for the destination cwd.",
+		"无法在目标工作目录中初始化 Mnemopi 后端。"
+	],
+	"memory.cwd.mnemopiOff": [
+		"Memory is off: Mnemopi did not start in {cwd}. The omp log has the cause.",
+		"记忆功能已关闭：Mnemopi 未能在“{cwd}”中启动。请查看 omp 日志了解原因。"
+	]
+}

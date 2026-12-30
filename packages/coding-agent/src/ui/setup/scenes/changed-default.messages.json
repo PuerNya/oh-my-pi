@@ -1,0 +1,14 @@
+{
+	"onboarding.defaults.hidden": ["hidden", "已隐藏"],
+	"onboarding.defaults.unset": ["not set", "未设置"],
+	"onboarding.defaults.on": ["on", "开启"],
+	"onboarding.defaults.off": ["off", "关闭"],
+	"onboarding.defaults.kept": ["Kept as your configured value.", "保留你的配置值。"],
+	"onboarding.defaults.setting": ["Your setting", "你的设置"],
+	"onboarding.defaults.try": ["Try the new default", "尝试新默认值"],
+	"onboarding.defaults.keep": ["Keep my setting", "保留我的设置"],
+	"onboarding.defaults.why": ["Why try it? ", "为什么值得一试？"],
+	"onboarding.defaults.later": ["You can change this any time in /settings.", "随时可在 /settings 中更改。"],
+	"onboarding.defaults.title": ["{name} has a new default", "{name} 的默认值已更改"],
+	"onboarding.defaults.new": ["New default (was {value})", "新默认值（原为 {value}）"]
+}

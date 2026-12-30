@@ -6,6 +6,7 @@
  * (`▶` running, `×` failed, `◀` selected), with a hanging indent when the text
  * wraps. Split presentations draw both panes.
  */
+import { cardText } from "../../tools/card-text";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
 import { replaceTabs, truncate, visibleWidth, wrap } from "@oh-my-pi/pi-tui/text/width";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
@@ -150,30 +151,30 @@ export function shellVizRows(
 			const pane = Math.floor((w - 3) / 2);
 			lines.push(
 				...joinPanes(
-					[theme.fg("dim", "Original"), ...rowsOf(presentation.original, pane)],
-					[theme.fg("dim", "Pseudo"), ...rowsOf(presentation.rows, pane)],
+					[theme.fg("dim", cardText("toolCard.original")), ...rowsOf(presentation.original, pane)],
+					[theme.fg("dim", cardText("toolCard.pseudo")), ...rowsOf(presentation.rows, pane)],
 					w,
 					" │ ",
 				),
 			);
 		} else {
+			lines.push(theme.fg("dim", cardText("toolCard.stacked")), theme.fg("dim", cardText("toolCard.original")));
 			lines.push(
-				theme.fg("dim", "Split stacked (terminal too narrow for side-by-side)"),
-				theme.fg("dim", "Original"),
+				...rowsOf(presentation.original, w),
+				theme.fg("dim", cardText("toolCard.pseudo")),
+				...rowsOf(presentation.rows, w),
 			);
-			lines.push(...rowsOf(presentation.original, w), theme.fg("dim", "Pseudo"), ...rowsOf(presentation.rows, w));
 		}
 	} else lines.push(...rowsOf(presentation.rows, w));
 	if (includeOutput && presentation.output) {
 		lines.push(
-			theme.fg("dim", "Output"),
+			theme.fg("dim", cardText("toolCard.output")),
 			...presentation.output
 				.trimEnd()
 				.split("\n")
 				.flatMap(line => wrap(shellVizText(line), w)),
 		);
 	}
-	if (presentation.timeline.trimmed)
-		lines.push(theme.fg("warning", "Replay history/output trimmed to retained limits"));
+	if (presentation.timeline.trimmed) lines.push(theme.fg("warning", cardText("toolCard.replayTrimmed")));
 	return lines.map(line => truncate(line, w));
 }

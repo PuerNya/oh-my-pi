@@ -1,0 +1,12 @@
+{
+	"rpc.dictation.captureId": [
+		"captureId must be a non-blank string of at most 128 characters",
+		"captureId 必须是长度不超过 128 个字符的非空白字符串"
+	],
+	"rpc.dictation.unavailable": ["Dictation is unavailable", "听写不可用"],
+	"rpc.dictation.active": ["A dictation capture is already active", "已有听写录音正在进行"],
+	"rpc.dictation.submit": ["Dictation cannot submit a prompt", "听写无法提交提示词"],
+	"rpc.dictation.edit": ["Dictation cannot edit a prompt", "听写无法编辑提示词"],
+	"rpc.dictation.cancelled": ["Dictation start cancelled", "已取消启动听写"],
+	"rpc.dictation.failed": ["Failed to start dictation", "启动听写失败"]
+}

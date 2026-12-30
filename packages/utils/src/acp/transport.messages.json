@@ -1,0 +1,12 @@
+{
+	"acp.transport.parse": ["Parse error", "解析错误"],
+	"acp.transport.method": ["\"Method not found\": {method}", "找不到方法：{method}"],
+	"acp.transport.params": ["Invalid params", "参数无效"],
+	"acp.transport.internal": ["Internal error", "内部错误"],
+	"acp.transport.cancelled": ["Request cancelled", "请求已取消"],
+	"acp.transport.missing": ["Resource not found", "找不到资源"],
+	"acp.transport.uri": ["Resource not found: {uri}", "找不到资源：{uri}"],
+	"acp.transport.detail": ["{message}: {detail}", "{message}：{detail}"],
+	"acp.transport.closed": ["Connection closed", "连接已关闭"],
+	"acp.transport.drainTimeout": ["Inbound request drain timed out", "等待传入请求处理完毕时超时"]
+}

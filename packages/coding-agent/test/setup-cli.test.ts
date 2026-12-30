@@ -76,6 +76,14 @@ describe("omp setup", () => {
 		await projectDir.remove();
 	});
 
+	it("keeps both speech dependency keys stable in Chinese JSON while localizing missing status", async () => {
+		const result = await runSetup(cwd, ["speech", "--check", "--json"], { OMP_LANG: "zh-Hans" });
+		const report: Record<string, { ready: boolean; status: string }> = JSON.parse(result.output);
+		expect(Object.keys(report).sort()).toEqual(["Speech-to-Text model", "Text-to-Speech model"]);
+		const missing = Object.values(report).filter(component => !component.ready);
+		expect(result.exitCode).toBe(missing.length ? 1 : 0);
+		for (const component of missing) expect(component.status).toContain("尚未下载");
+	}, 20000);
 	posixIt("python probes the project-configured interpreter instead of the PATH interpreter", async () => {
 		const interpreter = await stubPython(path.join(cwd, "configured-python"), 0);
 		await Bun.write(path.join(cwd, ".omp", "config.yml"), `python:\n  interpreter: ${interpreter}\n`);

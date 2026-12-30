@@ -1,8 +1,14 @@
 import type { AssistantMessage, ModelUsageHealth } from "@oh-my-pi/pi-ai";
 import { formatDuration, sanitizeText } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages } from "@oh-my-pi/pi-utils/locale";
+import messages from "./retry-fallback-reason.messages.json" with { type: "json" };
 import { PREVIEW_LIMITS, previewLine, TRUNCATE_LENGTHS } from "../utils/render-utils";
 import type { PreferredModel } from "./retry-fallback-chains";
 import type { ModelFallbackCause } from "./session-entries";
+
+const t = defineMessages(messages);
+const original = englishMessages(messages);
 
 /** A fallback cause before the switch adds the model it leaves. */
 export type RetryFallbackCause = Omit<ModelFallbackCause, "from">;
@@ -16,9 +22,9 @@ export function failedTurnFallbackCause(message: AssistantMessage): RetryFallbac
 export function describeFallbackCause(cause: RetryFallbackCause): string | undefined {
 	switch (cause.trigger) {
 		case "request-error":
-			return `Request failed: ${cause.reason ?? "provider returned an error without details"}`;
+			return t("retryFallback.request", { reason: cause.reason ?? t("retryFallback.noProviderDetail") });
 		case "agent-loop":
-			return `Turn stopped: ${cause.reason ?? "the agent loop gave no details"}`;
+			return t("retryFallback.stopped", { reason: cause.reason ?? t("retryFallback.noLoopDetail") });
 		default:
 			return cause.reason;
 	}
@@ -32,7 +38,7 @@ export function describeFallbackApplied(event: { from: string; to: string; reaso
 	const reason = event.reason
 		? `\n${previewLine(sanitizeText(event.reason), TRUNCATE_LENGTHS.LINE * PREVIEW_LIMITS.COLLAPSED_LINES)}`
 		: "";
-	return `Fallback: ${event.from} -> ${event.to}${reason}`;
+	return t("retryFallback.applied", { from: event.from, to: event.to, reason });
 }
 
 /** Earliest future reset (epoch ms) any account in `health` reports, or `undefined` when none does. */
@@ -54,30 +60,36 @@ export function earliestUsageReset(health: ModelUsageHealth, now: number): numbe
 
 /** What the current model stands in for, as status surfaces show it: "Standing in for … while …". */
 export function describePreferredModel(preferred: PreferredModel, now: number): string {
-	const subject = `Standing in for ${preferred.selector} while its usage is low`;
-	if (!preferred.returns) return `${subject}; pick it to switch back`;
+	const { selector } = preferred;
+	if (!preferred.returns) return t("retryFallback.manual", { selector });
 	const reset =
 		preferred.resetsAt !== undefined && preferred.resetsAt > now
-			? ` (reset in ${formatDuration(preferred.resetsAt - now)})`
+			? t("retryFallback.reset", { duration: formatDuration(preferred.resetsAt - now) })
 			: "";
-	return `${subject}; switches back once it recovers${reset}`;
+	return t("retryFallback.auto", { selector, reset });
 }
 
 /**
  * Describe the health snapshot that actually caused a preflight switch. `returns` says the
  * session goes back to the source model once its usage reads healthy again.
  */
-export function describeUsageFallback(health: ModelUsageHealth, reservePercent: number, returns = false): string {
+export function describeUsageFallback(
+	health: ModelUsageHealth,
+	reservePercent: number,
+	returns = false,
+	localized = false,
+): string {
+	const text = localized ? t : original;
 	const condition =
 		health.state === "reserve"
-			? `available quota is at or below the ${reservePercent}% reserve`
-			: health.accounts.length === 0
-				? "no account is eligible for this model's plan requirements"
-				: "all eligible accounts are quota-exhausted or temporarily blocked";
+			? text("retryFallback.reserve", { percent: reservePercent })
+			: text(health.accounts.length === 0 ? "retryFallback.ineligible" : "retryFallback.exhausted");
 	const now = Date.now();
 	const earliestReset = earliestUsageReset(health, now);
 	const reset =
-		earliestReset !== undefined ? ` Earliest reported reset in ${formatDuration(earliestReset - now)}.` : "";
-	const back = returns ? " The session returns to it once its usage recovers." : "";
-	return `Usage preflight: ${condition}.${reset} No request was sent to the source model for this attempt.${back}`;
+		earliestReset !== undefined
+			? text("retryFallback.earliest", { duration: formatDuration(earliestReset - now) })
+			: "";
+	const back = returns ? text("retryFallback.return") : "";
+	return text("retryFallback.preflight", { condition, reset, back });
 }

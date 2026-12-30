@@ -1,0 +1,20 @@
+{
+	"ui.rewind-selector.noMatch": ["no matches", "无匹配项"],
+	"ui.rewind-selector.branches": ["branches", "分支"],
+	"ui.rewind-selector.turns": ["user turns", "用户轮次"],
+	"ui.rewind-selector.current": ["current", "当前"],
+	"ui.rewind-selector.loadEarlier": ["load earlier turns", "加载更早的轮次"],
+	"ui.rewind-selector.rewind": ["Rewind", "回退"],
+	"ui.rewind-selector.filterPrompt": ["filter: ", "筛选："],
+	"ui.rewind-selector.words": ["words…", "关键词…"],
+	"ui.rewind-selector.step": ["step", "逐项移动"],
+	"ui.rewind-selector.filter": ["filter", "筛选"],
+	"ui.rewind-selector.earlier": ["earlier turns", "更早的轮次"],
+	"ui.rewind-selector.all": ["Show all", "显示全部"],
+	"ui.rewind-selector.cancel": ["Cancel", "取消"],
+	"ui.rewind-selector.here": ["Rewind here", "回退到这里"],
+	"ui.rewind-selector.count": ["{label}{dot}{count} branches", "{label}{dot}{count} 个分支"],
+	"ui.rewind-selector.itemsEmpty": ["No items match \"{query}\"", "没有匹配“{query}”的条目"],
+	"ui.rewind-selector.hereCount": ["{count} branches here", "此处有 {count} 个分支"],
+	"ui.rewind-selector.turnsEmpty": ["No turns match \"{query}\"", "没有匹配“{query}”的轮次"]
+}

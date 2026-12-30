@@ -1,4 +1,5 @@
 import type { CustomCommandContext } from "../../../../extensibility/custom-commands/types";
+import { uiText } from "../../../../i18n/interactive-feedback";
 import { assistantText } from "../../../../modes/view-model/overlays/copy-targets";
 import type { SessionEntry } from "../../../../session/session-entries";
 import { resolveReadPath } from "../../../../tools/path-utils";
@@ -14,7 +15,7 @@ export async function readFileTextReviewSource(
 	sessionId: string,
 ): Promise<TextReviewSource> {
 	const filePath = inputPath.trim();
-	if (!filePath) throw new Error("Enter a file path to annotate.");
+	if (!filePath) throw new Error(uiText("feedbackUI.annotate.missingPath"));
 	const resolvedPath = await resolveReadPath(filePath, cwd);
 	const file = Bun.file(resolvedPath);
 	const readFailure = (error: unknown) => {
@@ -27,7 +28,7 @@ export async function readFileTextReviewSource(
 	} catch (error) {
 		throw readFailure(error);
 	}
-	if (!isFile) throw new Error(`Cannot annotate "${filePath}": it is not a regular file.`);
+	if (!isFile) throw new Error(uiText("feedbackUI.annotate.notFile", { file: filePath }));
 	let text: string;
 	try {
 		text = await file.text();
@@ -98,7 +99,7 @@ export function promptTextReviewSource(text: string, sessionId: string, label = 
 /** Create a prompt-backed source while preserving the supplied text exactly. */
 export function createPromptTextReviewSource(ctx: CustomCommandContext, text: string): TextReviewSource | undefined {
 	if (text.length === 0) {
-		ctx.ui.notify("Enter text to annotate.", "warning");
+		ctx.ui.notify(uiText("feedbackUI.annotate.text"), "warning");
 		return undefined;
 	}
 	return promptTextReviewSource(text, ctx.sessionManager.getSessionId());

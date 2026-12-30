@@ -12,24 +12,49 @@ import { composerShapePreviewRows } from "../../styles/overlays/composer-shape-p
 import type { SetupScene } from "../types";
 import { type Choice, ChoiceList, ChoiceModel, keyLabel } from "./choice";
 import { actionKeyId } from "../../keys/hints";
+import { defineMessages, translate } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./composer.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Shapes in the order the scene lists them. */
 const SHAPE_ORDER = ["band", "box", "claude", "pi", "borderless", "rule", "field", "rail"] as const;
+const shapeText = {
+	band: ["状态栏带（默认）", "弧形输入框上方是两端圆润的通栏状态栏，无外框"],
+	box: ["圆角边框", "状态栏嵌入上边框，输入框紧凑显示两行"],
+	claude: ["Claude Code", "上下两条通栏横线，状态栏在底部"],
+	pi: ["Pi", "横线带边框，状态栏在底部"],
+	borderless: ["无边框", "仅显示输入提示符，状态栏在底部，无边框"],
+	rule: ["顶部横线", "顶部一条横线，状态信息位于横线上及下方"],
+	field: ["紧凑输入框", "单行输入框带底色，两端用强调色标记"],
+	rail: ["强调色竖线", "单行输入框带底色，一侧用强调色竖线标记"],
+};
 
 /** Columns the native preview is rendered at. */
 const NATIVE_PREVIEW_COLS = 80;
 
 export const composerScene: SetupScene = {
 	id: "composer-shape",
-	title: "Choose composer shape",
-	subtitle: "Pick the prompt and status line layout for your workflow.",
-	step: "Composer",
+	get title() {
+		return t("onboarding.composer.title");
+	},
+	get subtitle() {
+		return t("onboarding.composer.subtitle");
+	},
+	get step() {
+		return t("onboarding.composer.step");
+	},
 	minVersion: 2,
 	mount(context) {
 		const host = context.host;
 		const choices: Choice<string>[] = SHAPE_ORDER.map((id, index) => {
 			const shape = composerShape(id);
-			return { value: id, label: `${index + 1} ${shape.label ?? id}`, detail: shape.description ?? "" };
+			const [label, detail] = shapeText[id];
+			return {
+				value: id,
+				label: `${index + 1} ${translate(`onboarding.composer.${id}.label`, shape.label ?? id, label)}`,
+				detail: translate(`onboarding.composer.${id}.detail`, shape.description ?? "", detail),
+			};
 		});
 		const configured = choices.some(choice => choice.value === host.composerShape) ? host.composerShape : "band";
 		const model = new ChoiceModel<string>({
@@ -40,7 +65,7 @@ export const composerScene: SetupScene = {
 		});
 		const live = host.composerPreviewStatus;
 		const status = live && previewStatusChrome(live, model.selected);
-		const intro = `Select a layout; live preview updates below. Press ${keyLabel(actionKeyId("tui.select.confirm", "enter"))} to confirm.`;
+		const intro = t("onboarding.composer.intro", { key: keyLabel(actionKeyId("tui.select.confirm", "enter")) });
 		return {
 			body: (
 				<col
@@ -52,7 +77,7 @@ export const composerScene: SetupScene = {
 					<text spans={[{ s: "muted", t: intro }]} />
 					<ChoiceList model={model} />
 					<col term={(): ComposerShapePreviewLook => ({ shape: model.selected(), ...(status ? { status } : {}) })}>
-						<text spans={[{ s: "muted", t: "Preview:" }]} />
+						<text spans={[{ s: "muted", t: t("onboarding.composer.preview") }]} />
 						<ansi
 							cols={NATIVE_PREVIEW_COLS}
 							text={() =>

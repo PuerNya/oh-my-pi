@@ -1,3 +1,4 @@
+import { statsText, statsLocale } from "../i18n";
 import "./models.css";
 import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -53,8 +54,8 @@ export interface ModelsRouteProps {
 type ShareMode = "share" | "requests";
 
 const SHARE_OPTIONS = [
-	{ value: "share" as const, label: "Share" },
-	{ value: "requests" as const, label: "Requests" },
+	{ value: "share" as const, label: statsText("stats.Costs.Share") },
+	{ value: "requests" as const, label: statsText("stats.nav.Requests") },
 ];
 
 /** Models plotted individually in the share chart; the rest fold into "Other". */
@@ -76,13 +77,18 @@ export function ModelsRoute({ active, range }: ModelsRouteProps) {
 		[view, expandedKey, bucketWord],
 	);
 	const isEmpty = (data: ModelDashboardStats) => data.byModel.length === 0;
-	const empty = <EmptyState title="No model usage in this range" hint="Pick a wider range in the top bar." />;
+	const empty = (
+		<EmptyState
+			title={statsText("stats.Models.NoModelUsageInThisRange")}
+			hint={statsText("stats.Costs.PickAWiderRangeInTheTop")}
+		/>
+	);
 
 	return (
 		<div className="page">
 			<PageHeader
-				title="Models"
-				description={`Which models did the work in ${meta.windowLabel}, and how fast they answered.`}
+				title={statsText("stats.nav.Models")}
+				description={statsText("stats.Models.WhichModelsDidTheWorkInAnd", { v0: meta.windowLabel })}
 			/>
 
 			<QueryView
@@ -96,32 +102,40 @@ export function ModelsRoute({ active, range }: ModelsRouteProps) {
 						<div data-stale={query.stale}>
 							<StatGrid min={200}>
 								<Stat
-									label="Models used"
+									label={statsText("stats.Models.ModelsUsed")}
 									value={formatInteger(view.models.length)}
-									hint={`across ${formatInteger(view.providerCount)} provider${view.providerCount === 1 ? "" : "s"}`}
+									hint={statsText("stats.Models.AcrossProvider", {
+										v0: formatInteger(view.providerCount),
+										v1: statsLocale === "zh-Hans" || view.providerCount === 1 ? "" : "s",
+									})}
 								/>
 								<Stat
-									label="Most used"
+									label={statsText("stats.Models.MostUsed")}
 									title={view.top ? `${view.top.model} (${view.top.provider})` : undefined}
 									value={view.top ? view.top.model : "–"}
 									hint={
 										view.top
-											? `${formatPercent(view.top.totalRequests / Math.max(1, view.totalRequests))} of requests · ${view.top.provider}`
+											? statsText("stats.Models.OfRequests", {
+													v0: formatPercent(view.top.totalRequests / Math.max(1, view.totalRequests)),
+													v1: view.top.provider,
+												})
 											: undefined
 									}
 								/>
 								<Stat
-									label="Requests"
+									label={statsText("stats.nav.Requests")}
 									value={formatInteger(view.totalRequests)}
-									hint={`${formatInteger(view.failedRequests)} failed`}
+									hint={statsText("stats.Models.Failed", { v0: formatInteger(view.failedRequests) })}
 									spark={view.requestTotals}
 								/>
 								<Stat
-									label="API-equivalent cost"
-									title="What this usage would cost at public API rates"
+									label={statsText("stats.Models.APIEquivalentCost")}
+									title={statsText("stats.Costs.WhatThisUsageWouldCostAtPublic")}
 									value={formatEstimatedCost(view.totalCost, view.unpricedRequests)}
 									hint={
-										view.unpricedRequests > 0 ? `${formatInteger(view.unpricedRequests)} unpriced` : undefined
+										view.unpricedRequests > 0
+											? statsText("stats.Models.Unpriced", { v0: formatInteger(view.unpricedRequests) })
+											: undefined
 									}
 								/>
 							</StatGrid>
@@ -132,11 +146,11 @@ export function ModelsRoute({ active, range }: ModelsRouteProps) {
 
 			<Card
 				index={1}
-				title="Request share"
+				title={statsText("stats.Models.RequestShare")}
 				description={
 					mode === "share"
-						? `Each model's share of requests per ${bucketWord}`
-						: `Requests per ${bucketWord}, stacked by model`
+						? statsText("stats.Models.EachModelSShareOfRequestsPer", { v0: bucketWord })
+						: statsText("stats.Models.RequestsPerStackedByModel", { v0: bucketWord })
 				}
 				actions={
 					<Segmented
@@ -144,7 +158,7 @@ export function ModelsRoute({ active, range }: ModelsRouteProps) {
 						options={SHARE_OPTIONS}
 						value={mode}
 						onChange={setMode}
-						aria-label="Share chart mode"
+						aria-label={statsText("stats.Models.ShareChartMode")}
 					/>
 				}
 				stale={query.stale}
@@ -182,8 +196,8 @@ export function ModelsRoute({ active, range }: ModelsRouteProps) {
 
 			<Card
 				index={2}
-				title="All models"
-				description="Click a row for latency and throughput over time"
+				title={statsText("stats.Models.AllModels")}
+				description={statsText("stats.Models.ClickARowForLatencyAndThroughput")}
 				stale={query.stale}
 				flush
 			>
@@ -331,7 +345,7 @@ function buildModelColumns(view: ModelsView, expandedKey: string | null, bucketW
 		},
 		{
 			key: "model",
-			header: "Model",
+			header: statsText("stats.Costs.Model"),
 			sort: row => row.model,
 			render: row => (
 				<LabelCell
@@ -343,7 +357,7 @@ function buildModelColumns(view: ModelsView, expandedKey: string | null, bucketW
 		},
 		{
 			key: "requests",
-			header: "Requests",
+			header: statsText("stats.nav.Requests"),
 			align: "right",
 			sort: row => row.totalRequests,
 			render: row => (
@@ -357,16 +371,16 @@ function buildModelColumns(view: ModelsView, expandedKey: string | null, bucketW
 		},
 		{
 			key: "cost",
-			header: "Cost",
-			title: "API-equivalent estimate at public rates",
+			header: statsText("stats.Models.Cost"),
+			title: statsText("stats.Costs.APIEquivalentEstimateAtPublicRates"),
 			align: "right",
 			sort: row => row.totalCost,
 			render: row => <span className="num">{formatEstimatedCost(row.totalCost, row.unpricedRequests)}</span>,
 		},
 		{
 			key: "tokens",
-			header: "Tokens",
-			title: "Uncached input + cache reads + cache writes + output",
+			header: statsText("stats.Errors.Tokens"),
+			title: statsText("stats.Models.UncachedInputCacheReadsCacheWritesOutput"),
 			align: "right",
 			sort: row => sumConversationTokens(row),
 			render: row => {
@@ -380,22 +394,22 @@ function buildModelColumns(view: ModelsView, expandedKey: string | null, bucketW
 		},
 		{
 			key: "cache",
-			header: "Cache rate",
-			title: "Cache reads ÷ (uncached input + cache reads)",
+			header: statsText("stats.Models.CacheRate"),
+			title: statsText("stats.Models.CacheReadsUncachedInputCacheReads"),
 			align: "right",
 			sort: row => row.cacheRate,
 			render: row => <span className="num">{formatPercent(row.cacheRate)}</span>,
 		},
 		{
 			key: "errors",
-			header: "Errors",
+			header: statsText("stats.nav.Errors"),
 			align: "right",
 			sort: row => row.errorRate,
 			render: row =>
 				row.failedRequests === 0 ? (
 					<span className="num dim">0%</span>
 				) : (
-					<span title={`${formatInteger(row.failedRequests)} failed`}>
+					<span title={statsText("stats.Models.Failed", { v0: formatInteger(row.failedRequests) })}>
 						<Badge tone={errorRateTone(row.errorRate)} mono>
 							{formatErrorRate(row.errorRate)}
 						</Badge>
@@ -404,24 +418,24 @@ function buildModelColumns(view: ModelsView, expandedKey: string | null, bucketW
 		},
 		{
 			key: "tps",
-			header: "Tokens/s",
-			title: "Average output tokens per second",
+			header: statsText("stats.Models.TokensS"),
+			title: statsText("stats.Models.AverageOutputTokensPerSecond"),
 			align: "right",
 			sort: row => row.avgTokensPerSecond ?? -1,
 			render: row => <span className="num">{formatTokensPerSecond(row.avgTokensPerSecond)}</span>,
 		},
 		{
 			key: "ttft",
-			header: "TTFT",
-			title: "Average time to first token",
+			header: statsText("stats.Models.TTFT"),
+			title: statsText("stats.Models.AverageTimeToFirstToken"),
 			align: "right",
 			sort: row => row.avgTtft ?? -1,
 			render: row => <span className="num">{formatDurationMs(row.avgTtft)}</span>,
 		},
 		{
 			key: "trend",
-			header: "Trend",
-			title: `Requests per ${bucketWord}`,
+			header: statsText("stats.Models.Trend"),
+			title: statsText("stats.Models.RequestsPer", { v0: bucketWord }),
 			width: 112,
 			render: row => {
 				const key = modelKey(row.model, row.provider);
@@ -458,14 +472,14 @@ function ModelDetail({
 	const series: ChartSeries[] = [
 		{
 			key: "tps",
-			label: "Tokens/s",
+			label: statsText("stats.Models.TokensS"),
 			color,
 			kind: points.length > 1 ? "line" : "bars",
 			values: points.map(p => p.avgTokensPerSecond),
 		},
 		{
 			key: "ttft",
-			label: "TTFT",
+			label: statsText("stats.Models.TTFT"),
 			color: OTHER_COLOR,
 			kind: points.length > 1 ? "line" : "bars",
 			axis: "right",
@@ -478,23 +492,29 @@ function ModelDetail({
 		<div className="models-detail">
 			<div className="models-detail-facts">
 				<div>
-					<div className="section-label">Efficiency</div>
+					<div className="section-label">{statsText("stats.Models.Efficiency")}</div>
 					<KeyValues
 						items={[
 							{
 								key: "err",
-								label: "Error rate",
+								label: statsText("stats.Models.ErrorRate"),
 								value: (
 									<span className={`tone-${errorRateTone(model.errorRate)}`}>
 										{formatErrorRate(model.errorRate)}{" "}
-										<span className="dim">({formatInteger(model.failedRequests)} failed)</span>
+										<span className="dim">
+											({formatInteger(model.failedRequests)} {statsText("stats.Models.FailedLabel")}
+										</span>
 									</span>
 								),
 							},
-							{ key: "cache", label: "Cache rate", value: formatPercent(model.cacheRate) },
+							{
+								key: "cache",
+								label: statsText("stats.Models.CacheRate"),
+								value: formatPercent(model.cacheRate),
+							},
 							{
 								key: "savings",
-								label: "Cache savings",
+								label: statsText("stats.Models.CacheSavings"),
 								value: (
 									<span className={model.cacheSavings < 0 ? "tone-bad" : undefined}>
 										{formatPercent(model.cacheSavings)}
@@ -503,43 +523,71 @@ function ModelDetail({
 							},
 							{
 								key: "premium",
-								label: "Premium requests",
+								label: statsText("stats.Models.PremiumRequests"),
 								value: formatInteger(Math.round(model.totalPremiumRequests * 100) / 100),
 							},
-							{ key: "aiu", label: "AI credits", value: formatAiCredits(model.totalAiuNano) },
+							{
+								key: "aiu",
+								label: statsText("stats.Models.AICredits"),
+								value: formatAiCredits(model.totalAiuNano),
+							},
 						]}
 					/>
 				</div>
 				<div>
-					<div className="section-label">Latency</div>
+					<div className="section-label">{statsText("stats.Models.Latency")}</div>
 					<KeyValues
 						items={[
-							{ key: "dur", label: "Avg duration", value: formatDurationMs(model.avgDuration) },
-							{ key: "ttft", label: "Avg TTFT", value: formatDurationMs(model.avgTtft) },
-							{ key: "tps", label: "Tokens/s", value: formatTokensPerSecond(model.avgTokensPerSecond) },
+							{
+								key: "dur",
+								label: statsText("stats.Models.AvgDuration"),
+								value: formatDurationMs(model.avgDuration),
+							},
+							{ key: "ttft", label: statsText("stats.Models.AvgTTFT"), value: formatDurationMs(model.avgTtft) },
+							{
+								key: "tps",
+								label: statsText("stats.Models.TokensS"),
+								value: formatTokensPerSecond(model.avgTokensPerSecond),
+							},
 						]}
 					/>
 				</div>
 				<div>
-					<div className="section-label">Tokens</div>
+					<div className="section-label">{statsText("stats.Errors.Tokens")}</div>
 					<KeyValues
 						items={[
-							{ key: "in", label: "Uncached input", value: formatCompact(model.totalInputTokens) },
-							{ key: "cr", label: "Cache read", value: formatCompact(model.totalCacheReadTokens) },
-							{ key: "cw", label: "Cache write", value: formatCompact(model.totalCacheWriteTokens) },
-							{ key: "out", label: "Output", value: formatCompact(model.totalOutputTokens) },
+							{
+								key: "in",
+								label: statsText("stats.Models.UncachedInput"),
+								value: formatCompact(model.totalInputTokens),
+							},
+							{
+								key: "cr",
+								label: statsText("stats.Costs.CacheRead"),
+								value: formatCompact(model.totalCacheReadTokens),
+							},
+							{
+								key: "cw",
+								label: statsText("stats.Costs.CacheWrite"),
+								value: formatCompact(model.totalCacheWriteTokens),
+							},
+							{
+								key: "out",
+								label: statsText("stats.Costs.Output"),
+								value: formatCompact(model.totalOutputTokens),
+							},
 						]}
 					/>
 				</div>
 				<div className="micro dim">
-					First seen {formatRelativeTime(model.firstTimestamp)} · last seen{" "}
-					{formatRelativeTime(model.lastTimestamp)}
+					{statsText("stats.Models.FirstSeen")} {formatRelativeTime(model.firstTimestamp)}{" "}
+					{statsText("stats.Models.LastSeen")} {formatRelativeTime(model.lastTimestamp)}
 				</div>
 			</div>
 			<div className="models-detail-chart">
 				<div className="row" style={{ justifyContent: "space-between" }}>
 					<div className="section-label" style={{ marginBottom: 0 }}>
-						Performance per active {bucketWord}
+						{statsText("stats.Models.PerformancePerActive")} {bucketWord}
 					</div>
 					<Legend
 						items={series.map(s => ({ key: s.key, label: s.label, color: s.color }))}
@@ -548,7 +596,10 @@ function ModelDetail({
 					/>
 				</div>
 				{points.length === 0 ? (
-					<EmptyState title="No performance samples" hint="Timing is recorded for streamed responses." />
+					<EmptyState
+						title={statsText("stats.Models.NoPerformanceSamples")}
+						hint={statsText("stats.Models.TimingIsRecordedForStreamedResponses")}
+					/>
 				) : (
 					<TimeChart
 						buckets={points.map(p => p.timestamp)}
@@ -558,11 +609,11 @@ function ModelDetail({
 						stacked={false}
 						height={240}
 						format={formatCompact}
-						formatTooltip={v => `${formatTokensPerSecond(v)} tok/s`}
+						formatTooltip={v => statsText("stats.Models.TokS", { v0: formatTokensPerSecond(v) })}
 						formatRight={v => `${Number(v.toFixed(2))}s`}
 						tooltipExtra={i => (
 							<div className="chart-tooltip-row chart-tooltip-total">
-								<span className="chart-tooltip-label">Requests</span>
+								<span className="chart-tooltip-label">{statsText("stats.nav.Requests")}</span>
 								<span className="chart-tooltip-value">{formatInteger(points[i].requests)}</span>
 							</div>
 						)}
@@ -574,9 +625,9 @@ function ModelDetail({
 }
 
 function bucketName(bucketMs: number): string {
-	if (bucketMs < 3_600_000) return "5 minutes";
-	if (bucketMs < 86_400_000) return "hour";
-	return "day";
+	if (bucketMs < 3_600_000) return statsText("stats.Models.5Minutes");
+	if (bucketMs < 86_400_000) return statsText("stats.Models.Hour");
+	return statsText("stats.Models.Day");
 }
 
 function sumValues(values: readonly (number | null)[]): number {

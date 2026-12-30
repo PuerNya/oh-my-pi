@@ -1,0 +1,59 @@
+{
+	"status.todoCommand.usage": [
+		"Usage: /todo <verb> [args]\n  /todo                              Show current todos\n  /todo edit                         Open todos in $EDITOR\n  /todo copy                         Copy todos as Markdown to clipboard\n  /todo expand                       Show every phase and task in the HUD\n  /todo collapse                     Restore the bounded HUD preview\n  /todo export [<path>]              Write todos to file (default: TODO.md)\n  /todo import [<path>]              Replace todos from file (default: TODO.md)\n  /todo append [<phase>] <task...>   Append a task; phase fuzzy-matched or auto-created\n  /todo start  <task>                Mark task in_progress (fuzzy content match)\n  /todo done   [<task|phase>]        Mark task/phase/all completed\n  /todo drop   [<task|phase>]        Mark task/phase/all abandoned\n  /todo rm     [<task|phase>]        Remove task/phase/all",
+		"用法：/todo <verb> [args]\n  /todo                              显示当前待办事项\n  /todo edit                         在 $EDITOR 中打开待办事项\n  /todo copy                         将待办事项以 Markdown 格式复制到剪贴板\n  /todo expand                       在 HUD 中显示所有阶段和任务\n  /todo collapse                     恢复 HUD 的有限预览\n  /todo export [<path>]              将待办事项写入文件（默认：TODO.md）\n  /todo import [<path>]              从文件替换待办事项（默认：TODO.md）\n  /todo append [<phase>] <task...>   追加任务，模糊匹配或自动创建阶段\n  /todo start  <task>                将任务标记为 in_progress（模糊匹配内容）\n  /todo done   [<task|phase>]        将任务、阶段或全部标记为已完成\n  /todo drop   [<task|phase>]        将任务、阶段或全部标记为已放弃\n  /todo rm     [<task|phase>]        移除任务、阶段或全部"
+	],
+	"status.todoCommand.unknown": ["Unknown /todo verb \"{verb}\".\n{usage}", "未知的 /todo 操作“{verb}”。\n{usage}"],
+	"status.todoCommand.empty": [
+		"No todos. Use /todo append <task> to start one.",
+		"暂无待办事项。使用 /todo append <task> 添加第一项。"
+	],
+	"status.todoCommand.nothingToCopy": ["No todos to copy.", "没有可复制的待办事项。"],
+	"status.todoCommand.copied": [
+		"Copied todos as Markdown to clipboard.",
+		"已将待办事项以 Markdown 格式复制到剪贴板。"
+	],
+	"status.todoCommand.nothingToExport": ["No todos to export.", "没有可导出的待办事项。"],
+	"status.todoCommand.written": ["Wrote todos to {target}", "已将待办事项写入 {target}"],
+	"status.todoCommand.writeFailed": ["Failed to write todos: {error}", "写入待办事项失败：{error}"],
+	"status.todoCommand.readFailed": ["Failed to read todos: {error}", "读取待办事项失败：{error}"],
+	"status.todoCommand.parseFailed": ["Could not parse {source}:\n  {details}", "无法解析 {source}：\n  {details}"],
+	"status.todoCommand.imported": [
+		"Imported {phases} phase(s), {taskCount} task(s) from {source}.",
+		"已从 {source} 导入 {phases} 个阶段、{taskCount} 个任务。"
+	],
+	"status.todoCommand.appendUsage": [
+		"Usage: /todo append [<phase>] <task...>",
+		"用法：/todo append [<phase>] <task...>"
+	],
+	"status.todoCommand.appended": ["Appended to {phase}: {finalContent}", "已追加到 {phase}：{finalContent}"],
+	"status.todoCommand.startUsage": ["Usage: /todo start <task>", "用法：/todo start <task>"],
+	"status.todoCommand.noTask": [
+		"No task matched \"{rest}\". Use /todo to list current tasks.",
+		"没有匹配“{rest}”的任务。使用 /todo 列出当前任务。"
+	],
+	"status.todoCommand.started": ["Started: {task}", "已开始：{task}"],
+	"status.todoCommand.markedAll": ["Marked all tasks {target}.", "已将所有任务标记为{target}。"],
+	"status.todoCommand.marked": ["Marked {target}: {task}", "已标记为{target}：{task}"],
+	"status.todoCommand.markedPhase": ["Marked phase {phase} {target}.", "已将阶段 {phase} 标记为{target}。"],
+	"status.todoCommand.noMatch": ["No task or phase matched \"{trimmed}\".", "没有匹配“{trimmed}”的任务或阶段。"],
+	"status.todoCommand.cleared": ["Cleared all todos.", "已清空所有待办事项。"],
+	"status.todoCommand.removed": ["Removed: {task}", "已移除：{task}"],
+	"status.todoCommand.removedPhase": ["Removed phase: {phase}", "已移除阶段：{phase}"],
+	"status.todoCommand.noEditor": [
+		"No editor configured. Set $VISUAL or $EDITOR environment variable.",
+		"未配置编辑器。请设置 $VISUAL 或 $EDITOR 环境变量。"
+	],
+	"status.todoCommand.unchanged": [
+		"Editor exited without saving; todos unchanged.",
+		"编辑器已退出且未保存，待办事项未更改。"
+	],
+	"status.todoCommand.markdownFailed": ["Could not parse Markdown:\n  {details}", "无法解析 Markdown：\n  {details}"],
+	"status.todoCommand.edited": [
+		"Todos updated from editor: {phases} phase(s), {taskCount} task(s).",
+		"已从编辑器更新待办事项：{phases} 个阶段、{taskCount} 个任务。"
+	],
+	"status.todoCommand.editorFailed": ["Failed to open external editor: {error}", "打开外部编辑器失败：{error}"],
+	"status.todoCommand.completed": ["completed", "已完成"],
+	"status.todoCommand.abandoned": ["abandoned", "已放弃"]
+}

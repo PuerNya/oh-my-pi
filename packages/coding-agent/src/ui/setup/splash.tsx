@@ -8,6 +8,10 @@
 import { type Accessor, effect, type JSXNode, type KeyEvent, untrack } from "@oh-my-pi/pi-tui";
 import "../styles/setup";
 import type { SplashTerm } from "../styles/setup/splash";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./splash.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** How long the splash plays before it ends by itself. */
 export const SPLASH_MS = 2600;
@@ -60,9 +64,9 @@ export function SplashView(props: {
 			</row>
 			<spacer key="bottom" grow={1} />
 			<row key="hint" role="omp.setup.hint" align="center" gap="xs">
-				<text spans={[{ s: "muted", t: "Press" }]} />
+				<text spans={[{ s: "muted", t: t("onboarding.splash.press") }]} />
 				<kbd keys={["enter"]} />
-				<text spans={[{ s: "muted", t: "to begin" }]} />
+				<text spans={[{ s: "muted", t: t("onboarding.splash.begin") }]} />
 			</row>
 		</col>
 	);

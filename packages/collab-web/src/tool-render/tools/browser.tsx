@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `browser` — drive a Chromium tab: open/close named tabs, run puppeteer scripts. */
 import type { ReactNode } from "react";
 import { Badge, CodeBlock, ResultImages, ResultText, type Tone } from "../parts";
@@ -61,8 +62,8 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			<Badge tone={actionTone(action)}>{action}</Badge>
-			<span>{closeAll ? "all tabs" : tab}</span>
-			{args.kill === true && <Badge tone="err">kill</Badge>}
+			<span>{closeAll ? webText("collab.card.allTabs") : tab}</span>
+			{args.kill === true && <Badge tone="err">{webText("collab.card.kill")}</Badge>}
 			{url && <span className="tv-faint">{truncate(shortenPath(url), 72)}</span>}
 		</>
 	);
@@ -83,12 +84,22 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			<span className="tv-badges">
-				{tab !== null && <Badge>tab {tab}</Badge>}
+				{tab !== null && (
+					<Badge>
+						{webText("collab.card.prefix.tab")}
+						{tab}
+					</Badge>
+				)}
 				{url && <Badge tone="accent">{truncate(shortenPath(url), 120)}</Badge>}
 				{browserDesc && <Badge>{browserDesc}</Badge>}
-				{app?.target && <Badge>target {app.target}</Badge>}
-				{args.all === true && <Badge tone="warn">all</Badge>}
-				{args.kill === true && <Badge tone="err">kill</Badge>}
+				{app?.target && (
+					<Badge>
+						{webText("collab.card.prefix.target")}
+						{app.target}
+					</Badge>
+				)}
+				{args.all === true && <Badge tone="warn">{webText("collab.card.all")}</Badge>}
+				{args.kill === true && <Badge tone="err">{webText("collab.card.kill")}</Badge>}
 				{vpWidth !== null && vpHeight !== null && (
 					<Badge>
 						{vpWidth}×{vpHeight}

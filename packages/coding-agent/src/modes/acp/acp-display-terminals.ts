@@ -10,7 +10,8 @@
 import * as path from "node:path";
 import type { ClientCapabilities, SessionUpdate, ToolCallContent } from "@oh-my-pi/pi-utils/acp";
 import type { AgentSessionEvent } from "../../session/agent-session";
-import { type BashToolDetails, formatTimeoutNotice } from "../../tools/details/bash";
+import type { BashToolDetails } from "../../tools/details/bash";
+import { acpText as t } from "./acp-text";
 
 /**
  * Output kept when a command prints faster than updates go out; older output is skipped. Trimmed only
@@ -137,9 +138,13 @@ export class AcpDisplayTerminals {
 			// Nothing was streamed: refused before it ran, printed nothing, or its output is redacted.
 			text = resultText(result?.content);
 		} else if (running) {
-			text = `[running in the background as ${job.jobId}]\n`;
+			text = t("acp.tool.background", { id: job.jobId });
 		} else if (details?.timedOut) {
-			text = `[${formatTimeoutNotice(details.timeoutSeconds === undefined ? undefined : details.timeoutSeconds * 1000)}]\n`;
+			const timeout =
+				details.timeoutSeconds === undefined
+					? t("acp.tool.timeout")
+					: t("acp.tool.timeoutAfter", { seconds: Math.max(1, Math.round(details.timeoutSeconds)) });
+			text = `[${timeout}]\n`;
 		}
 		if (terminal.streamed && text && !terminal.endsWithNewline) text = `\n${text}`;
 		const meta: Record<string, unknown> = { ...update._meta };
@@ -217,7 +222,7 @@ export class AcpDisplayTerminals {
 		if (terminal.pending.length > 2 * MAX_PENDING_CHARS) {
 			// Resume at a line start, so the cut lands inside neither a line nor an escape sequence.
 			const kept = terminal.pending.slice(-MAX_PENDING_CHARS);
-			terminal.pending = `\x1b[0m[… output skipped]\n${kept.slice(kept.indexOf("\n") + 1)}`;
+			terminal.pending = `\x1b[0m${t("acp.tool.skipped")}\n${kept.slice(kept.indexOf("\n") + 1)}`;
 		}
 		if (terminal.state === "open") terminal.timer ??= setTimeout(() => this.#flush(terminal), FLUSH_MS);
 	}

@@ -6,11 +6,13 @@ import { signal } from "@oh-my-pi/pi-tui";
 import { paintNode, staticEnvironment } from "@oh-my-pi/pi-tui/term/paint";
 import { stripEscapes } from "@oh-my-pi/pi-tui/text/ansi";
 import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { RequestTrace } from "../../../../src/session/request-trace";
 import {
 	AssistantMessageBlock,
 	type AssistantMessageModel,
 } from "../../../../src/ui/transcript/messages/assistant-message";
+import { requestDiagnostics, requestReportRows } from "../../../../src/ui/transcript/messages/request-line";
 import { single } from "./harness";
 
 const T = 1_800_000_000_000;
@@ -71,6 +73,27 @@ describe("the live connection line", () => {
 		at(60_000);
 
 		expect(rows({ message: signal(undefined), request: signal(request) })).toContain("529 · retry 2/10 in 10s");
+	});
+
+	test("localizes the live retry and report without translating provider reasons or copied diagnostics", () => {
+		const { trace: request, hooks, at } = trace();
+		at(50_000);
+		hooks.onProviderRetry?.({
+			at: T + 50_000,
+			attempt: 2,
+			maxAttempts: 11,
+			status: 529,
+			reason: "failed {time}",
+			delayMs: 20_000,
+		});
+		at(60_000);
+		const original = withLocale("en", () => requestDiagnostics(request));
+		withLocale("zh-Hans", () => {
+			expect(rows({ message: signal(undefined), request: signal(request) })).toContain("529 · 10s 后重试 2/10");
+			const report = requestReportRows(request, Date.now()).flatMap(row => row.map(span => span.t));
+			expect(report.some(text => text.includes("重试 2/10 · 529 failed {time}"))).toBe(true);
+			expect(requestDiagnostics(request)).toBe(original);
+		});
 	});
 
 	test("a configured delay shows the line sooner, and silence under a reply's content only once it lasts that delay", () => {

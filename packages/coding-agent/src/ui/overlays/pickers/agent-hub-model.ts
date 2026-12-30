@@ -8,6 +8,7 @@ import { thinkingColor } from "@oh-my-pi/pi-tui/theme/schema";
 import { formatDuration, formatNumber } from "@oh-my-pi/pi-utils";
 import { type TspSpan, type TspTone, toolIntentLabel } from "@oh-my-pi/pi-wire";
 import { sanitizeDisplaySingleLine } from "../../../extensibility/inventory/display-text";
+import { toolDisplayName } from "../../../i18n/tool-names";
 import type { AgentActivityKind, AgentActivityRow } from "../../../modes/view-model/overlays/agent-activity";
 import type { HubRecentLine } from "../../styles/pickers/agent-hub";
 import type { AgentMetrics } from "../../../modes/view-model/overlays/agent-hub-projection";
@@ -16,6 +17,10 @@ import { type AgentRecordLike, type AgentStatus, MAIN_AGENT_ID } from "../../../
 import type { ObservableSession } from "../../../task/session-observer-registry";
 import { retryStatusText } from "../../../session/retry-display";
 import { parseThinkingLevel } from "../../../thinking/levels";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./agent-hub-model.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** The roster's lifecycle order: live first, killed last. */
 export const STATUS_ORDER: Readonly<Record<AgentStatus, number>> = { running: 0, idle: 1, parked: 2, aborted: 3 };
@@ -67,7 +72,8 @@ export function agentCurrent(
 	if (observed?.status === "active" && progress?.retryState?.progress)
 		return retryStatusText(progress.retryState.progress, now);
 	if (progress?.currentTool) {
-		return `${progress.currentTool}${progress.currentToolArgs ? `${sep}${progress.currentToolArgs}` : ""}`;
+		const name = toolDisplayName(progress.currentTool);
+		return progress.currentToolArgs ? `${name}${sep}${progress.currentToolArgs}` : name;
 	}
 	return progress?.lastIntent === undefined ? ref.activity : toolIntentLabel(progress.lastIntent);
 }
@@ -159,7 +165,12 @@ function servedHubModel(ref: AgentRecordLike, observed: ObservableSession | unde
 export function formatMetricDuration(metrics: AgentMetrics): string | undefined {
 	const ms = Number.isFinite(metrics.durationMs) ? metrics.durationMs : 0;
 	if (ms <= 0) return undefined;
-	const kind = metrics.durationKind === "active" ? "active" : metrics.durationKind === "span" ? "span" : "duration";
+	const kind =
+		metrics.durationKind === "active"
+			? t("hubMetrics.active")
+			: metrics.durationKind === "span"
+				? t("hubMetrics.span")
+				: t("hubMetrics.duration");
 	return `${formatDuration(ms)} ${kind}`;
 }
 
@@ -168,9 +179,9 @@ export function metricsText(metrics: AgentMetrics, sep: string): string {
 	return [
 		formatCost(metrics.cost),
 		formatMetricDuration(metrics) ?? "time —",
-		`${formatNumber(metrics.requests)} req`,
-		`${formatNumber(metrics.tools)} tools`,
-		`${formatNumber(metrics.tokens)} tok`,
+		t("hubMetrics.requests", { count: formatNumber(metrics.requests) }),
+		t("hubMetrics.tools", { count: formatNumber(metrics.tools) }),
+		t("hubMetrics.tokens", { count: formatNumber(metrics.tokens) }),
 	].join(sep);
 }
 
@@ -331,13 +342,19 @@ export function activityGlyph(
 }
 
 /** The activity's name: a tool's name, else its title. */
-export function activityTitle(row: Pick<AgentActivityRow, "kind" | "title" | "toolName">): string {
-	return row.kind === "tool" ? (row.toolName ?? row.title) : row.title;
+export function activityTitle(row: Pick<RecentActivitySource, "kind" | "title" | "toolName" | "toolLabel">): string {
+	if (row.kind !== "tool" || !row.toolName) return row.title;
+	return row.toolLabel ?? toolDisplayName(row.toolName);
 }
 
 /** The activity's summary as shown: a tool intent's label, else the summary. */
-export function activitySummary(row: Pick<AgentActivityRow, "summary" | "summaryIsToolIntent">): string {
-	return row.summaryIsToolIntent ? toolIntentLabel(row.summary) : row.summary;
+export function activitySummary(
+	row: Pick<RecentActivitySource, "summary" | "summaryIsToolIntent"> &
+		Partial<Pick<RecentActivitySource, "kind" | "toolName" | "toolLabel">>,
+): string {
+	if (row.summaryIsToolIntent) return toolIntentLabel(row.summary);
+	if (!row.summary && row.kind === "tool" && row.toolName) return row.toolLabel ?? toolDisplayName(row.toolName);
+	return row.summary;
 }
 
 const CLOCK = new Intl.DateTimeFormat(undefined, {
@@ -356,7 +373,7 @@ export function activityClock(timestamp: number): string {
 export type RecentActivitySource = Pick<
 	AgentActivityRow,
 	"timestamp" | "kind" | "status" | "title" | "toolName" | "summary" | "summaryIsToolIntent"
->;
+> & { toolLabel?: string };
 
 /**
  * An activity's recent-activity line (`21:59:20 ✓ bash Checking repo states`): the hub inspector's

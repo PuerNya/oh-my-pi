@@ -8,7 +8,8 @@
  *
  * Terminal look: `ask` (`src/ui/styles/tools/ask.ts`), fed by {@link AskTerm}.
  */
-import { flattenLine, formatCount, isRecord, sanitizeText } from "@oh-my-pi/pi-utils";
+import { cardText, cardCount } from "./card-text";
+import { flattenLine, isRecord, sanitizeText } from "@oh-my-pi/pi-utils";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import {
@@ -66,9 +67,6 @@ export interface AskTerm {
 	/** The args still stream in. */
 	readonly spinning?: boolean;
 }
-
-const TIMED_OUT_NOTE = "auto-selected after timeout — not a user choice";
-const NO_ANSWER = "(no answer)";
 
 /** Model-authored text made safe for a row: no controls, tabs expanded. */
 function clean(value: string): string {
@@ -140,14 +138,19 @@ function answerShown(answer: FormAnswer, passwords: ReadonlySet<string>): string
 
 function askHead(question: string | undefined, meta?: string): ToolHead {
 	const first = question ? oneLine(question) : "";
-	return { title: "Ask", ...(first ? { target: first } : {}), targetKind: "text", ...(meta ? { meta: [meta] } : {}) };
+	return {
+		title: cardText("toolCard.ask"),
+		...(first ? { target: first } : {}),
+		targetKind: "text",
+		...(meta ? { meta: [meta] } : {}),
+	};
 }
 
 /** A `<booldeck>` deck's head: the form's text above the deck (else its first card's question), `N cards`. */
 function deckHead(form: HtmlForm | undefined): ToolHead | undefined {
 	const first = form?.cards[0];
 	if (!form || !first) return undefined;
-	return askHead(formContext(form)[0] ?? cardQuestion(first), formatCount("card", form.cards.length));
+	return askHead(formContext(form)[0] ?? cardQuestion(first), cardCount(form.cards.length, "card"));
 }
 
 function namedQuestions(form: HtmlForm | undefined): string[] {
@@ -164,7 +167,7 @@ function DraftWell(props: { readonly field: TextField }): JSXNode {
 	const { field } = props;
 	const spans = field.value
 		? [{ s: "muted", t: field.type === "password" ? "•".repeat([...field.value].length) : flattenLine(field.value) }]
-		: [{ s: "dim", t: field.placeholder || "type your answer" }];
+		: [{ s: "dim", t: field.placeholder || cardText("toolCard.answerPlaceholder") }];
 	return <text key="well" role="omp.ask.fold.well" lines={1} truncate="end" spans={spans} />;
 }
 
@@ -191,7 +194,7 @@ function DraftField(props: { readonly field: FormField; readonly nodeKey: string
 							{...(option.checked ? { tone: "accent" } : {})}
 						/>
 					))}
-					{field.other ? <item key="other" role={role} label={[{ t: "Other…" }]} /> : null}
+					{field.other ? <item key="other" role={role} label={[{ t: cardText("toolCard.otherOption") }]} /> : null}
 				</list>
 			)}
 		</col>
@@ -282,7 +285,7 @@ function AnswerSection(props: {
 					<text spans={[{ t: props.shown, s: "toolOutput" }]} wrap="word" />
 				</row>
 			) : (
-				<text spans={[{ t: NO_ANSWER, s: "dim" }]} role="omp.tool.answer.off" />
+				<text spans={[{ t: cardText("toolCard.noAnswer"), s: "dim" }]} role="omp.tool.answer.off" />
 			)}
 			{props.notes.map(note => (
 				<text
@@ -306,12 +309,12 @@ export const askPresenter: ToolPresenter<AskArgs, AskDetails> = {
 		const questions = namedQuestions(form);
 		const head =
 			deckHead(form) ??
-			askHead(questions[0], questions.length > 1 ? formatCount("field", questions.length) : undefined);
+			askHead(questions[0], questions.length > 1 ? cardCount(questions.length, "field") : undefined);
 		if (state.executionStarted)
 			return {
 				head,
 				inline: true,
-				body: <text spans={[{ t: "Waiting for your answer…", s: "muted" }]} />,
+				body: <text spans={[{ t: cardText("toolCard.waitingAnswer"), s: "muted" }]} />,
 				term: { look: "ask" } satisfies AskTerm,
 			};
 		const drawn = form && (form.sections.length > 0 || form.cards.length > 0) ? form : undefined;
@@ -346,7 +349,7 @@ export const askPresenter: ToolPresenter<AskArgs, AskDetails> = {
 		return {
 			head:
 				deckHead(form) ??
-				askHead(answers[0]?.question, answers.length > 1 ? formatCount("question", answers.length) : undefined),
+				askHead(answers[0]?.question, answers.length > 1 ? cardCount(answers.length, "question") : undefined),
 			...(timedOut ? { tone: "warning" as const } : {}),
 			body: [
 				answers.map((answer, index) => (
@@ -357,7 +360,9 @@ export const askPresenter: ToolPresenter<AskArgs, AskDetails> = {
 						notes={notesOf(answer)}
 					/>
 				)),
-				timedOut && <text spans={[{ t: TIMED_OUT_NOTE, s: "muted" }]} wrap="word" role="omp.tool.notice" />,
+				timedOut && (
+					<text spans={[{ t: cardText("toolCard.askTimeout"), s: "muted" }]} wrap="word" role="omp.tool.notice" />
+				),
 			],
 			term: {
 				look: "ask",

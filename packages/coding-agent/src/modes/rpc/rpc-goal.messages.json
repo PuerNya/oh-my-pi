@@ -1,0 +1,49 @@
+{
+	"rpc.goal.changed": ["The session changed while the goal was being updated.", "更新目标时会话已切换。"],
+	"rpc.goal.unknownOp": ["Unknown goal op: {op}", "未知的目标操作：{op}"],
+	"rpc.goal.usage": [
+		"Usage: /goal <objective> | set <objective> | show | pause | resume | drop | budget <N|off>",
+		"用法：/goal <objective> | set <objective> | show | pause | resume | drop | budget <N|off>"
+	],
+	"rpc.goal.setUsage": ["Usage: /goal set <objective>", "用法：/goal set <objective>"],
+	"rpc.goal.unset": ["No goal set.", "尚未设置目标。"],
+	"rpc.goal.cannotPause": ["No active goal to pause.", "没有可暂停的活动目标。"],
+	"rpc.goal.paused": ["Goal paused.", "目标已暂停。"],
+	"rpc.goal.cannotResume": ["No paused goal to resume.", "没有可恢复的已暂停目标。"],
+	"rpc.goal.resumed": ["Goal mode resumed.", "目标模式已恢复。"],
+	"rpc.goal.cannotDrop": ["No goal to drop.", "没有可放弃的目标。"],
+	"rpc.goal.dropped": ["Goal dropped.", "目标已放弃。"],
+	"rpc.goal.unknownSubcommand": ["Unknown goal subcommand: {command}", "未知的目标子命令：{command}"],
+	"rpc.goal.aborted": ["The goal command was aborted.", "目标命令已中止。"],
+	"rpc.goal.finishing": [
+		"The previous goal is still finishing. Try again when the current turn ends.",
+		"上一个目标仍在收尾。请等本轮结束后重试。"
+	],
+	"rpc.goal.busy": [
+		"The agent is busy. Send the command with a streamingBehavior, or wait for the turn to end.",
+		"智能体正忙。请指定 streamingBehavior 后发送命令，或等待本轮结束。"
+	],
+	"rpc.goal.resumeForBudget": ["Resume the goal before adjusting the budget.", "请先恢复目标，再调整预算。"],
+	"rpc.goal.inactive": ["No active goal.", "没有活动目标。"],
+	"rpc.goal.complete": ["Goal is already complete.", "目标已完成。"],
+	"rpc.goal.budgetUsage": ["Usage: /goal budget <N|off>", "用法：/goal budget <N|off>"],
+	"rpc.goal.cleared": ["Goal budget cleared.", "已清除目标预算。"],
+	"rpc.goal.budget": ["Goal budget set to {budget}.", "目标预算已设为 {budget}。"],
+	"rpc.goal.disabled": ["Goal mode is disabled (goal.enabled).", "目标模式已禁用（goal.enabled）。"],
+	"rpc.goal.exitPlan": ["Exit plan mode before starting a goal.", "请先退出计划模式，再启动目标。"],
+	"rpc.goal.noTools": ["Goal mode is unavailable in a --no-tools session.", "--no-tools 会话不支持目标模式。"],
+	"rpc.goal.required": ["objective is required when op=create", "op=create 时必须提供 objective"],
+	"rpc.goal.invalidBudget": [
+		"token_budget must be a positive integer when provided",
+		"如提供 token_budget，其值必须为正整数"
+	],
+	"rpc.goal.alreadyActive": [
+		"A goal is already active. Drop it before creating another.",
+		"已有活动目标。请先放弃该目标，再创建新目标。"
+	],
+	"rpc.goal.resumeOrDrop": [
+		"Resume or drop the paused goal before creating another.",
+		"请先恢复或放弃已暂停的目标，再创建新目标。"
+	],
+	"rpc.goal.droppedDuringSetup": ["The goal was dropped while it was being set up.", "目标在设置过程中已被放弃。"]
+}

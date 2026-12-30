@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "bun:test";
 import { parseHTML } from "@oh-my-pi/pi-utils/dom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { statsLocale } from "../src/client/i18n";
 import { ErrorsRoute } from "../src/client/routes/ErrorsRoute";
 
 type FetchInput = string | URL | Request;
@@ -69,10 +70,16 @@ describe("ErrorsRoute range", () => {
 			root?.render(<ErrorsRoute active range="24h" onRequestClick={() => {}} />);
 		});
 		expect(requestedUrls).toEqual(["/api/stats/errors?range=24h&limit=50"]);
+		expect(container.textContent).toContain(
+			statsLocale === "zh-Hans" ? "最近 24 小时内无失败" : "No failures in the last 24 hours",
+		);
 
 		await act(async () => {
 			root?.render(<ErrorsRoute active range="7d" onRequestClick={() => {}} />);
 		});
 		expect(requestedUrls).toEqual(["/api/stats/errors?range=24h&limit=50", "/api/stats/errors?range=7d&limit=50"]);
+		expect(container.textContent).toContain(
+			statsLocale === "zh-Hans" ? "最近 7 天内无失败" : "No failures in the last 7 days",
+		);
 	});
 });

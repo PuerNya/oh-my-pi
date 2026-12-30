@@ -15,6 +15,7 @@ import { type Block, defineRolePainter, EMPTY_BLOCK, type Hit, type PaintContext
 import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
 import { formatDuration, sanitizeText } from "@oh-my-pi/pi-utils";
+import { toolDisplayName } from "../../../i18n/tool-names";
 import { terminalPaddingX } from "../terminal-padding";
 import { retryStatusText } from "../../../session/retry-display";
 import { FEED_MODEL_BADGE_WIDTH, previewLine } from "../../../utils/render-utils";
@@ -22,6 +23,10 @@ import { keyLabel } from "../../keys/hints";
 import { type SubagentCall, type SubagentEntry, type SubagentHudModel, subagentLayout } from "../../dock/subagents";
 import { termOf } from "../messages/fill";
 import { styledModelBadge } from "../tools/agent-common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "../../dock/todo.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** A running call earns an elapsed marker past this, ms. */
 const ELAPSED_MIN_MS = 5000;
@@ -125,7 +130,11 @@ function callLine(theme: Theme, call: SubagentCall, width: number, now: number):
 		? ""
 		: `${call.error ? theme.fg("error", theme.symbols.symbol("status.error")) : theme.fg("success", theme.symbols.symbol("status.success"))} `;
 	const lead = visibleWidth(hook) + visibleWidth(status);
-	const tool = truncate(call.tool, Math.max(0, width - lead - visibleWidth(marker)), "");
+	const tool = truncate(
+		sanitizeText(toolDisplayName(call.tool)),
+		Math.max(0, width - lead - visibleWidth(marker)),
+		"",
+	);
 	let line = `${hook}${status}${theme.fg(call.live ? "muted" : "dim", tool)}`;
 	const room = width - lead - visibleWidth(tool) - visibleWidth(marker) - 2;
 	if (call.detail && room >= MIN_DETAIL)
@@ -145,10 +154,9 @@ function paintSubagents(node: UiNode, cx: PaintContext): Block {
 	const content = Math.max(0, cx.width - 2 * paddingX);
 	const layout = subagentLayout(entries.length, model.expanded());
 	const preview = model.livePreview();
-	const title = truncate(
-		`${theme.style("strong", theme.fg("accent", "Subagents"))}${dim(`${symbols.symbol("sep.dot")}${entries.length} running`)}`,
-		content,
-	);
+	const heading = theme.style("strong", theme.fg("accent", t("dock.subagents.heading")));
+	const running = t("dock.subagents.running", { count: entries.length });
+	const title = truncate(`${heading}${dim(`${symbols.symbol("sep.dot")}${running}`)}`, content);
 	const hubKey = model.hubKey();
 	const hint = hubKey ? dim(keyLabel(theme, hubKey)) : "";
 	const gap = content - visibleWidth(title) - visibleWidth(hint);
@@ -198,7 +206,10 @@ function paintSubagents(node: UiNode, cx: PaintContext): Block {
 	};
 	walk(forest, "");
 	if (layout.toggle) {
-		const label = layout.toggle === "expand" ? `… ${entries.length - layout.items} more — expand` : "… show less";
+		const label =
+			layout.toggle === "expand"
+				? t("dock.subagents.expand", { count: entries.length - layout.items })
+				: t("dock.subagents.collapse");
 		hits.push({
 			row: rows.length,
 			col: 0,

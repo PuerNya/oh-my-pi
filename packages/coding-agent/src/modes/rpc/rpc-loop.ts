@@ -23,6 +23,10 @@ import {
 } from "../loop-limit";
 import { cfgLoopConditionTimeoutMs, cfgLoopMode } from "../settings";
 import type { LoopConditionConfig, LoopLimitRuntime } from "../view-model/status-line/loop";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-loop.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Loop mode as hosts see it; the prompt text stays out of it. */
 export interface RpcLoopState {
@@ -69,8 +73,6 @@ export interface RpcLoopHooks {
 	prepare(prompt: string, stale: () => boolean): Promise<RpcLoopSend | null>;
 }
 
-const LIMIT_REACHED = "Loop limit reached. Loop mode disabled.";
-const RESET_UNSUPPORTED = 'The "reset" loop mode is not supported over RPC; set loop.mode to "prompt" or "compact".';
 /** How often a held iteration re-checks a compaction or session change, which end without `agent_end`. */
 const BLOCKED_RETRY_MS = 250;
 
@@ -131,16 +133,16 @@ export class RpcLoopController {
 	command(args: string, options?: { queued?: boolean }): LoopCommandResult {
 		// `off` ends the loop whatever its state; hosts need a command that never turns it on.
 		if (args.trim().toLowerCase() === "off") {
-			if (!this.#enabled) return { message: "Loop mode is off." };
+			if (!this.#enabled) return { message: t("rpc.loop.off") };
 			this.#disable();
-			return { message: "Loop mode disabled." };
+			return { message: t("rpc.loop.disabled") };
 		}
 		const parsed = parseLoopArgs(args);
 		if (typeof parsed === "string") return { error: parsed };
 		// A busy session refuses a prompt it cannot queue; refuse before the loop changes, so it never waits for a
 		// prompt that was never sent.
 		if (parsed.prompt && this.#session.isStreaming && !options?.queued) {
-			return { error: "The agent is busy. Send the command with a streamingBehavior, or wait for the turn to end." };
+			return { error: t("rpc.loop.busy") };
 		}
 
 		// On an active loop a prompt replaces the loop prompt, and a bare `/loop` ends it.
@@ -148,20 +150,20 @@ export class RpcLoopController {
 		if (this.#enabled) {
 			if (!parsed.prompt) {
 				this.#disable();
-				return { message: "Loop mode disabled." };
+				return { message: t("rpc.loop.disabled") };
 			}
 			this.#waitForPrompt();
 			return { prompt: parsed.prompt };
 		}
 
 		// Turn the loop on, waiting for its prompt.
-		if (cfgLoopMode.get(this.#session.settings) === "reset") return { error: RESET_UNSUPPORTED };
+		if (cfgLoopMode.get(this.#session.settings) === "reset") return { error: t("rpc.loop.reset") };
 		this.#enabled = true;
 		this.#limit = createLoopLimitRuntime(parsed.limit);
 		this.#condition = parsed.condition;
 		this.#sessionId = this.#session.sessionManager.getSessionId();
 		this.#waitForPrompt();
-		return { message: "Loop mode enabled.", prompt: parsed.prompt };
+		return { message: t("rpc.loop.enabled"), prompt: parsed.prompt };
 	}
 
 	/**
@@ -219,7 +221,7 @@ export class RpcLoopController {
 	checkSession(): void {
 		if (!this.#enabled) return;
 		if (this.#session.sessionManager.getSessionId() === this.#sessionId) return;
-		this.#disable({ level: "info", message: "Loop mode disabled: the session changed." });
+		this.#disable({ level: "info", message: t("rpc.loop.sessionChanged") });
 	}
 
 	/** Stop for shutdown without reporting; output is closing. */
@@ -359,7 +361,7 @@ export class RpcLoopController {
 
 			// An exhausted budget ends the loop before the condition runs one last time for nothing.
 			if (isLoopLimitExhausted(this.#limit)) {
-				this.#disable({ level: "info", message: LIMIT_REACHED });
+				this.#disable({ level: "info", message: t("rpc.loop.limit") });
 				return this.#drop(generation);
 			}
 
@@ -389,7 +391,7 @@ export class RpcLoopController {
 
 		// Count the iteration.
 		if (!consumeLoopLimitIteration(this.#limit)) {
-			this.#disable({ level: "info", message: LIMIT_REACHED });
+			this.#disable({ level: "info", message: t("rpc.loop.limit") });
 			return this.#drop(generation);
 		}
 		this.#emit();
@@ -398,7 +400,7 @@ export class RpcLoopController {
 		const mode = cfgLoopMode.get(session.settings);
 		if (mode === "reset") {
 			// The setting changed while the loop ran.
-			this.#disable({ level: "warning", message: RESET_UNSUPPORTED });
+			this.#disable({ level: "warning", message: t("rpc.loop.reset") });
 			return this.#drop(generation);
 		}
 		if (mode === "compact") {
@@ -407,7 +409,7 @@ export class RpcLoopController {
 			} catch (error) {
 				if (!(error instanceof ManualCompactionNoOpError)) {
 					const reason = error instanceof Error ? error.message : String(error);
-					this.#hooks.onNotice("warning", `Loop compaction failed: ${reason}`);
+					this.#hooks.onNotice("warning", t("rpc.loop.compaction", { reason }));
 				}
 			}
 		}
@@ -421,7 +423,7 @@ export class RpcLoopController {
 			// A failure of a build the loop already left behind (abort, new prompt, off) must not end the loop it is now.
 			if (stale()) return this.#drop(generation);
 			const reason = error instanceof Error ? error.message : String(error);
-			this.#disable({ level: "warning", message: `Loop prompt failed: ${reason}. Loop mode disabled.` });
+			this.#disable({ level: "warning", message: t("rpc.loop.failed", { reason }) });
 			return this.#drop(generation);
 		}
 		if (!send) return this.#drop(generation);
@@ -431,7 +433,7 @@ export class RpcLoopController {
 			if (stale()) return this.#drop(generation);
 		} while (this.#busy());
 		if (isLoopDurationExpired(this.#limit)) {
-			this.#disable({ level: "info", message: "Loop time limit reached. Loop mode disabled." });
+			this.#disable({ level: "info", message: t("rpc.loop.timeLimit") });
 			return this.#drop(generation);
 		}
 
@@ -440,7 +442,7 @@ export class RpcLoopController {
 		const yields = this.#yields;
 		send().then(
 			dispatched => {
-				if (!dispatched) this.#sendFailed(generation, yields, "it was not sent");
+				if (!dispatched) this.#sendFailed(generation, yields, t("rpc.loop.unsent"));
 			},
 			(error: unknown) => {
 				logger.warn("RPC loop prompt failed", { error: String(error) });
@@ -462,6 +464,6 @@ export class RpcLoopController {
 		// A later yield already moved the loop on, or the loop changed since: nothing is stuck.
 		if (generation !== this.#generation || yields !== this.#yields) return;
 		this.#pause();
-		this.#hooks.onNotice("warning", `Loop prompt failed: ${reason}. Loop paused.`);
+		this.#hooks.onNotice("warning", t("rpc.loop.paused", { reason }));
 	}
 }

@@ -7,7 +7,9 @@
  * Terminal look: `lsp` (`src/ui/styles/tools/lsp.ts`): `💡 LSP: hover a.ts:3
  * (retry)` then a per-action body.
  */
+import { cardAction, cardText } from "./card-text";
 import type { TspSpan, TspText, TspTone } from "@oh-my-pi/pi-wire";
+import { toolDisplayName } from "../../i18n/tool-names";
 import type { ToolHead, ToolPresenter, ToolView } from "./contract";
 import { resultText } from "./default";
 import { registerToolPresenter } from "./registry";
@@ -127,11 +129,12 @@ const SEVERITY_ICON: Readonly<Record<string, { readonly name: string; readonly t
 };
 
 function title(action: string | undefined): string {
-	const name = action || "lsp";
-	return name
+	if (!action) return toolDisplayName("lsp", "Lsp");
+	const fallback = action
 		.split(/[_\s]+/)
 		.map(word => (word ? `${word[0]!.toUpperCase()}${word.slice(1)}` : word))
 		.join(" ");
+	return cardAction("lsp", action, fallback);
 }
 
 /** `a.ts:3`, or `a.ts` without a line. */
@@ -156,7 +159,7 @@ function callMeta(args: LspArgs | undefined): TspText[] {
 }
 
 function lspTerm(args: LspArgs | undefined, extra?: Partial<LspTerm>): LspTerm {
-	const action = args?.action || "lsp";
+	const action = args?.action ? cardAction("lsp", args.action, args.action) : toolDisplayName("lsp");
 	const newName = args?.new_name ?? undefined;
 	const at = args?.file ? ` ${fileLine(args.file, args.line)}` : "";
 	const symbol = args?.symbol && newName === undefined ? ` (${args.symbol})` : "";
@@ -192,7 +195,7 @@ export const lspPresenter: ToolPresenter<LspArgs> = {
 	result(result, _state, args): ToolView {
 		const text = resultText(result);
 		if (result.isError) {
-			const message = text || "Unknown error";
+			const message = text || cardText("toolCard.unknownError");
 			return inlineErrorView(lspHead(args, callMeta(args)), message, {
 				term: lspTerm(args, { result: true, error: message }),
 			});

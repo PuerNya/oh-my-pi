@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `grep` (legacy `search`) — ripgrep content search across workspace files. */
 import type { ReactNode } from "react";
 import { Badge, Badges, InvalidArg, Note, ResultText } from "../parts";
@@ -34,7 +35,7 @@ function Pattern({ args }: { args: Record<string, unknown> }): ReactNode {
 function Summary({ args }: ToolRenderProps): ReactNode {
 	return (
 		<span>
-			<Pattern args={args} /> <span className="tv-muted">in</span>{" "}
+			<Pattern args={args} /> <span className="tv-muted">{webText("collab.card.in")}</span>{" "}
 			<span className="tv-path">{pathsOf(args).join(", ")}</span> <Badges items={argBadges(args)} />
 		</span>
 	);
@@ -53,21 +54,32 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 		}
 	}
 	const badges = argBadges(args);
-	if (matchCount !== null) badges.push(`${matchCount} ${matchCount === 1 ? "match" : "matches"}`);
-	if (fileCount !== null) badges.push(`${fileCount} ${fileCount === 1 ? "file" : "files"}`);
+	if (matchCount !== null)
+		badges.push(
+			webText(matchCount === 1 ? "collab.card.count.match" : "collab.card.count.matches", { count: matchCount }),
+		);
+	if (fileCount !== null)
+		badges.push(
+			webText(fileCount === 1 ? "collab.card.count.file" : "collab.card.count.files", { count: fileCount }),
+		);
 	return (
 		<>
 			<div>
-				<Pattern args={args} /> <span className="tv-muted">in</span>{" "}
+				<Pattern args={args} /> <span className="tv-muted">{webText("collab.card.in")}</span>{" "}
 				<span className="tv-path">{pathsOf(args).join(", ")}</span> <Badges items={badges} />
 				{truncated && (
 					<>
 						{" "}
-						<Badge tone="warn">truncated</Badge>
+						<Badge tone="warn">{webText("collab.card.truncated")}</Badge>
 					</>
 				)}
 			</div>
-			{missing.length > 0 && <Note tone="warn">skipped missing: {missing.join(", ")}</Note>}
+			{missing.length > 0 && (
+				<Note tone="warn">
+					{webText("collab.card.prefix.skippedMissing")}
+					{missing.join(", ")}
+				</Note>
+			)}
 			{error !== null && !resultTextOf(result).trim() && <Note tone="err">{error}</Note>}
 			<ResultText result={result} maxLines={14} variant="code" />
 		</>

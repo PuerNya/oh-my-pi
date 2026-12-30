@@ -1,0 +1,238 @@
+{
+	"feedbackUI.compact.focus": [
+		"/compact {mode} does not take focus instructions.",
+		"/compact {mode} 不接受额外的重点说明。"
+	],
+	"feedbackUI.lifecycle.noHandoff": ["No recorded task to hand off.", "没有可交接的任务记录。"],
+	"feedbackUI.lifecycle.handoff": [
+		"Local handoff: {file}\nReview it, then use /new in the same workspace and attach that file. No model was called; the original session is unchanged.",
+		"本地交接文件：{file}\n检查文件后，请在同一工作区执行 /new 并附上该文件。未调用模型，原会话保持不变。"
+	],
+	"feedbackUI.lifecycle.shake": [
+		"Unknown /shake mode \"{verb}\". Use elide, images, or thinking.",
+		"未知的 /shake 模式“{verb}”。请使用 elide、images 或 thinking。"
+	],
+	"feedbackUI.annotate.editorMissing": [
+		"Set $VISUAL or $EDITOR to edit in an external editor.",
+		"请设置 $VISUAL 或 $EDITOR 以使用外部编辑器。"
+	],
+	"feedbackUI.annotate.closeQuote": [
+		"Finish with the matching quote to annotate literal prompt text",
+		"请补上配对的引号以批注输入文本"
+	],
+	"feedbackUI.collab.readOnlySuffix": [" (read-only)", "（只读）"],
+	"feedbackUI.collab.joined": ["Joined collab session{suffix}", "已加入协作会话{suffix}"],
+	"feedbackUI.collab.reconnected": ["Reconnected to collab session{suffix}", "已重新连接到协作会话{suffix}"],
+	"feedbackUI.startup.scope": ["Model scope: {models} ({key} to cycle)", "可选模型：{models}（按 {key} 切换）"],
+	"feedbackUI.startup.sqlite": [
+		"SQLite lock protection is unavailable with this Bun build: reading omp's own databases from inside omp (e.g. `grep -r ~/.omp`, `cp ~/.omp/agent/agent.db`) can corrupt them. Avoid it, and report this with your Bun version (#15586).",
+		"此版本的 Bun 无法启用 SQLite 锁保护。在 omp 内部读取 omp 的数据库（如 `grep -r ~/.omp` 或 `cp ~/.omp/agent/agent.db`）可能损坏数据库。请避免此类操作，并报告 Bun 版本（#15586）。"
+	],
+	"feedbackUI.textOnly": [
+		"/{command} takes text only; remove the images to run it",
+		"/{command} 只接受文本；请移除图片后再运行"
+	],
+	"feedbackUI.persistence.opened": [
+		"Session {from} is open for writing in another omp process, so this session now saves to {to} instead of mixing its entries into that file.",
+		"另一个 omp 进程正在写入会话 {from}。为避免混入其他记录，本会话将改为保存到 {to}。"
+	],
+	"feedbackUI.persistence.replaced": [
+		"Session {from} changed on disk and no longer reads as this session; it is left untouched and this session now saves to {to}.",
+		"磁盘上的 {from} 已不再是本会话。将保留原文件，本会话改为保存到 {to}。"
+	],
+	"feedbackUI.persistence.contested": [
+		"Another program kept writing to session {from}; it is left to that writer and this session now saves to {to}.",
+		"另一个程序仍在写入会话 {from}。本会话将改为保存到 {to}，不再写入原文件。"
+	],
+	"feedbackUI.persistence.earlier": [
+		"Session {to}, which {from} continues, has the newest turn of their conversation; resuming {to}.",
+		"会话 {from} 续接自 {to}，最新一轮对话保存在 {to}，正在恢复该会话。"
+	],
+	"feedbackUI.persistence.other": [
+		"Session {to}, another copy of the conversation in {from}, has its newest turn; resuming {to}.",
+		"同一对话的另一份副本 {to} 比 {from} 更新，正在恢复 {to}。"
+	],
+	"feedbackUI.persistence.copies": [
+		"Session {from} went on in {count} other files; resuming the one with the newest turn, {to}.",
+		"会话 {from} 在另外 {count} 个文件中继续，正在恢复包含最新一轮对话的 {to}。"
+	],
+	"feedbackUI.persistence.continued": [
+		"Session {from} went on in {to}; resuming {to}.",
+		"会话 {from} 在 {to} 中继续，正在恢复 {to}。"
+	],
+	"feedbackUI.pending.one": [
+		"Previous session ended while {count} tool call remained pending: {formatted}. The prior OMP process exited before recording tool result(s).",
+		"上次会话结束时还有 {count} 个工具调用未完成：{formatted}。上一个 OMP 进程在记录工具结果前已退出。"
+	],
+	"feedbackUI.pending.many": [
+		"Previous session ended while {count} tool calls remained pending: {formatted}. The prior OMP process exited before recording tool result(s).",
+		"上次会话结束时还有 {count} 个工具调用未完成：{formatted}。上一个 OMP 进程在记录工具结果前已退出。"
+	],
+	"feedbackUI.review.failedGithub": [
+		"Failed to resolve repository for PR picker: {error}",
+		"无法确定 PR 选择器使用的仓库：{error}"
+	],
+	"feedbackUI.review.failedRepo": [
+		"Failed to resolve repository for PR picker: GitHub: {gh}; GitLab: {gl}",
+		"无法确定 PR 选择器使用的仓库。GitHub：{gh}；GitLab：{gl}"
+	],
+	"feedbackUI.review.noRepo": [
+		"No repository in {where}; use /review <dir> or /review owner/repo#N",
+		"在 {where} 中找不到仓库；请用 /review <dir> 或 /review owner/repo#N"
+	],
+	"feedbackUI.review.selectRepo": ["Select repository in {where}", "选择 {where} 中的仓库"],
+	"feedbackUI.review.fromChat": ["Review {ref} from conversation", "审查对话中的 {ref}"],
+	"feedbackUI.review.custom": ["5. Custom review instructions", "5. 自定义审查要求"],
+	"feedbackUI.review.title": ["Review Mode", "审查方式"],
+	"feedbackUI.review.reference": ["Review {ref}", "审查 {ref}"],
+	"feedbackUI.review.noBranches": ["No git branches found", "找不到 Git 分支"],
+	"feedbackUI.review.noCommits": ["No commits found", "找不到提交"],
+	"feedbackUI.review.noBase": [
+		"No common history between {base} and {current}",
+		"{base} 和 {current} 没有共同的提交历史"
+	],
+	"feedbackUI.review.diffFailed": ["Failed to get diff: {error}", "获取差异失败：{error}"],
+	"feedbackUI.review.commitFailed": ["Failed to get commit: {error}", "获取提交失败：{error}"],
+	"feedbackUI.review.chooseBase": ["Select base branch to compare against", "选择用来比较的基准分支"],
+	"feedbackUI.review.chooseCommit": ["Select commit to review", "选择要审查的提交"],
+	"feedbackUI.review.branch": ["1. Review against a base branch (PR Style)", "1. 与基准分支比较（PR 方式）"],
+	"feedbackUI.review.working": ["2. Review uncommitted changes", "2. 审查未提交的变更"],
+	"feedbackUI.review.commit": ["3. Review a specific commit", "3. 审查指定提交"],
+	"feedbackUI.review.pr": ["4. Review a specific PR/MR", "4. 审查指定 PR/MR"],
+	"feedbackUI.annotate.path": ["File path to annotate", "要批注的文件路径"],
+	"feedbackUI.annotate.noDraft": ["No saved annotation drafts in this session.", "本次会话中没有已保存的批注草稿。"],
+	"feedbackUI.annotate.resume": ["Resume an annotation draft", "继续编辑批注草稿"],
+	"feedbackUI.annotate.summarizing": [
+		"Rephrasing annotation source with the session model…",
+		"正在使用会话模型概述批注原文…"
+	],
+	"feedbackUI.annotate.unavailable": [
+		"Source summary unavailable; including the full source verbatim beyond the normal 999-character context limit.",
+		"无法获取原文摘要；将包含完整原文，不受通常的 999 字符上下文限制。"
+	],
+	"feedbackUI.annotate.failed": [
+		"Source summary failed; including the full source verbatim beyond the normal 999-character context limit.",
+		"原文摘要生成失败；将包含完整原文，不受通常的 999 字符上下文限制。"
+	],
+	"feedbackUI.annotate.last": ["Annotate the latest assistant reply", "批注最近一条助手回复"],
+	"feedbackUI.annotate.session": [
+		"Annotate a message or code block from this session",
+		"批注本次会话中的消息或代码块"
+	],
+	"feedbackUI.annotate.code": [
+		"Annotate local changes, a GitHub pull request, or a GitLab merge request",
+		"批注本地变更、GitHub 拉取请求或 GitLab 合并请求"
+	],
+	"feedbackUI.annotate.file": ["Annotate a file by path", "按路径批注文件"],
+	"feedbackUI.annotate.literal": ["Annotate literal prompt text", "批注直接输入的文本"],
+	"feedbackUI.annotate.spaces": [
+		"Annotate a file; paths with spaces stay unquoted",
+		"批注文件；含空格的路径无需加引号"
+	],
+	"feedbackUI.annotate.quotes": ["Wrap literal prompt text in matching quotes", "用成对引号包住要批注的文本"],
+	"feedbackUI.annotate.choose": ["Select content to annotate", "选择要批注的内容"],
+	"feedbackUI.annotate.empty": [
+		"No non-empty assistant reply is available on the active session branch.",
+		"当前会话分支没有可用的非空助手回复。"
+	],
+	"feedbackUI.annotate.noMessages": ["No messages to annotate yet.", "还没有可批注的消息。"],
+	"feedbackUI.annotate.opening": ["Opening {label}: {href}", "正在打开{label}：{href}"],
+	"feedbackUI.annotate.text": ["Enter text to annotate.", "请输入要批注的文本。"],
+	"feedbackUI.annotate.missingPath": ["Enter a file path to annotate.", "请输入要批注的文件路径。"],
+	"feedbackUI.annotate.notFile": [
+		"Cannot annotate \"{file}\": it is not a regular file.",
+		"无法批注“{file}”：不是普通文件。"
+	],
+	"feedbackUI.annotate.editor": [
+		"Editor exited with code {exitCode}; using what it saved.",
+		"编辑器的退出码为 {exitCode}，将使用已保存的内容。"
+	],
+	"feedbackUI.annotate.exit": ["Editor exited with code {exitCode}.", "编辑器的退出码为 {exitCode}。"],
+	"feedbackUI.annotate.frozen": [
+		"Opened {path}. The review still uses the frozen diff.",
+		"已打开 {path}。审查仍使用原来的差异快照。"
+	],
+	"feedbackUI.annotate.restored": ["Restored the saved annotation draft.", "已恢复批注草稿。"],
+	"feedbackUI.annotate.saveFailed": ["Could not save the annotation draft: {reason}", "保存批注草稿失败：{reason}"],
+	"feedbackUI.annotate.dropOne": [
+		"Dropped 1 line note that no longer matches the edited text.",
+		"已移除 1 条不再匹配编辑后文本的行批注。"
+	],
+	"feedbackUI.annotate.dropMany": [
+		"Dropped {count} line notes that no longer match the edited text.",
+		"已移除 {count} 条不再匹配编辑后文本的行批注。"
+	],
+	"feedbackUI.annotate.noFile": ["No file to open.", "没有可打开的文件。"],
+	"feedbackUI.annotate.notOnDisk": [
+		"{path} is not on disk. The review still uses the frozen diff.",
+		"磁盘上不存在 {path}。审查仍使用原来的差异快照。"
+	],
+	"feedbackUI.annotate.sources.diff.label": ["Code review", "代码审查"],
+	"feedbackUI.annotate.sources.diff.description": ["Annotate a local diff before review", "审查前批注本地差异"],
+	"feedbackUI.annotate.sources.last.label": ["Latest assistant reply", "最近一条助手回复"],
+	"feedbackUI.annotate.sources.last.description": [
+		"Annotate the latest non-empty assistant reply on this branch",
+		"批注当前分支最近一条非空助手回复"
+	],
+	"feedbackUI.annotate.sources.session.label": ["Session message or block", "会话消息或内容块"],
+	"feedbackUI.annotate.sources.session.description": [
+		"Choose a message, code block, quote, or command from this session",
+		"从会话中选择消息、代码块、引文或命令"
+	],
+	"feedbackUI.annotate.sources.file.label": ["File", "文件"],
+	"feedbackUI.annotate.sources.file.description": [
+		"Read a regular text file from the current working directory",
+		"读取当前工作目录中的普通文本文件"
+	],
+	"feedbackUI.annotate.sources.prompt.label": ["Text prompt", "输入文本"],
+	"feedbackUI.annotate.sources.prompt.description": ["Enter text directly for annotation", "直接输入要批注的文本"],
+	"feedbackUI.annotate.sources.draft.label": ["Saved draft", "已保存的草稿"],
+	"feedbackUI.annotate.sources.draft.description": [
+		"Resume notes kept when an annotation was closed without sending them",
+		"继续编辑关闭批注时保留的未发送笔记"
+	],
+	"feedbackUI.collab.readOnly": ["This collab link is read-only", "此协作链接为只读"],
+	"feedbackUI.collab.host": ["Collab host: {message}", "协作主持人：{message}"],
+	"feedbackUI.collab.rejoin": ["Collab host: {message}; rejoining…", "协作主持人：{message}；正在重新加入…"],
+	"feedbackUI.collab.disconnected": [
+		"Collab connection lost ({reason}), reconnecting…",
+		"协作连接已断开（{reason}），正在重连…"
+	],
+	"feedbackUI.collab.ended": ["Collab session ended ({reason})", "协作会话已结束（{reason}）"],
+	"feedbackUI.collab.restore": ["Failed to restore local session: {error}", "恢复本地会话失败：{error}"],
+	"feedbackUI.collab.online": ["Collab relay reconnected", "协作中继已重新连接"],
+	"feedbackUI.collab.offline": [
+		"Collab relay connection lost ({reason}), reconnecting…",
+		"协作中继连接已断开（{reason}），正在重连…"
+	],
+	"feedbackUI.collab.hidden": [
+		"Collab host discovery unavailable (omp collab list will not show this session)",
+		"协作主机发现不可用（omp collab list 不会显示此会话）"
+	],
+	"feedbackUI.migration.offerFailed": [
+		"Could not offer to keep inherited config: {error}",
+		"无法显示保留原有配置的选项：{error}"
+	],
+	"feedbackUI.skills.failed": ["Failed to load skill: {error}", "加载技能失败：{error}"],
+	"feedbackUI.advisor.config": ["Advisor config: {error}", "顾问配置：{error}"],
+	"feedbackUI.advisor.interval": ["Review interval must be a positive integer.", "审阅间隔必须为正整数。"],
+	"feedbackUI.migration.kept": [
+		"Kept {kept} of {total} from {tool}.{reload}",
+		"已保留来自 {tool} 的 {kept}/{total} 项配置。{reload}"
+	],
+	"feedbackUI.migration.skipped": ["Not kept from {tool}:\n{items}", "以下来自 {tool} 的配置未保留：\n{items}"],
+	"feedbackUI.migration.reload": [
+		" Run /mcp reload to connect its MCP servers.",
+		"运行 /mcp reload 以连接相应的 MCP 服务器。"
+	],
+	"feedbackUI.migration.ask": ["Keep them in {path}?", "要将这些配置保留在 {path} 中吗？"],
+	"feedbackUI.migration.from": [
+		"omp no longer reads {tool} config from {path}.",
+		"omp 不再从 {path} 读取 {tool} 的配置。"
+	],
+	"feedbackUI.focus.return": ["Agent {id} is {state}; returned to {to}", "智能体 {id} {state}，已返回 {to}"],
+	"feedbackUI.focus.aborted": ["aborted", "已中止"],
+	"feedbackUI.focus.parked": ["parked", "已挂起"],
+	"feedbackUI.focus.done": ["done", "已完成"],
+	"feedbackUI.focus.gone": ["gone", "已离开"]
+}

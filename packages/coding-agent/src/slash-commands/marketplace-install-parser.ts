@@ -1,4 +1,9 @@
-const USAGE = "Usage: /marketplace install [--force] [--scope user|project] <name@marketplace>";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages } from "@oh-my-pi/pi-utils/locale";
+import resultCopy from "./marketplace-install-parser.messages.json" with { type: "json" };
+
+const tr = defineMessages(resultCopy);
+const english = englishMessages(resultCopy);
 
 export interface MarketplaceInstallArgs {
 	force: boolean;
@@ -18,7 +23,9 @@ export interface MarketplaceInstallArgs {
  *
  * Exactly one positional argument is required: `name@marketplace`.
  */
-export function parseMarketplaceInstallArgs(rest: string): MarketplaceInstallArgs | { error: string } {
+export function parseMarketplaceInstallArgs(rest: string, tui = false): MarketplaceInstallArgs | { error: string } {
+	const say = tui ? tr : english;
+	const usageHint = say("slashResult.market.installUsage");
 	const tokens = rest.split(/\s+/).filter(Boolean);
 	let force = false;
 	let scope: "user" | "project" = "user";
@@ -32,23 +39,23 @@ export function parseMarketplaceInstallArgs(rest: string): MarketplaceInstallArg
 			if (s === "user" || s === "project") {
 				scope = s;
 			} else {
-				return { error: `Invalid --scope value: "${s}". Must be "user" or "project".` };
+				return { error: say("slashResult.market.scopeValue", { s }) };
 			}
 		} else if (tokens[i] === "--scope") {
 			// --scope with no value, or next token is another flag
-			return { error: '--scope requires a value: "user" or "project".' };
+			return { error: say("slashResult.market.scopeRequired") };
 		} else if (tokens[i].startsWith("-")) {
-			return { error: `Unknown flag: "${tokens[i]}". ${USAGE}` };
+			return { error: say("slashResult.market.flag", { token: tokens[i], usageHint }) };
 		} else {
 			if (installSpec) {
-				return { error: `Unexpected argument: "${tokens[i]}". ${USAGE}` };
+				return { error: say("slashResult.market.extra", { token: tokens[i], usageHint }) };
 			}
 			installSpec = tokens[i];
 		}
 	}
 
 	if (!installSpec.includes("@")) {
-		return { error: USAGE };
+		return { error: usageHint };
 	}
 
 	return { force, scope, installSpec };
@@ -67,7 +74,12 @@ export interface PluginScopeArgs {
  *
  * Returns parsed args or `{ error }` ready for `ctx.showStatus`.
  */
-export function parsePluginScopeArgs(rest: string, usageHint: string): PluginScopeArgs | { error: string } {
+export function parsePluginScopeArgs(
+	rest: string,
+	usageHint: string,
+	tui = false,
+): PluginScopeArgs | { error: string } {
+	const say = tui ? tr : english;
 	const tokens = rest.split(/\s+/).filter(Boolean);
 	let scope: "user" | "project" | undefined;
 	let pluginId = "";
@@ -78,14 +90,14 @@ export function parsePluginScopeArgs(rest: string, usageHint: string): PluginSco
 			if (s === "user" || s === "project") {
 				scope = s;
 			} else {
-				return { error: `Invalid --scope value: "${s}". Must be "user" or "project".` };
+				return { error: say("slashResult.market.scopeValue", { s }) };
 			}
 		} else if (tokens[i] === "--scope") {
-			return { error: '--scope requires a value: "user" or "project".' };
+			return { error: say("slashResult.market.scopeRequired") };
 		} else if (tokens[i].startsWith("-")) {
-			return { error: `Unknown flag: "${tokens[i]}". ${usageHint}` };
+			return { error: say("slashResult.market.flag", { token: tokens[i], usageHint }) };
 		} else if (pluginId) {
-			return { error: `Unexpected argument: "${tokens[i]}". ${usageHint}` };
+			return { error: say("slashResult.market.extra", { token: tokens[i], usageHint }) };
 		} else {
 			pluginId = tokens[i];
 		}

@@ -1,0 +1,7 @@
+{
+	"ui.usage-row.input": ["in", "输入"],
+	"ui.usage-row.output": ["out", "输出"],
+	"ui.usage-row.cache": ["cache", "缓存"],
+	"ui.usage-row.ttft": ["ttft", "首词延迟"],
+	"ui.usage-row.duration": ["took {duration}", "耗时 {duration}"]
+}

@@ -12,6 +12,7 @@ import { SessionManager } from "../../src/session/session-manager";
 import type { ToolSession } from "../../src/tools";
 import { BashTool } from "../../src/tools/bash";
 import { WaitTool } from "../../src/tools/wait";
+import { useSessionHarness } from "../helpers/agent-session-9";
 
 const SHELL = process.platform === "win32" ? procmgr.resolveWindowsShell() : "/bin/sh";
 
@@ -36,6 +37,7 @@ function toolSession(manager: AsyncJobManager): ToolSession {
 }
 
 describe("bash job widgets", () => {
+	const harness = useSessionHarness();
 	let manager: AsyncJobManager;
 	let session: ToolSession;
 	beforeEach(() => {
@@ -61,6 +63,26 @@ describe("bash job widgets", () => {
 		}
 		throw new Error("Timed out waiting for the child job output");
 	}
+
+	it("keeps the launch turn's language when a later request opens the jobs sheet", async () => {
+		const owner = harness.create().session;
+		session.getAgentSession = () => owner;
+		owner.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			content: "请检查后台任务",
+			timestamp: 1,
+		});
+		const job = await start("printf running; sleep 30");
+		owner.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			content: "Please check the output",
+			timestamp: 2,
+		});
+		expect(job.widgetInputs?.brief().captionLocale).toBe("zh-Hans");
+		expect(owner.captionLocale).toBe("en");
+	});
 
 	it("draws a live widget from a pipe while `tail` still holds the command's output back", async () => {
 		const requests: JobWidgetAuthorRequest[] = [];

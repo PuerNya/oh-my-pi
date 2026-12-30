@@ -52,6 +52,10 @@ import { closeAction, pickerKeys } from "./select-sheet";
 import { appFollowUpKeys, matchesAnyKey, matchesSelectCancel, selectKeyId } from "../../../config/keybindings/matchers";
 import { bindingGlyph } from "../../styles/panels/common";
 import { actionKeyId, cancelKbd, confirmKbd } from "../../keys/hints";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./agents-hub.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** One agent with its per-agent settings overrides resolved for display. */
 export interface HubAgent {
@@ -118,16 +122,62 @@ export interface AgentsHubProps {
 	readonly ref?: (hub: AgentsHubHandle) => void;
 }
 
-const SOURCE_LABEL: Record<AgentSource, string> = { project: "Project", user: "User", bundled: "Bundled" };
+const SOURCE_LABEL: Record<AgentSource, string> = {
+	get project() {
+		return t("agentsManager.Project");
+	},
+	get user() {
+		return t("agentsManager.User");
+	},
+	get bundled() {
+		return t("agentsManager.Bundled");
+	},
+};
 const SOURCE_ORDER: Record<AgentSource, number> = { project: 0, user: 1, bundled: 2 };
+function propertyLabel(property: PropertyKind) {
+	return property === "model"
+		? t("agentsManager.model")
+		: property === "prewalk"
+			? t("agentsManager.prewalk")
+			: t("agentsManager.advisor");
+}
 const SOURCES: readonly AgentSource[] = ["project", "user", "bundled"];
 const SOURCE_ICON: Record<AgentSource, string> = { project: "folder", user: "user", bundled: "box" };
 const AGENT_COLUMNS: readonly TspPickerColumn[] = [
-	{ id: "model", head: "Model", format: "text", priority: 4, min: 8 },
-	{ id: "prewalk", head: "Prewalk", format: "text", priority: 2 },
-	{ id: "advisor", head: "Advisor", format: "text", priority: 3 },
+	{
+		id: "model",
+		get head() {
+			return t("agentsManager.Model");
+		},
+		format: "text",
+		priority: 4,
+		min: 8,
+	},
+	{
+		id: "prewalk",
+		get head() {
+			return t("agentsManager.Prewalk");
+		},
+		format: "text",
+		priority: 2,
+	},
+	{
+		id: "advisor",
+		get head() {
+			return t("agentsManager.Advisor");
+		},
+		format: "text",
+		priority: 3,
+	},
 ];
-const SOURCE_COLUMN: TspPickerColumn = { id: "source", head: "Source", format: "dim", priority: 1 };
+const SOURCE_COLUMN: TspPickerColumn = {
+	id: "source",
+	get head() {
+		return t("agentsManager.Source");
+	},
+	format: "dim",
+	priority: 1,
+};
 const IDENTIFIER_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+){1,5}$/;
 /** Keys that generate the drafted agent (the app's follow-up keys). */
 const NEW_ROW = "new";
@@ -179,16 +229,16 @@ function extractJsonObject(raw: string): string {
  */
 export function parseGeneratedAgentSpec(raw: string): GeneratedAgentSpec {
 	const parsed: unknown = JSON.parse(extractJsonObject(raw));
-	if (!parsed || typeof parsed !== "object") throw new Error("Model output is not a JSON object");
+	if (!parsed || typeof parsed !== "object") throw new Error(t("agentsManager.Model_output_is_not_a_JSON"));
 	const { identifier, whenToUse, systemPrompt } = parsed as Partial<Record<keyof GeneratedAgentSpec, unknown>>;
 	if (typeof identifier !== "string" || typeof whenToUse !== "string" || typeof systemPrompt !== "string")
-		throw new Error("Model output is missing required fields (identifier, whenToUse, systemPrompt)");
+		throw new Error(t("agentsManager.Model_output_is_missing_required_fields"));
 	const spec = { identifier: identifier.trim(), whenToUse: whenToUse.trim(), systemPrompt: systemPrompt.trim() };
 	if (!IDENTIFIER_PATTERN.test(spec.identifier))
-		throw new Error("Generated identifier is invalid (must be lowercase kebab-case, 2+ words)");
+		throw new Error(t("agentsManager.Generated_identifier_is_invalid_must_be"));
 	if (!spec.whenToUse.toLowerCase().startsWith("use this agent when"))
-		throw new Error("Generated whenToUse must start with 'Use this agent when...'");
-	if (!spec.systemPrompt) throw new Error("Generated systemPrompt is empty");
+		throw new Error(t("agentsManager.Generated_whenToUse_must_start_with_Use"));
+	if (!spec.systemPrompt) throw new Error(t("agentsManager.Generated_systemPrompt_is_empty"));
 	return spec;
 }
 
@@ -271,7 +321,7 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		const counts: Record<AgentSource, number> = { project: 0, user: 0, bundled: 0 };
 		for (const agent of allAgents) counts[agent.source]++;
 		const out: AgentsSidebarEntry[] = [
-			{ id: "all", kind: "all", label: "All agents", annotation: String(allAgents.length) },
+			{ id: "all", kind: "all", label: t("agentsManager.All_agents"), annotation: String(allAgents.length) },
 		];
 		const sources = SOURCES.filter(source => counts[source] > 0);
 		if (sources.length > 0) {
@@ -284,7 +334,10 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 					annotation: String(counts[source]),
 				});
 		}
-		out.push({ id: "sep:actions", kind: "separator", label: "" }, { id: "new", kind: "new", label: "New agent" });
+		out.push(
+			{ id: "sep:actions", kind: "separator", label: "" },
+			{ id: "new", kind: "new", label: t("agentsManager.New_agent") },
+		);
 		return out;
 	};
 	let sidebar = entries();
@@ -386,26 +439,27 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 	const describeProperty = (agent: HubAgent, property: PropertyKind): string => {
 		if (property === "model") {
 			const { patterns, resolved } = modelFor(agent);
-			const base = agent.overrideModel ?? (patterns || "session model");
-			return `${agent.name} model: ${base}${resolved ? ` → ${resolved}` : ""}`;
+			const base = agent.overrideModel ?? (patterns || t("agentsManager.session_model"));
+			return `${agent.name} ${t("agentsManager.model")}: ${base}${resolved ? ` → ${resolved}` : ""}`;
 		}
 		const pattern =
 			property === "prewalk" ? deps.effectivePrewalkPattern(agent) : deps.effectiveAdvisorPattern(agent);
-		return `${agent.name} ${property}: ${pattern ? `on (${pattern})` : "off"}`;
+		return `${agent.name} ${propertyLabel(property)}: ${pattern ? `${t("agentsManager.on")} (${pattern})` : t("agentsManager.off")}`;
 	};
 
 	/** A property chip's short value. */
 	const propertySummary = (agent: HubAgent, property: PropertyKind): string => {
-		if (property === "model") return agent.overrideModel ?? "auto";
+		if (property === "model") return agent.overrideModel ?? t("agentsManager.auto");
 		return (
-			(property === "prewalk" ? deps.effectivePrewalkPattern(agent) : deps.effectiveAdvisorPattern(agent)) ?? "off"
+			(property === "prewalk" ? deps.effectivePrewalkPattern(agent) : deps.effectiveAdvisorPattern(agent)) ??
+			t("agentsManager.off")
 		);
 	};
 
 	const toggleAgent = (agent: HubAgent): void => {
 		agent.disabled = !agent.disabled;
 		deps.setAgentDisabled(agent.name, { disabled: agent.disabled });
-		notice = `${agent.name} ${agent.disabled ? "disabled" : "enabled"}`;
+		notice = `${agent.name} ${agent.disabled ? t("agentsManager.disabled") : t("agentsManager.enabled")}`;
 	};
 
 	const setOverride = (agent: HubAgent, property: PropertyKind, value: string | undefined): void => {
@@ -425,9 +479,12 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 			kind: "chips",
 			agent,
 			chips: [
-				{ label: agent.disabled ? "enable" : "disable", action: { kind: "toggle" } },
+				{
+					label: agent.disabled ? t("agentsManager.enable") : t("agentsManager.disable"),
+					action: { kind: "toggle" },
+				},
 				...(["model", "prewalk", "advisor"] as const).map((property): StripChip => ({
-					label: property,
+					label: propertyLabel(property),
 					action: { kind: "property", property },
 				})),
 			],
@@ -439,16 +496,19 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 	const openPropertyStrip = (agent: HubAgent, property: PropertyKind): void => {
 		const chips: StripChip[] = [];
 		if (property === "model") {
-			chips.push({ label: "pick model…", action: { kind: "pick", property } });
-			chips.push({ label: "pattern…", action: { kind: "pattern", property } });
+			chips.push({ label: t("agentsManager.pick_model"), action: { kind: "pick", property } });
+			chips.push({ label: t("agentsManager.pattern"), action: { kind: "pattern", property } });
 			if (agent.overrideModel)
-				chips.push({ label: "clear override", action: { kind: "set", property, value: undefined } });
+				chips.push({
+					label: t("agentsManager.clear_override"),
+					action: { kind: "set", property, value: undefined },
+				});
 		} else {
-			chips.push({ label: "agent default", action: { kind: "set", property, value: undefined } });
-			chips.push({ label: "on", action: { kind: "set", property, value: "on" } });
-			chips.push({ label: "off", action: { kind: "set", property, value: "off" } });
-			chips.push({ label: "pick model…", action: { kind: "pick", property } });
-			chips.push({ label: "pattern…", action: { kind: "pattern", property } });
+			chips.push({ label: t("agentsManager.agent_default"), action: { kind: "set", property, value: undefined } });
+			chips.push({ label: t("agentsManager.on"), action: { kind: "set", property, value: "on" } });
+			chips.push({ label: t("agentsManager.off"), action: { kind: "set", property, value: "off" } });
+			chips.push({ label: t("agentsManager.pick_model"), action: { kind: "pick", property } });
+			chips.push({ label: t("agentsManager.pattern"), action: { kind: "pattern", property } });
 		}
 		strip = { kind: "chips", agent, property, chips, index: 0 };
 	};
@@ -539,7 +599,7 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 	const generate = async (raw: string): Promise<void> => {
 		const description = raw.trim();
 		if (!description) {
-			createError = "Description is required.";
+			createError = t("agentsManager.Description_is_required");
 			touch();
 			return;
 		}
@@ -568,7 +628,7 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		if (!draft) return;
 		const filePath = await deps.saveAgent(createScope, draft);
 		clearCreate();
-		notice = `Created agent ${draft.identifier} at ${shortenPath(filePath)}`;
+		notice = t("agentsManager.created", { name: draft.identifier, path: shortenPath(filePath) });
 		await reload();
 	};
 
@@ -835,8 +895,9 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 
 	const chipLabel = (agent: HubAgent, chip: StripChip): string => {
 		const action = chip.action;
-		if (action.kind === "toggle") return agent.disabled ? "Enable" : "Disable";
-		if (action.kind === "property") return `${action.property}: ${propertySummary(agent, action.property)}`;
+		if (action.kind === "toggle") return agent.disabled ? t("agentsManager.Enable") : t("agentsManager.Disable");
+		if (action.kind === "property")
+			return `${propertyLabel(action.property)}: ${propertySummary(agent, action.property)}`;
 		return chip.label;
 	};
 
@@ -852,10 +913,13 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		switch (action.kind) {
 			case "toggle":
 				return chip.label === "enable"
-					? [span(`${currentTheme().symbols.symbol("status.enabled")} enable`, "success")]
-					: [span(`${currentTheme().symbols.symbol("status.disabled")} disable`, "dim")];
+					? [span(`${currentTheme().symbols.symbol("status.enabled")} ${t("agentsManager.enable")}`, "success")]
+					: [span(`${currentTheme().symbols.symbol("status.disabled")} ${t("agentsManager.disable")}`, "dim")];
 			case "property":
-				return [span(action.property, "accent"), span(`: ${propertySummary(agent, action.property)}`, "dim")];
+				return [
+					span(propertyLabel(action.property), "accent"),
+					span(`: ${propertySummary(agent, action.property)}`, "dim"),
+				];
 			case "set": {
 				if (action.property === "model") return [span(chip.label, "warning")];
 				const current = property ? overrideFor(agent, property)?.toLowerCase() : undefined;
@@ -871,7 +935,7 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 	};
 
 	const pickerItem = (row: ListRow): TspPickerItem => {
-		if (row.kind === "new") return { id: NEW_ROW, label: "New agent…", icon: "plus", tone: "muted" };
+		if (row.kind === "new") return { id: NEW_ROW, label: t("agentsManager.newAction"), icon: "plus", tone: "muted" };
 		const agent = row.agent;
 		const prewalk = deps.effectivePrewalkPattern(agent);
 		const advisor = deps.effectiveAdvisorPattern(agent);
@@ -881,11 +945,11 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 			mono: true,
 			detail: sanitizeDisplaySingleLine(agent.description),
 			dot: agent.disabled ? "muted" : "success",
-			disabled: agent.disabled ? "Disabled · space to enable" : undefined,
+			disabled: agent.disabled ? t("agentsManager.Disabled_space_to_enable") : undefined,
 			facts: {
-				model: agent.overrideModel ? agent.overrideModel : [span("auto", "dim")],
-				prewalk: prewalk ?? [span("off", "dim")],
-				advisor: advisor ?? [span("off", "dim")],
+				model: agent.overrideModel ? agent.overrideModel : [span(t("agentsManager.auto"), "dim")],
+				prewalk: prewalk ?? [span(t("agentsManager.off"), "dim")],
+				advisor: advisor ?? [span(t("agentsManager.off"), "dim")],
 				source: SOURCE_LABEL[agent.source],
 			},
 		};
@@ -896,52 +960,70 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		const counts: Record<AgentSource, number> = { project: 0, user: 0, bundled: 0 };
 		for (const agent of allAgents) counts[agent.source]++;
 		const scopes: TspPickerScope[] = [
-			{ id: "all", label: "All agents", icon: "users", count: allAgents.length },
+			{ id: "all", label: t("agentsManager.All_agents"), icon: "users", count: allAgents.length },
 			...SOURCES.map((source): TspPickerScope => ({
 				id: `source:${source}`,
 				label: SOURCE_LABEL[source],
 				icon: SOURCE_ICON[source],
 				count: counts[source],
-				group: "Source",
-				disabled: counts[source] === 0 ? `No ${source} agents` : undefined,
+				group: t("agentsManager.Source"),
+				disabled:
+					counts[source] === 0
+						? t("agentsManager.none", { source: SOURCE_LABEL[source].toLowerCase() })
+						: undefined,
 			})),
 		];
 		const entry = activeEntry();
 		const source = entrySource(entry);
 		const chips = strip?.kind === "chips" ? strip : null;
 		const agent = selectedAgent();
-		const noAgent = agent ? undefined : "Select an agent";
+		const noAgent = agent ? undefined : t("agentsManager.Select_an_agent");
 		const actions: TspPickerAction[] = chips
 			? [
-					{ id: "apply", label: chips.property ? "Apply" : "Open", keys: confirmKbd(), primary: true },
-					{ id: "back", label: chips.property ? "Back" : "Cancel", keys: pickerKeys(cancelKbd()), end: true },
+					{
+						id: "apply",
+						label: chips.property ? t("agentsManager.Apply") : t("agentsManager.Open"),
+						keys: confirmKbd(),
+						primary: true,
+					},
+					{
+						id: "back",
+						label: chips.property ? t("agentsManager.Back") : t("agentsManager.Cancel"),
+						keys: pickerKeys(cancelKbd()),
+						end: true,
+					},
 				]
 			: [
-					{ id: "configure", label: agent ? "Configure" : "Create", keys: confirmKbd(), primary: true },
+					{
+						id: "configure",
+						label: agent ? t("agentsManager.Configure") : t("agentsManager.Create"),
+						keys: confirmKbd(),
+						primary: true,
+					},
 					{
 						id: "toggle",
-						label: "Toggle",
+						label: t("agentsManager.Toggle"),
 						keys: ["space"],
 						on: agent ? !agent.disabled : undefined,
 						disabled: noAgent,
 					},
-					{ id: "model", label: "Model", disabled: noAgent },
-					{ id: "new", label: "New agent" },
-					{ id: "reload", label: "Reload", keys: ["ctrl", "r"] },
+					{ id: "model", label: t("agentsManager.Model"), disabled: noAgent },
+					{ id: "new", label: t("agentsManager.New_agent") },
+					{ id: "reload", label: t("agentsManager.Reload"), keys: ["ctrl", "r"] },
 					closeAction(),
 				];
 		const selected = rows[rowIndex];
 		return {
-			title: "Agents",
+			title: t("agentsManager.Agents"),
 			subtitle: notice ?? undefined,
 			icon: "users",
-			noun: "agents",
+			noun: t("agentsManager.agents"),
 			size: "lg",
 			layout: "rows",
 			preview: "side",
 			query: search.text,
 			cursor: search.cursor,
-			placeholder: "Search agents…",
+			placeholder: t("agentsManager.Search_agents"),
 			scopes,
 			scope: source ? entry.id : "all",
 			columns: source ? AGENT_COLUMNS : [...AGENT_COLUMNS, SOURCE_COLUMN],
@@ -952,7 +1034,7 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 			message: loadError ?? undefined,
 			strip: chips
 				? {
-						label: chips.property ? `${chips.agent.name} · ${chips.property}` : chips.agent.name,
+						label: chips.property ? `${chips.agent.name} · ${propertyLabel(chips.property)}` : chips.agent.name,
 						items: chips.chips.map((chip, index) => ({
 							id: String(index),
 							label: chipLabel(chips.agent, chip),
@@ -971,33 +1053,43 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		if (!row) return [];
 		if (row.kind === "new")
 			return [
-				<text text="New agent" role="omp.picker.title" />,
-				<md text="Describe what the agent should do; the architect drafts its name, when to use it and its system prompt." />,
+				<text text={t("agentsManager.New_agent")} role="omp.picker.title" />,
+				<md text={t("agentsManager.Describe_what_the_agent_should_do")} />,
 			];
 		const agent = row.agent;
 		const { patterns, resolved } = modelFor(agent);
-		const model = [patterns ? span(patterns, "mono") : span("session model", "dim")];
+		const model = [patterns ? span(patterns, "mono") : span(t("agentsManager.session_model"), "dim")];
 		if (resolved) model.push(span(" → ", "dim"), span(resolved, "mono success"));
 		const prewalk = deps.effectivePrewalkPattern(agent);
 		const advisor = deps.effectiveAdvisorPattern(agent);
 		const facts: TspKvProps["items"][number][] = [
-			{ k: "Model", v: model },
-			{ k: "Prewalk", v: [prewalk ? span(prewalk, "mono") : span("off", "dim")] },
-			{ k: "Advisor", v: [advisor ? span(advisor, "mono") : span("off", "dim")] },
-			{ k: "Status", v: [agent.disabled ? span("Disabled", "warning") : span("Enabled", "success")] },
-			{ k: "Source", v: SOURCE_LABEL[agent.source] },
+			{ k: t("agentsManager.Model"), v: model },
+			{ k: t("agentsManager.Prewalk"), v: [prewalk ? span(prewalk, "mono") : span(t("agentsManager.off"), "dim")] },
+			{ k: t("agentsManager.Advisor"), v: [advisor ? span(advisor, "mono") : span(t("agentsManager.off"), "dim")] },
+			{
+				k: t("agentsManager.Status"),
+				v: [
+					agent.disabled
+						? span(t("agentsManager.Disabled"), "warning")
+						: span(t("agentsManager.Enabled"), "success"),
+				],
+			},
+			{ k: t("agentsManager.Source"), v: SOURCE_LABEL[agent.source] },
 		];
 		if (agent.filePath) {
 			// Bundled agents live in the binary (`embedded:…`): nothing to open.
 			const href = agent.filePath.startsWith("/") ? `file://${agent.filePath}` : undefined;
-			facts.push({ k: "File", v: [{ t: shortenPath(agent.filePath), s: "path", ...(href ? { href } : {}) }] });
+			facts.push({
+				k: t("agentsManager.File"),
+				v: [{ t: shortenPath(agent.filePath), s: "path", ...(href ? { href } : {}) }],
+			});
 		}
 		return [
 			<text key="title" text={agent.name} role="omp.picker.title" />,
 			<md key="description" text={agent.description} />,
 			<kv key="facts" items={facts} layout="grid" />,
 			agent.systemPrompt.trim() && (
-				<section key="prompt" head="System prompt" role="omp.agents.prompt">
+				<section key="prompt" head={t("agentsManager.System_prompt")} role="omp.agents.prompt">
 					<code text={agent.systemPrompt} lang="md" wrap />
 				</section>
 			),
@@ -1007,13 +1099,17 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 	const statusSpans = (): TspSpan[] => {
 		if (loadError) return [span(loadError, "error")];
 		if (assigning) {
-			const what = assigning.property === "model" ? "model override" : `${assigning.property} model`;
-			return [span(`Picking ${what} for `, "accent"), span(assigning.agent.name, "accent strong")];
+			const what =
+				assigning.property === "model"
+					? t("agentsManager.model_override")
+					: `${propertyLabel(assigning.property)} ${t("agentsManager.model")}`;
+			return [span(t("agentsManager.picking", { what }), "accent"), span(assigning.agent.name, "accent strong")];
 		}
-		if (createActive()) return [span("New agent — describe it and let the architect draft it", "accent")];
+		if (createActive()) return [span(t("agentsManager.New_agent_describe_it_and_let"), "accent")];
 		if (notice) return [span(notice, "success")];
 		const entry = activeEntry();
-		const label = entry.kind === "source" ? `${entry.label} agents` : "All agents";
+		const label =
+			entry.kind === "source" ? t("agentsManager.bySource", { source: entry.label }) : t("agentsManager.All_agents");
 		return [span(`${label} · ${rows.filter(row => row.kind === "agent").length}`, "muted")];
 	};
 
@@ -1050,11 +1146,11 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		if (!agent)
 			return (
 				<section key="detail">
-					<text spans={[span("Select an agent to inspect", "dim")]} />
+					<text spans={[span(t("agentsManager.Select_an_agent_to_inspect"), "dim")]} />
 				</section>
 			);
 		const { patterns, resolved } = modelFor(agent);
-		const model = [patterns ? span(patterns) : span("(session model)", "dim")];
+		const model = [patterns ? span(patterns) : span(t("agentsManager.sessionDefault"), "dim")];
 		if (resolved) model.push(span(" → ", "dim"), span(resolved, "success"));
 		const prewalk = deps.effectivePrewalkPattern(agent);
 		const advisor = deps.effectiveAdvisorPattern(agent);
@@ -1063,9 +1159,15 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 				<text spans={[span(agent.description, "dim")]} wrap="word" lines={2} />
 				<kv
 					items={[
-						{ k: [span("model", "muted")], v: model },
-						{ k: [span("prewalk", "muted")], v: [prewalk ? span(prewalk, "success") : span("off", "dim")] },
-						{ k: [span("advisor", "muted")], v: [advisor ? span(advisor, "success") : span("off", "dim")] },
+						{ k: [span(t("agentsManager.model"), "muted")], v: model },
+						{
+							k: [span(t("agentsManager.prewalk"), "muted")],
+							v: [prewalk ? span(prewalk, "success") : span(t("agentsManager.off"), "dim")],
+						},
+						{
+							k: [span(t("agentsManager.advisor"), "muted")],
+							v: [advisor ? span(advisor, "success") : span(t("agentsManager.off"), "dim")],
+						},
 					]}
 					layout="inline"
 				/>
@@ -1078,19 +1180,19 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		const nodes: JSXNode[] = [];
 		if (spec) {
 			nodes.push(
-				<text spans={[span("Review generated agent", "accent strong")]} />,
+				<text spans={[span(t("agentsManager.Review_generated_agent"), "accent strong")]} />,
 				<kv
 					items={[
-						{ k: [span("Identifier", "muted")], v: [span(spec.identifier, "code")] },
-						{ k: [span("Scope", "muted")], v: [span(createScope, "accent")] },
+						{ k: [span(t("agentsManager.Identifier"), "muted")], v: [span(spec.identifier, "code")] },
+						{ k: [span(t("agentsManager.Scope"), "muted")], v: [span(SOURCE_LABEL[createScope], "accent")] },
 					]}
 				/>,
-				<section head={[span("whenToUse", "muted")]}>
+				<section head={[span(t("agentsManager.whenToUse"), "muted")]}>
 					<text text={spec.whenToUse} wrap="word" lines={6} />
 				</section>,
 				<card
 					key="prompt"
-					head={[span("System prompt", "muted")]}
+					head={[span(t("agentsManager.System_prompt"), "muted")]}
 					collapsible
 					collapsed={promptCollapsed}
 					preview={{ lines: 8 }}
@@ -1100,9 +1202,12 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 			);
 		} else {
 			nodes.push(
-				<text spans={[span("Create new agent", "accent strong")]} />,
+				<text spans={[span(t("agentsManager.Create_new_agent"), "accent strong")]} />,
 				<text
-					spans={[span("Describe what the agent should do; scope: ", "muted"), span(createScope, "accent")]}
+					spans={[
+						span(t("agentsManager.Describe_what_the_agent_should_do"), "muted"),
+						span(SOURCE_LABEL[createScope], "accent"),
+					]}
 					wrap="word"
 				/>,
 			);
@@ -1119,7 +1224,7 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 					</col>,
 				);
 			if (generating) {
-				nodes.push(<spinner key="generating" label="Generating…" />);
+				nodes.push(<spinner key="generating" label={t("agentsManager.Generating")} />);
 				if (streamed) nodes.push(<code key="stream" text={streamed} lang="json" wrap />);
 			}
 		}
@@ -1134,54 +1239,55 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		const nav = [actionKeyId("tui.select.up", "up"), actionKeyId("tui.select.down", "down")];
 		if (strip) {
 			if (strip.kind === "pattern") {
-				const values = strip.property === "model" ? "a model pattern" : '"on", "off", or a model pattern';
+				const values =
+					strip.property === "model" ? t("agentsManager.a_model_pattern") : t("agentsManager.patternChoices");
 				return [
-					{ keys: [confirm], label: `${values} (role aliases like @smol and :level suffixes work; empty clears)` },
-					{ keys: [cancel], label: "back" },
+					{ keys: [confirm], label: t("agentsManager.patternHint", { values }) },
+					{ keys: [cancel], label: t("agentsManager.back") },
 				];
 			}
 			return [
-				{ keys: ["left", "right"], label: "choose" },
-				{ keys: [confirm], label: strip.property ? "apply" : "open" },
-				{ keys: [cancel], label: strip.property ? "back" : "cancel" },
+				{ keys: ["left", "right"], label: t("agentsManager.choose") },
+				{ keys: [confirm], label: strip.property ? t("agentsManager.apply") : t("agentsManager.open") },
+				{ keys: [cancel], label: strip.property ? t("agentsManager.back") : t("agentsManager.cancel") },
 			];
 		}
 		if (assigning)
 			return [
-				{ keys: [confirm], label: "pick" },
-				{ keys: nav, label: "models" },
-				{ keys: [], label: "type to search" },
-				{ keys: [cancel], label: "cancel" },
+				{ keys: [confirm], label: t("agentsManager.pick") },
+				{ keys: nav, label: t("agentsManager.models") },
+				{ keys: [], label: t("agentsManager.type_to_search") },
+				{ keys: [cancel], label: t("agentsManager.cancel") },
 			];
 		if (createActive()) {
 			if (spec)
 				return [
-					{ keys: [confirm], label: "save" },
-					{ keys: ["tab"], label: "scope" },
-					{ keys: ["r"], label: "regenerate" },
-					{ keys: [cancel], label: "cancel" },
+					{ keys: [confirm], label: t("agentsManager.save") },
+					{ keys: ["tab"], label: t("agentsManager.scope") },
+					{ keys: ["r"], label: t("agentsManager.regenerate") },
+					{ keys: [cancel], label: t("agentsManager.cancel") },
 				];
 			if (generating) return [];
 			return [
-				{ keys: appFollowUpKeys(), label: "generate" },
-				{ keys: [confirm], label: "newline" },
-				{ keys: ["tab"], label: "scope" },
-				{ keys: [cancel], label: "cancel" },
+				{ keys: appFollowUpKeys(), label: t("agentsManager.generate") },
+				{ keys: [confirm], label: t("agentsManager.newline") },
+				{ keys: ["tab"], label: t("agentsManager.scope") },
+				{ keys: [cancel], label: t("agentsManager.cancel") },
 			];
 		}
 		if (focus === "scope")
 			return [
-				{ keys: nav, label: "scopes" },
-				{ keys: ["right", confirm], label: "agents" },
-				{ keys: [cancel], label: "close" },
+				{ keys: nav, label: t("agentsManager.scopes") },
+				{ keys: ["right", confirm], label: t("agentsManager.agents") },
+				{ keys: [cancel], label: t("agentsManager.close") },
 			];
 		return [
-			{ keys: [confirm], label: "configure" },
-			{ keys: ["space"], label: "enable/disable" },
-			{ keys: nav, label: "rows" },
-			{ keys: [], label: "type to search" },
-			{ keys: ["ctrl+r"], label: "reload" },
-			{ keys: [cancel], label: "close" },
+			{ keys: [confirm], label: t("agentsManager.configure") },
+			{ keys: ["space"], label: t("agentsManager.enable_disable") },
+			{ keys: nav, label: t("agentsManager.rows") },
+			{ keys: [], label: t("agentsManager.type_to_search") },
+			{ keys: ["ctrl+r"], label: t("agentsManager.reload") },
+			{ keys: [cancel], label: t("agentsManager.close") },
 		];
 	};
 
@@ -1190,7 +1296,17 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		if (strip.kind === "pattern")
 			return (
 				<row key="pattern" gap="sm" align="center">
-					<text spans={[span(`${strip.agent.name} ${strip.property} pattern:`, "accent")]} />
+					<text
+						spans={[
+							span(
+								t("agentsManager.patternFor", {
+									name: strip.agent.name,
+									property: propertyLabel(strip.property),
+								}),
+								"accent",
+							),
+						]}
+					/>
 					<col grow={1}>
 						<input text={strip.text} cursor={strip.cursor} prompt="> " sendable={false} />
 					</col>
@@ -1267,7 +1383,7 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 					key="search"
 					spans={[
 						span("search: ", "muted"),
-						search.text ? span(search.text, "accent") : span("type to filter", "dim"),
+						search.text ? span(search.text, "accent") : span(t("agentsManager.type_to_filter"), "dim"),
 					]}
 					truncate="end"
 				/>,
@@ -1278,11 +1394,11 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 					virtual
 					grow={1}
 					tone={focus === "list" ? "accent" : undefined}
-					aria="Agents"
+					aria={t("agentsManager.Agents")}
 				>
 					{rows.map(row =>
 						row.kind === "new" ? (
-							<item key={NEW_ROW} label={[span("+ New agent…", "dim")]} />
+							<item key={NEW_ROW} label={[span(t("agentsManager.addAgent"), "dim")]} />
 						) : (
 							agentItem(row.agent)
 						),
@@ -1313,7 +1429,7 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		if (strip?.kind === "pattern")
 			return {
 				kind: "pattern",
-				label: `${strip.agent.name} ${strip.property} pattern:`,
+				label: t("agentsManager.patternFor", { name: strip.agent.name, property: propertyLabel(strip.property) }),
 				text: strip.text,
 				cursor: strip.cursor,
 			};
@@ -1394,7 +1510,10 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 				? [
 						...statusSpans(),
 						span(
-							` — ${bindingGlyph("tui.select.confirm", "enter")} assigns, ${bindingGlyph("tui.select.cancel", "escape")} cancels`,
+							t("agentsManager.assign", {
+								confirm: bindingGlyph("tui.select.confirm", "enter"),
+								cancel: bindingGlyph("tui.select.cancel", "escape"),
+							}),
 							"accent",
 						),
 					]
@@ -1425,16 +1544,16 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 		sheetMode() ? (
 			<picker
 				{...handlers}
-				title="Agents"
+				title={t("agentsManager.Agents")}
 				subtitle={() => pickerProps().subtitle}
 				icon="users"
-				noun="agents"
+				noun={t("agentsManager.agents")}
 				size="lg"
 				layout="rows"
 				preview="side"
 				query={() => pickerProps().query}
 				cursor={() => pickerProps().cursor}
-				placeholder="Search agents…"
+				placeholder={t("agentsManager.Search_agents")}
 				scopes={() => pickerProps().scopes}
 				scope={() => pickerProps().scope}
 				columns={() => pickerProps().columns}
@@ -1453,7 +1572,7 @@ export function AgentsHub(props: AgentsHubProps): JSXNode {
 				}}
 			</picker>
 		) : (
-			<card {...handlers} head="Agents" role="omp.hub.agents">
+			<card {...handlers} head={t("agentsManager.Agents")} role="omp.hub.agents">
 				{() => {
 					revision();
 					return untrack(cardChildren);

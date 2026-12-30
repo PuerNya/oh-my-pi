@@ -15,6 +15,7 @@ import { agentMesh } from "../../../irc/mesh";
 import type { MeshPeer } from "../../../irc/mesh-protocol";
 import type { AgentStatus } from "../../../registry/agent-registry";
 import { FuzzyQuery, FuzzyText } from "../../../utils/fuzzy";
+import { mentionText as t } from "../labels";
 import {
 	MATCH_TIER,
 	type MatchTier,
@@ -131,6 +132,7 @@ function buildPeerItem(peer: MeshPeer, folder: string | undefined, tier: MatchTi
 	const title = compactTitle(peer.title, `pid ${peer.pid}`);
 	const tone = statusTone(peer.status);
 	const pidFact = peerPlace(peer, folder);
+	const status = t(`mention.chat.${peer.status}`);
 	const detail = peer.status === "unknown" ? pidFact : `${peer.status} · ${pidFact}`;
 	return {
 		category: "chat",
@@ -140,16 +142,16 @@ function buildPeerItem(peer: MeshPeer, folder: string | undefined, tier: MatchTi
 		appendSpace: true,
 		label: title,
 		description: detail,
-		nativeDetail: peer.status === "unknown" ? "peer session" : peer.status,
+		nativeDetail: status,
 		state: pidFact,
 		icon: currentTheme().symbols.symbol("mention.peer"),
 		iconName: "users",
 		pickerItem: {
 			id: `agent:${url}`,
 			label: title,
-			detail: peer.status === "unknown" ? "peer session" : peer.status,
+			detail: status,
 			dot: tone,
-			badges: [{ text: "peer", tone: "accent" }],
+			badges: [{ text: t("mention.chat.peer"), tone: "accent" }],
 			facts: { right: pidFact },
 		},
 	};

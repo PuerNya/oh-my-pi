@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /**
  * `eval` (aliases: js, python, notebook) — code cells executed in the
  * persistent kernel (py/js/rb/jl). Args arrive either as the modern single-cell
@@ -451,7 +452,7 @@ function Summary({ name, args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			{label && <span>{truncate(label, 72)}</span>}
-			<Badges items={[cells.length > 1 ? `${cells.length} cells` : null, ...langs]} />
+			<Badges items={[cells.length > 1 ? webText("collab.card.cells", { count: cells.length }) : null, ...langs]} />
 		</>
 	);
 }
@@ -489,7 +490,11 @@ function Body({ name, args, result }: ToolRenderProps): ReactNode {
 							titleParts.push(ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`);
 						}
 						if (dc.status === "error")
-							titleParts.push(dc.exitCode !== null ? `error (exit ${dc.exitCode})` : "error");
+							titleParts.push(
+								dc.exitCode !== null
+									? webText("collab.card.exitError", { code: dc.exitCode })
+									: webText("collab.card.error"),
+							);
 					}
 					return (
 						<div className="tv-cell" key={`c${i}`}>

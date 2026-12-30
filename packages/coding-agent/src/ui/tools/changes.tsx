@@ -7,6 +7,7 @@
  *
  * Terminal look: `changes` (`src/ui/styles/tools/changes.ts`), fed by {@link ChangesTerm}.
  */
+import { cardText, cardCount } from "./card-text";
 import * as path from "node:path";
 import { isRecord, sanitizeText } from "@oh-my-pi/pi-utils";
 import type { TspSpan, TspText } from "@oh-my-pi/pi-wire";
@@ -42,6 +43,7 @@ export interface ChangedFile {
 /** Terminal-only facts of a `changes` card (`term`). */
 export interface ChangesTerm {
 	readonly look: "changes";
+	readonly kind: ChangeKind;
 	readonly title: string;
 	/** `32 files`, then ` in <dir>` when they share one. */
 	readonly count: string;
@@ -51,10 +53,18 @@ export interface ChangesTerm {
 }
 
 const TITLES: Readonly<Record<ChangeKind, string>> = {
-	created: "Write",
-	edited: "Edit",
-	deleted: "Delete",
-	moved: "Move",
+	get created() {
+		return cardText("toolCard.write");
+	},
+	get edited() {
+		return cardText("toolCard.edit");
+	},
+	get deleted() {
+		return cardText("toolCard.delete");
+	},
+	get moved() {
+		return cardText("toolCard.move");
+	},
 };
 
 /** Nested cards of an unfolded card: settled, each unfolded with it. */
@@ -103,10 +113,12 @@ function ChangeChip(props: { readonly file: ChangedFile }): JSXNode {
 /** The card's facts as the terminal reads them ({@link ChangesTerm}). */
 function changeFacts(changes: readonly FileChangeDispatch[], dir: string | undefined): Omit<ChangesTerm, "look"> {
 	const files = changes.map(dispatch => changedFile(dispatch, dir));
-	const kind = files[0]?.kind;
+	const first = files[0]?.kind;
+	const kind = first && files.every(file => file.kind === first) ? first : "edited";
 	return {
-		title: kind && files.every(file => file.kind === kind) ? TITLES[kind] : "Edit",
-		count: `${files.length} file${files.length === 1 ? "" : "s"}`,
+		kind,
+		title: TITLES[kind],
+		count: cardCount(files.length, "file"),
 		...(dir ? { dir: sanitizeText(displayPath(dir)) } : {}),
 		files,
 	};
@@ -128,7 +140,7 @@ function changesView(args: FileChangesArgs, state: ToolViewState): ToolView {
 	const target: TspText = facts.dir
 		? [
 				{ t: facts.count },
-				{ s: "dim", t: " in " },
+				{ s: "dim", t: cardText("toolCard.infix") },
 				href ? { s: "path", t: facts.dir, href } : { s: "path", t: facts.dir },
 			]
 		: facts.count;
@@ -175,7 +187,10 @@ export const changesPresenter: ToolPresenter<FileChangesArgs> = {
 	activity(args): ToolActivity {
 		const { changes, dir } = argsChanges(args);
 		const facts = changeFacts(changes, dir);
-		return { label: facts.title, detail: facts.dir ? `${facts.count} in ${facts.dir}` : facts.count };
+		return {
+			label: facts.title,
+			detail: facts.dir ? cardText("toolCard.changeDir", { count: facts.count, dir: facts.dir }) : facts.count,
+		};
 	},
 };
 

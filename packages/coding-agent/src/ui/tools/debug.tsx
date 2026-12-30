@@ -7,6 +7,8 @@
  * Terminal look: `debug` (`src/ui/styles/tools/debug.ts`): one line while
  * pending, then a card with Session and Output sections.
  */
+import { cardAction, cardText } from "./card-text";
+import { toolDisplayName } from "../../i18n/tool-names";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import { stripControl } from "@oh-my-pi/pi-tui/text/sanitize";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
@@ -46,6 +48,21 @@ export interface DebugDetails {
 	readonly snapshot?: DebugSnapshot;
 }
 
+interface DebugFact {
+	readonly key:
+		| "toolCard.session"
+		| "toolCard.adapter"
+		| "toolCard.status"
+		| "toolCard.cwd"
+		| "toolCard.program"
+		| "toolCard.stopReason"
+		| "toolCard.frame"
+		| "toolCard.ip"
+		| "toolCard.location"
+		| "toolCard.exitCode";
+	readonly value: string;
+}
+
 /** Terminal facts of the `debug` look. */
 export type DebugTerm = {
 	readonly look: "debug";
@@ -54,10 +71,7 @@ export type DebugTerm = {
 	readonly description: string;
 	/** The action alone (card head). */
 	readonly action: string;
-	readonly session?: readonly {
-		readonly label: string;
-		readonly value: string;
-	}[];
+	readonly session?: readonly DebugFact[];
 	readonly output?: string;
 };
 
@@ -79,35 +93,39 @@ function detail(args: DebugArgs | undefined): string | undefined {
 }
 
 function head(action: string, extra: string | undefined): TspSpan[] {
-	const spans: TspSpan[] = [{ s: "toolTitle strong", t: "Debug" }, { t: " " }, { s: "muted", t: action }];
+	const spans: TspSpan[] = [
+		{ s: "toolTitle strong", t: cardText("toolCard.debug") },
+		{ t: " " },
+		{ s: "muted", t: action },
+	];
 	if (extra) spans.push({ t: " " }, { s: "muted", t: extra });
 	return spans;
 }
 
 function actionLabel(action: string): string {
-	return action.replace(/_/g, " ");
+	return cardAction("debug", action, action.replace(/_/g, " "));
 }
 
-function sessionFacts(snapshot: DebugSnapshot): { label: string; value: string }[] {
-	const facts: { label: string; value: string }[] = [];
-	const add = (label: string, value: string | number | null | undefined) => {
-		if (value !== undefined && value !== null && value !== "") facts.push({ label, value: clean(String(value)) });
+function sessionFacts(snapshot: DebugSnapshot): DebugFact[] {
+	const facts: DebugFact[] = [];
+	const add = (key: DebugFact["key"], value: string | number | null | undefined) => {
+		if (value !== undefined && value !== null && value !== "") facts.push({ key, value: clean(String(value)) });
 	};
-	add("Session", snapshot.id);
-	add("Adapter", snapshot.adapter);
-	add("Status", snapshot.status);
-	add("CWD", snapshot.cwd);
-	add("Program", snapshot.program);
-	add("Stop reason", snapshot.stopReason);
-	add("Frame", snapshot.frameName);
-	add("Instruction pointer", snapshot.instructionPointerReference);
+	add("toolCard.session", snapshot.id);
+	add("toolCard.adapter", snapshot.adapter);
+	add("toolCard.status", snapshot.status);
+	add("toolCard.cwd", snapshot.cwd);
+	add("toolCard.program", snapshot.program);
+	add("toolCard.stopReason", snapshot.stopReason);
+	add("toolCard.frame", snapshot.frameName);
+	add("toolCard.ip", snapshot.instructionPointerReference);
 	if (snapshot.source?.path) {
 		let location = snapshot.source.path;
 		if (snapshot.line !== undefined) location += `:${snapshot.line}`;
 		if (snapshot.line !== undefined && snapshot.column !== undefined) location += `:${snapshot.column}`;
-		add("Location", location);
+		add("toolCard.location", location);
 	}
-	add("Exit code", snapshot.exitCode);
+	add("toolCard.exitCode", snapshot.exitCode);
 	return facts;
 }
 
@@ -126,13 +144,14 @@ export const debugPresenter: ToolPresenter<DebugArgs, DebugDetails> = {
 		};
 	},
 	result(result, _state, args): ToolView {
-		const action = actionLabel(result.details?.action ?? args?.action ?? "debug");
+		const op = result.details?.action ?? args?.action;
+		const action = op === undefined ? toolDisplayName("debug") : actionLabel(op);
 		const extra = detail(args);
 		const label = head(action, extra);
 		const description = extra ? `${action} ${extra}` : action;
 		const text = resultText(result);
 		if (result.isError) {
-			const message = text.trim() || "Debug failed";
+			const message = text.trim() || cardText("toolCard.debugFailed");
 			return {
 				label,
 				tone: "error",
@@ -156,12 +175,16 @@ export const debugPresenter: ToolPresenter<DebugArgs, DebugDetails> = {
 				session && session.length > 0 ? (
 					<kv
 						items={session.map(fact => ({
-							k: [{ s: "muted", t: fact.label }],
+							k: [{ s: "muted", t: cardText(fact.key) }],
 							v: fact.value,
 						}))}
 					/>
 				) : undefined,
-				output ? <ansi text={output} /> : <text spans={[{ s: "muted", t: "No output" }]} wrap="word" />,
+				output ? (
+					<ansi text={output} />
+				) : (
+					<text spans={[{ s: "muted", t: cardText("toolCard.emptyOutput") }]} wrap="word" />
+				),
 			],
 			term: {
 				look: "debug",

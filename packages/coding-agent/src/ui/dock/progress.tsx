@@ -18,6 +18,7 @@
 import { type Accessor, For, type JSXNode, signal } from "@oh-my-pi/pi-tui";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { formatBytes } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import type { DownloadActivity } from "../../downloads/activity";
 import type { JudgmentBatchProgress } from "../../eval/judgment-batch-events";
@@ -27,6 +28,9 @@ import "../styles/dock";
 import type { ProgressTerm } from "../styles/dock/progress";
 import { keyLabel } from "../keys/hints";
 import type { BackgroundCompactionModel, BackgroundRun } from "./status";
+import messages from "./progress.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 const DOWNLOAD_REVEAL_MS = 150;
 const DOWNLOAD_DONE_RETAIN_MS = 1500;
@@ -168,7 +172,7 @@ function JudgmentRow(props: { readonly batch: JudgmentBatchProgress }): JSXNode 
 	const cost = batch.cost > 0 ? ` · ${formatCost(batch.cost)}` : "";
 	const tail: TspSpan[] = [{ t: count, s: "strong" }];
 	if (cost) tail.push({ t: cost, s: "dim" });
-	if (batch.failed > 0) tail.push({ t: ` · ${batch.failed} failed`, s: "warning" });
+	if (batch.failed > 0) tail.push({ t: ` · ${t("dock.progress.failed", { count: batch.failed })}`, s: "warning" });
 	return (
 		<HudRow
 			nodeKey={batch.id}
@@ -186,14 +190,14 @@ function JudgmentRow(props: { readonly batch: JudgmentBatchProgress }): JSXNode 
 
 function downloadStep(activity: DownloadActivity): string {
 	if (activity.loaded) return activity.unit === "steps" ? `${activity.loaded}` : formatBytes(activity.loaded);
-	return activity.detail ?? (activity.unit === "steps" ? "working…" : "downloading…");
+	return activity.detail ?? t(activity.unit === "steps" ? "dock.progress.working" : "dock.progress.downloading");
 }
 
 function DownloadRowNode(props: { readonly activity: DownloadActivity }): JSXNode {
 	const activity = props.activity;
 	const key = `${activity.id}`;
 	if (activity.state === "failed") {
-		const reason = `failed: ${statusText(activity.error ?? "unknown error")}`;
+		const reason = t("dock.progress.failure", { error: statusText(activity.error ?? t("dock.progress.unknown")) });
 		return (
 			<HudRow
 				nodeKey={key}
@@ -207,15 +211,16 @@ function DownloadRowNode(props: { readonly activity: DownloadActivity }): JSXNod
 		);
 	}
 	if (activity.state === "done") {
+		const ready = t("dock.progress.ready");
 		return (
 			<HudRow
 				nodeKey={key}
 				label={activity.label}
-				tail={[{ t: "ready", s: "success" }]}
+				tail={[{ t: ready, s: "success" }]}
 				term={{
 					label: activity.label,
-					tail: { text: "ready", color: "success" },
-					fallback: { text: `${activity.label} ready`, color: "success" },
+					tail: { text: ready, color: "success" },
+					fallback: { text: `${activity.label} ${ready}`, color: "success" },
 				}}
 			/>
 		);
@@ -281,7 +286,7 @@ export function ProgressHud(props: { readonly model: ProgressHudModel }): JSXNod
 					const label =
 						run.interruptKey === undefined
 							? run.label
-							: `${run.label} (${keyLabel(currentTheme(), run.interruptKey)} to cancel)`;
+							: t("dock.progress.cancel", { label: run.label, key: keyLabel(currentTheme(), run.interruptKey) });
 					return (
 						<HudRow
 							nodeKey="run"

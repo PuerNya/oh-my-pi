@@ -3,6 +3,7 @@
  * Files is the bare `@` pinned to files (a path already says files); every other scope is its
  * `@<namespace>:` token in the draft.
  */
+import { mentionText as t } from "./labels";
 import { MENTION_NAMESPACES, type MentionNamespace, type MentionNamespaceRule } from "./parse";
 import { MENTION_STYLES, type MentionCategoryStyle } from "./style";
 import type { MentionCategoryId, MentionQuery, MentionScopeId } from "./types";
@@ -20,11 +21,18 @@ export interface MentionScopeDef {
 	readonly symbol: string;
 }
 
-function defineScope(id: MentionScopeId, label: string, icon: string, namespace?: MentionNamespace): MentionScopeDef {
+function defineScope(
+	id: MentionScopeId,
+	label: () => string,
+	icon: string,
+	namespace?: MentionNamespace,
+): MentionScopeDef {
 	const rule: MentionNamespaceRule = namespace ? MENTION_NAMESPACES[namespace] : { category: "files" };
 	return {
 		id,
-		label,
+		get label() {
+			return label();
+		},
 		icon,
 		category: rule.category,
 		symbol: MENTION_STYLES[rule.category].symbol,
@@ -34,13 +42,13 @@ function defineScope(id: MentionScopeId, label: string, icon: string, namespace?
 
 /** Every scope, in the order Tab walks them. */
 export const MENTION_SCOPES: readonly MentionScopeDef[] = [
-	defineScope("files", "Files", "file"),
-	defineScope("models", "Models", "cpu", "m"),
-	defineScope("chat", "Chat", "message", "chat"),
-	defineScope("git", "Git", "git-branch", "git"),
-	defineScope("integrations", "Integrations", "link", "int"),
-	defineScope("ssh", "SSH", "host", "ssh"),
-	defineScope("secrets", "Secrets", "lock", "s"),
+	defineScope("files", () => t("mention.scope.files"), "file"),
+	defineScope("models", () => t("mention.scope.models"), "cpu", "m"),
+	defineScope("chat", () => t("mention.scope.chat"), "message", "chat"),
+	defineScope("git", () => "Git", "git-branch", "git"),
+	defineScope("integrations", () => t("mention.scope.integrations"), "link", "int"),
+	defineScope("ssh", () => "SSH", "host", "ssh"),
+	defineScope("secrets", () => t("security.mention.scope.secrets"), "lock", "s"),
 ];
 
 const BY_ID = new Map<string, MentionScopeDef>();

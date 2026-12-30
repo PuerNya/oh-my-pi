@@ -1,0 +1,8 @@
+{
+	"status.enhancedPaste.failed": ["Enhanced paste failed: {status}", "增强粘贴失败：{status}"],
+	"status.enhancedPaste.empty": ["Clipboard paste was empty", "剪贴板粘贴内容为空"],
+	"status.enhancedPaste.unsupported": [
+		"Clipboard paste has no supported text or image data",
+		"剪贴板中没有支持的文本或图像数据"
+	]
+}

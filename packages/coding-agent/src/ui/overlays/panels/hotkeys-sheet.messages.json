@@ -1,0 +1,7 @@
+{
+	"ui.hotkeys-sheet.disabled": ["Disabled", "已禁用"],
+	"ui.hotkeys-sheet.key": ["Key", "按键"],
+	"ui.hotkeys-sheet.action": ["Action", "操作"],
+	"ui.hotkeys-sheet.close": ["Close", "关闭"],
+	"ui.hotkeys-sheet.closeHint": ["Close  esc", "关闭  esc"]
+}

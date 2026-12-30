@@ -13,7 +13,7 @@ import { settings } from "../../config/settings";
 import type { PlanApprovalDetails } from "../../plan-mode/approved-plan";
 import type { AgentSessionEvent } from "../../session/agent-session";
 import { type AgentViewSession, hasOpenRun, isLocalAgentSession } from "../../session/agent-session-handle";
-import { compactionLabel } from "../../session/compaction/labels";
+import { compactionLabel } from "../../ui/status/compaction";
 import { completedCompactionMethod, getCompactionPresentation } from "../../session/compaction/presentation";
 import { journalCompletion } from "../../session/model-usage-journal";
 import type { RequestTrace } from "../../session/request-trace";
@@ -87,6 +87,7 @@ import {
 } from "../settings";
 import type { AssistantView, InteractiveModeContext, PendingTool } from "../types";
 import { feedback, noticeFeedback } from "../view-model/chrome/status-notice";
+import { noticeDisplayText } from "../../i18n/session-notices";
 import { closeOpenWait, displaceableBy, joinNotify, settleOpenWait } from "../utils/displaceable";
 import { requestUsage, TurnUsageTally } from "../view-model/overlays/usage-row";
 import { isWarpCliAgentProtocolActive } from "../warp-events";
@@ -96,6 +97,10 @@ import { usageMetrics } from "../../ui/overlays/panels/usage-row";
 import type { WaitRun } from "../../ui/tools/wait";
 import { StreamingRevealController } from "./streaming-reveal";
 import { streamingStringKeysForTool, ToolArgsRevealController } from "./tool-args-reveal";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./event-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Host compaction/retry activity from a collab `state` snapshot; absent from hosts that predate it. */
 export interface GuestHostActivity {
@@ -212,11 +217,11 @@ function nativeTaskJobToast(message: { role: string; customType?: string; detail
 	};
 	const jobs = details.jobs && details.jobs.length > 0 ? details.jobs : [details];
 	if (!jobs.every(job => job.type === "task")) return;
-	if (jobs.length > 1) return `${jobs.length} background tasks completed`;
+	if (jobs.length > 1) return t("status.event.tasksDone", { count: jobs.length });
 	const job = jobs[0]!;
-	const name = sanitizeText(job.label ?? job.jobId ?? "task").trim() || "task";
+	const name = sanitizeText(job.label ?? job.jobId ?? t("status.event.task")).trim() || t("status.event.task");
 	const took = typeof job.durationMs === "number" ? ` · ${formatDuration(job.durationMs)}` : "";
-	return `Background task ${name} completed${took}`;
+	return t("status.event.taskDone", { name, took });
 }
 
 function exposesRawPartialJson(toolName: string, rawInput: boolean, tool: unknown): boolean {
@@ -290,7 +295,7 @@ function describeWaitedIds(ids: readonly string[], noun: string): string | undef
 	if (ids.length === 1) return `${noun} ${ids[0]}`;
 	const listed = ids.slice(0, ASYNC_WAIT_LISTED_IDS).join(", ");
 	const more = ids.length > ASYNC_WAIT_LISTED_IDS ? ` +${ids.length - ASYNC_WAIT_LISTED_IDS}` : "";
-	return `${ids.length} ${noun}s: ${listed}${more}`;
+	return t("status.event.waitList", { count: ids.length, noun, listed, more });
 }
 
 /**
@@ -300,17 +305,17 @@ function describeWaitedIds(ids: readonly string[], noun: string): string | undef
  */
 function formatAsyncWaitLabel(sources: WakeSources | undefined): string {
 	const parts = [
-		describeWaitedIds(sources?.jobs ?? [], "background job"),
-		describeWaitedIds(sources?.agents ?? [], "agent"),
+		describeWaitedIds(sources?.jobs ?? [], t("status.event.job")),
+		describeWaitedIds(sources?.agents ?? [], t("status.event.agent")),
 	].filter(part => part !== undefined);
-	if (parts.length > 0) return `Waiting for ${parts.join("; ")}`;
-	return sources?.queued ? "Delivering queued results" : "Waiting for background work";
+	if (parts.length > 0) return t("status.event.waiting", { sources: parts.join("; ") });
+	return sources?.queued ? t("status.event.deliver") : t("status.event.background");
 }
 
 /** Working-row text while the primary loop is parked until its advisors catch up on review. */
 function formatAdvisorWaitLabel(advisors: readonly string[]): string {
-	const named = describeWaitedIds(advisors, "advisor");
-	return named ? `Waiting for review by ${named}` : "Waiting for advisor review";
+	const named = describeWaitedIds(advisors, t("status.event.advisorName"));
+	return named ? t("status.event.review", { names: named }) : t("status.event.advisor");
 }
 
 /** Render args for a live card: the harness strips `i` from executed args, but the stored block keeps it. */
@@ -347,14 +352,17 @@ function mergeRules(rules: readonly NotificationRule[], added: readonly Notifica
  */
 function usageLimitLabel(errorMessage: string, provider?: string, baseUrl?: string): string {
 	const resetMs = extractProviderRetryHint(provider, errorMessage, baseUrl);
-	const reset = resetMs !== undefined && resetMs > 0 ? `; resets in ${formatDuration(resetMs)}` : "";
+	const reset =
+		resetMs !== undefined && resetMs > 0 ? t("status.event.reset", { duration: formatDuration(resetMs) }) : "";
 	return `${usageLimitSubject(provider)}${reset}`;
 }
 
 /** {@link usageLimitLabel} without its reset time: `Anthropic account usage limit reached`. */
 function usageLimitSubject(provider?: string): string {
-	const subject = provider ? `${provider.charAt(0).toUpperCase()}${provider.slice(1)} account` : "Account";
-	return `${subject} usage limit reached`;
+	const subject = provider
+		? t("status.event.provider", { provider: provider.charAt(0).toUpperCase(), tail: provider.slice(1) })
+		: t("status.event.account");
+	return t("status.event.limit", { subject });
 }
 
 export class EventController {
@@ -2503,7 +2511,7 @@ export class EventController {
 	}
 
 	async #handleNotice(event: Extract<AgentSessionEvent, { type: "notice" }>): Promise<void> {
-		const message = event.source ? `${event.source}: ${event.message}` : event.message;
+		const message = noticeDisplayText(event);
 		if (event.level === "error") {
 			this.ctx.showError(message);
 		} else if (event.level === "warning") {
@@ -2567,10 +2575,11 @@ export class EventController {
 		const owner = this.ctx.viewSession;
 		if (!isLocalAgentSession(owner) || owner.isAborting) return;
 		const digest = buildStepDigest(message, event.toolResults, owner.obfuscator);
+		const locale = owner.captionLocale;
 		void (async () => {
 			await owner.settleInFlightMessagePersistence();
 			const journal = journalCompletion(owner.sessionManager, { purpose: STEP_SUMMARY_PURPOSE, role: "tiny" });
-			const reply = await requestStepSummary(owner, digest, journal);
+			const reply = await requestStepSummary(owner, digest, journal, locale);
 			if (reply) caption.summary.set(normalizeStepSummary(owner.obfuscator?.deobfuscate(reply) ?? reply));
 		})()
 			// A caption is best effort: a failure here must not become an unhandled rejection.
@@ -3322,10 +3331,9 @@ export class EventController {
 			// This is the render boundary, not the persisted result: the stored
 			// error stays full-fidelity for the transcript and for replays.
 			const detail = textContent ? previewLine(sanitizeText(textContent), TRUNCATE_LENGTHS.LINE) : "";
-			this.ctx.showWarning(
-				`Todo update failed${detail ? `: ${detail}` : ". Progress may be stale until todo succeeds."}`,
-				{ hideWithToolActivity: true },
-			);
+			this.ctx.showWarning(detail ? t("status.event.todoError", { detail }) : t("status.event.todoStale"), {
+				hideWithToolActivity: true,
+			});
 		}
 		// A submitted plan carries the approval payload as the `propose` details:
 		// on a direct `propose` result, or on its execute record in a `bash` run.
@@ -3396,7 +3404,7 @@ export class EventController {
 			const running = this.ctx.session.getAsyncJobSnapshot()?.running.length ?? 0;
 			if (running > 0) {
 				this.ctx.showStatus(
-					`Stopped waiting · ${running} background ${running === 1 ? "job" : "jobs"} still running (/jobs)`,
+					running === 1 ? t("status.event.stopOne", { running }) : t("status.event.stopMany", { running }),
 				);
 			}
 		} else {
@@ -3561,8 +3569,7 @@ export class EventController {
 		if (this.ctx.yieldCompaction) {
 			const last = event.messages.findLast((message): message is AssistantMessage => message.role === "assistant");
 			const userStopped = options?.interrupted || (last?.stopReason === "aborted" && isUserInterruptAbort(last));
-			if (userStopped)
-				this.ctx.restoreCompactionQueueToEditor("Run stopped: queued compaction returned to the editor");
+			if (userStopped) this.ctx.restoreCompactionQueueToEditor(t("status.event.return"));
 			else this.ctx.runYieldCompaction();
 		}
 		// The user stopped the run themselves: no prediction or toast for it.
@@ -3614,11 +3621,11 @@ export class EventController {
 		const facts = getCompactionPresentation(event);
 		const reasonText =
 			event.reason === "overflow"
-				? "Context overflow detected, "
+				? t("status.event.overflow")
 				: event.reason === "incomplete"
-					? "Response incomplete, "
+					? t("status.event.incomplete")
 					: event.reason === "idle" && !facts?.trigger
-						? "Idle: "
+						? t("status.event.idle")
 						: "";
 		const actionLabel = compactionLabel(
 			facts ? facts.method : event.action,
@@ -3708,7 +3715,7 @@ export class EventController {
 		const label = (phase: "pending" | "done") =>
 			compactionLabel(method, phase, currentTheme().symbols, facts?.trigger);
 		if (event.aborted) {
-			this.ctx.showStatus(`${label("pending")} cancelled`);
+			this.ctx.showStatus(t("status.event.cancelled", { label: label("pending") }));
 		} else if (event.action === "shake" || event.action === "spotlight") {
 			// Model-only edits leave the existing chat and pending reply in place.
 			if (event.errorMessage) {
@@ -3736,7 +3743,7 @@ export class EventController {
 			await this.ctx.reloadTodos();
 			this.ctx.showStatus(label("done"), feedback.state);
 		} else {
-			this.ctx.showWarning(`${label("pending")} failed; continuing without maintenance`);
+			this.ctx.showWarning(t("status.event.maintenance", { label: label("pending") }));
 		}
 		this.ctx.syncComposerState();
 		await this.ctx.flushCompactionQueue({ willRetry: event.willRetry });
@@ -3851,7 +3858,7 @@ export class EventController {
 		);
 		// Replaces the turn's row with the countdown.
 		this.ctx.showWorking("retry", {
-			label: `Retrying (${event.attempt}/${event.maxAttempts})`,
+			label: t("status.event.retry", { attempt: event.attempt, max: event.maxAttempts }),
 			startedAt,
 			variant: {
 				kind: "retry",
@@ -3930,12 +3937,20 @@ export class EventController {
 		if (!event.success) {
 			if (terminalFailurePinned) {
 				const terminalError = this.#restorePinnedErrorInline
-					? `Retry failed after ${event.attempt} attempts: ${event.finalError || pinnedError || "Unknown error"}`
+					? t("status.event.retryFailed", {
+							attempt: event.attempt,
+							error: event.finalError || pinnedError || t("status.event.unknown"),
+						})
 					: (pinnedError ?? event.finalError);
 				if (terminalError && pinned) this.#pinError(terminalError, pinned.message);
 				this.#restorePinnedErrorInline = true;
 			} else {
-				this.ctx.showError(`Retry failed after ${event.attempt} attempts: ${event.finalError || "Unknown error"}`);
+				this.ctx.showError(
+					t("status.event.retryFailed", {
+						attempt: event.attempt,
+						error: event.finalError || t("status.event.unknown"),
+					}),
+				);
 			}
 		}
 		this.#ensureWorkingLoaderWhileStreaming();
@@ -4014,7 +4029,7 @@ export class EventController {
 		const sessionName = this.ctx.sessionManager.getSessionName();
 		notifyTerminal({
 			title: sessionName || "omp",
-			body: "Stopped with error",
+			body: t("status.event.stopped"),
 			type: "error",
 			actions: "focus",
 		});
@@ -4039,7 +4054,7 @@ export class EventController {
 		const sessionName = this.ctx.sessionManager.getSessionName();
 		notifyTerminal({
 			title: sessionName || "omp",
-			body: "Complete",
+			body: t("status.event.complete"),
 			type: "completion",
 			actions: "focus",
 		});

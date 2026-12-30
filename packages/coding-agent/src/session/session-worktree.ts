@@ -4,6 +4,7 @@ import * as path from "node:path";
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import { sanitizeDisplayLines, sanitizeDisplayWarnings, shortenPath } from "../utils/render-utils";
 import { $which, logger } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import type { SettingValueOf } from "../config/registry";
 import type { Settings } from "../config/settings";
 import { cfgWorktreeCleanSource, type cfgWorktreeOnExit } from "../task/settings";
@@ -11,6 +12,9 @@ import { formatIsolationBackend } from "../task/worktree";
 import type { SessionWorktree } from "../worktree/backend";
 import { creationBackend, worktreeBackend, worktreeOrigin } from "../worktree/worktrees";
 import type { AgentSession } from "./agent-session";
+import messages from "./session-worktree.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** State of a session-owned worktree at exit. */
 export interface SessionWorktreeState {
@@ -55,19 +59,18 @@ export function defaultSessionWorktreeBranch(now = new Date()): string {
 
 /** One-line confirmation shown after the session moved into `worktree`. */
 export function formatSessionWorktreeSummary(worktree: SessionWorktree, sourceCleaned = false): string {
-	const changeStatus = !worktree.keptChanges
-		? "started from clean HEAD"
-		: sourceCleaned
-			? "uncommitted changes moved, source checkout cleaned"
-			: "uncommitted changes carried over";
-	const on = `${worktree.path} on branch ${worktree.branch}`;
+	const changes = !worktree.keptChanges
+		? t("worktreeSession.clean")
+		: t(sourceCleaned ? "worktreeSession.moved" : "worktreeSession.carried");
+	const on = t("worktreeSession.branch", { path: worktree.path, branch: worktree.branch });
 	if (worktree.ovnfs) {
-		const { checkout } = worktree.ovnfs;
-		return `Moved to ovnfs checkout ${checkout} at ${on} (${changeStatus}; \`ovnfs land ${checkout}\` lands its commits).`;
+		return t("worktreeSession.ovnfs", { checkout: worktree.ovnfs.checkout, on, changes });
 	}
 	const how =
-		worktree.clonedWith === undefined ? "checked out" : `cloned via ${formatIsolationBackend(worktree.clonedWith)}`;
-	return `Moved to worktree ${on} (${how}, ${changeStatus}).`;
+		worktree.clonedWith === undefined
+			? t("worktreeSession.checkedOut")
+			: t("worktreeSession.cloned", { backend: formatIsolationBackend(worktree.clonedWith) });
+	return t("worktreeSession.linked", { on, how, changes });
 }
 
 /**
@@ -123,20 +126,26 @@ export async function runSessionWorktreeHook(
 			const lastLine = sanitizeDisplayLines(tails.join("\n"))
 				.map(line => line.trim())
 				.findLast(Boolean);
-			warnings.push(`post-checkout hook exited with ${hook.exitCode}${lastLine ? `: ${lastLine}` : ""}`);
+			warnings.push(
+				lastLine
+					? t("worktreeSession.hookDetail", { code: hook.exitCode, detail: lastLine })
+					: t("worktreeSession.hookExit", { code: hook.exitCode }),
+			);
 		}
 	} catch (error) {
-		warnings.push(`post-checkout hook could not run: ${error instanceof Error ? error.message : String(error)}`);
+		warnings.push(t("worktreeSession.hookFailed", { error: error instanceof Error ? error.message : String(error) }));
 	}
 	// The session can end while the hook runs.
 	if (!session.isDisposed) {
 		try {
 			await session.refreshSkillsAndCommands();
 		} catch (error) {
-			warnings.push(`skill and command rescan failed: ${error instanceof Error ? error.message : String(error)}`);
+			warnings.push(
+				t("worktreeSession.rescanFailed", { error: error instanceof Error ? error.message : String(error) }),
+			);
 		}
 	}
-	return sanitizeDisplayWarnings(warnings.map(warning => `Worktree created, but ${warning}`));
+	return sanitizeDisplayWarnings(warnings);
 }
 
 /**
@@ -156,22 +165,22 @@ export async function createSessionWorktree(
 	try {
 		await settings.flush();
 	} catch (err) {
-		throw new Error(`Failed to save pending settings: ${err instanceof Error ? err.message : String(err)}`);
+		throw new Error(t("worktreeSession.saveFailed", { error: err instanceof Error ? err.message : String(err) }));
 	}
 	const repository = vcs.git(cwd);
 	if (!repository) {
-		throw new Error(`Not inside a git repository: ${cwd}`);
+		throw new Error(t("worktreeSession.notGit", { cwd }));
 	}
 	if (!/^[^\s~^:?*[\\]+$/.test(branch) || branch.startsWith("-") || branch.endsWith("/") || branch.includes("..")) {
-		throw new Error(`Invalid branch name: ${branch}`);
+		throw new Error(t("worktreeSession.invalidBranch", { branch }));
 	}
 	const branchRef = `refs/heads/${branch}`;
 	if (await repository.refExists(branchRef)) {
-		throw new Error(`Branch '${branch}' already exists; pick another name.`);
+		throw new Error(t("worktreeSession.branchExists", { branch }));
 	}
 	const baseCommit = await repository.headSha();
 	if (!baseCommit) {
-		throw new Error(`Cannot create a worktree: ${cwd} has no commits.`);
+		throw new Error(t("worktreeSession.noCommits", { cwd }));
 	}
 	return creationBackend(settings).create({
 		repository,
@@ -238,9 +247,9 @@ export async function inspectSessionWorktree(wt: SessionWorktree): Promise<Sessi
 /** Describes what removing a worktree in `state` would lose, for the exit prompt. */
 function describeWorktreeRisk(wt: SessionWorktree, state: SessionWorktreeState): string {
 	const issues: string[] = [];
-	if (state.dirty) issues.push("has uncommitted changes");
-	if (state.moved) issues.push("has new commits (branch is kept)");
-	if (state.offBranch) issues.push(`HEAD is not on ${wt.branch}; commits only reachable from HEAD are lost`);
+	if (state.dirty) issues.push(t("approval.worktreeSession.dirty"));
+	if (state.moved) issues.push(t("approval.worktreeSession.commits"));
+	if (state.offBranch) issues.push(t("approval.worktreeSession.detached", { branch: wt.branch }));
 	return issues.join("; ");
 }
 
@@ -279,7 +288,8 @@ export async function planWorktreeExit(
 			}
 			const risk = describeWorktreeRisk(worktree, state);
 			const message = `${shortenPath(worktree.path)} (${worktree.branch})${risk ? `: ${risk}` : ""}`;
-			if (await confirm("Remove worktree?", message)) plan.push({ worktree, approvedFingerprint: fingerprint });
+			if (await confirm(t("approval.worktreeSession.remove"), message))
+				plan.push({ worktree, approvedFingerprint: fingerprint });
 		} catch (err) {
 			warn(err instanceof Error ? err.message : String(err));
 		}
@@ -300,7 +310,7 @@ export async function removeExitWorktrees(plan: readonly WorktreeExitPlan[]): Pr
 			const { state, fingerprint, present } = await snapshotSessionWorktree(worktree);
 			// A vanished worktree holds nothing to lose; `state.moved` still guards the branch.
 			if (present && approvedFingerprint !== undefined && fingerprint !== approvedFingerprint) {
-				messages.push(`Kept worktree ${shortenPath(worktree.path)}: it changed while the session was closing.`);
+				messages.push(t("worktreeSession.kept", { path: shortenPath(worktree.path) }));
 				continue;
 			}
 			// Git cannot open the source repo while our cwd is the deleted worktree.
@@ -309,10 +319,8 @@ export async function removeExitWorktrees(plan: readonly WorktreeExitPlan[]): Pr
 			if (holdsCwd) process.chdir(worktree.sourceCwd);
 			await removeSessionWorktree(worktree, state.moved);
 			if (holdsCwd) {
-				const commits = state.moved ? `; its commits are on branch ${worktree.branch}` : "";
-				messages.push(
-					`Removed worktree ${shortenPath(worktree.path)}. Resuming opens in the directory you launch omp from${commits}.`,
-				);
+				const commits = state.moved ? t("worktreeSession.branchKept", { branch: worktree.branch }) : "";
+				messages.push(t("worktreeSession.removed", { path: shortenPath(worktree.path), commits }));
 			}
 		} catch (err) {
 			messages.push(err instanceof Error ? err.message : String(err));

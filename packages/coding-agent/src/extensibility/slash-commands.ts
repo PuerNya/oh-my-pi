@@ -28,6 +28,7 @@ export type { BuiltinSlashCommand, SubcommandDef } from "../slash-commands/types
 export interface FileSlashCommand {
 	name: string;
 	description: string;
+	descriptionTranslations?: SlashCommand["descriptionTranslations"];
 	/** Argument hint from `argument-hint`/`argumentHint` frontmatter, shown as inline ghost text. */
 	argumentHint?: string;
 	content: string;
@@ -46,15 +47,17 @@ const EMBEDDED_SLASH_COMMANDS = EMBEDDED_COMMAND_TEMPLATES;
 function parseCommandTemplate(
 	content: string,
 	options: { source: string; level?: "off" | "warn" | "fatal" },
-): { description: string; body: string; argumentHint?: string; side: boolean } {
-	const { frontmatter, body } = parseFrontmatter(content, options);
-	const { description: frontmatterDesc, argumentHint } = slashCommandFrontmatterDisplay(frontmatter);
-
+	preserved?: Pick<SlashCommand, "argumentHint" | "descriptionTranslations" | "side">,
+): Pick<FileSlashCommand, "description" | "descriptionTranslations" | "content" | "argumentHint" | "side"> {
+	const { frontmatter, body } = parseFrontmatter(content, { ...options, rawKeys: true });
+	const display = slashCommandFrontmatterDisplay(frontmatter);
+	const translations = preserved?.descriptionTranslations ?? display.descriptionTranslations;
 	return {
-		description: templateDescription(frontmatterDesc ?? "", body),
-		body,
-		argumentHint,
-		side: frontmatter.side === true,
+		description: templateDescription(display.description ?? "", body),
+		...(translations && { descriptionTranslations: translations }),
+		content: body,
+		argumentHint: preserved?.argumentHint ?? display.argumentHint,
+		...(frontmatter.side === true || preserved?.side === true ? { side: true } : {}),
 	};
 }
 
@@ -76,10 +79,14 @@ export async function loadSlashCommands(options: LoadSlashCommandsOptions = {}):
 	});
 
 	const fileCommands: FileSlashCommand[] = result.items.map(cmd => {
-		const { description, body, argumentHint, side } = parseCommandTemplate(cmd.content, {
-			source: cmd.path ?? `slash-command:${cmd.name}`,
-			level: cmd.level === "native" ? "fatal" : "warn",
-		});
+		const template = parseCommandTemplate(
+			cmd.content,
+			{
+				source: cmd.path ?? `slash-command:${cmd.name}`,
+				level: cmd.level === "native" ? "fatal" : "warn",
+			},
+			cmd,
+		);
 
 		// Format source label: "via ProviderName Level"
 		const capitalizedLevel = cmd.level.charAt(0).toUpperCase() + cmd.level.slice(1);
@@ -87,11 +94,8 @@ export async function loadSlashCommands(options: LoadSlashCommandsOptions = {}):
 
 		return {
 			name: cmd.name,
-			description,
-			argumentHint: cmd.argumentHint ?? argumentHint,
-			content: body,
+			...template,
 			source: sourceStr,
-			...(side || cmd.side === true ? { side: true } : {}),
 			_source: { providerName: cmd._source.providerName, level: cmd.level },
 		};
 	});
@@ -101,16 +105,9 @@ export async function loadSlashCommands(options: LoadSlashCommandsOptions = {}):
 		const name = cmd.name.replace(/\.md$/, "");
 		if (seenNames.has(name)) continue;
 
-		const { description, body, argumentHint, side } = parseCommandTemplate(cmd.content, {
-			source: `embedded:${cmd.name}`,
-			level: "fatal",
-		});
 		fileCommands.push({
 			name,
-			description,
-			argumentHint,
-			content: body,
-			...(side ? { side } : {}),
+			...parseCommandTemplate(cmd.content, { source: `embedded:${cmd.name}`, level: "fatal" }),
 			source: "bundled",
 		});
 		seenNames.add(name);

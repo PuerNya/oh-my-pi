@@ -1,3 +1,4 @@
+import { webText } from "./locale";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentDrawer } from "./components/agents/AgentDrawer";
@@ -147,7 +148,7 @@ function Session({ client, onLeave, onRejoin }: SessionProps): ReactNode {
 		}
 	}, [subCount]);
 
-	const title = snap.header?.title ?? snap.state?.sessionName ?? "session";
+	const title = snap.header?.title ?? snap.state?.sessionName ?? webText("collab.sessionFallback");
 	useEffect(() => {
 		document.title = `${title} · omp collab`;
 	}, [title]);

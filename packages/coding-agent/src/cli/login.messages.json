@@ -1,0 +1,11 @@
+{
+	"security.login.unknown": [
+		"Unknown OAuth provider '{provider}'. Run `{app} login` to pick one.",
+		"未知的 OAuth 提供商“{provider}”。请运行 `{app} login` 选择。"
+	],
+	"security.login.noCredentials": ["No credentials were stored for {provider}.", "未保存 {provider} 的凭据。"],
+	"security.login.as": ["Logged in to {provider} as {who}", "已使用 {who} 登录 {provider}"],
+	"security.login.success": ["Logged in to {provider}", "已登录 {provider}"],
+	"security.login.saved": ["Credentials saved to {destination}", "凭据已保存至 {destination}"],
+	"security.login.failed": ["Login failed: {error}", "登录失败：{error}"]
+}

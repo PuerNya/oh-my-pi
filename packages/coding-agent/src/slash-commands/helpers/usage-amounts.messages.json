@@ -1,0 +1,4 @@
+{
+	"usageAmount.left": ["{amount} left", "剩余 {amount}"],
+	"usageAmount.debt": ["{amount} debt", "欠款 {amount}"]
+}

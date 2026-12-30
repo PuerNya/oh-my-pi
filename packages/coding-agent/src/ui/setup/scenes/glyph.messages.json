@@ -1,0 +1,9 @@
+{
+	"onboarding.glyph.title": ["Choose glyph mode", "选择符号模式"],
+	"onboarding.glyph.subtitle": ["Pick the row that renders cleanly in your terminal.", "选择在终端中显示正常的一行。"],
+	"onboarding.glyph.step": ["Symbols", "符号"],
+	"onboarding.glyph.help": [
+		"If a row shows boxes, tofu, or misaligned icons, pick another.",
+		"如果看到方框、缺字或图标错位，请选择其他行。"
+	]
+}

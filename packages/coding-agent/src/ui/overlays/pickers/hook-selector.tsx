@@ -49,6 +49,10 @@ import { keyTitle } from "../../styles/panels/common";
 import { ActionButton } from "../panels/common";
 import { getKeybindings } from "../../../config/keybindings/keybindings";
 import { matchesSelectCancel, selectKeyId } from "../../../config/keybindings/matchers";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./hook-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 export interface HookSelectorOption {
 	label: string;
@@ -113,6 +117,14 @@ function normalize(option: HookSelectorOptionInput): HookSelectorOption {
 
 export function HookSelector(props: HookSelectorProps): JSXNode {
 	const options = props.options.map(normalize);
+	const displayLabel = (label: string) =>
+		!props.confirm
+			? label
+			: label === "Yes"
+				? t("security.hookConfirm.yes")
+				: label === "No"
+					? t("security.hookConfirm.no")
+					: label;
 	const initialTitle = read(props.title);
 	const [heading = "", ...details] = unstyledText(initialTitle).split(/\r?\n/);
 	const detailPage = signal(0);
@@ -177,7 +189,10 @@ export function HookSelector(props: HookSelectorProps): JSXNode {
 		clearTimeout(timer);
 		clearInterval(ticker);
 		const deadline = now() + timeout;
-		const show = (): void => heading$.set(`${heading} (${Math.max(0, Math.ceil((deadline - now()) / 1000))}s)`);
+		const show = (): void =>
+			heading$.set(
+				t("hookPicker.deadline", { heading, seconds: Math.max(0, Math.ceil((deadline - now()) / 1000)) }),
+			);
 		show();
 		ticker = setInterval(show, 1000);
 		timer = setTimeout(() => {
@@ -304,7 +319,7 @@ export function HookSelector(props: HookSelectorProps): JSXNode {
 					? { kind: props.selectionMarker, checked: checked.has(index) }
 					: undefined;
 			return {
-				label: option.label,
+				label: displayLabel(option.label),
 				description: option.description,
 				icon: option.icon ? currentTheme().symbols.icon(option.icon) || undefined : undefined,
 				disabled: disabled.has(index),
@@ -332,7 +347,7 @@ export function HookSelector(props: HookSelectorProps): JSXNode {
 	if (!card) {
 		const items: TspPickerItem[] = options.map((option, index) => ({
 			id: String(index),
-			label: plainInlineMarkdown(option.label),
+			label: plainInlineMarkdown(displayLabel(option.label)),
 			...(option.description ? { detail: plainInlineMarkdown(option.description) } : {}),
 			...(option.icon ? { icon: option.icon } : {}),
 			...(disabled.has(index) ? { disabled: true as const } : {}),
@@ -348,7 +363,7 @@ export function HookSelector(props: HookSelectorProps): JSXNode {
 					key={PICKER_KEY}
 					title={plainTitle}
 					subtitle={details.length > 0 ? details.join("\n") : undefined}
-					noun="options"
+					noun={t("hookPicker.options")}
 					size="md"
 					layout="rows"
 					preview="none"
@@ -359,8 +374,11 @@ export function HookSelector(props: HookSelectorProps): JSXNode {
 					selected={selected}
 					current={props.selectionMarker === "checkbox" ? [...checked].map(String) : undefined}
 					total={options.length}
-					empty="No matching options"
-					actions={[pickerAction("confirm", "Select", confirmKbd(), { primary: true }), closeAction()]}
+					empty={t("hookPicker.No_matching_options")}
+					actions={[
+						pickerAction("confirm", t("hookPicker.Select"), confirmKbd(), { primary: true }),
+						closeAction(),
+					]}
 					term={term}
 					onSelect={id => focus(id, false)}
 					onActivate={id => focus(id, true)}
@@ -379,7 +397,7 @@ export function HookSelector(props: HookSelectorProps): JSXNode {
 	const optionButtons = (): JSXNode =>
 		options
 			.map((option, index) => {
-				const label = plainInlineMarkdown(option.label);
+				const label = plainInlineMarkdown(displayLabel(option.label));
 				const highlighted = (): boolean => selectedIndex() === index;
 				return (
 					<ActionButton
@@ -387,7 +405,7 @@ export function HookSelector(props: HookSelectorProps): JSXNode {
 						label={label}
 						title={() => (highlighted() ? `${label}  ${keyTitle(confirmKey)}` : label)}
 						tone={() => (highlighted() ? "accent" : undefined)}
-						disabled={disabled.has(index) ? "Not available" : undefined}
+						disabled={disabled.has(index) ? t("hookPicker.Not_available") : undefined}
 					/>
 				);
 			})
@@ -445,7 +463,7 @@ export function HookSelector(props: HookSelectorProps): JSXNode {
 					role="omp.hook-select.options"
 					selected={listSelected}
 					filter={() => search().text.trim() || undefined}
-					empty="No matching options"
+					empty={t("hookPicker.No_matching_options")}
 					max={{ lines: maxVisible }}
 					// A pointer pick on the card's list does what highlighting the option and pressing Enter does.
 					onSelect={id => focus(id, true)}
@@ -456,7 +474,7 @@ export function HookSelector(props: HookSelectorProps): JSXNode {
 			)}
 			{() =>
 				search().text ? (
-					<text key="search" spans={[{ t: "Search: ", s: "dim" }, { t: search().text }]} wrap="none" />
+					<text key="search" spans={[{ t: t("hookPicker.Search"), s: "dim" }, { t: search().text }]} wrap="none" />
 				) : null
 			}
 			{(props.confirm || props.helpText !== undefined) && (

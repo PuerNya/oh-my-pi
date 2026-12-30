@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { CornerDownRight, Scissors } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -34,7 +35,12 @@ function ShrinkCell({ row }: { row: SpotlightResultRow }) {
 		<div
 			className="spot-shrink"
 			data-holdout={row.holdout}
-			title={`plain would show ${formatInteger(plainTokens)} tokens, the cut ${row.holdout ? "would show" : "showed"} ${formatInteger(outTokens)} (shaping read ${formatInteger(row.inTokens)})`}
+			title={statsText("stats.ResultsFeed.PlainWouldShowTokensTheCutShaping", {
+				v0: formatInteger(plainTokens),
+				v1: row.holdout ? statsText("stats.ResultsFeed.WouldShow") : statsText("stats.ResultsFeed.Showed"),
+				v2: formatInteger(outTokens),
+				v3: formatInteger(row.inTokens),
+			})}
 		>
 			<span className="num">
 				{formatCompact(plainTokens)}
@@ -60,7 +66,7 @@ function kindCounts(row: SpotlightResultRow): [SpotlightRecoveryKind, number][] 
 const COLUMNS: Column<SpotlightResultRow>[] = [
 	{
 		key: "target",
-		header: "Result",
+		header: statsText("stats.Tools.Result"),
 		width: "40%",
 		sort: row => row.timestamp,
 		render: row => {
@@ -89,21 +95,21 @@ const COLUMNS: Column<SpotlightResultRow>[] = [
 	},
 	{
 		key: "shrink",
-		header: "Plain → out",
+		header: statsText("stats.ResultsFeed.PlainOut"),
 		align: "right",
 		sort: row => (row.plainTokens > 0 ? row.outTokens / row.plainTokens : 1),
-		title: "What pi would have shown unshaped (plain) for the call, and what the cut showed; the bar is the share that survived",
+		title: statsText("stats.ResultsFeed.WhatPiWouldHaveShownUnshapedPlain"),
 		render: row => <ShrinkCell row={row} />,
 	},
 	{
 		key: "saved",
-		header: "Saved",
+		header: statsText("stats.Compounding.SavedLabel"),
 		align: "right",
 		sort: row => row.savedTokens,
 		render: row =>
 			row.holdout ? (
-				<span className="spot-would-save" title="Held out: what the cut would have saved">
-					<span className="dim">would save </span>
+				<span className="spot-would-save" title={statsText("stats.ResultsFeed.HeldOutWhatTheCutWouldHave")}>
+					<span className="dim">{statsText("stats.ResultsFeed.WouldSave")} </span>
 					<span className="num">{formatSignedCompact(row.savedTokens)}</span>
 				</span>
 			) : (
@@ -112,7 +118,7 @@ const COLUMNS: Column<SpotlightResultRow>[] = [
 	},
 	{
 		key: "hidden",
-		header: "Hidden lines",
+		header: statsText("stats.ResultsFeed.HiddenLines"),
 		align: "right",
 		sort: row => row.hiddenLines,
 		render: row =>
@@ -124,12 +130,12 @@ const COLUMNS: Column<SpotlightResultRow>[] = [
 	},
 	{
 		key: "recoveries",
-		header: "Fetched back",
+		header: statsText("stats.Compounding.FetchedBack"),
 		sort: row => row.recoveries.length,
 		render: row => {
 			const counts = kindCounts(row);
 			return counts.length === 0 ? (
-				<span className="dim" title="Nothing fetched back">
+				<span className="dim" title={statsText("stats.ResultsFeed.NothingFetchedBack")}>
 					–
 				</span>
 			) : (
@@ -143,13 +149,13 @@ const COLUMNS: Column<SpotlightResultRow>[] = [
 	},
 	{
 		key: "net",
-		header: "Net",
+		header: statsText("stats.ResultsFeed.Net"),
 		align: "right",
 		sort: row => row.netTokens,
-		title: "Saved tokens minus the tokens of the calls that fetched hidden output back",
+		title: statsText("stats.ResultsFeed.SavedTokensMinusTheTokensOfThe"),
 		render: row =>
 			row.holdout ? (
-				<span className="dim" title="Held out: the model saw the whole result, so nothing was saved">
+				<span className="dim" title={statsText("stats.ResultsFeed.HeldOutTheModelSawTheWhole")}>
 					–
 				</span>
 			) : (
@@ -160,16 +166,16 @@ const COLUMNS: Column<SpotlightResultRow>[] = [
 
 function HoldoutBadge() {
 	return (
-		<span title="Held out at random: the model saw the original, unshortened result">
-			<Badge>held out</Badge>
+		<span title={statsText("stats.ResultsFeed.HeldOutAtRandomTheModelSaw")}>
+			<Badge>{statsText("stats.FetchBack.HeldOut")}</Badge>
 		</span>
 	);
 }
 
 function ScoreFreeBadge() {
 	return (
-		<span title="A random coin skipped Spotlight: the no-score fallback rules made this cut">
-			<Badge>score-free</Badge>
+		<span title={statsText("stats.ResultsFeed.ARandomCoinSkippedSpotlightTheNo")}>
+			<Badge>{statsText("stats.ResultsFeed.ScoreFree")}</Badge>
 		</span>
 	);
 }
@@ -184,11 +190,11 @@ export function ResultsFeed({ rows, stale }: { rows: readonly SpotlightResultRow
 		<>
 			<Card
 				index={6}
-				title="Recent results"
-				description="The newest shortened and held-out tool results and what the agent fetched back"
+				title={statsText("stats.ResultsFeed.RecentResults")}
+				description={statsText("stats.ResultsFeed.TheNewestShortenedAndHeldOutTool")}
 				flush
 				stale={stale}
-				footer="Saved is what plain would have shown minus what the cut showed (the would-be cut for held-out ones, which save nothing); recovery tokens are the recovery calls' results (chars ÷ 4 when no exact count exists)."
+				footer={statsText("stats.ResultsFeed.SavedIsWhatPlainWouldHaveShown")}
 			>
 				<Table
 					rows={rows}
@@ -197,7 +203,7 @@ export function ResultsFeed({ rows, stale }: { rows: readonly SpotlightResultRow
 					onRowClick={row => setSelected(rowKey(row))}
 					selectedKey={selected}
 					limit={15}
-					empty={<div className="empty">No shortened or held-out results in this range.</div>}
+					empty={<div className="empty">{statsText("stats.ResultsFeed.NoShortenedOrHeldOutResultsIn")}</div>}
 				/>
 			</Card>
 			<RecoveryDrawer row={current} onClose={close} />
@@ -231,19 +237,26 @@ function RecoveryDrawer({ row, onClose }: { row: SpotlightResultRow | null; onCl
 		>
 			<div className="spot-drawer-summary">
 				<div>
-					<div className="spot-eyebrow">{row.holdout ? "Would save" : "Saved"}</div>
+					<div className="spot-eyebrow">
+						{row.holdout
+							? statsText("stats.ResultsFeed.WouldSaveLabel")
+							: statsText("stats.Compounding.SavedLabel")}
+					</div>
 					<div className="spot-drawer-figure num">{formatSignedCompact(row.savedTokens)}</div>
 				</div>
 				<div>
-					<div className="spot-eyebrow">Fetched back</div>
+					<div className="spot-eyebrow">{statsText("stats.Compounding.FetchedBack")}</div>
 					<div className={recovered > 0 ? "spot-drawer-figure num tone-warn" : "spot-drawer-figure num"}>
 						{formatCompact(recovered)}
 					</div>
 				</div>
 				<div>
-					<div className="spot-eyebrow">Net</div>
+					<div className="spot-eyebrow">{statsText("stats.ResultsFeed.Net")}</div>
 					{row.holdout ? (
-						<div className="spot-drawer-figure dim" title="Held out: the model saw the whole result">
+						<div
+							className="spot-drawer-figure dim"
+							title={statsText("stats.ResultsFeed.HeldOutTheModelSawTheWholeresult")}
+						>
 							–
 						</div>
 					) : (
@@ -260,27 +273,41 @@ function RecoveryDrawer({ row, onClose }: { row: SpotlightResultRow | null; onCl
 
 			<KeyValues
 				items={[
-					{ key: "plain", label: "Plain would show", value: formatInteger(row.plainTokens) },
-					{ key: "out", label: "Tokens out", value: formatInteger(row.outTokens) },
-					{ key: "in", label: "Full output read", value: formatInteger(row.inTokens) },
+					{
+						key: "plain",
+						label: statsText("stats.ResultsFeed.PlainWouldShow"),
+						value: formatInteger(row.plainTokens),
+					},
+					{ key: "out", label: statsText("stats.ResultsFeed.TokensOut"), value: formatInteger(row.outTokens) },
+					{ key: "in", label: statsText("stats.ResultsFeed.FullOutputRead"), value: formatInteger(row.inTokens) },
 					{
 						key: "hidden",
-						label: row.holdout ? "Lines it would hide" : "Hidden lines",
+						label: row.holdout
+							? statsText("stats.ResultsFeed.LinesItWouldHide")
+							: statsText("stats.ResultsFeed.HiddenLines"),
 						value: formatInteger(row.hiddenLines),
 					},
-					{ key: "steps", label: "Steps", value: row.steps.length > 0 ? row.steps.join(" → ") : "–" },
-					{ key: "cost", label: "Spotlight cost", value: formatCost(row.spotlightUsd) },
-					{ key: "ms", label: "Shaping time", value: formatDurationMs(row.shapeMs) },
+					{
+						key: "steps",
+						label: statsText("stats.ResultsFeed.Steps"),
+						value: row.steps.length > 0 ? row.steps.join(" → ") : "–",
+					},
+					{
+						key: "cost",
+						label: statsText("stats.ResultsFeed.SpotlightCost"),
+						value: formatCost(row.spotlightUsd),
+					},
+					{ key: "ms", label: statsText("stats.ResultsFeed.ShapingTime"), value: formatDurationMs(row.shapeMs) },
 				]}
 			/>
 
 			<div>
-				<div className="section-label">Call</div>
+				<div className="section-label">{statsText("stats.ResultsFeed.Call")}</div>
 				<pre className="code-block spot-drawer-call">{row.target}</pre>
 			</div>
 
 			<div>
-				<div className="section-label">Recovery timeline</div>
+				<div className="section-label">{statsText("stats.ResultsFeed.RecoveryTimeline")}</div>
 				<ol className="spot-timeline">
 					<li className="spot-timeline-item" data-kind={row.holdout ? "holdout" : "cut"}>
 						<span className="spot-timeline-node" aria-hidden="true">
@@ -289,12 +316,16 @@ function RecoveryDrawer({ row, onClose }: { row: SpotlightResultRow | null; onCl
 						<div className="spot-timeline-body">
 							<div className="row spot-timeline-head">
 								<span className="cell-primary">
-									{row.holdout ? "Held out: the model saw the original" : "Shortened"}
+									{row.holdout
+										? statsText("stats.ResultsFeed.HeldOutTheModelSawTheOriginal")
+										: statsText("stats.ResultsFeed.Shortened")}
 								</span>
 								<span className="dim num">
-									{row.holdout && "would be "}
-									{formatCompact(row.plainTokens)} → {formatCompact(row.outTokens)} tokens
-									{row.hiddenLines > 0 && `, ${formatInteger(row.hiddenLines)} lines hidden`}
+									{row.holdout && statsText("stats.ResultsFeed.WouldBe")}
+									{formatCompact(row.plainTokens)} → {formatCompact(row.outTokens)}{" "}
+									{statsText("stats.Hero.TokensLabel")}
+									{row.hiddenLines > 0 &&
+										statsText("stats.ResultsFeed.LinesHidden", { v0: formatInteger(row.hiddenLines) })}
 								</span>
 							</div>
 						</div>
@@ -312,7 +343,7 @@ function RecoveryDrawer({ row, onClose }: { row: SpotlightResultRow | null; onCl
 							<div className="spot-timeline-body">
 								<div className="row spot-timeline-head">
 									<KindBadge kind={r.kind} />
-									{r.turn && <Badge tone="warn">extra turn</Badge>}
+									{r.turn && <Badge tone="warn">{statsText("stats.ResultsFeed.ExtraTurn")}</Badge>}
 									<span className="spot-timeline-spacer" />
 									<span className="num tone-warn">+{formatCompact(r.tokens)}</span>
 								</div>
@@ -322,28 +353,40 @@ function RecoveryDrawer({ row, onClose }: { row: SpotlightResultRow | null; onCl
 								</code>
 								<div className="micro">
 									{r.after === 0
-										? "The next call"
-										: `${formatInteger(r.after)} ${r.after === 1 ? "call" : "calls"} later`}
-									{` · ${formatElapsed(Math.max(0, r.timestamp - row.timestamp))} after the cut`}
+										? statsText("stats.ResultsFeed.TheNextCall")
+										: statsText("stats.ResultsFeed.Later", {
+												v0: formatInteger(r.after),
+												v1:
+													r.after === 1
+														? statsText("stats.FetchBack.Call")
+														: statsText("stats.Coverage.Calls"),
+											})}
+									{statsText("stats.ResultsFeed.AfterTheCut", {
+										v0: formatElapsed(Math.max(0, r.timestamp - row.timestamp)),
+									})}
 								</div>
 							</div>
 						</li>
 					))}
-					<li className="spot-timeline-item" data-kind="net">
+					<li className="spot-timeline-item" data-kind={statsText("stats.ResultsFeed.NetLabel")}>
 						<span className="spot-timeline-node" aria-hidden="true" />
 						<div className="spot-timeline-body">
 							<div className="row spot-timeline-head">
 								<span className="cell-primary">
 									{row.holdout
 										? row.recoveries.length === 0
-											? "Nothing fetched back"
-											: "Fetched more although it saw everything"
+											? statsText("stats.ResultsFeed.NothingFetchedBack")
+											: statsText("stats.ResultsFeed.FetchedMoreAlthoughItSawEverything")
 										: row.recoveries.length === 0
-											? "Nothing fetched back: the full saving stands"
-											: "Net"}
+											? statsText("stats.ResultsFeed.NothingFetchedBackTheFullSavingStands")
+											: statsText("stats.ResultsFeed.Net")}
 								</span>
 								<span className="spot-timeline-spacer" />
-								{row.holdout ? <span className="dim">saves nothing</span> : <NetCell value={row.netTokens} />}
+								{row.holdout ? (
+									<span className="dim">{statsText("stats.ResultsFeed.SavesNothing")}</span>
+								) : (
+									<NetCell value={row.netTokens} />
+								)}
 							</div>
 						</div>
 					</li>

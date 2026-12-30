@@ -4,6 +4,7 @@
  * edge; status glyphs (spinner while running); the expand hints collapsed
  * bodies end with; the bounds of JSON bodies.
  */
+import { cardText, cardCount } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import type { JsonLimits } from "@oh-my-pi/pi-tui/term/painters/json";
@@ -135,12 +136,12 @@ export const EXPANDED_JSON: JsonLimits = { open: 5, rows: 200, scalar: 2000 };
 
 /** The bracketed hint to expand tool output, dim. */
 export function expandHint(theme: Theme): string {
-	return theme.fg("dim", bracketed(theme, `${expandKeyLabel(theme)}: Expand`));
+	return theme.fg("dim", bracketed(theme, cardText("toolCard.expand", { key: expandKeyLabel(theme) })));
 }
 
 /** A hidden line count followed by the tool expansion hint, dim. */
 export function moreLinesHint(theme: Theme, hidden: number): string {
-	return `${theme.fg("dim", `… ${hidden} more lines `)}${expandHint(theme)}`;
+	return `${theme.fg("dim", cardText("toolCard.moreEllipsisSpace", { count: hidden }))}${expandHint(theme)}`;
 }
 
 /** A standalone failure with an error glyph and exactly one `Error:` prefix. */
@@ -149,9 +150,9 @@ export function standaloneErrorRows(cx: PaintContext, message: string): string[]
 	const cleaned =
 		replaceTabs(sanitizeText(message))
 			.trim()
-			.replace(/^(?:Error:\s*)+/, "") || "Unknown error";
+			.replace(/^(?:Error:\s*)+/, "") || cardText("toolCard.unknownError");
 	return wrap(
-		`${theme.fg("error", theme.symbols.symbol("status.error"))} ${theme.fg("error", `Error: ${cleaned}`)}`,
+		`${theme.fg("error", theme.symbols.symbol("status.error"))} ${theme.fg("error", cardText("toolCard.error", { error: cleaned }))}`,
 		cx.width,
 	);
 }
@@ -259,7 +260,7 @@ export function capLines(theme: Theme, lines: readonly string[], max: number): s
 	if (lines.length <= max) return [...lines];
 	const visible = max <= 1 ? [] : lines.slice(lines.length - (max - 1));
 	const hidden = lines.length - visible.length;
-	const marker = theme.fg("dim", `… ${hidden} earlier ${hidden === 1 ? "line" : "lines"}`);
+	const marker = theme.fg("dim", `… ${cardCount(hidden, "earlier line")}`);
 	return [`${marker} ${expandHint(theme)}`, ...visible];
 }
 
@@ -288,7 +289,7 @@ export function tailRows(theme: Theme, lines: readonly string[], limit: number, 
 	if (hidden) {
 		const marker = theme.fg(
 			"dim",
-			`… (${hidden} earlier lines, showing ${shown.length} of ${hidden + shown.length})`,
+			cardText("toolCard.window", { hidden, shown: shown.length, total: hidden + shown.length }),
 		);
 		shown.push(`${marker} ${expandHint(theme)}`);
 	}
@@ -314,10 +315,7 @@ export function hangingWrap(prefix: string, continuation: string, content: strin
 export function capMoreLines(theme: Theme, lines: readonly string[], limit: number, indent: string): string[] {
 	if (lines.length <= limit) return [...lines];
 	const hidden = lines.length - limit;
-	return [
-		...lines.slice(0, limit),
-		`${indent}${theme.fg("dim", `… ${hidden} more ${hidden === 1 ? "line" : "lines"}`)}`,
-	];
+	return [...lines.slice(0, limit), `${indent}${theme.fg("dim", `… ${cardCount(hidden, "more line")}`)}`];
 }
 
 /** Background of a framed card's tint by outcome. */

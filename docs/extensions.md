@@ -110,6 +110,7 @@ export default function (pi: ExtensionAPI) {
 
 	pi.registerCommand("hello-ext", {
 		description: "Show queue state",
+		descriptionTranslations: { "zh-Hans": "查看队列状态" },
 		handler: async (_args, ctx) => {
 			ctx.ui.notify(`pending=${ctx.hasPendingMessages()}`, "info");
 		},
@@ -120,6 +121,8 @@ export default function (pi: ExtensionAPI) {
 ## Extension API surfaces
 
 ## 1) Registration and actions (`ExtensionAPI`)
+
+`registerCommand` accepts an optional `descriptionTranslations` map keyed by interface language tag (for example, `zh-Hans`). The command menu, `getCommands()` and ACP/RPC command listings select the matching description and fall back to `description`. Command names and arguments do not change.
 
 Core methods:
 
@@ -1160,6 +1163,8 @@ before and performs no extra syscalls.
 ## UI integration points
 
 `ctx.ui` implements the `ExtensionUIContext` interface. Support differs by mode.
+
+TUI, ACP and RPC UI contexts expose optional `ctx.ui.language`. Read `locale` when rendering, not on module load. `ctx.ui.language?.translate("my-addon.open", "Open {name}", { name })` looks up `extensions.my-addon.open` in the active [language pack](./settings.md#interface-language). Use your own extension ID as a prefix and supply an English fallback for hosts without this API. Keep option values, tool results and model input separate from labels.
 
 ### Interactive mode (`extension-ui-controller.ts`)
 

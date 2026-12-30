@@ -1,9 +1,10 @@
 /** `read-url`: a pending status row, or a frame with the metadata and a content preview. */
+import { cardText, cardCount, formatFullOutputReference } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { displayLines } from "@oh-my-pi/pi-tui/text/sanitize";
 import { wrap } from "@oh-my-pi/pi-tui/text/width";
-import { formatFullOutputReference } from "../../../tools/output-meta-format";
+
 import type { ReadUrlTerm } from "../../tools/read-url";
 import { webLink } from "./file-common";
 import { expandHint, frameRows, outcomeBg, statusIcon, statusLine } from "./frame";
@@ -18,7 +19,7 @@ function paintReadUrl(node: UiNode, cx: PaintContext): Block {
 	if (!term || term.phase === "call") {
 		const line = statusLine(theme, {
 			glyph: statusIcon(cx, "pending"),
-			title: "Read",
+			title: cardText("toolCard.read"),
 			...(description ? { description } : {}),
 			...(term?.raw ? { meta: ["raw"] } : {}),
 		});
@@ -29,7 +30,7 @@ function paintReadUrl(node: UiNode, cx: PaintContext): Block {
 			rows: frameRows(theme, width, {
 				head: statusLine(theme, {
 					glyph: statusIcon(cx, "error"),
-					title: "Read",
+					title: cardText("toolCard.read"),
 					...(description ? { description } : {}),
 				}),
 				sections: [{ lines: displayLines(term.error ?? "").map(line => theme.fg("error", line)) }],
@@ -40,17 +41,23 @@ function paintReadUrl(node: UiNode, cx: PaintContext): Block {
 	}
 	const truncated = term.truncated === true;
 	const muted = (text: string): string => theme.fg("muted", text);
-	const metadata = [`${muted("Content-Type:")} ${term.contentType}`, `${muted("Method:")} ${term.method}`];
+	const metadata = [
+		`${muted(cardText("toolCard.contentType"))} ${term.contentType}`,
+		`${muted(cardText("toolCard.method"))} ${term.method}`,
+	];
 	if (term.redirected)
-		metadata.push(`${muted("Final URL:")} ${webLink(cx, theme.fg("mdLinkUrl", term.finalUrl ?? ""), term.finalUrl)}`);
+		metadata.push(
+			`${muted(cardText("toolCard.finalUrl"))} ${webLink(cx, theme.fg("mdLinkUrl", term.finalUrl ?? ""), term.finalUrl)}`,
+		);
 	const lineCount = term.lineCount ?? 0;
-	metadata.push(`${muted("Lines:")} ${lineCount} line${lineCount === 1 ? "" : "s"}`);
-	metadata.push(`${muted("Chars:")} ${term.charCount ?? 0}`);
+	metadata.push(`${muted(cardText("toolCard.linesLabel"))} ${cardCount(lineCount, "line")}`);
+	metadata.push(`${muted(cardText("toolCard.charsLabel"))} ${term.charCount ?? 0}`);
 	if (truncated) {
-		metadata.push(`${statusIcon(cx, "warning")} ${theme.fg("warning", "Output truncated")}`);
+		metadata.push(`${statusIcon(cx, "warning")} ${theme.fg("warning", cardText("toolCard.truncatedOutput"))}`);
 		if (term.artifactId) metadata.push(theme.fg("warning", formatFullOutputReference(term.artifactId)));
 	}
-	if (term.notes && term.notes.length > 0) metadata.push(`${muted("Notes:")} ${term.notes.join("; ")}`);
+	if (term.notes && term.notes.length > 0)
+		metadata.push(`${muted(cardText("toolCard.notes"))} ${term.notes.join("; ")}`);
 	const expanded = isExpanded(props);
 	const lines = term.lines ?? [];
 	const limit = expanded ? 12 : 3;
@@ -58,19 +65,23 @@ function paintReadUrl(node: UiNode, cx: PaintContext): Block {
 		.slice(0, limit)
 		.flatMap(displayLines)
 		.map(line => line.trimEnd());
-	const preview = shown.length > 0 ? shown.map(line => theme.fg("dim", line)) : [theme.fg("dim", "(no content)")];
+	const preview =
+		shown.length > 0 ? shown.map(line => theme.fg("dim", line)) : [theme.fg("dim", cardText("toolCard.noContent"))];
 	const remaining = Math.max(0, lines.length - Math.min(lines.length, limit));
-	if (remaining > 0) preview.push(muted(`… ${remaining} more lines${expanded ? "" : ` ${expandHint(theme)}`}`));
+	if (remaining > 0)
+		preview.push(
+			muted(`… ${cardText("toolCard.moreLines", { count: remaining })}${expanded ? "" : ` ${expandHint(theme)}`}`),
+		);
 	return {
 		rows: frameRows(theme, width, {
 			head: statusLine(theme, {
 				glyph: statusIcon(cx, truncated ? "warning" : "success"),
-				title: "Read",
+				title: cardText("toolCard.read"),
 				...(description ? { description } : {}),
 			}),
 			sections: [
-				{ label: theme.fg("toolTitle", "Metadata"), lines: metadata },
-				{ label: theme.fg("toolTitle", "Content Preview"), lines: preview },
+				{ label: theme.fg("toolTitle", cardText("toolCard.metadata")), lines: metadata },
+				{ label: theme.fg("toolTitle", cardText("toolCard.preview")), lines: preview },
 			],
 			border: truncated ? "warning" : "dim",
 		}),

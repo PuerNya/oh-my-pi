@@ -16,12 +16,16 @@ import { spinnerIndex } from "@oh-my-pi/pi-tui/term/painters/spinner";
 import { highlightCode } from "@oh-my-pi/pi-tui/text/highlight";
 import { truncate, visibleWidth, wrap } from "@oh-my-pi/pi-tui/text/width";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import { appInterruptKeys } from "../../../config/keybindings/matchers";
 import { terminalPaddingX } from "../terminal-padding";
 import { expandKeyLabel, keyLabel } from "../../keys/hints";
 import type { ExecRunTerm } from "../../transcript/exec-run";
 import { imageLink } from "../tools/file-common";
 import { toolProps } from "../tools/look";
+import messages from "./exec-run.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Output rows a collapsed run shows. */
 const PREVIEW_ROWS = 20;
@@ -77,7 +81,7 @@ function paintExecRun(node: UiNode, cx: PaintContext): Block {
 	if (!running) {
 		const parts: string[] = [];
 		const hidden = expanded ? 0 : Math.max(0, term.lines.length - PREVIEW_ROWS);
-		if (hidden > 0) parts.push(theme.fg("dim", `… ${hidden} more lines (${expandKeyLabel(theme)} to expand)`));
+		if (hidden > 0) parts.push(theme.fg("dim", t("execRun.expand", { count: hidden, key: expandKeyLabel(theme) })));
 		for (const notice of term.notices) parts.push(theme.fg(notice.color, notice.text));
 		if (parts.length > 0) rows.push(...padded(`\n${parts.join("\n")}`));
 	}
@@ -86,9 +90,9 @@ function paintExecRun(node: UiNode, cx: PaintContext): Block {
 		const frames = theme.symbols.spinnerFrames;
 		const frame = frames[spinnerIndex(cx, frames.length)]!;
 		const interrupt = keyLabel(theme, appInterruptKeys()[0] ?? "escape");
-		label = `${theme.fg(color, frame)} ${theme.fg("muted", `Running… (${interrupt} to cancel)`)}`;
-	} else if (props.status === "cancelled") label = theme.fg("warning", "cancelled");
-	else if (props.status === "error") label = theme.fg("error", `exit ${props.exit}`);
+		label = `${theme.fg(color, frame)} ${theme.fg("muted", t("execRun.running", { key: interrupt }))}`;
+	} else if (props.status === "cancelled") label = theme.fg("warning", t("execRun.cancelled"));
+	else if (props.status === "error") label = theme.fg("error", t("execRun.exit", { code: String(props.exit) }));
 	rows.push(rule(theme, color, width, label));
 	return { rows };
 }

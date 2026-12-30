@@ -4,11 +4,13 @@
  * partial updates, Intent Arbitration, and completion application.
  */
 import type { Effort } from "@oh-my-pi/pi-catalog/effort";
+import { languageScope, type LocaleSnapshot } from "@oh-my-pi/pi-utils/i18n";
 import { modelMentionToken, withMentionModifiers } from "../../session/model-mention-syntax";
 import { AUTO_THINKING } from "../../thinking/levels";
 import { subsequenceMatch } from "../tokens";
 import { arbitrateMentions, type ArbitratedMentions } from "./arbiter";
 import { parseMentionQuery } from "./parse";
+import { MENTION_SCOPES } from "./scopes";
 import { ChatMentionSource } from "./sources/chat";
 import { FilesMentionSource } from "./sources/files";
 import { GitMentionSource } from "./sources/git";
@@ -63,12 +65,14 @@ export class UnifiedMentionEngine {
 	readonly #filesSource?: FilesMentionSource;
 	readonly #secretsSource?: SecretsMentionSource;
 	#lastPrefix?: string;
+	#lastLanguage?: LocaleSnapshot;
 	#lastResults?: ReadonlyMap<MentionCategoryId, MentionSourceResult>;
 	/**
 	 * The last `querySync` pass, keyed by its cursor text + lock. The composer calls `queryAsync`
 	 * in the same tick right after `querySync`, so it can reuse this instead of re-collecting.
 	 */
 	#syncPass?: {
+		language: LocaleSnapshot | undefined;
 		text: string;
 		lock?: MentionCategoryId;
 		query: MentionQuery;
@@ -111,7 +115,15 @@ export class UnifiedMentionEngine {
 		}
 		this.#filesSource = filesSource;
 		this.#sources = sources;
-		this.#sourceMetas = sources.map(s => ({ id: s.id, label: s.label }));
+		this.#sourceMetas = sources.map(source => {
+			const scope = MENTION_SCOPES.find(def => def.category === source.id)!;
+			return {
+				id: source.id,
+				get label() {
+					return scope.label;
+				},
+			};
+		});
 	}
 
 	/** Pre-warm background caches (cwd dir listing, VCS snapshot, GitHub index). */
@@ -151,7 +163,15 @@ export class UnifiedMentionEngine {
 		const query = this.parse(textBeforeCursor, lock);
 		if (!query) return null;
 		const { results, asyncSources, hasAsyncPending } = this.#collectSyncResults(query);
-		this.#syncPass = { text: textBeforeCursor, lock, query, results, asyncSources, hasAsyncPending };
+		this.#syncPass = {
+			language: languageScope()?.current,
+			text: textBeforeCursor,
+			lock,
+			query,
+			results,
+			asyncSources,
+			hasAsyncPending,
+		};
 		const arbitrated = arbitrateMentions(query, [...results.values()], this.#sourceMetas);
 		this.#rememberPrefix(query.prefix, results);
 		return {
@@ -183,7 +203,12 @@ export class UnifiedMentionEngine {
 		let query: MentionQuery;
 		let results: Map<MentionCategoryId, MentionSourceResult>;
 		let asyncSources: MentionSource[];
-		if (stored && stored.text === textBeforeCursor && stored.lock === lock) {
+		if (
+			stored &&
+			stored.text === textBeforeCursor &&
+			stored.lock === lock &&
+			stored.language === languageScope()?.current
+		) {
 			this.#syncPass = undefined;
 			query = stored.query;
 			results = new Map(stored.results);
@@ -329,6 +354,7 @@ export class UnifiedMentionEngine {
 		const last = this.#lastPrefix;
 		const continues =
 			last !== undefined &&
+			this.#lastLanguage === languageScope()?.current &&
 			this.#lastResults !== undefined &&
 			(query.prefix.startsWith(last) || last.startsWith(query.prefix));
 
@@ -386,6 +412,7 @@ export class UnifiedMentionEngine {
 
 	#rememberPrefix(prefix: string, results: ReadonlyMap<MentionCategoryId, MentionSourceResult>): void {
 		this.#lastPrefix = prefix;
+		this.#lastLanguage = languageScope()?.current;
 		this.#lastResults = new Map(results);
 	}
 }

@@ -16,6 +16,8 @@
  * them alone).
  */
 import { segmentGraphemes } from "@oh-my-pi/pi-utils/graphemes";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./prefs.messages.json" with { type: "json" };
 import type { TspPrefsControl, TspPrefsProps, TspPrefsRow } from "@oh-my-pi/pi-wire";
 import type { UiNode } from "../../node";
 import type { Theme } from "../../theme/contract";
@@ -45,6 +47,8 @@ import {
 import { styledText } from "./layout";
 import { keyCapsFor } from "./picker";
 import { type TabStripItem, tabBar } from "./tabs";
+
+const t = defineMessages(copy);
 
 /** Role of the child previewing the status line (drawn under the Appearance rows). */
 export const PREFS_PREVIEW_ROLE = "omp.prefs.preview.status";
@@ -164,7 +168,7 @@ export function selectList(
 	hover?: number,
 	column?: { readonly min: number; readonly max: number },
 ): { rows: string[]; first: number } {
-	if (options.length === 0) return { rows: [theme.fg("muted", "  No items")], first: 0 };
+	if (options.length === 0) return { rows: [theme.fg("muted", `  ${t("prefs.noItems")}`)], first: 0 };
 	const budget = Math.max(1, Math.min(options.length, max));
 	const cursor = theme.symbols.symbol("nav.cursor") || ">";
 	const overflow = options.length > budget;
@@ -205,7 +209,7 @@ export function selectList(
 		rows.push(row);
 	}
 	const out = scrolled(theme, rows, options.length, first, width, rows.length, "muted");
-	if (overflow) out.push(theme.fg("muted", truncate("  Type to search", Math.max(1, width - 2), "")));
+	if (overflow) out.push(theme.fg("muted", truncate(`  ${t("prefs.typeToSearch")}`, Math.max(1, width - 2), "")));
 	return { rows: out, first };
 }
 
@@ -230,7 +234,7 @@ function formField(
 	}
 	if (parts.preview) {
 		rows.push("");
-		rows.push(...wrap(theme.fg("muted", "Preview:"), width));
+		rows.push(...wrap(theme.fg("muted", `${t("prefs.preview")}:`), width));
 		rows.push(...parts.preview);
 	}
 	rows.push("");
@@ -392,7 +396,9 @@ function settingsList(
 	const rows = geometry.rows;
 	const searching = isSearching(props);
 	if (items.length === 0) {
-		rows.push(theme.fg("dim", searching ? "  No matching settings" : "  No settings available"));
+		rows.push(
+			theme.fg("dim", searching ? `  ${t("prefs.noMatchingSettings")}` : `  ${t("prefs.noSettingsAvailable")}`),
+		);
 		return geometry;
 	}
 	const runs = prefsRuns(items, props);
@@ -548,7 +554,7 @@ function choiceEditor(
 	);
 	const list =
 		filter && options.length === 0
-			? { rows: [theme.fg("muted", "  No matches")], first: 0 }
+			? { rows: [theme.fg("muted", "  " + t("prefs.noMatches"))], first: 0 }
 			: selectList(theme, options, selected, width, MENU_ROWS, hover);
 	const search = filter ? [menuFilterLine(theme, filter, width)] : [];
 	const field = formField(theme, width, {
@@ -556,7 +562,7 @@ function choiceEditor(
 		description: row.hint,
 		preview,
 		control: [...search, ...list.rows],
-		hint: `  ${caps(theme, "select.confirm")} to select · ${caps(theme, "select.cancel")} to go back`,
+		hint: t("prefs.choose", { ok: caps(theme, "select.confirm"), back: caps(theme, "select.cancel") }),
 	});
 	return {
 		rows: field.rows,
@@ -597,10 +603,15 @@ function multiEditor(
 		control.options.findIndex(candidate => candidate.value === option),
 	);
 	const list = selectList(theme, options, selected, width, MULTI_ROWS, hover);
-	const back = `${caps(theme, "select.cancel")} to go back`;
+	const back = t("prefs.back", { key: caps(theme, "select.cancel") });
 	const hint = ordered
-		? `  Click to toggle · drag selected items to reorder · ${keyCapsFor(theme, ["left", "right"])} move · 1-9 place · ${back}`
-		: `  ${["Click", caps(theme, "select.confirm"), keyCapsFor(theme, ["space"])].filter(part => part !== "").join("/")} to toggle · ${back}`;
+		? t("prefs.ordered", { keys: keyCapsFor(theme, ["left", "right"]), back })
+		: t("prefs.toggle", {
+				keys: [t("prefs.click"), caps(theme, "select.confirm"), keyCapsFor(theme, ["space"])]
+					.filter(part => part !== "")
+					.join("/"),
+				back,
+			});
 	const field = formField(theme, width, { label: row.label, description: row.hint, control: list.rows, hint });
 	return {
 		rows: field.rows,
@@ -623,7 +634,7 @@ function textEditor(
 		description: row.hint,
 		control: [inputLine(draft, cursor ?? draft.length, width)],
 		error,
-		hint: `  ${caps(theme, "select.confirm")} to save · ${caps(theme, "select.cancel")} to cancel · Clear field to unset`,
+		hint: t("prefs.save", { ok: caps(theme, "select.confirm"), cancel: caps(theme, "select.cancel") }),
 	});
 	return { rows: field.rows };
 }
@@ -646,24 +657,25 @@ function footerHint(
 	const confirm = caps(theme, "select.confirm");
 	const cancel = caps(theme, "select.cancel");
 	const tab = keyCapsFor(theme, ["tab"]);
-	const switchTabs = `${keyCapsFor(theme, ["left", "right"])} to switch tabs`;
-	const close = `${cancel} to close`;
-	if (isSearching(props)) return `${confirm} to change · ${tab} to jump tabs · ${cancel} to exit search`;
-	if (term?.body) return `${tab} to switch tabs · ${close}`;
+	const switchTabs = t("prefs.switch", { key: keyCapsFor(theme, ["left", "right"]) });
+	const close = t("prefs.close", { key: cancel });
+	if (isSearching(props)) return t("prefs.search", { confirm, tab, cancel });
+	if (term?.body) return [t("prefs.switch", { key: tab }), close].join(" · ");
 	if (term?.sectionFocus) {
 		const jump = [caps(theme, "select.up"), caps(theme, "select.down")].filter(part => part !== "").join("/");
 		const settings = [tab, confirm].filter(part => part !== "").join("/");
 		const phrases = [
-			jump === "" ? "" : `${jump} to jump sections`,
-			settings === "" ? "" : `${settings} to settings`,
+			jump === "" ? "" : t("prefs.jump", { key: jump }),
+			settings === "" ? "" : t("prefs.settings", { key: settings }),
 			switchTabs,
 			close,
 		];
 		return phrases.filter(part => part !== "").join(" · ");
 	}
-	const nav = runs.length >= 2 ? `${tab} to jump sections · ${switchTabs}` : `${tab} to switch tabs`;
+	const nav =
+		runs.length >= 2 ? [t("prefs.jump", { key: tab }), switchTabs].join(" · ") : t("prefs.switch", { key: tab });
 	const changeKeys = [confirm, keyCapsFor(theme, ["space"])].filter(part => part !== "").join("/");
-	return `${changeKeys} to change · ${nav} · Type to search · ${close}`;
+	return [t("prefs.change", { key: changeKeys }), nav, t("prefs.typeToSearch"), close].join(" · ");
 }
 
 // ─── Page strip ─────────────────────────────────────────────────────────────
@@ -698,7 +710,7 @@ function searchBanner(theme: Theme, props: TspPrefsProps, cursor: number | undef
 	let count = 0;
 	for (const section of props.sections) count += section.rows.length;
 	const icon = theme.symbols.icon("search");
-	const countText = count === 1 ? "1 match" : `${count} matches`;
+	const countText = count === 1 ? t("prefs.one") : t("prefs.many", { count });
 	const prefix = ` ${theme.fg("accent", icon)} `;
 	const inputWidth = Math.max(4, width - visibleWidth(prefix) - (visibleWidth(countText) + 1) - 1);
 	const query = props.query ?? "";
@@ -730,7 +742,7 @@ function paintWindow(node: UiNode, cx: PaintContext): Block {
 		nodeState(node, PREFS_TAB_HOVER, () => undefined as string | undefined)(),
 	);
 	const preview = previewNode && !searching ? cx.paint(previewNode, inner).rows : undefined;
-	const previewRows = preview ? ["", theme.fg("muted", "Preview:"), ...preview] : [];
+	const previewRows = preview ? ["", theme.fg("muted", t("prefs.preview") + ":"), ...preview] : [];
 	const fixed = 1 + strip.rows.length + 1 + (searching ? 1 : 0) + 3;
 	const contentRows = Math.max(7, height - fixed - previewRows.length);
 	const maxVisible = Math.max(3, contentRows - 4);

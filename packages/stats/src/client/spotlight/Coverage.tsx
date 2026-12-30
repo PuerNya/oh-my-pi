@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { BarList, Legend, ShareBar } from "../charts";
 import { formatCompact, formatInteger } from "../data/formatters";
 import type { SpotlightDashboardStats } from "../types";
@@ -22,8 +23,10 @@ export function Coverage({ stats, stale }: { stats: SpotlightDashboardStats; sta
 		label: (
 			<>
 				<span className="spot-coverage-tool">{row.tool}</span>
-				{row.shaped && <Badge>shaped</Badge>}
-				<span className="dim num">{formatInteger(row.calls)} calls</span>
+				{row.shaped && <Badge>{statsText("stats.Coverage.Shaped")}</Badge>}
+				<span className="dim num">
+					{formatInteger(row.calls)} {statsText("stats.Coverage.Calls")}
+				</span>
 			</>
 		),
 		value: row.share,
@@ -44,9 +47,12 @@ export function Coverage({ stats, stale }: { stats: SpotlightDashboardStats; sta
 			label: (
 				<>
 					<span className="spot-coverage-tool">
-						{formatInteger(rest.length)} more {rest.length === 1 ? "tool" : "tools"}
+						{formatInteger(rest.length)} {statsText("stats.Coverage.More")}{" "}
+						{rest.length === 1 ? statsText("stats.Coverage.Tool") : statsText("stats.Coverage.Tools")}
 					</span>
-					<span className="dim num">{formatInteger(calls)} calls</span>
+					<span className="dim num">
+						{formatInteger(calls)} {statsText("stats.Coverage.Calls")}
+					</span>
 				</>
 			),
 			value: share,
@@ -58,33 +64,43 @@ export function Coverage({ stats, stale }: { stats: SpotlightDashboardStats; sta
 	return (
 		<Card
 			index={5}
-			title="Not shaped yet"
-			description="Share of the tool output experiment sessions' models saw, by tool: the unshaped ones are where shaping could reach next"
+			title={statsText("stats.Coverage.NotShapedYet")}
+			description={statsText("stats.Coverage.ShareOfTheToolOutputExperimentSessions")}
 			actions={
 				<Legend
 					items={[
-						{ key: "shaped", label: "Shaped", color: SHAPED_COLOR },
-						{ key: "unshaped", label: "Not shaped", color: UNSHAPED_COLOR },
+						{ key: "shaped", label: statsText("stats.Coverage.ShapedLabel"), color: SHAPED_COLOR },
+						{ key: "unshaped", label: statsText("stats.Coverage.NotShaped"), color: UNSHAPED_COLOR },
 					]}
 				/>
 			}
 			stale={stale}
-			footer="Tokens are tool-result chars ÷ 4 over the experiment's sessions in the range; a tool counts as shaped when the experiment evaluated any of its results in the range."
+			footer={statsText("stats.Coverage.TokensAreToolResultChars4Over")}
 		>
 			{rows.length === 0 ? (
-				<div className="empty">No tool output in this range.</div>
+				<div className="empty">{statsText("stats.Coverage.NoToolOutputInThisRange")}</div>
 			) : (
 				<div className="spot-coverage">
 					<div className="spot-coverage-summary">
 						<div className="spot-coverage-headline">
-							<span className="num">{formatShare(unshaped)}</span> of tool output comes from tools the experiment
-							did not shape in this range
+							<span className="num">{formatShare(unshaped)}</span>{" "}
+							{statsText("stats.Coverage.OfToolOutputComesFromToolsThe")}
 						</div>
 						<ShareBar
 							height={8}
 							segments={[
-								{ key: "shaped", label: "Shaped", value: shaped, color: SHAPED_COLOR },
-								{ key: "unshaped", label: "Not shaped", value: unshaped, color: UNSHAPED_COLOR },
+								{
+									key: "shaped",
+									label: statsText("stats.Coverage.ShapedLabel"),
+									value: shaped,
+									color: SHAPED_COLOR,
+								},
+								{
+									key: "unshaped",
+									label: statsText("stats.Coverage.NotShaped"),
+									value: unshaped,
+									color: UNSHAPED_COLOR,
+								},
 							]}
 						/>
 					</div>

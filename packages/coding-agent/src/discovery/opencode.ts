@@ -320,7 +320,7 @@ async function loadSlashCommands(ctx: LoadContext): Promise<LoadResult<SlashComm
 	return loadFilesFromDir<SlashCommand>(ctx, getProjectPath(ctx, "opencode", "commands"), PROVIDER_ID, "project", {
 		extensions: ["md"],
 		transform: (name, content, filePath, source) => {
-			const { frontmatter, body } = parseFrontmatter(content, { source: filePath });
+			const { frontmatter, body } = parseFrontmatter(content, { source: filePath, rawKeys: true });
 			const commandName = frontmatter.name || name.replace(/\.md$/, "");
 			return {
 				name: String(commandName),

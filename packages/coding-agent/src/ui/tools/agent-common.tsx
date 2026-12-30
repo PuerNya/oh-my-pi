@@ -4,6 +4,7 @@
  * display text, the error text, a toned note, count wording and the resolved
  * model badge of subagent rows.
  */
+import { cardCount } from "./card-text";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { thinkingColor } from "@oh-my-pi/pi-tui/theme/schema";
 import { stripControl } from "@oh-my-pi/pi-tui/text/sanitize";
@@ -107,7 +108,7 @@ export function NoteText(props: {
 
 /** `1 field`, `3 fields`. */
 export function countText(count: number, noun: string, plural = `${noun}s`): string {
-	return `${count} ${count === 1 ? noun : plural}`;
+	return cardCount(count, noun, plural);
 }
 
 /** `text` on one line, control and whitespace runs collapsed, cut to `max` code points with `…`. */

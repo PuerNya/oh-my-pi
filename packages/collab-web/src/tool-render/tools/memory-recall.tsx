@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /**
  * `recall` — search long-term memory. Details are always empty; everything
  * lives in the result text: a `Found N relevant memories (as of … UTC):`
@@ -22,7 +23,17 @@ function Summary(props: ToolRenderProps): ReactNode {
 		<>
 			{query !== null ? <span>{truncate(normalizeWs(query), 96)}</span> : <InvalidArg what="query" />}
 			{found !== null && (
-				<> {found > 0 ? <Badge tone="accent">{found} found</Badge> : <Badge tone="warn">no matches</Badge>}</>
+				<>
+					{" "}
+					{found > 0 ? (
+						<Badge tone="accent">
+							{found}
+							{webText("collab.card.suffix.Found")}
+						</Badge>
+					) : (
+						<Badge tone="warn">{webText("collab.card.noMatches")}</Badge>
+					)}
+				</>
 			)}
 		</>
 	);
@@ -69,7 +80,7 @@ function Body(props: ToolRenderProps): ReactNode {
 	}
 	return (
 		<>
-			{query && <Output text={query} title="query" maxLines={4} />}
+			{query && <Output text={query} title={webText("collab.card.query")} maxLines={4} />}
 			{entries.length > 0 ? (
 				<>
 					{asOf && <Badges items={[`as of ${asOf} UTC`]} />}

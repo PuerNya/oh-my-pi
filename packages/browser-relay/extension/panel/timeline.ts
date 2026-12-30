@@ -2,6 +2,7 @@
  * The panel's reading of a session snapshot: user cards, replies, and Claude-style step groups. Tool calls between
  * two pieces of prose form one group (“4 steps”) instead of a stack of cards.
  */
+import { t } from "./locale";
 import type { ActiveTool } from "@oh-my-pi/collab-web/src/lib/client";
 import { isRecord } from "@oh-my-pi/pi-utils/type-guards";
 import {
@@ -226,21 +227,21 @@ class Builder {
 				this.push({
 					kind: "divider",
 					key: entry.id,
-					label: `${compactionEntryLabel(entry, portableCompactionSymbols)} · ${formatTokens(entry.tokensBefore)}${after} tokens${warning}`,
+					label: `${compactionEntryLabel(entry, portableCompactionSymbols)} · ${formatTokens(entry.tokensBefore)}${after} ${t("relay.tokens")}${warning}`,
 					detail: entry.shortSummary ?? entry.summary,
 				});
 				break;
 			}
 			case "branch_summary":
-				this.push({ kind: "divider", key: entry.id, label: "branch summary", detail: entry.summary });
+				this.push({ kind: "divider", key: entry.id, label: t("relay.branchSummary"), detail: entry.summary });
 				break;
 			// A session opens by recording its model and thinking level; only later switches are news.
 			case "model_change":
-				if (this.#started()) this.items.push({ kind: "marker", key: entry.id, label: `model → ${entry.model}` });
+				if (this.#started()) this.items.push({ kind: "marker", key: entry.id, label: t("relay.modelModel", { model: entry.model }) });
 				break;
 			case "thinking_level_change":
 				if (this.#started()) {
-					this.items.push({ kind: "marker", key: entry.id, label: `thinking → ${entry.thinkingLevel ?? "off"}` });
+					this.items.push({ kind: "marker", key: entry.id, label: t("relay.thinkingMarker", { level: entry.thinkingLevel ?? "off" }) });
 				}
 				break;
 			default:
@@ -296,7 +297,7 @@ export function buildTimeline(
 
 /** The live verb for the working row and the page tag: the newest running tool, else what the model is doing. */
 export function liveVerb(snapshot: Pick<PanelSnapshot, "activeTools" | "stream" | "streamDone" | "uiRequest">): string {
-	if (snapshot.uiRequest !== null) return "Waiting for your answer";
+	if (snapshot.uiRequest !== null) return t("relay.waitingForYourAnswer");
 	let newest: ActiveTool | null = null;
 	for (const tool of snapshot.activeTools.values()) {
 		if (newest === null || tool.startedAt >= newest.startedAt) newest = tool;
@@ -306,9 +307,9 @@ export function liveVerb(snapshot: Pick<PanelSnapshot, "activeTools" | "stream" 
 	if (stream !== null && !snapshot.streamDone) {
 		const last = stream.content[stream.content.length - 1];
 		if (last?.type === "toolCall") return describeStep(last.name, last.arguments, last.intent).live;
-		if (last?.type === "text") return "Writing";
+		if (last?.type === "text") return t("relay.writing");
 	}
-	return "Thinking";
+	return t("relay.thinking");
 }
 
 /**

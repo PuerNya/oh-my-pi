@@ -319,6 +319,13 @@ describe("todo backend", () => {
 		expect(tasksOf(backend)).toEqual([["a"], ["b"]]);
 	});
 
+	it("reports a missing extension backend in its SDK language without translating its id or discarding local todos", async () => {
+		const { session, errors } = await open([tracker().extension], "resource-lifecycle", { language: "zh-Hans" });
+		session.commitTodoPhases(list("Original task"));
+		await settled(session);
+		expect(errors).toEqual([expect.stringContaining("待办事项后端“resource-lifecycle”，待办列表不会同步")]);
+		expect(session.getTodoPhases()).toEqual(list("Original task"));
+	});
 	it("an id no extension registers, an empty one included, is reported once until a registered id is selected, and todos keep working", async () => {
 		for (const id of ["missing", ""]) {
 			const { session, errors } = await open([tracker().extension], id);

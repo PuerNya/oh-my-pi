@@ -1,0 +1,17 @@
+{
+	"approval.grant.session": ["Approve {subject} for this session", "本次会话允许 {subject}"],
+	"approval.folder.title": ["Folder: {folder}", "目录：{folder}"],
+	"approval.folder.entries": ["{total}+ entries", "至少 {total} 项"],
+	"approval.folder.summary": [
+		"{total} entries ({folders} folders, {files} files)",
+		"共 {total} 项（{folders} 个文件夹，{files} 个文件）"
+	],
+	"approval.folder.more": ["{hidden} more", "另有 {hidden} 项"],
+	"approval.grant.directory": ["Approve Directory: {folder}", "本次会话允许访问目录：{folder}"],
+	"approval.grant.alwaysDirectory": ["Always Approve Directory: {folder}", "始终允许访问目录：{folder}"],
+	"approval.grant.target": ["Approve", "本次会话允许"],
+	"approval.grant.alwaysTarget": ["Always Approve", "始终允许"],
+	"approval.grant.file": ["Approve File", "本次会话允许访问文件"],
+	"approval.grant.alwaysFile": ["Always Approve File", "始终允许访问文件"],
+	"approval.broker.answered": ["Approval for {tool} answered by extension", "扩展已处理 {tool} 的审批请求"]
+}

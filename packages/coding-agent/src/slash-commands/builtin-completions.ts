@@ -1,3 +1,4 @@
+import { subcommandDescription, t } from "./slash-i18n";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -69,11 +70,15 @@ export function buildEffortArgumentCompletions(
 			.getAvailableEffortSelectors()
 			.filter(level => level.startsWith(lower))
 			.map(level => {
-				const { description } = getConfiguredThinkingLevelMetadata(level);
+				const description = subcommandDescription(
+					"effort",
+					level,
+					getConfiguredThinkingLevelMetadata(level).description,
+				);
 				return {
 					value: `${level} `,
 					label: level,
-					description: level === current ? `${description} (current)` : description,
+					description: level === current ? t("slash.effort.current", { description }) : description,
 				};
 			});
 		return matches.length > 0 ? matches : null;
@@ -94,7 +99,7 @@ export function buildDoseArgumentCompletions(
 		};
 		const presets = dosePresets(runtime.ctx.viewSession.model);
 		for (const name in presets) offer(name, presets[name]!);
-		if (start === 0) offer("off", "Stop dosing neurons");
+		if (start === 0) offer("off", t("slash.dose.stop"));
 		return matches.length > 0 ? matches : null;
 	};
 }
@@ -137,9 +142,9 @@ export function buildReloadArgumentCompletions(
 	runtime: TuiSlashCommandRuntime,
 ): (argumentPrefix: string) => AutocompleteItem[] | null {
 	return argumentPrefix => {
-		const note = reloadTargetHoldsChange(runtime) ? "changes held to fold" : "nothing held to fold";
+		const note = reloadTargetHoldsChange(runtime) ? "slash.reload.pending" : "slash.reload.empty";
 		return buildArgumentCompletions(
-			options.map(option => ({ ...option, description: `${option.description} (${note})` })),
+			options.map(option => ({ ...option, description: t(note, { description: option.description }) })),
 		)(argumentPrefix);
 	};
 }

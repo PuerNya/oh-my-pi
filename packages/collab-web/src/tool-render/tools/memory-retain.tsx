@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `retain` — store facts in long-term memory (one bullet per stored item). */
 import type { ReactNode } from "react";
 import { Badge, InvalidArg, ResultText, Row } from "../parts";
@@ -31,7 +32,9 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	const first = items[0] ? truncate(normalizeWs(items[0].content), 80) : "";
 	return (
 		<>
-			<Badge tone="accent">{count === 1 ? "1 memory" : `${count} memories`}</Badge>
+			<Badge tone="accent">
+				{webText(count === 1 ? "collab.card.count.memory" : "collab.card.count.memories", { count: count })}
+			</Badge>
 			{first && <span className="tv-trunc">{first}</span>}
 		</>
 	);
@@ -45,7 +48,11 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 	let confirmation: string | null = null;
 	if (result && result.isError !== true) {
 		const text = resultTextOf(result).trim().replace(/\.$/, "");
-		confirmation = text || (count !== null ? `${count === 1 ? "1 memory" : `${count} memories`} retained` : null);
+		confirmation =
+			text ||
+			(count !== null
+				? `${webText(count === 1 ? "collab.card.count.memory" : "collab.card.count.memories", { count: count })} ${webText("collab.card.retained")}`
+				: null);
 	}
 	return (
 		<>

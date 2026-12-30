@@ -1,0 +1,1459 @@
+{
+	"stats.language": ["Language", "语言"],
+	"stats.languageError": ["Unable to save the language in this browser.", "无法在此浏览器中保存语言偏好。"],
+	"stats.api.HTTPErrorOn": ["HTTP error {v0} on {v1}", "{v1} 返回 HTTP 错误 {v0}"],
+	"stats.CloseButton.CloseTheDashboardEsc": ["Close the dashboard (Esc)", "关闭面板 (Esc)"],
+	"stats.CloseButton.Close": ["Close", "关闭"],
+	"stats.CloseButton.ClosingTheDashboardFailed": ["Closing the dashboard failed", "关闭面板失败"],
+	"stats.LiveChip.Reconnecting": ["Reconnecting", "正在重连"],
+	"stats.LiveChip.LostTheLiveConnectionToTheStats": [
+		"Lost the live connection to the stats server; retrying",
+		"与统计服务器的实时连接已断开，正在重试"
+	],
+	"stats.LiveChip.Syncing": ["Syncing", "正在同步"],
+	"stats.LiveChip.IngestingSessionFiles": ["Ingesting session files", "正在导入会话文件"],
+	"stats.LiveChip.SyncFailed": ["Sync failed", "同步失败"],
+	"stats.LiveChip.ClickToRetry": ["{v0} — click to retry", "{v0}，点击重试"],
+	"stats.LiveChip.Indexing": ["Indexing", "正在建立索引"],
+	"stats.LiveChip.HLeft": ["h left", "小时待处理"],
+	"stats.LiveChip.BuildingHourlyRollupsOlderRangesFillIn": [
+		"Building hourly rollups; older ranges fill in as it goes",
+		"正在按小时汇总，较早的数据会逐步显示"
+	],
+	"stats.LiveChip.Live": ["Live", "实时"],
+	"stats.LiveChip.ClickToSyncSessionFilesNow": ["Click to sync session files now", "点击立即同步会话文件"],
+	"stats.LiveChip.JustNow": ["just now", "刚刚"],
+	"stats.LiveChip.MAgo": ["{v0}m ago", "{v0} 分钟前"],
+	"stats.LiveChip.HAgo": ["{v0}h ago", "{v0} 小时前"],
+	"stats.LiveChip.DAgo": ["{v0}d ago", "{v0} 天前"],
+	"stats.Shell.OpenNavigation": ["Open navigation", "打开导航"],
+	"stats.Shell.Stats": ["stats", "统计"],
+	"stats.Shell.TimeRange": ["Time range", "时间范围"],
+	"stats.Shell.Pages": ["Pages", "页面"],
+	"stats.Shell.Range": ["range", "时间范围"],
+	"stats.Shell.ThenLetterToJump": ["then letter to jump", "再按字母跳转"],
+	"stats.ThemeToggle.SystemTheme": ["System theme", "跟随系统"],
+	"stats.ThemeToggle.LightTheme": ["Light theme", "浅色主题"],
+	"stats.ThemeToggle.DarkTheme": ["Dark theme", "深色主题"],
+	"stats.ThemeToggle.ClickToSwitch": ["{v0} (click to switch)", "{v0}（点击切换）"],
+	"stats.ThemeToggle.ClickToSwitchLabel": ["{v0} — click to switch", "{v0}，点击切换"],
+	"stats.nav.Usage": ["Usage", "用量"],
+	"stats.nav.Overview": ["Overview", "概览"],
+	"stats.nav.Models": ["Models", "模型"],
+	"stats.nav.Providers": ["Providers", "提供商"],
+	"stats.nav.Costs": ["Costs", "费用"],
+	"stats.nav.Activity": ["Activity", "活动"],
+	"stats.nav.Requests": ["Requests", "请求"],
+	"stats.nav.Errors": ["Errors", "错误"],
+	"stats.nav.Traces": ["Traces", "追踪"],
+	"stats.nav.Insights": ["Insights", "分析"],
+	"stats.nav.Tools": ["Tools", "工具"],
+	"stats.nav.Frustration": ["Frustration", "不满情绪"],
+	"stats.nav.Projects": ["Projects", "项目"],
+	"stats.nav.Gain": ["Gain", "节省量"],
+	"stats.Chart.NoDataInThisRange": ["No data in this range", "此时段暂无数据"],
+	"stats.Chart.Total": ["Total", "合计"],
+	"stats.formatters.MMMDHHMmSs": ["MMM d, HH:mm:ss", "M月d日 HH:mm:ss"],
+	"stats.formatters.Root": ["(root)", "（根目录）"],
+	"stats.range.TheLastHour": ["the last hour", "最近 1 小时"],
+	"stats.range.TheLast24Hours": ["the last 24 hours", "最近 24 小时"],
+	"stats.range.TheLast2Days": ["the last 2 days", "最近 2 天"],
+	"stats.range.TheLast3Days": ["the last 3 days", "最近 3 天"],
+	"stats.range.TheLast7Days": ["the last 7 days", "最近 7 天"],
+	"stats.range.TheLast30Days": ["the last 30 days", "最近 30 天"],
+	"stats.range.TheLast90Days": ["the last 90 days", "最近 90 天"],
+	"stats.range.All": ["All", "全部"],
+	"stats.range.AllTime": ["all time", "全部时间"],
+	"stats.range.MMMDHHMm": ["MMM d HH:mm", "M月d日 HH:mm"],
+	"stats.range.MMMD": ["MMM d", "M月d日"],
+	"stats.series.Other": ["Other ({v0})", "其他 ({v0})"],
+	"stats.Costs.ByModel": ["By model", "按模型"],
+	"stats.Costs.ByComponent": ["By component", "按费用项"],
+	"stats.Costs.Input": ["Input", "输入"],
+	"stats.Costs.Output": ["Output", "输出"],
+	"stats.Costs.CacheRead": ["Cache read", "缓存读取"],
+	"stats.Costs.CacheWrite": ["Cache write", "缓存写入"],
+	"stats.Costs.NoUsageInThisRange": ["No usage in this range", "此时段暂无用量"],
+	"stats.Costs.PickAWiderRangeInTheTop": ["Pick a wider range in the top bar.", "请在顶部选择更长的时段。"],
+	"stats.Costs.WhatOfUsageWouldCostAtPublic": [
+		"What {v0} of usage would cost at public API rates. Subscription usage without a public price is counted as unpriced, not free.",
+		"按公开 API 价格估算{v0}的使用费用。无公开价格的订阅用量计为未定价，而非免费。"
+	],
+	"stats.Costs.DailyEstimate": ["Daily estimate", "每日估算"],
+	"stats.Costs.PerDayStackedByModel": ["Per day, stacked by model", "按天统计，按模型堆叠"],
+	"stats.Costs.PerDayStackedByBillingComponent": ["Per day, stacked by billing component", "按天统计，按费用项堆叠"],
+	"stats.Costs.SplitBy": ["Split by", "分组依据"],
+	"stats.Costs.NoPricedUsageInThisRange": ["No priced usage in this range", "此时段暂无已定价用量"],
+	"stats.Costs.UnpricedRequests": ["Unpriced requests", "未定价请求"],
+	"stats.Costs.WhereItWent": ["Where it went", "费用分布"],
+	"stats.Costs.EstimateByBillingComponent": ["Estimate by billing component", "各费用项估算"],
+	"stats.Costs.EstimatePerModelWithItsInputOutput": [
+		"Estimate per model with its input, output and cache split",
+		"各模型估算及其输入、输出和缓存明细"
+	],
+	"stats.Costs.APIEquivalentEstimate": ["API-equivalent estimate", "API 等价费用估算"],
+	"stats.Costs.WhatThisUsageWouldCostAtPublic": [
+		"What this usage would cost at public API rates",
+		"按公开 API 价格估算的费用"
+	],
+	"stats.Costs.Requests": ["{v0} requests", "{v0} 次请求"],
+	"stats.Costs.AveragePerDay": ["Average per day", "日均费用"],
+	"stats.Costs.EstimateDaysWithAnyUsage": ["Estimate ÷ days with any usage", "估算费用 ÷ 有用量的天数"],
+	"stats.Costs.OverActiveDay": ["over {v0} active day{v1}", "共 {v0} 个活跃日{v1}"],
+	"stats.Costs.TopModel": ["Top model", "费用最高的模型"],
+	"stats.Costs.OfEstimate": ["{v0} · {v1} of estimate", "{v0} · 占估算费用的 {v1}"],
+	"stats.Costs.NothingPricedYet": ["Nothing priced yet", "暂无已定价用量"],
+	"stats.Costs.PerPricedRequest": ["Per priced request", "每次已定价请求费用"],
+	"stats.Costs.EstimateRequestsThatHaveAPublicPrice": [
+		"Estimate ÷ requests that have a public price",
+		"估算费用 ÷ 有公开价格的请求数"
+	],
+	"stats.Costs.Priced": ["{v0} priced", "{v0} 次已定价"],
+	"stats.Costs.SubscriptionUsageWithNoPublicEquivalentPrice": [
+		"Subscription usage with no public-equivalent price; excluded from the estimate",
+		"没有对应公开价格的订阅用量，未计入估算"
+	],
+	"stats.Costs.ExcludedFromTheEstimate": ["excluded from the estimate", "未计入估算"],
+	"stats.Costs.AllUsagePriced": ["all usage priced", "全部用量均已定价"],
+	"stats.Costs.UnpricedSubscriptionRequest": ["unpriced subscription request", "次未定价订阅请求"],
+	"stats.Costs.Is": [" is", "均"],
+	"stats.Costs.SAre": ["s are", "均"],
+	"stats.Costs.NotIncluded": ["not included.", "未计入。"],
+	"stats.Costs.Model": ["Model", "模型"],
+	"stats.Costs.Estimate": ["Estimate", "估算费用"],
+	"stats.Costs.APIEquivalentEstimateAtPublicRates": [
+		"API-equivalent estimate at public rates",
+		"按公开价格估算的 API 等价费用"
+	],
+	"stats.Costs.Share": ["Share", "占比"],
+	"stats.Costs.Split": ["Split", "明细"],
+	"stats.Costs.InputOutputCacheReadCacheWrite": [
+		"Input · output · cache read · cache write",
+		"输入 · 输出 · 缓存读取 · 缓存写入"
+	],
+	"stats.Costs.PerRequest": ["Per request", "每次请求"],
+	"stats.Costs.EstimatePricedRequests": ["Estimate ÷ priced requests", "估算费用 ÷ 已定价请求数"],
+	"stats.Costs.Unpriced": ["Unpriced", "未定价"],
+	"stats.Costs.RequestsWithNoPublicEquivalentPrice": [
+		"Requests with no public-equivalent price",
+		"没有对应公开价格的请求"
+	],
+	"stats.Errors.ShowingTheLatest": ["Showing the latest", "仅显示最近"],
+	"stats.Errors.FailuresIn": ["failures in", "次失败，时段："],
+	"stats.Errors.OlderOnesAreNotLoaded": ["; older ones are not loaded.", "；未加载更早的记录。"],
+	"stats.Errors.Loading": ["Loading…", "加载中…"],
+	"stats.Errors.LoadLatest": ["Load latest {v0}", "加载最近 {v0} 条"],
+	"stats.Errors.FailedModelRequestsInGroupedByError": [
+		"Failed model requests in {v0}, grouped by error signature. Open a failure for its full payload.",
+		"{v0}内失败的模型请求，按错误特征分组。打开失败记录可查看完整数据。"
+	],
+	"stats.Errors.Failures": ["Failures", "失败次数"],
+	"stats.Errors.In": ["in {v0}", "{v0}内"],
+	"stats.Errors.LatestLoaded": ["latest {v0} loaded", "已加载最近 {v0} 条"],
+	"stats.Errors.Signatures": ["Signatures", "错误特征"],
+	"stats.Errors.DistinctErrorMessagesAfterNormalizingIdsAnd": [
+		"Distinct error messages after normalizing ids and numbers",
+		"将 ID 和数字标准化后不同的错误消息数"
+	],
+	"stats.Errors.TopFailures": ["top: {v0} failures", "最多：{v0} 次失败"],
+	"stats.Errors.AffectedModels": ["Affected models", "受影响的模型"],
+	"stats.Errors.LastFailure": ["Last failure", "最近失败"],
+	"stats.Errors.NoneIn": ["none in {v0}", "{v0}内无失败"],
+	"stats.Errors.ErrorSignatures": ["Error signatures", "错误特征"],
+	"stats.Errors.SameMessageWithIdsAndCountersNormalized": [
+		"Same message with ids and counters normalized. Select one to filter the failures below.",
+		"按标准化 ID 和计数后的消息分组。选择一项以筛选下方记录。"
+	],
+	"stats.Errors.NoFailuresIn": ["No failures in {v0}", "{v0}内无失败"],
+	"stats.Errors.EveryRequestSucceededOrWasAborted": [
+		"Every request succeeded or was aborted.",
+		"所有请求均已成功或中止。"
+	],
+	"stats.Errors.FailuresPerModelSelectOneToFilter": [
+		"Failures per model. Select one to filter.",
+		"各模型失败次数。选择模型进行筛选。"
+	],
+	"stats.Errors.NoAffectedModels": ["No affected models", "没有受影响的模型"],
+	"stats.Errors.LoadingFailures": ["Loading failures…", "正在加载失败记录…"],
+	"stats.Errors.OfFailuresNewestFirst": [
+		"{v0} of {v1} failures, newest first",
+		"共 {v1} 次失败，显示 {v0} 次，最新在前"
+	],
+	"stats.Errors.MessageModelOrProject": ["Message, model or project", "消息、模型或项目"],
+	"stats.Errors.NoFailuresMatch": ["No failures match", "没有匹配的失败记录"],
+	"stats.Errors.ClearTheSearchOrTheSelectedFilters": [
+		"Clear the search or the selected filters.",
+		"请清除搜索词或已选筛选条件。"
+	],
+	"stats.Errors.Signature": ["Signature", "错误特征"],
+	"stats.Errors.More": ["+{v0} more", "另有 {v0} 个"],
+	"stats.Errors.LastSeen": ["Last seen", "最后出现"],
+	"stats.Errors.UnknownError": ["Unknown error", "未知错误"],
+	"stats.Errors.FailuresFirst": ["failures · first", "次失败 · 首次"],
+	"stats.Errors.Last": ["· last", "· 最后"],
+	"stats.Errors.OpenLatest": ["Open latest", "查看最新记录"],
+	"stats.Errors.When": ["When", "时间"],
+	"stats.Errors.Error": ["Error", "错误"],
+	"stats.Errors.Project": ["Project", "项目"],
+	"stats.Errors.Tokens": ["Tokens", "词元"],
+	"stats.Frustration.HowOftenYourMessagesSoundAnnoyedPer": [
+		"How often your messages sound annoyed, per model version, in {v0}.",
+		"{v0}内，按模型版本统计你的消息流露不满的频率。"
+	],
+	"stats.Frustration.FrustrationByModelVersion": ["Frustration by model version", "各模型版本的不满情绪"],
+	"stats.Frustration.UserMessages": ["User messages", "用户消息"],
+	"stats.Frustration.UserMessagesWithProseInRange": [
+		"User messages with prose in range",
+		"此时段内包含自然语言的用户消息"
+	],
+	"stats.Frustration.JudgeCoverage": ["Judge coverage", "评判覆盖率"],
+	"stats.Frustration.MessagesWithACachedJudgeVerdictThe": [
+		"Messages with a cached judge verdict; the rest use regex signals",
+		"已有缓存判定的消息，其余使用正则匹配"
+	],
+	"stats.Frustration.JudgedRegex": ["{v0} judged · {v1} regex", "已评判 {v0} 条 · 正则匹配 {v1} 条"],
+	"stats.Frustration.Annoyed": ["Annoyed", "不满"],
+	"stats.Frustration.MessagesAnnoyedAtAnyTarget": ["Messages annoyed at any target", "对任何对象表达不满的消息"],
+	"stats.Frustration.Messages": ["{v0} messages", "{v0} 条消息"],
+	"stats.Frustration.AtAssistant": ["At assistant", "针对助手"],
+	"stats.Frustration.MessagesAnnoyedAtTheAssistant": ["Messages annoyed at the assistant", "对助手表达不满的消息"],
+	"stats.Frustration.Angry": ["Angry", "愤怒"],
+	"stats.Frustration.MessagesAngryOrHostileTowardTheAssistant": [
+		"Messages angry or hostile toward the assistant",
+		"对助手表达愤怒或敌意的消息"
+	],
+	"stats.Frustration.JudgingNeedsTheOmpHostProcessOpen": [
+		"Judging needs the omp host process: open the dashboard with omp stats and configure a judge model. Until then messages are classified by regex signals.",
+		"评判需要 omp 主进程：请使用 omp stats 打开面板并配置评判模型。在此之前，消息将按正则匹配分类。"
+	],
+	"stats.Frustration.Proceed": ["Proceed", "继续"],
+	"stats.Frustration.Starting": ["Starting…", "启动中…"],
+	"stats.Frustration.JudgeClassification": ["Judge classification", "模型评判分类"],
+	"stats.Frustration.CachedLLMVerdictsReplaceTheRegexHeuristics": [
+		"Cached LLM verdicts replace the regex heuristics; unjudged messages fall back to regex signals.",
+		"已缓存的模型判定会替代正则匹配，未评判的消息仍使用正则匹配。"
+	],
+	"stats.Frustration.AJudgeRunIsInProgress": ["A judge run is in progress", "评判正在进行"],
+	"stats.Frustration.QuoteTheCostOfJudgingEveryUnjudged": [
+		"Quote the cost of judging every unjudged message in range",
+		"估算评判此时段所有未评判消息的费用"
+	],
+	"stats.Frustration.ClassifyWithJudge": ["Classify with judge", "使用模型分类"],
+	"stats.Frustration.Running": ["Running", "运行中"],
+	"stats.Frustration.LastRunDone": ["Last run done", "上次运行已完成"],
+	"stats.Frustration.LastRunCancelled": ["Last run cancelled", "上次运行已取消"],
+	"stats.Frustration.LastRunFailed": ["Last run failed", "上次运行失败"],
+	"stats.Frustration.NotRunYet": ["Not run yet", "尚未运行"],
+	"stats.Frustration.RegexOnly": ["Regex only", "仅正则匹配"],
+	"stats.Frustration.EstimatingCost": ["Estimating cost…", "正在估算费用…"],
+	"stats.Frustration.EverythingInThisRangeIsAlreadyJudged": [
+		"Everything in this range is already judged. There is nothing left to classify.",
+		"此时段所有消息均已评判，无需再分类。"
+	],
+	"stats.Frustration.EstimatedCost": ["Estimated cost", "预计费用"],
+	"stats.Frustration.UnjudgedUniqueMessages": ["Unjudged unique messages", "去重后未评判消息"],
+	"stats.Frustration.ProseCharacters": ["Prose characters", "文本字符数"],
+	"stats.Frustration.EstimatedInputTokens": ["Estimated input tokens", "预计输入词元"],
+	"stats.Frustration.Judge": ["Judge", "评判模型"],
+	"stats.Frustration.IdenticalMessagesShareOneVerdictAndVerdicts": [
+		"Identical messages share one verdict, and verdicts are cached, so later runs only pay for new messages. Nothing is spent until you proceed.",
+		"相同消息共用一个判定，结果会缓存，后续运行仅对新消息收费。点击继续之前不会产生费用。"
+	],
+	"stats.Frustration.Judged": ["judged", "已评判"],
+	"stats.Frustration.Cancelling": ["Cancelling…", "正在取消…"],
+	"stats.Frustration.CancelRun": ["Cancel run", "取消运行"],
+	"stats.Frustration.Failed": ["failed", "失败"],
+	"stats.Frustration.CostSoFar": ["cost so far", "已花费"],
+	"stats.Frustration.Elapsed": ["elapsed", "已用时间"],
+	"stats.Frustration.S": ["/s", "/秒"],
+	"stats.Frustration.InFlight": ["in flight", "处理中"],
+	"stats.Frustration.MessagesLabel": ["Messages", "消息"],
+	"stats.Frustration.FailedLabel": [", {v0} failed", "，{v0} 条失败"],
+	"stats.Frustration.With": [" with {v0}", "，使用 {v0}"],
+	"stats.Frustration.In": [" in {v0}", "，用时 {v0}"],
+	"stats.Frustration.NoJudgeRunYetClassifyTheUnjudged": [
+		"No judge run yet. Classify the unjudged messages to replace regex estimates with verdicts.",
+		"尚未评判。对未评判的消息分类，用模型判定替代正则估计。"
+	],
+	"stats.Frustration.LastRunJudged": ["Last run judged", "上次运行评判了"],
+	"stats.Frustration.For": ["for", "，费用"],
+	"stats.Frustration.LastRunCancelledAfter": ["Last run cancelled after", "上次运行取消时已评判"],
+	"stats.Frustration.Spent": ["; spent", "，已花费"],
+	"stats.Frustration.LastRunFailedAfter": ["Last run failed after", "上次运行失败时已评判"],
+	"stats.Frustration.UnknownError": ["unknown error", "未知错误"],
+	"stats.Frustration.SpentLabel": [". Spent", "。已花费"],
+	"stats.Frustration.AngryAtAssistant": ["Angry at assistant", "对助手愤怒"],
+	"stats.Frustration.AtAssistantNotAngry": ["At assistant, not angry", "对助手不满但未愤怒"],
+	"stats.Frustration.AnnoyedAtOtherTargets": ["Annoyed at other targets", "对其他对象不满"],
+	"stats.Frustration.EveryModelClass": ["Every model class", "全部模型类别"],
+	"stats.Frustration.NoUserMessagesInThisRange": ["No user messages in this range", "此时段没有用户消息"],
+	"stats.Frustration.TryALongerRange": ["Try a longer range.", "请尝试更长的时段。"],
+	"stats.Frustration.ShareOfUserMessagesPerModelVersion": [
+		"Share of user messages per model version. Each bar reaches the annoyed rate; the subsets aimed at the assistant stack inside it.",
+		"各模型版本中用户消息的占比。柱长为不满率，其中针对助手的部分按程度堆叠。"
+	],
+	"stats.Frustration.ModelClass": ["Model class", "模型类别"],
+	"stats.Frustration.ModelsWithFewerThanMessagesHaveNoisy": [
+		"Models with fewer than {v0} messages have noisy rates",
+		"消息不足 {v0} 条的模型比率波动较大"
+	],
+	"stats.Frustration.Include": ["Include <", "包含不足"],
+	"stats.Frustration.HideModelsWithUnderJudgedMessagesRates": [
+		"Hide models with under {v0}% judged messages (rates from regex signals)",
+		"隐藏已评判消息不足 {v0}% 的模型（主要依赖正则匹配）"
+	],
+	"stats.Frustration.HideMostlyRegex": ["Hide mostly regex", "隐藏主要靠正则匹配的模型"],
+	"stats.Frustration.AtAssistantTrend": ["At assistant trend", "针对助手的不满趋势"],
+	"stats.Frustration.UnderOfTheseMessagesAreJudgedTheir": [
+		"Under {v0}% of these messages are judged; their rates come from regex signals",
+		"这些消息中已评判的不到 {v0}%，比率主要来自正则匹配"
+	],
+	"stats.Frustration.HatchedMostlyRegexFallback": ["Hatched: mostly regex fallback", "斜纹：主要使用正则匹配"],
+	"stats.Frustration.RunTheJudge": [" (run the judge)", "（请运行评判）"],
+	"stats.Frustration.HueModelFamily": ["Hue = model family", "颜色表示模型系列"],
+	"stats.Frustration.AtAssistantTotal": ["At assistant (total)", "针对助手（合计）"],
+	"stats.Frustration.NoModelVersionsMatchTheFilters": [
+		"No model versions match the filters",
+		"没有符合条件的模型版本"
+	],
+	"stats.Frustration.NoFrustratedMessagesForTheseModels": [
+		"No frustrated messages for these models",
+		"这些模型没有不满消息"
+	],
+	"stats.Frustration.AnnoyedAnyTarget": ["Annoyed, any target", "不满，不限对象"],
+	"stats.Frustration.MessagesJudged": ["messages · judged", "条消息 · 已评判"],
+	"stats.Frustration.MostlyRegexFallback": [" · mostly regex fallback", " · 主要使用正则匹配"],
+	"stats.Frustration.ModelIDs": ["Model IDs", "模型 ID"],
+	"stats.Frustration.JudgedLabel": ["Judged", "已评判"],
+	"stats.Frustration.MostlyRegexFallbackRunTheJudgeFor": [
+		"Mostly regex fallback: run the judge for accurate rates",
+		"主要使用正则匹配：请运行评判以获得准确比率"
+	],
+	"stats.Frustration.Regex": ["regex", "正则"],
+	"stats.Frustration.ModelVersions": ["Model versions", "模型版本"],
+	"stats.Frustration.RatesAreSharesOfUserMessagesRows": [
+		"Rates are shares of user messages; rows follow the chart filters.",
+		"比率为用户消息占比，行与图表使用相同筛选条件。"
+	],
+	"stats.Gain.SnapcompactImagedToolResults": ["Snapcompact imaged tool results", "Snapcompact 工具结果图像化"],
+	"stats.Gain.SnapcompactCompactionContextFreed": [
+		"Snapcompact compaction (context freed)",
+		"Snapcompact 压缩（释放上下文）"
+	],
+	"stats.Gain.For": [" for {v0}", "（项目：{v0}）"],
+	"stats.Gain.SavedPerDay": ["Saved per day", "每日节省"],
+	"stats.Gain.Cumulative": ["Cumulative", "累计"],
+	"stats.Gain.ContextSnapcompactFreedByCompactingAndTokens": [
+		"Context snapcompact freed by compacting, and tokens it saved by imaging tool results{v0}, in {v1}.",
+		"{v1}内 Snapcompact 压缩释放的上下文及工具结果图像化节省的词元{v0}。"
+	],
+	"stats.Gain.AllProjects": ["All projects", "全部项目"],
+	"stats.Gain.NoSavingsRecordedIn": ["No savings recorded{v0} in {v1}", "{v1}内未记录节省量{v0}"],
+	"stats.Gain.SavingsAppearHereOnceSnapcompactCompactsThe": [
+		"Savings appear here once snapcompact compacts the context or images tool output.",
+		"Snapcompact 压缩上下文或将工具输出转为图像后，此处将显示节省量。"
+	],
+	"stats.Gain.SavedTokens": ["Saved tokens", "节省词元"],
+	"stats.Gain.SavedBytes": ["Saved bytes", "节省字节"],
+	"stats.Gain.Reduction": ["Reduction", "缩减率"],
+	"stats.Gain.SavedBytesOriginalBytesWhenTheOriginal": [
+		"Saved bytes ÷ original bytes, when the original size is known",
+		"已知原始大小时，节省字节数 ÷ 原始字节数"
+	],
+	"stats.Gain.OriginalSizeNotRecorded": ["original size not recorded", "未记录原始大小"],
+	"stats.Gain.Hits": ["Hits", "命中次数"],
+	"stats.Gain.SavedPerHit": ["Saved per hit", "每次命中节省"],
+	"stats.Gain.SavingsOverTime": ["Savings over time", "节省趋势"],
+	"stats.Gain.TokensSavedPerDayWithTheRunning": [
+		"Tokens saved per day, with the running total",
+		"每日节省的词元与累计值"
+	],
+	"stats.Gain.BySource": ["By source", "按来源"],
+	"stats.Gain.SavingsPerSubsystem": ["Savings per subsystem", "各子系统节省量"],
+	"stats.Gain.Source": ["Source", "来源"],
+	"stats.Models.NoModelUsageInThisRange": ["No model usage in this range", "此时段暂无模型用量"],
+	"stats.Models.WhichModelsDidTheWorkInAnd": [
+		"Which models did the work in {v0}, and how fast they answered.",
+		"{v0}内使用的模型和响应速度。"
+	],
+	"stats.Models.ModelsUsed": ["Models used", "已用模型"],
+	"stats.Models.AcrossProvider": ["across {v0} provider{v1}", "来自 {v0} 家提供商{v1}"],
+	"stats.Models.MostUsed": ["Most used", "使用最多"],
+	"stats.Models.OfRequests": ["{v0} of requests · {v1}", "占请求的 {v0} · {v1}"],
+	"stats.Models.Failed": ["{v0} failed", "{v0} 次失败"],
+	"stats.Models.APIEquivalentCost": ["API-equivalent cost", "API 等价费用"],
+	"stats.Models.Unpriced": ["{v0} unpriced", "{v0} 次未定价"],
+	"stats.Models.RequestShare": ["Request share", "请求占比"],
+	"stats.Models.EachModelSShareOfRequestsPer": ["Each model's share of requests per {v0}", "每{v0}各模型的请求占比"],
+	"stats.Models.RequestsPerStackedByModel": ["Requests per {v0}, stacked by model", "每{v0}请求数，按模型堆叠"],
+	"stats.Models.ShareChartMode": ["Share chart mode", "占比图模式"],
+	"stats.Models.AllModels": ["All models", "全部模型"],
+	"stats.Models.ClickARowForLatencyAndThroughput": [
+		"Click a row for latency and throughput over time",
+		"点击行查看延迟和吞吐量趋势"
+	],
+	"stats.Models.Cost": ["Cost", "费用"],
+	"stats.Models.UncachedInputCacheReadsCacheWritesOutput": [
+		"Uncached input + cache reads + cache writes + output",
+		"未缓存输入 + 缓存读取 + 缓存写入 + 输出"
+	],
+	"stats.Models.CacheRate": ["Cache rate", "缓存命中率"],
+	"stats.Models.CacheReadsUncachedInputCacheReads": [
+		"Cache reads ÷ (uncached input + cache reads)",
+		"缓存读取 ÷（未缓存输入 + 缓存读取）"
+	],
+	"stats.Models.TokensS": ["Tokens/s", "词元/秒"],
+	"stats.Models.AverageOutputTokensPerSecond": ["Average output tokens per second", "每秒平均输出词元数"],
+	"stats.Models.TTFT": ["TTFT", "首词元延迟"],
+	"stats.Models.AverageTimeToFirstToken": ["Average time to first token", "首词元平均延迟"],
+	"stats.Models.Trend": ["Trend", "趋势"],
+	"stats.Models.RequestsPer": ["Requests per {v0}", "每{v0}请求数"],
+	"stats.Models.Efficiency": ["Efficiency", "效率"],
+	"stats.Models.ErrorRate": ["Error rate", "错误率"],
+	"stats.Models.FailedLabel": ["failed)", "次失败）"],
+	"stats.Models.CacheSavings": ["Cache savings", "缓存节省"],
+	"stats.Models.PremiumRequests": ["Premium requests", "高级请求"],
+	"stats.Models.AICredits": ["AI credits", "AI 点数"],
+	"stats.Models.Latency": ["Latency", "延迟"],
+	"stats.Models.AvgDuration": ["Avg duration", "平均耗时"],
+	"stats.Models.AvgTTFT": ["Avg TTFT", "平均首词元延迟"],
+	"stats.Models.UncachedInput": ["Uncached input", "未缓存输入"],
+	"stats.Models.FirstSeen": ["First seen", "首次出现"],
+	"stats.Models.LastSeen": ["· last seen", "· 最后出现"],
+	"stats.Models.PerformancePerActive": ["Performance per active", "性能统计，按活跃"],
+	"stats.Models.NoPerformanceSamples": ["No performance samples", "暂无性能样本"],
+	"stats.Models.TimingIsRecordedForStreamedResponses": [
+		"Timing is recorded for streamed responses.",
+		"仅流式响应记录时间。"
+	],
+	"stats.Models.TokS": ["{v0} tok/s", "{v0} 词元/秒"],
+	"stats.Models.5Minutes": ["5 minutes", "5 分钟"],
+	"stats.Models.Hour": ["hour", "小时"],
+	"stats.Models.Day": ["day", "天"],
+	"stats.Overview.MainAgent": ["Main agent", "主智能体"],
+	"stats.Overview.Subagents": ["Subagents", "子智能体"],
+	"stats.Overview.Advisor": ["Advisor", "顾问"],
+	"stats.Overview.Succeeded": ["Succeeded", "成功"],
+	"stats.Overview.Failed": ["Failed", "失败"],
+	"stats.Overview.APIEquivalent": ["API-equivalent", "API 等价费用"],
+	"stats.Overview.EverythingOmpDidAcrossYourSessionsIn": [
+		"Everything omp did across your sessions in {v0}.",
+		"{v0}内 omp 在各会话中的活动。"
+	],
+	"stats.Overview.ConversationTokens": ["Conversation tokens", "对话词元"],
+	"stats.Overview.Output": ["{v0} output", "输出 {v0}"],
+	"stats.Overview.Saved": ["{v0} saved", "节省 {v0}"],
+	"stats.Overview.SucceededLabel": ["{v0} succeeded", "成功 {v0} 次"],
+	"stats.Overview.AvgLatency": ["Avg latency", "平均延迟"],
+	"stats.Overview.Per": ["Per {v0}", "每{v0}"],
+	"stats.Overview.TokenMix": ["Token mix", "词元构成"],
+	"stats.Overview.WhereConversationTokensWent": ["Where conversation tokens went", "对话词元去向"],
+	"stats.Overview.DecisionModels": ["Decision models", "决策模型"],
+	"stats.Overview.WhereDecisionModelTokensWentByUse": [
+		"Where decision-model tokens went, by use case",
+		"各用途的决策模型词元消耗"
+	],
+	"stats.Overview.LatestRequests": ["Latest requests", "最新请求"],
+	"stats.Overview.MostRecentModelCallsAcrossEverySession": [
+		"Most recent model calls across every session",
+		"所有会话中最近的模型调用"
+	],
+	"stats.Overview.AllRequests": ["All requests", "全部请求"],
+	"stats.Overview.Req": ["req", "次请求"],
+	"stats.Overview.Duration": ["Duration", "耗时"],
+	"stats.Overview.Status": ["Status", "状态"],
+	"stats.Overview.OK": ["OK", "成功"],
+	"stats.Projects.NoProjectFoldersInThisRange": ["No project folders in this range", "此时段没有项目文件夹"],
+	"stats.Projects.OnlyTemporaryFoldersInThisRange": ["Only temporary folders in this range", "此时段只有临时文件夹"],
+	"stats.Projects.UsageBySessionFolderIn": ["Usage by session folder in {v0}.", "{v0}内各会话文件夹的用量。"],
+	"stats.Projects.Folders": ["Folders", "文件夹"],
+	"stats.Projects.Temporary": ["{v0} temporary", "{v0} 个临时文件夹"],
+	"stats.Projects.CacheReadsUncachedInputCacheReadsAcross": [
+		"Cache reads ÷ (uncached input + cache reads), across every folder",
+		"全部文件夹的缓存读取 ÷（未缓存输入 + 缓存读取）"
+	],
+	"stats.Projects.TopByCost": ["Top by cost", "费用排行"],
+	"stats.Projects.ShareOfAPIEquivalentCost": ["Share of API-equivalent cost", "API 等价费用占比"],
+	"stats.Projects.TopByRequests": ["Top by requests", "请求排行"],
+	"stats.Projects.ShareOfAllRequests": ["Share of all requests", "全部请求占比"],
+	"stats.Projects.FoldersLabel": ["{v0} folders", "{v0} 个文件夹"],
+	"stats.Projects.OfFolders": ["{v0} of {v1} folders", "{v0}/{v1} 个文件夹"],
+	"stats.Projects.SessionFoldersUnderTmpOrVarFolders": [
+		"Session folders under /tmp or /var/folders",
+		"位于 /tmp 或 /var/folders 下的会话文件夹"
+	],
+	"stats.Projects.HideTemporary": ["Hide temporary (", "隐藏临时文件夹 ("],
+	"stats.Projects.FilterFolders": ["Filter folders…", "筛选文件夹…"],
+	"stats.Projects.NoFoldersMatch": ["No folders match", "没有匹配的文件夹"],
+	"stats.Projects.TemporaryFoldersAreHidden": ["Temporary folders are hidden.", "已隐藏临时文件夹。"],
+	"stats.Projects.Folder": ["Folder", "文件夹"],
+	"stats.Projects.Temp": ["temp", "临时"],
+	"stats.Projects.OfAllRequests": ["{v0} of all requests", "占全部请求的 {v0}"],
+	"stats.Projects.APIEquivalentCostAtPublicAPIRates": [
+		"API-equivalent cost at public API rates",
+		"按公开 API 价格估算的费用"
+	],
+	"stats.Projects.OfAllCost": ["{v0} of all cost", "占总费用的 {v0}"],
+	"stats.Projects.PromptInputCostSavedVersusBillingThe": [
+		"Prompt-input cost saved versus billing the same tokens uncached",
+		"与未缓存计费相比节省的提示输入费用"
+	],
+	"stats.Projects.LastActive": ["Last active", "最近活跃"],
+	"stats.Providers.UsageSnapshotsAccumulateWheneverUsageLimitsAre": [
+		"Usage snapshots accumulate whenever usage limits are fetched (TUI footer, /usage, omp usage).",
+		"每次获取用量限额时都会记录快照（终端底栏、/usage、omp usage）。"
+	],
+	"stats.Providers.BurnReliabilityAndSubscriptionHeadroomPerProvider": [
+		"Burn, reliability and subscription headroom per provider over {v0}.",
+		"{v0}内各提供商的消耗、可靠性和剩余订阅额度。"
+	],
+	"stats.Providers.MostTokens": ["Most tokens: {v0}", "词元最多：{v0}"],
+	"stats.Providers.ProviderTotals": ["Provider totals", "按提供商汇总"],
+	"stats.Providers.CostIsAnAPIEquivalentEstimateAnd": [
+		"Cost is an API-equivalent estimate and excludes {v0} unpriced subscription request{v1}. Select a row for its token mix.",
+		"费用为 API 等价估算，不含 {v0} 次未定价订阅请求{v1}。选择一行查看词元构成。"
+	],
+	"stats.Providers.CostIsAnAPIEquivalentEstimateSelect": [
+		"Cost is an API-equivalent estimate. Select a row for its token mix.",
+		"费用为 API 等价估算。选择一行查看词元构成。"
+	],
+	"stats.Providers.BurnByProvider": ["Burn by provider", "各提供商消耗"],
+	"stats.Providers.APIEquivalentEstimatePerExcludesUnpricedSubscription": [
+		"API-equivalent estimate per {v0}; excludes unpriced subscription requests",
+		"每{v0}的 API 等价费用估算，不含未定价订阅请求"
+	],
+	"stats.Providers.PerTopProvidersStacked": [
+		"Per {v0}, top {v1} providers stacked",
+		"每{v0}统计，堆叠显示前 {v1} 家提供商"
+	],
+	"stats.Providers.NoProviderActivityInThisRange": ["No provider activity in this range", "此时段无提供商活动"],
+	"stats.Providers.SubscriptionWindows": ["Subscription windows", "订阅窗口"],
+	"stats.Providers.WhatOneUsageWindowBuysYouAnd": [
+		"What one usage window buys you and how many accounts peak demand needs. Select a row to chart it.",
+		"每个用量窗口可用的词元数和高峰所需账号数。选择一行查看图表。"
+	],
+	"stats.Providers.Provider": ["Provider", "提供商"],
+	"stats.Providers.DistinctModelsUsedThroughThisProvider": [
+		"Distinct models used through this provider",
+		"通过该提供商使用的不同模型数"
+	],
+	"stats.Providers.FractionOfAllTokensInRange": ["Fraction of all tokens in range", "占此时段所有词元的比例"],
+	"stats.Providers.AverageOutputThroughput": ["Average output throughput", "平均输出吞吐量"],
+	"stats.Providers.Premium": ["Premium", "高级请求"],
+	"stats.Providers.PremiumRequestsSubscriptionMultiplierUnits": [
+		"Premium requests (subscription multiplier units)",
+		"高级请求（按订阅倍数计）"
+	],
+	"stats.Providers.ServerReportedGitHubCopilotAICreditsA": [
+		"Server-reported GitHub Copilot AI credits; a dash when no request reported any",
+		"服务器报告的 GitHub Copilot AI 点数；没有请求上报时显示短横线"
+	],
+	"stats.Providers.NoRequestsInThisRange": ["No requests in this range", "此时段没有请求"],
+	"stats.Providers.TokensPeakHour": ["Tokens (peak hour)", "词元（高峰时段）"],
+	"stats.Providers.PeakBurnHours": ["Peak burn hours", "消耗高峰时段"],
+	"stats.Providers.TokensByLocalHourOfDayPeak": [
+		"Tokens by local hour of day; peak at {v0}",
+		"按本地小时统计词元，高峰在 {v0}"
+	],
+	"stats.Providers.TokensByLocalHourOfDay": ["Tokens by local hour of day", "按本地小时统计词元"],
+	"stats.Providers.AllProviders": ["All providers", "全部提供商"],
+	"stats.Providers.NoActivityInThisRange": ["No activity in this range", "此时段没有活动"],
+	"stats.Providers.NoUsageSnapshotsInThisRange": ["No usage snapshots in this range", "此时段暂无用量快照"],
+	"stats.Providers.Window": ["Window", "窗口"],
+	"stats.Providers.Accounts": ["Accounts", "账号"],
+	"stats.Providers.AccountsWithAtLeastOneSnapshotFor": [
+		"Accounts with at least one snapshot for this window in range",
+		"此时段在该窗口至少有一份快照的账号数"
+	],
+	"stats.Providers.Resets": ["Resets", "重置次数"],
+	"stats.Providers.WindowResetsObservedDropsInUsedFraction": [
+		"Window resets observed (drops in used fraction)",
+		"观测到的窗口重置（使用率下降）"
+	],
+	"stats.Providers.WindowsBurned": ["Windows burned", "已消耗窗口"],
+	"stats.Providers.SubscriptionWindowEquivalentsConsumedInRangeSum": [
+		"Subscription-window equivalents consumed in range (sum of used-fraction increases across accounts)",
+		"此时段消耗的订阅窗口当量（各账号使用率增量之和）"
+	],
+	"stats.Providers.TokensWindow": ["Tokens / window", "词元/窗口"],
+	"stats.Providers.ProviderTokensBurnedInRangeWindowsBurned": [
+		"Provider tokens burned in range ÷ windows burned — what one full window is worth",
+		"此时段提供商消耗词元数 ÷ 已消耗窗口数，即一个完整窗口可用的词元数"
+	],
+	"stats.Providers.TooLittleOfTheWindowWasConsumed": [
+		"Too little of the window was consumed to extrapolate",
+		"窗口用量过少，无法推算"
+	],
+	"stats.Providers.PeakUtilization": ["Peak utilization", "峰值使用率"],
+	"stats.Providers.PeakOfSummedUsedFractionAcrossAccounts": [
+		"Peak of summed used fraction across accounts at any sampled instant; the bar is relative to fleet capacity",
+		"各采样时刻账号使用率之和的最大值，进度条相对于账号总容量"
+	],
+	"stats.Providers.AccountsNeeded": ["Accounts needed", "所需账号"],
+	"stats.Providers.AccountsNeededToKeepPeakDemandUnder": [
+		"Accounts needed to keep peak demand under 90% of fleet capacity",
+		"将峰值需求控制在总容量 90% 以下所需的账号数"
+	],
+	"stats.Providers.Have": ["· have", "· 已有"],
+	"stats.Providers.Exhaustions": ["Exhaustions", "耗尽次数"],
+	"stats.Providers.TransitionsIntoAnExhaustedStateObservedIn": [
+		"Transitions into an exhausted state observed in range",
+		"此时段内进入额度耗尽状态的次数"
+	],
+	"stats.Providers.Exhausted": ["exhausted", "已耗尽"],
+	"stats.Providers.WindowUtilization": ["Window utilization", "窗口使用率"],
+	"stats.Providers.UsedFractionPerAccount": [
+		"{v0} used fraction per account, {v1} – {v2}",
+		"{v0} 各账号使用率，{v1} 至 {v2}"
+	],
+	"stats.Providers.RecordedLimitUtilizationPerAccount": [
+		"Recorded limit utilization per account",
+		"各账号的限额使用记录"
+	],
+	"stats.Providers.NoUtilizationReadingsForThisWindow": [
+		"No utilization readings for this window",
+		"该窗口暂无使用率记录"
+	],
+	"stats.Providers.ExhaustedLabel": ["Exhausted", "已耗尽"],
+	"stats.Providers.NoReading": ["No reading", "无记录"],
+	"stats.Providers.High": ["High", "高"],
+	"stats.Providers.Account": ["Account", "账号"],
+	"stats.Providers.LatestUsed": ["Latest used", "最近使用率"],
+	"stats.Providers.PeakInRange": ["Peak in range", "时段内峰值"],
+	"stats.Providers.Snapshots": ["Snapshots", "快照"],
+	"stats.Providers.Recorded": ["Recorded", "记录时间"],
+	"stats.Requests.EveryModelCallOmpMadeInNewest": [
+		"Every model call omp made in {v0}, newest first. Open a row for its full payload.",
+		"{v0}内 omp 的所有模型调用，最新在前。打开一行查看完整数据。"
+	],
+	"stats.Requests.Since": ["since {v0}", "自 {v0} 起"],
+	"stats.Requests.Aborted": ["{v0} · {v1} aborted", "{v0} · 中止 {v1} 次"],
+	"stats.Requests.TotalTokensAcrossTheseRequests": ["Total tokens across these requests", "这些请求的词元总数"],
+	"stats.Requests.WhatTheseRequestsWouldCostAtPublic": [
+		"What these requests would cost at public API rates",
+		"按公开 API 价格估算这些请求的费用"
+	],
+	"stats.Requests.MedianDuration": ["Median duration", "耗时中位数"],
+	"stats.Requests.MedianTTFT": ["Median TTFT", "首词元延迟中位数"],
+	"stats.Requests.TimeToFirstToken": ["Time to first token", "首词元延迟"],
+	"stats.Requests.RequestLog": ["Request log", "请求日志"],
+	"stats.Requests.LoadingTheLatestRequests": ["Loading the latest requests…", "正在加载最新请求…"],
+	"stats.Requests.OfRequestsIn": ["{v0} of {v1} requests in {v2}", "{v2}内 {v0}/{v1} 次请求"],
+	"stats.Requests.OfTheLatestRequests": ["{v0} of the latest {v1} requests", "最近 {v1} 次请求中的 {v0} 次"],
+	"stats.Requests.ModelProviderOrProject": ["Model, provider or project", "模型、提供商或项目"],
+	"stats.Requests.RequestsBackTo": ["requests, back to", "次请求，最早至"],
+	"stats.Requests.OlderRequestsIn": [". Older requests in", "。未加载更早的请求（"],
+	"stats.Requests.AreNotLoaded": ["are not loaded.", "）。"],
+	"stats.Requests.NoRequestsIn": ["No requests in {v0}", "{v0}内没有请求"],
+	"stats.Requests.NoRequestsMatch": ["No requests match", "没有匹配的请求"],
+	"stats.Requests.ClearTheSearchOrStatusFilter": ["Clear the search or status filter.", "请清除搜索词或状态筛选。"],
+	"stats.Requests.UncachedInputTokens": ["Uncached input tokens", "未缓存输入词元"],
+	"stats.Requests.CacheReadTokensHoverACellFor": [
+		"Cache read tokens (hover a cell for cache writes)",
+		"缓存读取词元（悬停查看缓存写入）"
+	],
+	"stats.Requests.CacheWrite": ["Cache write: {v0}", "缓存写入：{v0}"],
+	"stats.Spotlight.EveryExperimentSessionSubagentsAndAdvisorsIncluded": [
+		"Every experiment session, subagents and advisors included",
+		"所有实验会话，包括子智能体和顾问"
+	],
+	"stats.Spotlight.Main": ["Main", "主会话"],
+	"stats.Spotlight.SessionsYouDroveTheMainAgentOnly": [
+		"Sessions you drove: the main agent only",
+		"你直接操作的会话，仅含主智能体"
+	],
+	"stats.Spotlight.SessionsTheTaskToolSpawned": ["Sessions the task tool spawned", "task 工具启动的会话"],
+	"stats.Spotlight.MainAgent": ["main-agent ", "主智能体"],
+	"stats.Spotlight.Subagent": ["subagent ", "子智能体"],
+	"stats.Spotlight.WhatShapingToolOutputSavedInAgainst": [
+		"What shaping tool output saved in {v0} against what pi would have shown unshaped, after taking back what the agent fetched again because of a cut.",
+		"{v0}内精简工具输出相对 pi 原本显示内容的节省量，已扣除智能体因裁剪而重新获取的部分。"
+	],
+	"stats.Spotlight.Sessions": ["Sessions", "会话"],
+	"stats.Spotlight.TheSpotlightExperimentHasnTRunYet": [
+		"The Spotlight experiment hasn't run yet",
+		"尚未运行 Spotlight 实验"
+	],
+	"stats.Spotlight.NoExperimentSessionsIn": ["No {v0}experiment sessions in {v1}", "{v1}内没有{v0}实验会话"],
+	"stats.Spotlight.TurnItOnWith": ["Turn it on with", "在设置中启用"],
+	"stats.Spotlight.InYourSettingsOr": ["in your settings or", "或设置"],
+	"stats.Spotlight.EverySessionThenShapesToolOutputA": [
+		". Every session then shapes tool output, a random share of results is held out unshaped as the counterfactual, and this page tracks what the cuts save as you work.",
+		"。之后每个会话都会精简工具输出，并随机保留一部分原始结果作为对照，本页会跟踪裁剪节省的用量。"
+	],
+	"stats.Spotlight.TryALongerRangeOrStartA": [
+		"Try a longer range, or start a session with the experiment enabled.",
+		"请尝试更长的时段，或启用实验后启动会话。"
+	],
+	"stats.Spotlight.TryALongerRangeOrSwitchTo": [
+		"Try a longer range, or switch to All sessions.",
+		"请尝试更长的时段，或切换至全部会话。"
+	],
+	"stats.Spotlight.WhatItSaved": ["What it saved", "节省量"],
+	"stats.Spotlight.WhereTheSavingCameFromWhatFetch": [
+		"Where the saving came from, what fetch-backs took back, and what later requests no longer carry.",
+		"节省的来源、重新获取抵消的部分，以及后续请求不再携带的内容。"
+	],
+	"stats.Spotlight.WhatItCost": ["What it cost", "代价"],
+	"stats.Spotlight.AgentTimeSpotlightSLatencyAndFailures": [
+		"Agent time, Spotlight's latency and failures, and whether shaped sessions got worse.",
+		"智能体耗时、Spotlight 延迟和失败情况，以及精简后会话是否变差。"
+	],
+	"stats.Spotlight.IsSpotlightDoingTheWork": ["Is Spotlight doing the work?", "Spotlight 是否有效？"],
+	"stats.Spotlight.WhetherItsHeatFindsTheLinesThe": [
+		"Whether its heat finds the lines the agent needs, and whether its cuts come back less than cuts made without it.",
+		"热度是否能定位所需行，以及相比无评分裁剪，是否减少了重新获取。"
+	],
+	"stats.Spotlight.WhereToTune": ["Where to tune", "调整方向"],
+	"stats.Spotlight.WhichStepsSizesAndToolsPayAnd": [
+		"Which steps, sizes and tools pay, and which tools Spotlight doesn't shape yet.",
+		"哪些步骤、规模和工具值得精简，以及 Spotlight 尚未覆盖哪些工具。"
+	],
+	"stats.Tools.Calls": ["Calls", "调用"],
+	"stats.Tools.TokensAndAPIEquivalentCostOfEach": [
+		"Tokens and API-equivalent cost of each invoking turn, split evenly across that turn's tool calls",
+		"发起调用的每轮对话的词元和 API 等价费用，均摊至该轮各工具调用"
+	],
+	"stats.Tools.NoToolCallsInThisRange": ["No tool calls in this range", "此时段没有工具调用"],
+	"stats.Tools.WhichToolsOmpCalledInHowOften": [
+		"Which tools omp called in {v0}, how often they failed, and what they cost.",
+		"{v0}内 omp 调用的工具、失败频率及费用。"
+	],
+	"stats.Tools.ToolCalls": ["Tool calls", "工具调用"],
+	"stats.Tools.DistinctTools": ["Distinct tools", "不同工具数"],
+	"stats.Tools.MostUsed": ["Most used: {v0}", "最常用：{v0}"],
+	"stats.Tools.ToolResultsThatCameBackFlaggedAs": [
+		"Tool results that came back flagged as errors",
+		"标记为错误的工具结果"
+	],
+	"stats.Tools.AttributedTokens": ["Attributed tokens", "分摊词元"],
+	"stats.Tools.AttributedCost": ["Attributed cost", "分摊费用"],
+	"stats.Tools.APIEquivalentEstimate": ["{v0}; API-equivalent estimate", "{v0}；API 等价估算"],
+	"stats.Tools.UnpricedRequests": ["{v0} unpriced requests", "{v0} 次未定价请求"],
+	"stats.Tools.ResultText": ["Result text", "结果文本"],
+	"stats.Tools.CharactersOfToolResultTextFedBack": [
+		"Characters of tool-result text fed back into context",
+		"反馈至上下文的工具结果文本字符数"
+	],
+	"stats.Tools.Chars": ["{v0} chars", "{v0} 个字符"],
+	"stats.Tools.CallArguments": ["Call arguments", "调用参数"],
+	"stats.Tools.CharactersOfSerializedToolCallArguments": [
+		"Characters of serialized tool-call arguments",
+		"序列化工具调用参数的字符数"
+	],
+	"stats.Tools.AvgResultPerCall": ["Avg result per call", "每次调用平均结果长度"],
+	"stats.Tools.AvgArgumentsPerCall": ["Avg arguments per call", "每次调用平均参数长度"],
+	"stats.Tools.CallsOverTime": ["Calls over time", "调用趋势"],
+	"stats.Tools.ErrorsOverTime": ["Errors over time", "错误趋势"],
+	"stats.Tools.PerTopToolsStacked": ["Per {v0}, top {v1} tools stacked", "每{v0}统计，堆叠显示前 {v1} 个工具"],
+	"stats.Tools.NoToolErrorsInThisRange": ["No tool errors in this range", "此时段没有工具错误"],
+	"stats.Tools.ByTool": ["By tool", "按工具"],
+	"stats.Tools.SelectAToolToBreakItDown": [
+		"{v0}. Select a tool to break it down by model.",
+		"{v0}。选择工具查看各模型明细。"
+	],
+	"stats.Tools.ByToolAndModel": ["By tool and model", "按工具和模型"],
+	"stats.Tools.WhichModelsCallWhichToolsAndHow": [
+		"Which models call which tools, and how often those calls fail",
+		"各模型调用的工具及失败频率"
+	],
+	"stats.Tools.FilterByTool": ["Filter by tool", "按工具筛选"],
+	"stats.Tools.AllTools": ["All tools", "全部工具"],
+	"stats.Tools.ClearToolFilter": ["Clear tool filter", "清除工具筛选"],
+	"stats.Tools.Tool": ["Tool", "工具"],
+	"stats.Tools.Result": ["Result", "结果"],
+	"stats.Tools.CallsPerBucketOverTheRange": ["Calls per bucket over the range", "此时段每个时间段的调用数"],
+	"stats.Tools.OfAllToolCalls": ["{v0} of all tool calls", "占工具调用总数的 {v0}"],
+	"stats.Tools.CallsWhoseResultCameBackFlaggedAs": [
+		"Calls whose result came back flagged as an error",
+		"返回结果标记为错误的调用"
+	],
+	"stats.Tools.Args": ["Args", "参数"],
+	"stats.Tools.ResultCall": ["Result / call", "结果/次"],
+	"stats.Tools.MeanToolResultCharactersPerCall": [
+		"Mean tool-result characters per call",
+		"每次调用的平均工具结果字符数"
+	],
+	"stats.Tools.AttrTokens": ["Attr. tokens", "分摊词元"],
+	"stats.Tools.OfAttributedTokens": ["{v0} of attributed tokens", "占分摊词元的 {v0}"],
+	"stats.Tools.AttrCost": ["Attr. cost", "分摊费用"],
+	"stats.Tools.OfAttributedCost": ["{v0} of attributed cost", "占分摊费用的 {v0}"],
+	"stats.Tools.LastUsed": ["Last used", "最近使用"],
+	"stats.Tools.Unknown": ["(unknown)", "（未知）"],
+	"stats.Tools.NoCallsToInThisRange": ["No calls to {v0} in this range", "此时段没有调用 {v0}"],
+	"stats.Traces.Session": ["Session", "会话"],
+	"stats.Traces.Started": ["Started", "开始时间"],
+	"stats.Traces.Agents": ["Agents", "智能体"],
+	"stats.Traces.RecentSessionsWithSubagentActivityFoldedIn": [
+		"Recent sessions with subagent activity folded in. Open one to inspect its timeline.",
+		"最近的会话，含子智能体活动。打开会话查看时间线。"
+	],
+	"stats.Traces.OfMostRecent": ["{v0} of {v1} most recent", "最近 {v1} 个中的 {v0} 个"],
+	"stats.Traces.MostRecent": ["{v0} most recent", "最近 {v0} 个"],
+	"stats.Traces.FilterByTitleProjectModel": ["Filter by title, project, model…", "按标题、项目、模型筛选…"],
+	"stats.Traces.NoSessionsFound": ["No sessions found", "未找到会话"],
+	"stats.Traces.RunASyncToIndexRecentActivity": ["Run a sync to index recent activity.", "请同步以索引近期活动。"],
+	"stats.Traces.NoMatchingSessions": ["No matching sessions", "没有匹配的会话"],
+	"stats.Traces.TryADifferentFilter": ["Try a different filter.", "请尝试其他筛选条件。"],
+	"stats.Compounding.Saved": ["{v0} · {v1} saved", "{v0} · 节省 {v1}"],
+	"stats.Compounding.Compounding": ["Compounding", "累积效应"],
+	"stats.Compounding.ACutIsNeverReReadEach": [
+		"A cut is never re-read: each later request of the session carries a smaller context",
+		"裁剪的内容若不再读取，会缩小该会话每次后续请求的上下文"
+	],
+	"stats.Compounding.ContextInputCacheReadCacheWriteOf": [
+		"Context = input + cache read + cache write of each request. A compaction is a request whose context is under 60% of the previous one's; it ends the carry.",
+		"上下文为每次请求的输入、缓存读取和缓存写入之和。若上下文降至上次的 60% 以下，则视为压缩，累积到此结束。"
+	],
+	"stats.Compounding.NoExperimentSessionsInThisRange": ["No experiment sessions in this range", "此时段没有实验会话"],
+	"stats.Compounding.ContextAvoidedInThisSession": ["Context avoided in this session", "本会话减少的上下文"],
+	"stats.Compounding.ThisSessionHasNoRecordedRequests": [
+		"This session has no recorded requests.",
+		"此会话没有请求记录。"
+	],
+	"stats.Compounding.OfWhatItsRequestsWouldHaveCarried": [
+		"of what its requests would have carried without Spotlight: {v0} prompt tokens, net of recoveries.",
+		"（相对于未使用 Spotlight 时的上下文）：扣除补取后共 {v0} 个提示词元。"
+	],
+	"stats.Compounding.AcrossAllTheSessionsShownCutsKept": [
+		"across all the sessions shown: cuts kept",
+		"（所有显示的会话）：裁剪使"
+	],
+	"stats.Compounding.TokensOutOfLaterRequests": ["tokens out of later requests", "个词元不再进入后续请求"],
+	"stats.Compounding.EachSavedTokenReSent": [", each saved token re-sent", "，每个节省的词元平均少发送"],
+	"stats.Compounding.TimesOnAverage": ["times on average", "次"],
+	"stats.Compounding.Agent": ["Agent", "智能体"],
+	"stats.Compounding.SavedLabel": ["Saved", "已节省"],
+	"stats.Compounding.Net": ["Net $", "净额（美元）"],
+	"stats.Compounding.Context": ["Context", "上下文"],
+	"stats.Compounding.WithoutSpotlight": ["Without Spotlight", "无 Spotlight"],
+	"stats.Compounding.Compaction": ["Compaction", "压缩"],
+	"stats.Compounding.Avoided": ["Avoided", "已减少"],
+	"stats.Compounding.NoRequestsRecordedForThisSession": [
+		"No requests recorded for this session",
+		"此会话没有请求记录"
+	],
+	"stats.Compounding.Request": ["Request {v0} · {v1}", "请求 {v0} · {v1}"],
+	"stats.Compounding.MMMDHHMmSs": ["MMM d HH:mm:ss", "M月d日 HH:mm:ss"],
+	"stats.Compounding.CutSinceLastRequest": ["Cut since last request", "上次请求后裁剪"],
+	"stats.Compounding.FetchedBack": ["Fetched back", "已补取"],
+	"stats.Compounding.CompactionBeforeThisRequest": ["Compaction before this request", "本次请求前已压缩"],
+	"stats.Coverage.Shaped": ["shaped", "已精简"],
+	"stats.Coverage.Calls": ["calls", "次调用"],
+	"stats.Coverage.More": ["more", "个其他"],
+	"stats.Coverage.Tool": ["tool", "工具"],
+	"stats.Coverage.Tools": ["tools", "工具"],
+	"stats.Coverage.NotShapedYet": ["Not shaped yet", "尚未精简"],
+	"stats.Coverage.ShareOfTheToolOutputExperimentSessions": [
+		"Share of the tool output experiment sessions' models saw, by tool: the unshaped ones are where shaping could reach next",
+		"实验会话中模型看到的各工具输出占比，尚未精简的工具是下一步可覆盖的对象"
+	],
+	"stats.Coverage.ShapedLabel": ["Shaped", "已精简"],
+	"stats.Coverage.NotShaped": ["Not shaped", "未精简"],
+	"stats.Coverage.TokensAreToolResultChars4Over": [
+		"Tokens are tool-result chars ÷ 4 over the experiment's sessions in the range; a tool counts as shaped when the experiment evaluated any of its results in the range.",
+		"此时段实验会话中按工具结果字符数 ÷ 4 估算词元。只要实验评估过工具的任何结果，即计为已精简。"
+	],
+	"stats.Coverage.NoToolOutputInThisRange": ["No tool output in this range.", "此时段没有工具输出。"],
+	"stats.Coverage.OfToolOutputComesFromToolsThe": [
+		"of tool output comes from tools the experiment did not shape in this range",
+		"的工具输出来自此时段实验未精简的工具"
+	],
+	"stats.Economics.Cuts": ["{v0}: {v1} cuts", "{v0}：{v1} 次裁剪"],
+	"stats.Economics.SavedTokens": ["Saved {v0} tokens ({v1})", "节省 {v0} 个词元（{v1}）"],
+	"stats.Economics.FetchedBackTokens": ["Fetched back {v0} tokens ({v1})", "补取 {v0} 个词元（{v1}）"],
+	"stats.Economics.ExtraTurns": ["{v0} extra turns ({v1})", "额外 {v0} 轮（{v1}）"],
+	"stats.Economics.Net": ["Net {v0}", "净额 {v0}"],
+	"stats.Economics.WhatCutsEarnByTool": ["What cuts earn, by tool", "各工具裁剪收益"],
+	"stats.Economics.NetDollarsPer100CutsAfterFetch": [
+		"Net dollars per 100 cuts after fetch-backs, extra turns and Spotlight's own bill",
+		"每百次裁剪扣除补取、额外轮次和 Spotlight 费用后的净收益（美元）"
+	],
+	"stats.Economics.ShortenedResultsOnlyHeldOutOnesSave": [
+		"Shortened results only; held-out ones save nothing. Every fetch-back counts against the cut here, the share held-out results show comes back anyway included, so this is the cautious view. An extra turn is a request whose every tool call fetched back output these cuts hid. Dollars price saved and fetched-back tokens as carried context, like Compounding.",
+		"仅统计缩短的结果，对照组不产生节省量。保守起见，所有补取均计为成本，包括对照组也会发生的补取。额外轮次指所有工具调用均用于补取隐藏内容的请求。与累积效应相同，节省和补取的词元按携带上下文计价。"
+	],
+	"stats.Economics.NoShortenedResultsInThisRange": ["No shortened results in this range.", "此时段没有缩短的结果。"],
+	"stats.Economics.NoCuts": ["No cuts", "没有裁剪"],
+	"stats.Economics.CutsLabel": ["cuts", "次裁剪"],
+	"stats.Economics.Saved": ["saved", "已节省"],
+	"stats.Economics.ExtraTurns100": ["extra turns /100", "额外轮次/百次"],
+	"stats.FetchBack.OneRuleForEveryGroupWithin12": [
+		"One rule for every group: within 12 calls, a read of the same path overlapping the result's own window (the whole file without a selector), a rerun of the call (a similar bash command; for other tools, ≥ 60% shared argument tokens), or a read of an artifact it named; not after an edit of that path (reads) or any edit (reruns), nor from the same request.",
+		"各组规则相同：12 次调用内重读同一路径且范围重叠（无选择器时为整个文件）、重新调用（相似的 bash 命令，其他工具则要求参数词元至少 60% 相同），或读取结果提到的产物。排除同一请求内的调用、该路径编辑后的重读和任意编辑后的重试。"
+	],
+	"stats.FetchBack.OfResultsInSessions": [
+		"{v0}: {v1} of {v2} results in {v3} sessions",
+		"{v0}：{v3} 个会话中的 {v1}/{v2} 个结果"
+	],
+	"stats.FetchBack.DoesTheAgentComeBackForIt": ["Does the agent come back for it?", "智能体会回来补取吗？"],
+	"stats.FetchBack.ShareOfResultsTheAgentFetchedMore": [
+		"Share of results the agent fetched more of within 12 calls: cut with Spotlight's scores, cut without them, held out at random, kept whole by pi's former edit gate, and left unchanged",
+		"12 次调用内补取更多内容的结果占比：Spotlight 评分裁剪、无评分裁剪、随机保留、旧编辑规则保留和未改动"
+	],
+	"stats.FetchBack.HeldOutResultsAreTheTrueCounterfactual": [
+		"{v0} Held-out results are the true counterfactual: drawn at random from the would-be cuts and shown whole; until they accumulate, unchanged results stand in, re-weighted to the cuts' size mix. Score-free cuts skip Spotlight by a second coin and take the no-score fallback rules: if they come back as often as scored cuts, the scores add nothing. Gated reads are reads pi's former edit gate (removed) kept whole, listed only where the range has any. Small print: score-free · held out · unchanged. Whiskers are 90% session bootstrap intervals, from 3 sessions.",
+		"{v0} 随机保留组展示本会裁剪的完整结果，是真正的对照。样本不足时用未改动结果按裁剪前大小重新加权替代。无评分组额外随机跳过 Spotlight，使用备用规则；如补取率与评分组相同，评分未带来收益。旧编辑规则已移除，仅在此时段有记录时列出。小字依次为无评分、随机保留和未改动。误差线为至少 3 个会话的 90% 自助法区间。"
+	],
+	"stats.FetchBack.NoEvaluatedResultsInThisRange": ["No evaluated results in this range.", "此时段没有已评估的结果。"],
+	"stats.FetchBack.FetchBackGaps": ["{v0} fetch-back gaps", "{v0} 个补取间隔"],
+	"stats.FetchBack.Shortened": ["shortened ·", "已缩短 ·"],
+	"stats.FetchBack.HeldOut": ["held out", "随机保留"],
+	"stats.FetchBack.NoFetchBacks": ["No fetch-backs", "没有补取"],
+	"stats.FetchBack.Call": ["call", "次调用"],
+	"stats.FetchBack.LaterOfFetchBacks": [
+		"{v0} {v1} later: {v2} of {v3} {v4} fetch-backs",
+		"{v0} {v1}后：{v4}补取 {v2}/{v3} 次"
+	],
+	"stats.FetchBack.HowSoonItComesBack": ["How soon it comes back", "多久后补取"],
+	"stats.FetchBack.CallsBetweenAResultAndTheFirst": [
+		"Calls between a result and the first fetch-back after it",
+		"从结果到首次补取间隔的调用次数"
+	],
+	"stats.FetchBack.BarsAreEachGroupSShareOf": [
+		"Bars are each group's share of its own fetch-backs, so shortened and held-out results compare despite their different counts (next to each tool). Same rule as above; nothing after 12 calls counts.",
+		"柱高为各组内的补取占比，可比较样本数不同的缩短组和保留组（数量见各工具旁）。同上，仅计 12 次调用以内。"
+	],
+	"stats.FetchBack.NoFetchBacksInThisRange": ["No fetch-backs in this range.", "此时段没有补取。"],
+	"stats.Hero.MoreTools": ["{v0} more tools", "另外 {v0} 个工具"],
+	"stats.Hero.And": ["{v0} and {v1}", "{v0} 和 {v1}"],
+	"stats.Hero.SpotlightSavingsSummary": ["Spotlight savings summary", "Spotlight 节省概览"],
+	"stats.Hero.NetSavedIn": ["Net saved in", "净节省，时段："],
+	"stats.Hero.AfterFetchBacksACutCaused": [", after fetch-backs a cut caused", "，已扣除裁剪导致的补取"],
+	"stats.Hero.Tokens": ["{v0} tokens", "{v0} 个词元"],
+	"stats.Hero.TokensLabel": ["tokens", "词元"],
+	"stats.Hero.AvoidedContextPricedAtEachLaterRequest": [
+		"Avoided context priced at each later request's cache rates, minus the fetch-backs beyond the holdout baseline (priced the same way) and Spotlight's own bill",
+		"按后续各请求的缓存价格计算减少的上下文，扣除超出保留组基线的补取（相同计价方式）及 Spotlight 费用"
+	],
+	"stats.Hero.90Interval": ["90% interval", "90% 区间"],
+	"stats.Hero.CountedAgainstWhatPiWouldHaveShown": [
+		"Counted against what pi would have shown unshaped (",
+		"与同一调用下 pi 未精简时显示的内容（"
+	],
+	"stats.Hero.Plain": ["plain", "原样"],
+	"stats.Hero.ForTheSameCallItsInlineCap": [
+		") for the same call (its inline cap and read page), with fetch-backs that held-out results show happen anyway added back.",
+		"）相比，考虑内联上限和读取分页，再加回保留组表明原本就会发生的补取。"
+	],
+	"stats.Hero.AgainstTheFullOutputTheShapingRead": [
+		"Against the full output the shaping read, the cuts would claim",
+		"若与精简时读取的完整输出比较，裁剪量为"
+	],
+	"stats.Hero.OverstatingTheGrossBy": [", overstating the gross by", "，会高估总节省量"],
+	"stats.Hero.WiderThanPlainWouldHaveShownCuts": [
+		"{v0} {v1} wider than plain would have shown: cuts shown that way count as losses, results pi capped at plain's text save nothing. ",
+		"{v0} 个{v1}比原样显示更多，计为损失；被 pi 截至原样长度的结果没有节省。"
+	],
+	"stats.Hero.ResultWas": ["result was", "结果"],
+	"stats.Hero.ResultsWere": ["results were", "结果"],
+	"stats.Hero.OlderPlainFromTheInlineCap": [
+		"{v0} older {v1} plain from the inline cap.",
+		"{v0} 个较早的{v1}原样长度。"
+	],
+	"stats.Hero.ResultEstimates": ["result estimates", "结果按内联上限估算"],
+	"stats.Hero.ResultsEstimate": ["results estimate", "结果按内联上限估算"],
+	"stats.Hero.Has": ["has", "有"],
+	"stats.Hero.Have": ["have", "有"],
+	"stats.Hero.FewerThan": ["fewer than", "不足"],
+	"stats.Hero.HeldOutResults": ["held-out results:", "个保留结果："],
+	"stats.Hero.Its": ["its", "这部分"],
+	"stats.Hero.Their": ["their", "这部分"],
+	"stats.Hero.PartOfTheNetRestsOnA": ["part of the net rests on a thin baseline.", "净值依赖的基线样本较少。"],
+	"stats.Hero.GrossVsPlain": ["Gross vs plain", "相对原样的总节省量"],
+	"stats.Hero.PlainShortenedTokensOverShortenedResultsA": [
+		"Σ (plain − shortened) tokens over shortened results; a cut that showed more than plain counts negative",
+		"所有缩短结果的原样词元数减去裁剪后词元数之和；超过原样的部分计为负值"
+	],
+	"stats.Hero.OfToolOutputOfResultsShortened": [
+		"{v0} of tool output · {v1} of {v2} results shortened",
+		"占工具输出的 {v0} · 缩短了 {v1}/{v2} 个结果"
+	],
+	"stats.Hero.FetchedBackBeyondBaseline": ["Fetched back beyond baseline", "超出基线的补取"],
+	"stats.Hero.FetchBackTokensBeyondWhatHeldOut": [
+		"Fetch-back tokens beyond what held-out results (shown whole) fetch anyway, per tool and whether plain capped the result; 90% interval below",
+		"相较完整展示的保留组额外补取的词元，按工具及原样输出是否触顶分组；下方显示 90% 区间"
+	],
+	"stats.Hero.Of": ["of", "/"],
+	"stats.Hero.FetchedBack": ["fetched back", "已补取"],
+	"stats.Hero.HeldOut": ["Held out", "随机保留"],
+	"stats.Hero.WouldBeCutsShownWholeAtRandom": [
+		"Would-be cuts shown whole at random: the baseline per tool (under {v0} is thin)",
+		"随机完整展示原应裁剪的结果，作为各工具基线（不足 {v0} 个则样本偏少）"
+	],
+	"stats.Hero.UnderHeldOut": ["{v0}: under {v1} held out", "{v0}：保留不足 {v1} 个"],
+	"stats.Hero.ThinBaseline": ["thin baseline", "基线样本少"],
+	"stats.Hero.ScoreFreeCuts": ["Score-free cuts", "无评分裁剪"],
+	"stats.Hero.CutsARandomCoinMadeWithoutSpotlight": [
+		"Cuts a random coin made without Spotlight (the no-score fallback rules): what Spotlight's scores add is the difference",
+		"随机跳过 Spotlight 后使用备用规则裁剪，与评分组的差值即评分的贡献"
+	],
+	"stats.Hero.CutWithoutSpotlightForComparison": [
+		"cut without Spotlight, for comparison",
+		"未使用 Spotlight 裁剪，用作对照"
+	],
+	"stats.Hero.ExperimentSessionsAllShaped": ["experiment sessions, all shaped", "个实验会话，均已精简"],
+	"stats.Overhead.NotSignedIn": ["not signed in", "未登录"],
+	"stats.Overhead.Network": ["network", "网络"],
+	"stats.Overhead.Results": ["{v0} results", "{v0} 个结果"],
+	"stats.Overhead.SpotlightFailures": ["Spotlight failures", "Spotlight 失败"],
+	"stats.Overhead.ResultsWhoseSpotlightCallsFailedOrTimed": [
+		"Results whose Spotlight calls failed or timed out, of those that called it: they were cut by the no-score fallback",
+		"调用 Spotlight 的结果中失败或超时的部分，使用无评分备用规则裁剪"
+	],
+	"stats.Overhead.FailureCauses": ["Failure causes", "失败原因"],
+	"stats.Overhead.WhyTheCallsFailedAsSharesOf": [
+		"Why the calls failed, as shares of the results that called Spotlight. A result whose calls failed two ways counts under both; unrecorded results were journaled before pi recorded causes",
+		"各原因占调用 Spotlight 的结果的比例。若一个结果有两种失败原因，则两处均计入。未记录表示当时 pi 尚不记录原因。"
+	],
+	"stats.Overhead.WaitedOnFailures": ["Waited on failures", "失败等待时间"],
+	"stats.Overhead.WallTimeToolCallsSpentOnSpotlight": [
+		"Wall time tool calls spent on Spotlight calls that failed or timed out",
+		"工具调用等待 Spotlight 失败或超时的实际时间"
+	],
+	"stats.Overhead.ResultsLabel": ["Results", "结果"],
+	"stats.Overhead.ResultsSpotlightEvaluatedHeldOutOnesIncluded": [
+		"Results Spotlight evaluated, held-out ones included",
+		"Spotlight 评估的结果，包括随机保留组"
+	],
+	"stats.Overhead.ShapingP50P90": ["Shaping p50 / p90", "精简耗时 p50 / p90"],
+	"stats.Overhead.WallTimeShapingAddedToATool": [
+		"Wall time shaping added to a tool call",
+		"精简为工具调用增加的实际时间"
+	],
+	"stats.Overhead.SpotlightP50P90": ["Spotlight p50 / p90", "Spotlight 耗时 p50 / p90"],
+	"stats.Overhead.SpotlightSOwnRequestTimeOverResults": [
+		"Spotlight's own request time, over results whose calls all answered",
+		"所有调用均得到响应的结果中 Spotlight 自身请求耗时"
+	],
+	"stats.Overhead.Spotlight": ["Spotlight $", "Spotlight 费用"],
+	"stats.Overhead.OfResultsThatCalledSpotlightFailed": [
+		"of results that called Spotlight failed",
+		"的 Spotlight 调用结果失败"
+	],
+	"stats.Overhead.AFailedOrTimedOutCallLeaves": [
+		"A failed or timed-out call leaves the cut to the no-score fallback, so those results measure the fallback rather than Spotlight's scorer. Read every comparison on this page with that share in mind.",
+		"失败或超时会改用无评分备用规则，因此这些结果反映的是备用规则而非 Spotlight 评分效果。解读本页比较时请考虑这一比例。"
+	],
+	"stats.Overhead.ToolCallsWaited": ["Tool calls waited", "工具调用等待了"],
+	"stats.Overhead.OnThoseFailures": ["on those failures.", "才收到失败结果。"],
+	"stats.Overhead.HadNoStencilSignInRun": ["had no Stencil sign-in: run", "未登录 Stencil：运行"],
+	"stats.Overhead.AndChooseStencilOrSet": ["and choose Stencil, or set", "并选择 Stencil，或设置"],
+	"stats.Overhead.ToRestoreRanking": [", to restore ranking.", "以恢复排序。"],
+	"stats.Overhead.Overhead": ["Overhead", "额外开销"],
+	"stats.Overhead.WhatShapingCostsSpotlightFailuresAddedLatency": [
+		"What shaping costs: Spotlight failures, added latency and its bill",
+		"精简成本：Spotlight 失败、额外延迟和费用"
+	],
+	"stats.Overhead.EveryEvaluatedResultCountsHeldOutOnes": [
+		"Every evaluated result counts, held-out ones included: they were shaped too, just not shown.",
+		"统计所有已评估结果，包括也经过精简但未展示精简版的随机保留组。"
+	],
+	"stats.Ranking.HeatRanksNeededLinesHigher": ["Heat ranks needed lines higher", "所需行的热度排名更高"],
+	"stats.Ranking.AUCChance05": ["AUC · chance 0.5", "AUC · 随机基准 0.5"],
+	"stats.Ranking.PANeededLineIsHotterThan": [
+		"P(a needed line is hotter than an unneeded line of the same result), ties half",
+		"同一结果中所需行比非所需行热度高的概率，相同热度计一半"
+	],
+	"stats.Ranking.HottestTenthHoldsThem": ["Hottest tenth holds them", "热度前 10% 的行覆盖所需内容"],
+	"stats.Ranking.LiftChance10": ["lift · chance 1.0", "提升倍数 · 随机基准 1.0"],
+	"stats.Ranking.NeededLineRateAmongEachResultS": [
+		"Needed-line rate among each result's hottest 10% of lines over its rate among all lines",
+		"各结果热度前 10% 行中所需行占比与全部行中所需行占比之比"
+	],
+	"stats.Ranking.TheCutKeepsThem": ["The cut keeps them", "裁剪保留了所需行"],
+	"stats.Ranking.LiftRandomCut10": ["lift · random cut 1.0", "提升倍数 · 随机裁剪基准 1.0"],
+	"stats.Ranking.ShareOfNeededLinesTheCutKept": [
+		"Share of needed lines the cut kept over the share of all lines it kept",
+		"所需行保留率与所有行保留率之比"
+	],
+	"stats.Ranking.ReadAgain": ["Read again", "再次读取"],
+	"stats.Ranking.ALaterReadOfTheSameFile": [
+		"A later read of the same file selected the lines",
+		"后续读取同一文件时选中了这些行"
+	],
+	"stats.Ranking.Edited": ["Edited", "已编辑"],
+	"stats.Ranking.ALaterEditSFindTextMatched": [
+		"A later edit's Find text matched the lines",
+		"后续编辑的查找文本匹配了这些行"
+	],
+	"stats.Ranking.DoesSpotlightKeepWhatTheAgentNeeds": [
+		"Does Spotlight keep what the agent needs?",
+		"Spotlight 是否保留了所需内容？"
+	],
+	"stats.Ranking.LinesOfAShapedReadTheAgent": [
+		"Lines of a shaped read the agent read again or edited later, against Spotlight's heat and the cut",
+		"对照 Spotlight 热度和裁剪结果，查看智能体后来重读或编辑的行"
+	],
+	"stats.Ranking.ShapedReadsWithAtLeastOneNeeded": [
+		"Shaped reads with at least one needed line, until the file's first edit or a later whole-file read. Scored and score-free cuts are biased alike (the agent re-reads what a cut hid), so compare them with each other; held-out would-be cuts, shown whole, are the unbiased measure. Score-free cuts have no heat, so only the cut's lift exists for them. Dashed lines are chance; whiskers are 90% session bootstrap intervals, from 3 sessions.",
+		"仅统计首次编辑或后续整文件读取之前至少含一行所需内容的精简读取。评分组和无评分组存在相同偏差（智能体重读隐藏内容），可相互比较；完整展示的保留组提供无偏估计。无评分组没有热度，只能计算裁剪提升。虚线为随机基准，误差线为至少 3 个会话的 90% 自助法区间。"
+	],
+	"stats.Ranking.NoShapedReadWasNeededAgainIn": [
+		"No shaped read was needed again in this range.",
+		"此时段没有再次需要的精简读取。"
+	],
+	"stats.Ranking.HowTheNeedWasSeen": ["How the need was seen", "需求判定方式"],
+	"stats.Ranking.Results": ["results", "个结果"],
+	"stats.Ranking.OverResultsNeededLines": [
+		"{v0}: {v1}{v2} over {v3} results, {v4} needed lines",
+		"{v0}：{v1}{v2}，共 {v3} 个结果，{v4} 行所需内容"
+	],
+	"stats.Ranking.ShapedReads": ["Shaped reads", "精简读取"],
+	"stats.Ranking.SamplePerCell": ["Sample per cell", "每格样本"],
+	"stats.Ranking.ResultsNeededLines": ["results · needed lines", "结果数 · 所需行数"],
+	"stats.Ranking.NeededLines": ["{v0} needed lines", "{v0} 行所需内容"],
+	"stats.Ranking.MeanHeatByPosition": ["Mean heat by position", "各位置平均热度"],
+	"stats.Ranking.09Outputs40Lines": ["0–9, outputs ≥ 40 lines", "0–9，输出至少 40 行"],
+	"stats.Ranking.NoHeatRecorded": ["No heat recorded", "未记录热度"],
+	"stats.Ranking.MeanHeatOverLines": ["{v0}: mean heat {v1} over {v2} lines", "{v0}：{v2} 行平均热度 {v1}"],
+	"stats.Ranking.LLineOfTheOutputThenEach": [
+		"L = line of the output, then each tenth of it (% into it)",
+		"L 表示输出行号，之后按十分位展示（输出进度）"
+	],
+	"stats.ResultsFeed.PlainWouldShowTokensTheCutShaping": [
+		"plain would show {v0} tokens, the cut {v1} {v2} (shaping read {v3})",
+		"原样显示 {v0} 个词元，裁剪后{v1} {v2} 个（精简时读取 {v3} 个）"
+	],
+	"stats.ResultsFeed.WouldShow": ["would show", "预计显示"],
+	"stats.ResultsFeed.Showed": ["showed", "已显示"],
+	"stats.ResultsFeed.PlainOut": ["Plain → out", "原样 → 输出"],
+	"stats.ResultsFeed.WhatPiWouldHaveShownUnshapedPlain": [
+		"What pi would have shown unshaped (plain) for the call, and what the cut showed; the bar is the share that survived",
+		"pi 原本显示的内容与裁剪后实际显示的内容；条形表示保留比例"
+	],
+	"stats.ResultsFeed.HeldOutWhatTheCutWouldHave": [
+		"Held out: what the cut would have saved",
+		"随机保留：若裁剪可节省的用量"
+	],
+	"stats.ResultsFeed.WouldSave": ["would save", "预计节省"],
+	"stats.ResultsFeed.HiddenLines": ["Hidden lines", "隐藏行"],
+	"stats.ResultsFeed.NothingFetchedBack": ["Nothing fetched back", "没有补取"],
+	"stats.ResultsFeed.Net": ["Net", "净节省"],
+	"stats.ResultsFeed.SavedTokensMinusTheTokensOfThe": [
+		"Saved tokens minus the tokens of the calls that fetched hidden output back",
+		"节省词元减去补取隐藏输出的调用词元"
+	],
+	"stats.ResultsFeed.HeldOutTheModelSawTheWhole": [
+		"Held out: the model saw the whole result, so nothing was saved",
+		"随机保留：模型看到了完整结果，没有节省"
+	],
+	"stats.ResultsFeed.HeldOutAtRandomTheModelSaw": [
+		"Held out at random: the model saw the original, unshortened result",
+		"随机保留：模型看到了未缩短的原始结果"
+	],
+	"stats.ResultsFeed.ARandomCoinSkippedSpotlightTheNo": [
+		"A random coin skipped Spotlight: the no-score fallback rules made this cut",
+		"随机跳过 Spotlight，改用无评分备用规则裁剪"
+	],
+	"stats.ResultsFeed.ScoreFree": ["score-free", "无评分"],
+	"stats.ResultsFeed.RecentResults": ["Recent results", "最近结果"],
+	"stats.ResultsFeed.TheNewestShortenedAndHeldOutTool": [
+		"The newest shortened and held-out tool results and what the agent fetched back",
+		"最新的缩短和随机保留工具结果以及智能体补取的内容"
+	],
+	"stats.ResultsFeed.SavedIsWhatPlainWouldHaveShown": [
+		"Saved is what plain would have shown minus what the cut showed (the would-be cut for held-out ones, which save nothing); recovery tokens are the recovery calls' results (chars ÷ 4 when no exact count exists).",
+		"节省量为原样显示量减去裁剪后显示量（随机保留组按假设裁剪计算，实际未节省）；补取词元为补取调用的结果词元（无准确数值时按字符数 ÷ 4 估算）。"
+	],
+	"stats.ResultsFeed.NoShortenedOrHeldOutResultsIn": [
+		"No shortened or held-out results in this range.",
+		"此时段没有缩短或随机保留的结果。"
+	],
+	"stats.ResultsFeed.WouldSaveLabel": ["Would save", "预计节省"],
+	"stats.ResultsFeed.HeldOutTheModelSawTheWholeresult": [
+		"Held out: the model saw the whole result",
+		"随机保留：模型看到了完整结果"
+	],
+	"stats.ResultsFeed.PlainWouldShow": ["Plain would show", "原样显示"],
+	"stats.ResultsFeed.TokensOut": ["Tokens out", "输出词元"],
+	"stats.ResultsFeed.FullOutputRead": ["Full output read", "读取的完整输出"],
+	"stats.ResultsFeed.LinesItWouldHide": ["Lines it would hide", "预计隐藏行数"],
+	"stats.ResultsFeed.Steps": ["Steps", "步骤"],
+	"stats.ResultsFeed.SpotlightCost": ["Spotlight cost", "Spotlight 费用"],
+	"stats.ResultsFeed.ShapingTime": ["Shaping time", "精简耗时"],
+	"stats.ResultsFeed.Call": ["Call", "调用"],
+	"stats.ResultsFeed.RecoveryTimeline": ["Recovery timeline", "补取时间线"],
+	"stats.ResultsFeed.HeldOutTheModelSawTheOriginal": [
+		"Held out: the model saw the original",
+		"随机保留：模型看到了原文"
+	],
+	"stats.ResultsFeed.Shortened": ["Shortened", "已缩短"],
+	"stats.ResultsFeed.WouldBe": ["would be ", "预计为 "],
+	"stats.ResultsFeed.LinesHidden": [", {v0} lines hidden", "，隐藏 {v0} 行"],
+	"stats.ResultsFeed.ExtraTurn": ["extra turn", "额外轮次"],
+	"stats.ResultsFeed.TheNextCall": ["The next call", "下次调用"],
+	"stats.ResultsFeed.Later": ["{v0} {v1} later", "{v0} {v1}后"],
+	"stats.ResultsFeed.AfterTheCut": [" · {v0} after the cut", " · 裁剪后 {v0}"],
+	"stats.ResultsFeed.NetLabel": ["net", "净值"],
+	"stats.ResultsFeed.FetchedMoreAlthoughItSawEverything": [
+		"Fetched more although it saw everything",
+		"已看到完整结果，仍补取了内容"
+	],
+	"stats.ResultsFeed.NothingFetchedBackTheFullSavingStands": [
+		"Nothing fetched back: the full saving stands",
+		"没有补取，全部节省量均保留"
+	],
+	"stats.ResultsFeed.SavesNothing": ["saves nothing", "无节省"],
+	"stats.Savings.Unit": ["Unit", "单位"],
+	"stats.Savings.GrossCumulative": ["Gross (cumulative)", "累计总节省"],
+	"stats.Savings.RecoveriesSpotlightCost": ["Recoveries + Spotlight cost", "补取 + Spotlight 费用"],
+	"stats.Savings.NetOfEveryFetchBackCumulative": [
+		"Net of every fetch-back (cumulative)",
+		"扣除全部补取后的累计净节省"
+	],
+	"stats.Savings.RunningGrossAndNetPerWhatRecoveries": [
+		"Running gross and net per {v0}; what recoveries took back hangs below zero",
+		"每{v0}累计总节省与净节省，补取抵消的部分显示在零线以下"
+	],
+	"stats.Savings.DollarsPriceEachSavedTokenAtThe": [
+		"Dollars price each saved token at the cache-read rate of every later request that would have carried it (plus one cache write); recoveries are priced the same way.",
+		"每个节省的词元按原本会携带它的每次后续请求的缓存读取费率计价，另加一次缓存写入；补取同样计价。"
+	],
+	"stats.Savings.GrossIsWhatTheCutsRemovedAgainst": [
+		"Gross is what the cuts removed against what plain would have shown; this net subtracts every later call that fetched hidden output back, including the share held-out results show comes back anyway (the headline adds that back). Each lands in the bucket of its own timestamp.",
+		"总节省是裁剪相对原样减少的内容；此处净值扣除后续全部补取，包括保留组表明原本也会发生的部分（页首已加回）。各项按自身时间戳分组。"
+	],
+	"stats.Savings.NoShortenedResultsInThisRange": ["No shortened results in this range", "此时段没有缩短的结果"],
+	"stats.Savings.GrossSaved": ["Gross saved", "总节省"],
+	"stats.Savings.AvoidedContextPricedAtEachLaterRequest": [
+		"Avoided context priced at each later request's cache-read rate, plus one cache write",
+		"减少的上下文按后续各请求的缓存读取费率加一次缓存写入计价"
+	],
+	"stats.Savings.ExtraTurns": ["Extra turns", "额外轮次"],
+	"stats.Savings.ProviderCostOfRequestsThatIssuedNothing": [
+		"Provider cost of requests that issued nothing but recovery calls",
+		"仅发起补取调用的请求产生的提供商费用"
+	],
+	"stats.Savings.SpotlightSOwnScoringBill": ["Spotlight's own scoring bill", "Spotlight 自身评分费用"],
+	"stats.Savings.BackAnyway": ["Back anyway", "原本也会补取"],
+	"stats.Savings.FetchBacksThatAreNotTheCuts": [
+		"Fetch-backs that are not the cuts' cost: what held-out results (shown whole) show the agent makes regardless, per tool and whether plain capped the result, plus fetch-backs of results shaping left whole",
+		"非裁剪导致的补取：按工具和原样是否触顶分组，统计完整展示的保留组也会发生的补取，再加上精简时保持完整的结果的补取"
+	],
+	"stats.Savings.NetNoHoldoutBaselineYet": ["Net (no holdout baseline yet)", "净值（暂无保留组基线）"],
+	"stats.Savings.WhereTheSavingsWent": ["Where the savings went", "节省去向"],
+	"stats.Savings.GrossMinusEachWayHiddenOutputCame": [
+		"Gross, minus each way hidden output came back",
+		"总节省减去各种补取隐藏输出的消耗"
+	],
+	"stats.Savings.RecoveriesArePricedAsCarriedContextExtra": [
+		"Recoveries are priced as carried context; extra turns are requests that only recovered; Spotlight cost is its own scoring bill. What comes back anyway is the cuts' recovery $ in proportion to the tokens held-out results fetch regardless, plus the recovery $ of results shaping left whole.",
+		"补取按携带上下文计价；额外轮次仅包含补取；Spotlight 费用为自身评分费。原本也会补取的费用按保留组的补取词元比例分摊裁剪组补取费，再加未缩短结果的补取费。"
+	],
+	"stats.Savings.RecoveredTokensAreTheFullResultsOf": [
+		"Recovered tokens are the full results of the recovery calls (estimated as chars ÷ 4 where no exact count exists). What comes back anyway is, per tool, the tokens a held-out result gets fetched back times the cuts, apart for results plain capped and shown whole, plus the recovered tokens of results shaping left whole; while a side with cuts has under {v0} held-out results, all the tool's cuts take its pooled rate.",
+		"补取词元为补取调用的完整结果（无准确数值时按字符数 ÷ 4 估算）。按工具将每个保留结果的补取词元乘以裁剪次数，分别计算原样触顶和完整展示两组，再加未缩短结果的补取词元。若有裁剪的一组保留结果不足 {v0} 个，则该工具全部裁剪使用合并比率。"
+	],
+	"stats.Savings.NetByToolTokens": ["Net by tool, tokens", "各工具净节省（词元）"],
+	"stats.Savings.CutsFetchedBackTokens": ["{v0} cuts fetched back {v1} tokens", "{v0} 次裁剪补取了 {v1} 个词元"],
+	"stats.Savings.NoHeldOutBaselineYet": ["No held-out baseline yet", "暂无保留组基线"],
+	"stats.Savings.HeldOutResultsGetEachFetchedBack": [
+		"{v0} held-out results get {v1} each fetched back anyway, pooled (cuts are priced apart by whether plain capped them once each side with cuts has enough held out)",
+		"合并统计 {v0} 个保留结果，每个原本就会补取 {v1}（样本充足后按原样是否触顶分别计价）"
+	],
+	"stats.Savings.BeyondTheBaseline90": ["Beyond the baseline: {v0} (90%)", "超出基线：{v0}（90%）"],
+	"stats.Savings.MoreTools": ["{v0} more tools: {v1}", "其余 {v0} 个工具：{v1}"],
+	"stats.Savings.Shortened": ["shortened", "已缩短"],
+	"stats.Savings.NoHoldoutBaselineYet": ["No holdout baseline yet", "暂无保留组基线"],
+	"stats.Savings.Gross": ["gross", "总节省"],
+	"stats.Savings.BeyondBaseline": ["beyond baseline", "超出基线"],
+	"stats.ShareTrend.ShapedSessions": ["Shaped sessions", "已精简会话"],
+	"stats.ShareTrend.OutsideTheExperiment": ["Outside the experiment", "实验外"],
+	"stats.ShareTrend.Bucket": ["{v0} · bucket", "{v0} · 分段值"],
+	"stats.ShareTrend.Rolling": ["{v0} · rolling", "{v0} · 滚动值"],
+	"stats.ShareTrend.ExperimentStarts": ["experiment starts", "实验开始"],
+	"stats.ShareTrend.ToolOutputShareOfContext": ["Tool-output share of context", "工具输出在上下文中的占比"],
+	"stats.ShareTrend.SinceShapedSessionsShouldCarryLessTool": [
+		"Since {v0}, shaped sessions should carry less tool output",
+		"自 {v0} 起，精简会话应携带更少的工具输出"
+	],
+	"stats.ShareTrend.ShapedSessionsShouldCarryLessToolOutput": [
+		"Shaped sessions should carry less tool output than the rest of your history",
+		"精简会话应比其他历史会话携带更少的工具输出"
+	],
+	"stats.ShareTrend.ToolTokensAreResultChars4Context": [
+		"Tool tokens are result chars ÷ 4; context adds assistant output, your prompts (chars ÷ 4) and each session's first prompt. Dots are single buckets (one {v0}); lines are the trailing {v1}-bucket ratio of sums.",
+		"工具词元按结果字符数 ÷ 4 估算，上下文另含助手输出、你的提示（字符数 ÷ 4）及各会话首条提示。点表示单段（{v0}），线表示过去 {v1} 段的总量之比。"
+	],
+	"stats.Steps.NoSaving": ["No saving", "无节省"],
+	"stats.Steps.Kept": ["kept", "保留"],
+	"stats.Steps.WhichCutsPay": ["Which cuts pay", "哪些裁剪值得做"],
+	"stats.Steps.ShareOfEachKindOfCutS": [
+		"Share of each kind of cut's saving that stays saved after fetch-backs beyond the holdout baseline, by size",
+		"按大小查看各类裁剪扣除超出保留组基线的补取后仍保留的节省比例"
+	],
+	"stats.Steps.100Kept": ["100% kept", "保留 100%"],
+	"stats.Steps.ScoredAndScoreFreeCutsKeptSaved": [
+		"Scored and score-free cuts. Kept = (saved − fetch-back beyond the tool's holdout baseline, apart for results plain capped and shown whole) ÷ saved; fetched back is the share of cuts the agent came back for within 12 calls. Sizes are the tokens a cut saved against plain; step combinations under 10 cuts fold into \"other\". Cells under {v0} cuts are dimmed.",
+		"含评分和无评分裁剪。保留率 =（节省量 − 超出该工具保留组基线的补取量，按原样是否触顶分别计算）÷ 节省量；补取率为 12 次调用内补取的裁剪占比。大小按相对原样节省的词元计算；不足 10 次的步骤组合归入其他。不足 {v0} 次的单元格淡显。"
+	],
+	"stats.Steps.AllSizes": ["All sizes", "全部大小"],
+	"stats.Steps.SavedCuts": ["{v0} · {v1} · {v2} saved: {v3} cuts", "{v0} · {v1} · 节省 {v2}：{v3} 次裁剪"],
+	"stats.Steps.SavedFetchedBackBeyondTheBaseline": [
+		"Saved {v0}, fetched back {v1}, {v2} beyond the baseline",
+		"节省 {v0}，补取 {v1}，超出基线 {v2}"
+	],
+	"stats.Steps.FetchedBackAfterOfCuts": ["Fetched back after {v0} of cuts{v1}", "{v0} 的裁剪后发生补取{v1}"],
+	"stats.Steps.CutsSavedFetchedBackBeyondTheBaseline": [
+		"{v0} · {v1}: {v2} cuts saved {v3}, {v4} fetched back beyond the baseline",
+		"{v0} · {v1}：{v2} 次裁剪节省 {v3}，补取超出基线 {v4}"
+	],
+	"stats.TimeCost.FetchBackTurns": ["Fetch-back turns", "补取轮次"],
+	"stats.TimeCost.Shaping": ["Shaping", "精简"],
+	"stats.TimeCost.TimeCost": ["Time cost", "时间成本"],
+	"stats.TimeCost.ShareOfTheExperimentSessionsModelTime": [
+		"Share of the experiment sessions' model time spent on requests that only fetched cut output back, plus the time tool calls spent shaping",
+		"实验会话中仅补取裁剪输出的请求占模型耗时的比例，加上工具调用的精简耗时"
+	],
+	"stats.TimeCost.ModelTimeIsTheSummedDurationOf": [
+		"Model time is the summed duration of the experiment sessions' requests. A fetch-back turn is a request whose every tool call fetched back output a cut hid; shaping is the wall time tool calls spent shaping (Spotlight's requests included, held-out results too). Bars run to {v0} of model time.",
+		"模型耗时为实验会话请求耗时之和。补取轮次中每个工具调用都用于补取隐藏内容；精简耗时为实际用时（含 Spotlight 请求和随机保留组）。条形上限为模型耗时的 {v0}。"
+	],
+	"stats.TimeCost.NoExperimentRequestsInThisRange": ["No experiment requests in this range.", "此时段没有实验请求。"],
+	"stats.TimeCost.In": ["in", "共"],
+	"stats.TimeCost.Turn": ["turn", "轮"],
+	"stats.TimeCost.Turns": ["turns", "轮"],
+	"stats.TimeCost.ShapingLabel": ["shaping", "精简"],
+	"stats.chips.ShowFewerTools": ["Show fewer tools", "收起工具"],
+	"stats.chips.ShowMoreTools": ["Show {v0} more tools", "再显示 {v0} 个工具"],
+	"stats.meta.ArtifactDive": ["Artifact dive", "查看产物"],
+	"stats.meta.ArtifactDives": ["Artifact dives", "查看产物"],
+	"stats.meta.ALaterCallReadOrSearchedAn": [
+		"A later call read or searched an artifact the shortened result named",
+		"后续调用读取或搜索了缩短结果提到的产物"
+	],
+	"stats.meta.ReRead": ["Re-read", "重读"],
+	"stats.meta.ReReads": ["Re-reads", "重读"],
+	"stats.meta.ALaterReadOfTheSameFile": [
+		"A later read of the same file overlapping the hidden lines, or the whole file again",
+		"后续重读同一文件时覆盖了隐藏行或整份文件"
+	],
+	"stats.meta.Rerun": ["Rerun", "重新运行"],
+	"stats.meta.Reruns": ["Reruns", "重新运行"],
+	"stats.meta.ACallOfTheSameToolWithin": [
+		"A call of the same tool within 12 calls repeating the shortened one: a bash command the same, with a pipe or redirect added, or ≥ 60% shared tokens; any other tool with ≥ 60% shared argument tokens",
+		"12 次调用内再次调用相同工具：bash 命令相同、新增管道或重定向，或至少 60% 词元相同；其他工具要求参数词元至少 60% 相同"
+	],
+	"stats.meta.SpotlightScoredTheResultShapingShortenedIt": [
+		"Spotlight scored the result, shaping shortened it and the model saw the cut",
+		"Spotlight 已评分，结果已缩短，模型看到的是裁剪版"
+	],
+	"stats.meta.ScoreFree": ["Score-free", "无评分"],
+	"stats.meta.ARandomCoinSkippedSpotlightTheNo": [
+		"A random coin skipped Spotlight: the no-score fallback rules shortened it and the model saw the cut",
+		"随机跳过 Spotlight，按无评分备用规则缩短，模型看到的是裁剪版"
+	],
+	"stats.meta.SpotlightWouldHaveShortenedItButIt": [
+		"Spotlight would have shortened it, but it was held out at random and the model saw it whole",
+		"Spotlight 本会缩短此结果，但随机保留后模型看到了完整内容"
+	],
+	"stats.meta.Unchanged": ["Unchanged", "未改动"],
+	"stats.meta.ResultsShapingLeftUnchangedReWeightedTo": [
+		"Results shaping left unchanged, re-weighted to the cuts' original-size mix",
+		"未改动的结果，按裁剪前的大小分布重新加权"
+	],
+	"stats.meta.Gated": ["Gated", "旧规则保留"],
+	"stats.meta.AReadPiSFormerEditGate": [
+		"A read pi's former edit gate (removed) kept whole: the model saw it uncut",
+		"pi 的旧编辑规则（已移除）保留了完整结果，模型看到的是原文"
+	],
+	"stats.meta.Minutes": ["{v0} minutes", "{v0} 分钟"],
+	"stats.AggregatesPanel.Avg": ["Avg", "平均"],
+	"stats.AggregatesPanel.Max": ["Max", "最大"],
+	"stats.AggregatesPanel.ToolAggregates": ["Tool aggregates", "工具汇总"],
+	"stats.AggregatesPanel.ToolsByTotalTime": ["{v0} tools, by total time", "{v0} 个工具，按总耗时排序"],
+	"stats.Minimap.TimelineOverviewBrush": ["Timeline overview brush", "时间线概览选区"],
+	"stats.SpanDrawer.SelectedSpanDetails": ["Selected span details", "所选区段详情"],
+	"stats.SpanDrawer.CloseSpanDetails": ["Close span details", "关闭区段详情"],
+	"stats.SpanDrawer.Unterminated": ["· unterminated", "· 未结束"],
+	"stats.SpanDrawer.Start": ["Start", "开始"],
+	"stats.SpanDrawer.Track": ["Track", "轨道"],
+	"stats.SpanDrawer.InputOutputCached": ["Input / output / cached", "输入 / 输出 / 缓存"],
+	"stats.SpanDrawer.StopReason": ["Stop reason", "停止原因"],
+	"stats.SpanDrawer.Error": ["{v0} · error", "{v0} · 错误"],
+	"stats.SpanDrawer.CopyRawJSON": ["Copy raw JSON", "复制原始 JSON"],
+	"stats.SpanDrawer.JumpToTranscript": ["Jump to transcript", "跳转到记录"],
+	"stats.SpanDrawer.ErrorMessage": ["Error message", "错误消息"],
+	"stats.SpanDrawer.Task": ["Task", "任务"],
+	"stats.SpanDrawer.OpenChildTrack": ["Open child track", "打开子轨道"],
+	"stats.SpanDrawer.FailedToLoadEntry": ["Failed to load entry: {v0}", "加载条目失败：{v0}"],
+	"stats.SpanDrawer.Thinking": ["Thinking", "思考"],
+	"stats.SpanDrawer.Text": ["Text", "文本"],
+	"stats.SpanDrawer.RawEntry": ["Raw entry", "原始条目"],
+	"stats.SummaryStrip.OfWall": ["{v0} of wall", "占实际时间的 {v0}"],
+	"stats.SummaryStrip.WallTime": ["Wall time", "实际耗时"],
+	"stats.SummaryStrip.ModelTime": ["Model time", "模型耗时"],
+	"stats.SummaryStrip.ToolTime": ["Tool time", "工具耗时"],
+	"stats.SummaryStrip.Idle": ["Idle", "空闲"],
+	"stats.SummaryStrip.Turns": ["Turns", "轮次"],
+	"stats.SummaryStrip.ToolCalls": ["{v0} tool calls", "{v0} 次工具调用"],
+	"stats.TimelineCanvas.Bg": ["Bg", "后台"],
+	"stats.TimelineCanvas.Expand": ["Expand {v0}", "展开 {v0}"],
+	"stats.TimelineCanvas.Collapse": ["Collapse {v0}", "折叠 {v0}"],
+	"stats.TimelineCanvas.TraceTimelineWAndSZoomA": [
+		"Trace timeline. W and S zoom, A and D pan, 0 fits all, F focuses the selection.",
+		"追踪时间线。W 和 S 缩放，A 和 D 平移，0 显示全部，F 聚焦所选区段。"
+	],
+	"stats.TimelineCanvas.Unterminated": [" · unterminated", " · 未结束"],
+	"stats.TimelineCanvas.Tok": ["tok", "词元"],
+	"stats.TimelineCanvas.TTFT": ["· TTFT", "· 首词元延迟"],
+	"stats.TimelineCanvas.Error": ["· error", "· 错误"],
+	"stats.TraceView.RealWallClockTime": ["Real wall-clock time", "实际时间"],
+	"stats.TraceView.EqualWidthPerUserTurn": ["Equal width per user turn", "每个用户轮次等宽"],
+	"stats.TraceView.EqualWidthPerModelToolCallBoundary": [
+		"Equal width per model/tool call boundary",
+		"每个模型或工具调用边界等宽"
+	],
+	"stats.TraceView.Background": ["Background", "后台"],
+	"stats.TraceView.RefreshTrace": ["Refresh trace", "刷新追踪"],
+	"stats.TraceView.NoSpansRecordedInThisSession": ["No spans recorded in this session.", "此会话没有区段记录。"],
+	"stats.TraceView.Timeline": ["Timeline", "时间线"],
+	"stats.TraceView.WSZoomADPanDrag": [
+		"W/S zoom · A/D pan · drag pan · wheel zoom · 0 fit · F focus selection · dbl-click focus · Esc deselect",
+		"W/S 缩放 · A/D 平移 · 拖动平移 · 滚轮缩放 · 0 显示全部 · F 聚焦选择 · 双击聚焦 · Esc 取消选择"
+	],
+	"stats.TraceView.ExpandAll": ["Expand all", "全部展开"],
+	"stats.TraceView.CollapseAll": ["Collapse all", "全部折叠"],
+	"stats.TraceView.AxisMode": ["Axis mode", "坐标轴模式"],
+	"stats.TraceView.CompressIdle": ["Compress idle", "压缩空闲时间"],
+	"stats.TraceView.SearchSpans": ["Search spans", "搜索区段"],
+	"stats.TraceView.SearchSpansLabel": ["Search spans…", "搜索区段…"],
+	"stats.TraceView.PreviousMatch": ["Previous match", "上一个匹配项"],
+	"stats.TraceView.NextMatch": ["Next match", "下一个匹配项"],
+	"stats.TraceView.Transcript": ["Transcript", "会话记录"],
+	"stats.TraceView.EverySpanAndMarkerInOrderClick": [
+		"Every span and marker in order; click to inspect",
+		"按顺序列出所有区段和标记，点击查看"
+	],
+	"stats.TranscriptList.Error": ["error", "错误"],
+	"stats.TranscriptList.NoMatchingEvents": ["No matching events", "没有匹配的事件"],
+	"stats.JsonBlock.Copied": ["Copied", "已复制"],
+	"stats.JsonBlock.Copy": ["Copy", "复制"],
+	"stats.Modal.Cancel": ["Cancel", "取消"],
+	"stats.RequestDrawer.Aborted": ["Aborted", "已中止"],
+	"stats.RequestDrawer.Request": ["Request", "请求"],
+	"stats.RequestDrawer.OpenThisRequestSSessionInThe": [
+		"Open this request's session in the trace view",
+		"在追踪视图中打开此请求的会话"
+	],
+	"stats.RequestDrawer.Trace": ["Trace", "追踪"],
+	"stats.RequestDrawer.Timing": ["Timing", "耗时"],
+	"stats.RequestDrawer.OutputTokensS": ["Output tokens/s", "输出词元/秒"],
+	"stats.RequestDrawer.Identity": ["Identity", "标识信息"],
+	"stats.RequestDrawer.RequestId": ["Request id", "请求 ID"],
+	"stats.RequestDrawer.EntryId": ["Entry id", "条目 ID"],
+	"stats.RequestDrawer.SessionFile": ["Session file", "会话文件"],
+	"stats.RequestDrawer.OutputMessage": ["Output message", "输出消息"],
+	"stats.RequestDrawer.SessionEntry": ["Session entry", "会话条目"],
+	"stats.RequestDrawer.StatsRow": ["Stats row", "统计行"],
+	"stats.SearchInput.Filter": ["Filter…", "筛选…"],
+	"stats.SearchInput.FilterLabel": ["Filter", "筛选"],
+	"stats.Stat.New": ["new", "新增"],
+	"stats.States.NothingHereYet": ["Nothing here yet", "暂无内容"],
+	"stats.States.Retry": ["Retry", "重试"],
+	"stats.Table.ShowMore": ["Show more", "显示更多"],
+	"stats.Table.ShowFewer": ["Show fewer", "收起"],
+	"stats.Frustration.Progress": ["{v0}/{v1} messages", "{v0}/{v1} 条消息"],
+	"stats.Frustration.Threshold": ["messages", "条消息的模型"]
+}

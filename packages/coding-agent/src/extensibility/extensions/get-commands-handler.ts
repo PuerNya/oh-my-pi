@@ -16,6 +16,7 @@
  */
 import type { SkillsSettings } from "../settings";
 import type * as BuiltinRegistry from "../../slash-commands/builtin-registry";
+import { extensionCommandText, customCommandText } from "../../slash-commands/menu-description";
 import type { CustomCommandSource, LoadedCustomCommand } from "../custom-commands";
 import { getSkillSlashCommandName, type Skill } from "../skills";
 import type { SlashCommandInfo, SlashCommandLocation } from "../slash-commands";
@@ -40,7 +41,7 @@ export function getSessionSlashCommands(session: CommandsCapableSession): SlashC
 		for (const cmd of runner.getRegisteredCommands(BUILTIN_SLASH_COMMAND_RESERVED_NAMES)) {
 			out.push({
 				name: cmd.name,
-				description: cmd.description,
+				description: extensionCommandText(cmd),
 				source: "extension",
 			});
 		}
@@ -49,7 +50,7 @@ export function getSessionSlashCommands(session: CommandsCapableSession): SlashC
 	for (const cmd of session.customCommands) {
 		out.push({
 			name: cmd.command.name,
-			description: cmd.command.description,
+			description: customCommandText(cmd),
 			source: "prompt",
 			location: customCommandLocation(cmd.source),
 			path: cmd.resolvedPath,

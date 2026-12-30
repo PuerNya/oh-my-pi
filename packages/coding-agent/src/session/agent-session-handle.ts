@@ -308,6 +308,11 @@ export function isLocalAgentSession(session: AgentSessionHandle): session is Age
 	return typeof key !== "string" || key.startsWith(`${currentThreadId()}:`);
 }
 
+/** Capture a caption preference at the owning session, without reading a remote transcript. */
+export function localCaptionLocale(session: AgentSessionHandle | undefined): string | undefined {
+	return session && isLocalAgentSession(session) ? session.captionLocale : undefined;
+}
+
 /** The obfuscator naming the secrets `session` knows; undefined on another thread, where its secrets show unnamed. */
 export function localObfuscator(session: AgentSessionHandle): SecretObfuscator | undefined {
 	return isLocalAgentSession(session) ? session.obfuscator : undefined;

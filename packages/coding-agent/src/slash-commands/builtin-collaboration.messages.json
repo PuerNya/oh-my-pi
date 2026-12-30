@@ -1,0 +1,128 @@
+{
+	"slashResult.advisor.inactive": ["Advisor is not active for this session.", "当前会话未启用顾问。"],
+	"slashResult.advisor.editor": [
+		"/advisor configure opens an interactive editor and is only available in the interactive TUI.",
+		"/advisor configure 会打开交互式编辑器，仅在交互式 TUI 中可用。"
+	],
+	"slashResult.export.clipboard": ["Use /dump to copy the session to clipboard.", "使用 /dump 将会话复制到剪贴板。"],
+	"slashResult.export.path": ["Session exported to: {filePath}", "会话已导出到：{filePath}"],
+	"slashResult.export.failed": ["Failed to export session: {error}", "导出会话失败：{error}"],
+	"slashResult.trace.noFile": ["No session file yet — send a message first.", "尚无会话文件，请先发送一条消息。"],
+	"slashResult.trace.failed": ["Failed to open trace: {error}", "打开跟踪记录失败：{error}"],
+	"slashResult.dump.noMessages": ["No messages to dump yet.", "尚无可转储的消息。"],
+	"security.slashResult.dump.sidecar": ["LLM request JSON: {sidecarPath}", "LLM 请求 JSON：{sidecarPath}"],
+	"security.slashResult.dump.warning": [
+		"This file persists on disk and may contain raw context/secrets — treat accordingly.",
+		"该文件会保留在磁盘上，可能包含原始上下文或密钥，请妥善保管。"
+	],
+	"security.slashResult.share.url": ["Share URL: {url}", "分享链接：{url}"],
+	"security.slashResult.share.gist": ["Gist: {url}", "Gist：{url}"],
+	"slashResult.share.truncated": [
+		"Note: large content was trimmed to fit the share size limit.",
+		"注意：为满足分享大小限制，已截短较大的内容。"
+	],
+	"slashResult.share.failed": ["Failed to share session: {error}", "分享会话失败：{error}"],
+	"slashResult.browser.unavailable": [
+		"Browser capability is disabled (enable in settings).",
+		"浏览器功能已禁用（可在设置中启用）。"
+	],
+	"slashResult.browser.partial": [
+		"Browser mode set to {mode}, but applying it failed: {error}",
+		"浏览器模式已设为 {mode}，但应用设置失败：{error}"
+	],
+	"slashResult.collab.joinBrowser": ["Join in browser", "在浏览器中加入"],
+	"slashResult.collab.watchTerminal": ["Watch from another terminal:", "从其他终端观看："],
+	"slashResult.collab.joinTerminal": ["Join from another terminal:", "从其他终端加入："],
+	"slashResult.collab.browser": ["or any web browser:", "或使用任意浏览器："],
+	"security.slashResult.collab.watch": [
+		"Anyone with this link can watch the session but cannot prompt the agent.",
+		"任何获得此链接的人都可以观看会话，但不能向智能体发送提示。"
+	],
+	"security.slashResult.collab.control": [
+		"Anyone with the link can read the session and prompt the agent. Read-only link: /collab view",
+		"任何获得此链接的人都可以阅读会话并向智能体发送提示。只读链接：/collab view"
+	],
+	"slashResult.collab.qrError": ["Failed to render collab QR code: {error}", "无法生成协作二维码：{error}"],
+	"slashResult.collab.generation": ["gen {generation}", "第 {generation} 代"],
+	"slashResult.collab.noModel": ["no model", "未选择模型"],
+	"slashResult.collab.connected": ["relay connected", "中继已连接"],
+	"slashResult.collab.reconnecting": ["relay reconnecting", "正在重新连接中继"],
+	"slashResult.collab.input": ["input required", "需要输入"],
+	"slashResult.collab.working": ["working", "工作中"],
+	"slashResult.collab.idle": ["idle", "空闲"],
+	"slashResult.copy.code": ["Copied code block to clipboard", "已将代码块复制到剪贴板"],
+	"slashResult.copy.noCode": ["No code block to copy.", "没有可复制的代码块。"],
+	"slashResult.copy.noCommand": ["No command to copy.", "没有可复制的命令。"],
+	"slashResult.copy.link": ["Copied link to clipboard", "已将链接复制到剪贴板"],
+	"slashResult.copy.noLink": ["No link to copy.", "没有可复制的链接。"],
+	"slashResult.collab.stopped": ["Collab stopped", "协作已停止"],
+	"slashResult.collab.participants": ["Collab: {names} — {link}", "协作：{names} — {link}"],
+	"slashResult.collab.none": ["Not in a collab session", "当前不在协作会话中"],
+	"slashResult.collab.listError": ["Failed to list collab hosts: {error}", "无法列出协作主机：{error}"],
+	"slashResult.collab.noHosts": ["No active Collab hosts", "没有活跃的协作主机"],
+	"slashResult.collab.guestConflict": [
+		"Already in a collab session as a guest (/leave first)",
+		"已作为访客加入协作会话（请先执行 /leave）"
+	],
+	"slashResult.collab.startError": ["Failed to start collab session: {error}", "无法启动协作会话：{error}"],
+	"security.slashResult.collab.restarted": [
+		"Collab session restarted with control access",
+		"已重启协作会话并授予控制权限"
+	],
+	"slashResult.collab.started": ["Collab session started!", "协作会话已启动！"],
+	"slashResult.collab.activeView": ["Read-only collab session active", "只读协作会话正在进行中"],
+	"slashResult.collab.active": ["Collab session active", "协作会话正在进行中"],
+	"slashResult.collab.joinUsage": ["Usage: /join <link>", "用法：/join <link>"],
+	"slashResult.collab.joinConflict": [
+		"Already in a collab session (/leave first)",
+		"已加入协作会话（请先执行 /leave）"
+	],
+	"slashResult.collab.hostConflict": ["Stop hosting first (/collab stop)", "请先停止主持会话（/collab stop）"],
+	"slashResult.collab.joinError": ["Failed to join collab session: {error}", "无法加入协作会话：{error}"],
+	"slashResult.browser.disabled": [
+		"Browser capability is disabled (enable in settings)",
+		"浏览器功能已禁用（可在设置中启用）"
+	],
+	"slashResult.browser.applyError": ["Failed to apply the browser mode: {error}", "无法应用浏览器模式：{error}"],
+	"slashResult.browser.mode": ["Browser mode: {mode}", "浏览器模式：{mode}"],
+	"slashResult.copy.path": ["Copied {path} to clipboard", "已将 {path} 复制到剪贴板"],
+	"slashResult.open.noLink": ["No link to open.", "没有可打开的链接。"],
+	"slashResult.open.opening": ["Opening {url}", "正在打开 {url}"],
+	"slashResult.collab.hostCount": ["{count} active local Collab hosts", "本地有 {count} 个活跃的协作主机"],
+	"slashResult.collab.guestCount": ["{count} guests", "{count} 位访客"],
+	"slashResult.collab.hostCountOne": ["{count} active local Collab host", "本地有 {count} 个活跃的协作主机"],
+	"slashResult.collab.guestCountOne": ["{count} guest", "{count} 位访客"],
+	"slashResult.collab.startTime": ["started {age}", "启动时间：{age}"],
+	"slashResult.collab.now": ["just now", "刚刚"],
+	"slashResult.advisor.disabled": ["Advisor disabled.", "顾问已禁用。"],
+	"slashResult.advisor.enabled": ["Advisor enabled.", "顾问已启用。"],
+	"slashResult.advisor.noModel": [
+		"Advisor setting enabled, but no model is assigned to the 'advisor' role.",
+		"顾问设置已启用，但尚未为 'advisor' 角色分配模型。"
+	],
+	"slashResult.copy.command": ["Copied {kind} to clipboard", "已将{kind}复制到剪贴板"],
+	"slashResult.copy.bash": ["bash command", " bash 命令"],
+	"slashResult.copy.eval": ["eval code", " eval 代码"],
+	"slashResult.collab.hostName": ["{name} (host)", "{name}（主持人）"],
+	"slashResult.collab.viewerName": ["{name} (view-only)", "{name}（只读）"],
+	"slashResult.collab.guest": [
+		"In a collab session as a {role}guest (/leave to exit)",
+		"已作为{role}访客加入协作会话（使用 /leave 退出）"
+	],
+	"slashResult.collab.readOnly": ["read-only ", "只读"],
+	"slashResult.collab.listUsage": [
+		"Usage: /collab list — for links or JSON use `{app} collab link|list`",
+		"用法：/collab list。如需链接或 JSON，请使用 `{app} collab link|list`"
+	],
+	"slashResult.open.usage": [
+		"Usage: /open [link]  (pick a specific link: /copy, {tab} blocks, {open})",
+		"用法：/open [link]（选择特定链接：/copy，然后按 {tab} 切换区块，再按 {open}）"
+	],
+	"slashResult.dump.usage": ["Usage: /dump [all|anon]", "用法：/dump [all|anon]"],
+	"slashResult.browser.usage": ["Usage: /browser [headless|visible]", "用法：/browser [headless|visible]"],
+	"slashResult.copy.usage": ["Usage: /copy [code|cmd|link|local]", "用法：/copy [code|cmd|link|local]"],
+	"slashResult.advisor.usage": [
+		"Usage: /advisor [on|off|status|dump [raw]|configure]",
+		"用法：/advisor [on|off|status|dump [raw]|configure]"
+	]
+}

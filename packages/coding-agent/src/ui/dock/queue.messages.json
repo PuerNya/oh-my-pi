@@ -1,0 +1,20 @@
+{
+	"dock.queue.steering": ["Steering", "引导消息"],
+	"dock.queue.followUp": ["After yield", "让出控制权后发送"],
+	"dock.queue.edit": ["Edit", "编辑"],
+	"dock.queue.editHint": ["{key} to edit", "按 {key} 编辑"],
+	"dock.deferred.output": ["1 command output", "1 条命令的输出"],
+	"dock.deferred.outputs": ["{count} command outputs", "{count} 条命令的输出"],
+	"dock.deferred.preview": [
+		"{queued} — shown in full in the transcript when the agent pauses · {key} to hide",
+		"{queued} — 智能体暂停时将在对话记录中完整显示 · 按 {key} 隐藏"
+	],
+	"dock.deferred.repeat": [
+		"{queued} — repeated in the transcript when the agent pauses · {key} to hide",
+		"{queued} — 智能体暂停时将在对话记录中再次显示 · 按 {key} 隐藏"
+	],
+	"dock.deferred.more": [
+		"… {hidden} more rows — {queued} shown in full when the agent pauses · {key} to hide",
+		"… 另有 {hidden} 行 — 智能体暂停时将完整显示 {queued} · 按 {key} 隐藏"
+	]
+}

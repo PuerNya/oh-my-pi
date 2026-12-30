@@ -16,6 +16,7 @@
  * look's pointer input arrives as `action pointer`.
  */
 import type { UsageReport } from "@oh-my-pi/pi-ai";
+import { uiText } from "../../../i18n/interactive-feedback";
 import { getSupportedEfforts } from "@oh-my-pi/pi-catalog/model-thinking";
 import {
 	batch,
@@ -239,7 +240,7 @@ export function AdvisorConfigOverlay(props: AdvisorConfigOverlayProps): JSXNode 
 		});
 	};
 	const fail = (err: unknown): void =>
-		cb.notify(`Advisor config: ${err instanceof Error ? err.message : String(err)}`);
+		cb.notify(uiText("feedbackUI.advisor.config", { error: err instanceof Error ? err.message : String(err) }));
 
 	const ensureRosterVisible = (): void => {
 		if (untrack(doc).advisors.length === 0) edit(current => current.advisors.push({ name: "default" }), false);
@@ -663,7 +664,7 @@ export function AdvisorConfigOverlay(props: AdvisorConfigOverlayProps): JSXNode 
 	const submitInterval = (current: Extract<Screen, { k: "review-interval" }>): void => {
 		const interval = Number(current.line.text.trim());
 		if (!Number.isSafeInteger(interval) || interval < 1) {
-			cb.notify("Review interval must be a positive integer.");
+			cb.notify(uiText("feedbackUI.advisor.interval"));
 			return;
 		}
 		edit(doc => {

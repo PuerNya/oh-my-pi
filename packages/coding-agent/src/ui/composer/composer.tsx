@@ -57,6 +57,8 @@ import {
 	wordStartBefore,
 } from "@oh-my-pi/pi-tui/term/widgets/editor";
 import type { Effort } from "@oh-my-pi/pi-catalog/effort";
+import { effortLabel } from "../status/effort-label";
+import { nativeText } from "./native";
 import { formatNumber } from "@oh-my-pi/pi-utils";
 import { isSingleGrapheme } from "@oh-my-pi/pi-utils/graphemes";
 import {
@@ -377,7 +379,6 @@ export interface ComposerOptions {
 	readonly onSubmit?: (text: string, richText: readonly RichTextPart[]) => void;
 }
 
-const NATIVE_PLACEHOLDER = "What are we cooking?";
 const HISTORY_LIMIT = 100;
 type EditKind = "type" | "edit" | "history" | "vim" | "relabel";
 type SecretAtom = Extract<RichTextAtom, { type: "secret" }>;
@@ -420,11 +421,6 @@ const KILL_RING_LIMIT = 60;
 const SHELL_SIGIL = /^(\s*)(!!?|\$\$?|\?)[ \t]?/;
 /** Where `text`'s leading shell or `/btw` sigil ends, with the blanks around it (0 without one). */
 const sigilEnd = (text: string): number => SHELL_SIGIL.exec(text)?.[0].length ?? 0;
-const SHELL_TITLES: Record<"bash" | "python" | "btw", string> = {
-	bash: "Runs in your shell",
-	python: "Runs in Python",
-	btw: "Asks a /btw side question",
-};
 const SHELL_ICONS: Record<"bash" | "python" | "btw", string> = {
 	bash: "bash",
 	python: "python",
@@ -1676,7 +1672,7 @@ export class Composer {
 		const typed = this.#text();
 		if (choices && choices.length > 1 && !this.#hasSelection() && !typed.includes("\n") && choices.includes(typed)) {
 			const tab = actionKey("tui.input.tab");
-			if (tab) return ` ${tab} ${choices.length - 1} more`;
+			if (tab) return nativeText("nativeComposer.more", { tab, count: choices.length - 1 });
 		}
 		const provider = this.#autocomplete;
 		const hint = provider?.getInlineHint && untrack(() => provider.getInlineHint!(at.lines, at.line, at.col));
@@ -3183,7 +3179,7 @@ export class Composer {
 						tone="accent"
 						align="center"
 						gap="xs"
-						title={`Asking the side question · back to the chat  ${key}`}
+						title={nativeText("nativeComposer.ask", { key })}
 						actions={{ click: BACK_ACTION }}
 					>
 						<icon key="icon" name="question" />
@@ -3200,7 +3196,7 @@ export class Composer {
 						tone="accent"
 						align="center"
 						gap="xs"
-						title={`Messaging tangent ${tangent} · back to Main  ${key}`}
+						title={nativeText("nativeComposer.tangent", { tangent, key })}
 						actions={{ click: BACK_ACTION }}
 					>
 						<icon key="icon" name="branch" />
@@ -3209,10 +3205,11 @@ export class Composer {
 				);
 			}
 			if (!s) return null;
-			const title = s.excluded ? `${SHELL_TITLES[s.kind]} · not sent to the model` : SHELL_TITLES[s.kind];
+			const modeTitle = nativeText(s.kind === "bash" ? "nativeComposer.shell" : `nativeComposer.${s.kind}`);
+			const title = s.excluded ? nativeText("nativeComposer.hidden", { title: modeTitle }) : modeTitle;
 			return (
 				<row key="mode" role="omp.composer.mode" align="center" gap="xs" title={title}>
-					{s.excluded && <icon key="excluded" name="eye-off" title="Not sent to the model" />}
+					{s.excluded && <icon key="excluded" name="eye-off" title={nativeText("nativeComposer.excluded")} />}
 					<icon key="icon" name={SHELL_ICONS[s.kind]} />
 				</row>
 			);
@@ -3232,17 +3229,17 @@ export class Composer {
 					role="omp.composer.focus"
 					align="center"
 					gap="xs"
-					title={`Viewing subagent ${agent}: what you send goes to it`}
+					title={nativeText("nativeComposer.focused", { agent })}
 				>
 					<icon key="icon" name="eye" />
-					<text key="label" text="Viewing" wrap="none" />
+					<text key="label" text={nativeText("nativeComposer.viewing")} wrap="none" />
 					{viewing.slice(0, -1).map(id => (
 						<text
 							key={`crumb:${id}`}
 							role="omp.composer.crumb"
 							text={id}
 							wrap="none"
-							title={`View ${id}`}
+							title={nativeText("nativeComposer.view", { id })}
 							actions={{ click: `${FOCUS_ACTION}${id}` }}
 						/>
 					))}
@@ -3252,11 +3249,11 @@ export class Composer {
 						role="omp.composer.exit"
 						align="center"
 						gap="xs"
-						title={`Back to the main session  ${back}`}
+						title={nativeText("nativeComposer.back", { back })}
 						actions={{ click: `${FOCUS_ACTION}${MAIN_AGENT_ID}` }}
 					>
 						<kbd key="key" keys={actionKbd("app.interrupt", "escape")} />
-						<text key="label" text="main" wrap="none" />
+						<text key="label" text={nativeText("nativeComposer.main")} wrap="none" />
 					</row>
 				</row>
 			);
@@ -3267,7 +3264,7 @@ export class Composer {
 			const to = this.address();
 			if (!to) return null;
 			const recipient = to.ids.length === 1 ? to.ids[0] : undefined;
-			const name = recipient ?? `${to.ids.length} agents`;
+			const name = recipient ?? nativeText("nativeComposer.recipientCount", { count: to.ids.length });
 			const back = formatTooltipKey(getKeybindings().keysFor("app.interrupt")[0] ?? "escape");
 			return (
 				<row
@@ -3277,7 +3274,7 @@ export class Composer {
 					status={to.status}
 					align="center"
 					gap="xs"
-					title={`Sending to ${name} without leaving this view  ·  ${back} clears it`}
+					title={nativeText("nativeComposer.address", { name, back })}
 				>
 					<text key="name" role="omp.composer.to.name" text={name} wrap="none" />
 					{to.doing !== "" && (
@@ -3285,11 +3282,11 @@ export class Composer {
 					)}
 					<button
 						key="clear"
-						text="Main"
+						text={nativeText("nativeComposer.mainButton")}
 						size="sm"
 						variant="quiet"
 						keys={actionKbd("app.interrupt", "escape")}
-						title={`Back to the main session: clear the address  ${back}`}
+						title={nativeText("nativeComposer.clear", { back })}
 						actions={{ click: "composer.to.clear" }}
 					/>
 				</row>
@@ -3301,8 +3298,8 @@ export class Composer {
 					key="skip"
 					actions={{ click: "submit" }}
 					role="omp.composer.skip"
-					text="Skip & send"
-					title="Send this message instead of answering the questions  ⏎"
+					text={nativeText("nativeComposer.skip")}
+					title={nativeText("nativeComposer.skipTitle")}
 					tone="warning"
 				/>
 			) : this.#state().running ? (
@@ -3310,9 +3307,13 @@ export class Composer {
 					key="stop"
 					actions={{ click: "interrupt" }}
 					role="omp.composer.stop"
-					text="Stop"
+					text={nativeText("nativeComposer.stop")}
 					// Esc leaves a viewed subagent instead of stopping it: there the title names the agent, not the key.
-					title={this.#state().viewing ? `Stop ${this.#state().viewing?.at(-1)}` : "Stop  esc"}
+					title={
+						this.#state().viewing
+							? nativeText("nativeComposer.stopAgent", { agent: this.#state().viewing!.at(-1)! })
+							: nativeText("nativeComposer.stopTitle")
+					}
 					tone="error"
 				/>
 			) : (
@@ -3322,7 +3323,7 @@ export class Composer {
 					keys={["enter"]}
 					role="omp.composer.send"
 					tone={this.#options.dictating?.() ? "muted" : undefined}
-					title={this.#options.dictating?.() ? "Finish dictation before sending" : "Send  ⏎"}
+					title={nativeText(this.#options.dictating?.() ? "nativeComposer.dictating" : "nativeComposer.send")}
 				/>
 			);
 		const popup = (): JSXNode => {
@@ -3347,11 +3348,11 @@ export class Composer {
 				const level: TspPickerLevel | null =
 					hasExplicitEffort && selectedItem?.modelEffort
 						? {
-								label: "Thinking",
+								label: nativeText("nativeComposer.thinking"),
 								detail: selectedItem.modelEffort.provider,
 								steps: [
-									{ id: AUTO_THINKING, label: "default" },
-									...selectedItem.modelEffort.supported.map(step => ({ id: step, label: step })),
+									{ id: AUTO_THINKING, label: nativeText("nativeComposer.default") },
+									...selectedItem.modelEffort.supported.map(step => ({ id: step, label: effortLabel(step) })),
 								],
 								value: activeEffort ?? AUTO_THINKING,
 								keys: ["shift", "left", "right"],
@@ -3400,7 +3401,7 @@ export class Composer {
 						flow={nativeRendering() ? "up" : undefined}
 						query={typed}
 						completion={this.#mentionCompletion(open, selectedItem)}
-						placeholder={scopeLabel ?? "Search"}
+						placeholder={scopeLabel ?? nativeText("nativeComposer.search")}
 						scopes={palette.scopes}
 						scope={palette.scope}
 						preview="none"
@@ -3411,7 +3412,7 @@ export class Composer {
 						selected={selectedItem?.pickerItem.id ?? null}
 						level={level}
 						state={mentionItems.length === 0 && palette.loading ? "loading" : undefined}
-						empty="No matching mentions"
+						empty={nativeText("nativeComposer.mentions")}
 						term={mentionTerm}
 						onSelect={id => {
 							const idx = indexOfId(id);
@@ -3498,7 +3499,7 @@ export class Composer {
 				decor={nativeDecor}
 				placeholder={() =>
 					this.#text() === "" && !this.#shownPrediction()
-						? (this.#nativePlaceholder() ?? NATIVE_PLACEHOLDER)
+						? (this.#nativePlaceholder() ?? nativeText("nativeComposer.placeholder"))
 						: undefined
 				}
 				ghost={() => this.#ghost()}

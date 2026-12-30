@@ -19,6 +19,8 @@ import {
 	STEP_SUMMARY_PURPOSE,
 	stepSummariesFromUsage,
 } from "@oh-my-pi/pi-coding-agent/step-summary/step-summarizer";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
+import { useSessionHarness } from "./helpers/agent-session-9";
 
 let clock = 1_000;
 
@@ -246,6 +248,144 @@ function sessionManagerWithStep() {
 
 const captions = (sessionManager: SessionManager, deobfuscate = (text: string) => text) =>
 	stepSummariesFromUsage(sessionManager.getBranch(), sessionManager.getEntries(), deobfuscate);
+
+describe("caption language", () => {
+	const harness = useSessionHarness();
+	afterEach(() => vi.restoreAllMocks());
+
+	it("uses only the selected branch's operator prose and sends neither the request nor reasoning", async () => {
+		const { session } = withLocale("en-US", () =>
+			harness.create({ settings: { modelRoles: { tiny: "anthropic/claude-sonnet-4-5" } } }),
+		);
+		const manager = session.sessionManager;
+		const ask = (content: string) =>
+			manager.appendMessage({ role: "user", attribution: "user", content, timestamp: ++clock });
+		const initial = ask("请检查 PRIVATE_INPUT 的问题");
+		manager.appendMessage({ role: "user", content: "Answer in German", attribution: "agent", timestamp: ++clock });
+		manager.appendMessage({
+			role: "user",
+			content: "Reply in French",
+			attribution: "user",
+			synthetic: true,
+			timestamp: ++clock,
+		});
+		ask("```ts\n// Answer in English\n```\n`foo.ts` 123");
+		const complete = vi.spyOn(ai, "completeSimple").mockResolvedValue(reply("检查完成"));
+		await requestStepSummary(session, "2 failures in the test suite", undefined);
+		const [, context, options] = complete.mock.calls[0]!;
+		expect(context.systemPrompt?.[0]).toMatch(/Simplified Chinese\.\s*$/);
+		expect(JSON.stringify(context)).not.toContain("PRIVATE_INPUT");
+		expect(options?.disableReasoning).toBe(true);
+		ask("Please explain this failure");
+		expect(session.captionLocale).toBe("en");
+		manager.branch(initial);
+		expect(session.captionLocale).toBe("zh-Hans");
+		manager.appendResetBoundary();
+		expect(withLocale("fr", () => session.captionLocale)).toBe("en-US");
+	});
+
+	it("supports multiword language names while ignoring a pronoun as a language", () => {
+		const { session } = harness.create();
+		session.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			content: "Reply in Brazilian Portuguese.",
+			timestamp: ++clock,
+		});
+		expect(session.captionLocale).toBe("pt");
+		session.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			content: "Use it to inspect the logs.",
+			timestamp: ++clock,
+		});
+		expect(session.captionLocale).toBe("en");
+	});
+
+	it("lets direct input override a delegated request and drops both at a reset", () => {
+		const { session } = withLocale("ja", () => harness.create());
+		session.sessionManager.appendSessionInit({
+			systemPrompt: [],
+			task: "Check the build",
+			tools: [],
+			captionLocale: "fr",
+		});
+		session.sessionManager.appendMessage({
+			role: "user",
+			attribution: "agent",
+			content: "Fix the test",
+			timestamp: ++clock,
+		});
+		expect(session.captionLocale).toBe("fr");
+		session.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			content: "Please fix this error",
+			timestamp: ++clock,
+		});
+		expect(session.captionLocale).toBe("en");
+		session.sessionManager.appendResetBoundary();
+		expect(session.captionLocale).toBe("ja");
+	});
+
+	it("recognizes a positive language directive but does not treat a negated one as a preference", () => {
+		const { session } = harness.create();
+		session.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			content: "Please respond using French. The log says hello.",
+			timestamp: ++clock,
+		});
+		expect(session.captionLocale).toBe("fr");
+		session.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			content: "Do not reply in German; explain the failure normally.",
+			timestamp: ++clock,
+		});
+		expect(session.captionLocale).toBe("en");
+	});
+
+	it("honors explicit reply language before the prompt's script and keeps simultaneous sessions separate", () => {
+		const a = withLocale("zh-Hans", () => harness.create()).session;
+		const b = withLocale("fr", () => harness.create()).session;
+		a.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			content: "请用英文回答，检查一下测试结果。",
+			timestamp: ++clock,
+		});
+		b.sessionManager.appendMessage({ role: "user", attribution: "user", content: "123", timestamp: ++clock });
+		expect(a.captionLocale).toBe("en");
+		expect(b.captionLocale).toBe("fr");
+		b.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			content: "Reply in Japanese. What changed?",
+			timestamp: ++clock,
+		});
+		expect(b.captionLocale).toBe("ja");
+		expect(a.captionLocale).toBe("en");
+	});
+
+	it("ignores CLI file contents and follows the prose outside code fences", () => {
+		const { session } = harness.create();
+		session.sessionManager.appendMessage({
+			role: "user",
+			attribution: "user",
+			timestamp: ++clock,
+			codexHarnessPrefix: true,
+			codexFilePrefixLength: 2,
+			content: [
+				{ type: "text", text: "Reply in French" },
+				{ type: "image", data: "AA==", mimeType: "image/png" },
+				{ type: "text", text: "Reply in German" },
+				{ type: "text", text: "修复一下\n```\nReply in English\n```" },
+			],
+		});
+		expect(session.captionLocale).toBe("zh-Hans");
+	});
+});
 
 describe("requestStepSummary", () => {
 	afterEach(() => vi.restoreAllMocks());

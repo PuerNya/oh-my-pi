@@ -32,6 +32,11 @@ import {
 	formatContextUsage,
 } from "./format";
 import type { IconPiece, LookPiece, SegLook, TextPiece } from "./look";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./segments.messages.json" with { type: "json" };
+import { effortLabel } from "./effort-label";
+
+const t = defineMessages(messages);
 
 /** Settings after the preset is applied. */
 export interface EffectiveStatusSettings extends StatusLineSettings {
@@ -119,16 +124,16 @@ function thinkingPieces(facts: StatusFacts, s: string): [] | [IconPiece, ...Text
 		// Keep the auto indicator on a resolved level so it reads differently from a pinned one.
 		return [
 			{ icon: "thinking.autoPending", s },
-			{ t: facts.autoResolvedLevel ?? "auto", s },
+			{ t: effortLabel(facts.autoResolvedLevel ?? "auto"), s },
 		];
 	}
 	const level = facts.thinkingLevel ?? "off";
 	if (level === "off")
 		return [
 			{ icon: "status.disabled", s },
-			{ t: "off", s },
+			{ t: effortLabel("off"), s },
 		];
-	return [{ icon: `thinking.${level}`, else: level, s, space: "none" }];
+	return [{ icon: `thinking.${level}`, else: effortLabel(level), s, space: "none" }];
 }
 
 /**
@@ -137,7 +142,7 @@ function thinkingPieces(facts: StatusFacts, s: string): [] | [IconPiece, ...Text
  */
 function modelLabel(facts: StatusFacts, options: StatusLineSegmentOptions["model"] = {}): string {
 	const model = facts.model;
-	const id = model?.id || "no-model";
+	const id = model?.id || t("status.segment.noModel");
 	const raw = model?.name || id;
 	const name = raw.startsWith("Claude ") ? raw.slice(7) : raw;
 	let label = name;
@@ -240,7 +245,7 @@ function modelSeg(input: SegInput): SegView {
 		if (resolved) {
 			pieces.push({
 				icon: resolved === "off" ? "status.disabled" : `thinking.${resolved}`,
-				else: `${resolved} `,
+				else: `${effortLabel(resolved)} `,
 				lead: true,
 				s: look,
 			});
@@ -262,7 +267,7 @@ function modelSeg(input: SegInput): SegView {
 	}
 	if (!compact && thinking.length > 0) pieces.push({ icon: "sep.dot", s: look, space: "none" }, ...thinking);
 	const level = showLevel ? thinkingWord(facts) : undefined;
-	if (level !== undefined) spans.push(span(" · ", "dim"), span(level, thinkingToken(level)));
+	if (level !== undefined) spans.push(span(" · ", "dim"), span(effortLabel(level), thinkingToken(level)));
 	if (facts.slowModeLabel) {
 		pieces.push({ icon: "sep.dot", s: "warning", space: "none" }, { t: facts.slowModeLabel, s: "warning" });
 		spans.push(span(`${glyph(input, "sep.dot")}${facts.slowModeLabel}`, "warning"));
@@ -283,17 +288,19 @@ function loopLimit(limit: NonNullable<StatusFacts["loop"]>["limit"], now: number
 	const hours = Math.floor(total / 3_600);
 	const minutes = Math.floor((total % 3_600) / 60);
 	const seconds = total % 60;
-	if (hours > 0) return `${hours}h${minutes > 0 ? `${minutes}m` : ""} left`;
-	if (minutes > 0) return `${minutes}m${seconds > 0 ? `${seconds}s` : ""} left`;
-	return `${seconds}s left`;
+	let span = "";
+	if (hours > 0) span += t("status.segment.hours", { count: hours });
+	if (minutes > 0) span += t("status.segment.minutes", { count: minutes });
+	if (!hours && (seconds || !minutes)) span += t("status.segment.seconds", { count: seconds });
+	return t("status.segment.left", { span });
 }
 
 /** Loop condition as `until: <command>`, cut to 40 columns. */
 function loopCondition(condition: NonNullable<NonNullable<StatusFacts["loop"]>["condition"]>): string {
-	const label = condition.until ? "until" : "while";
+	const label = condition.until ? t("status.segment.until") : t("status.segment.while");
 	const command = sanitizeStatusText(condition.command);
-	const room = Math.max(1, 40 - label.length - 2);
-	return `${label}: ${command.length > room ? `${command.slice(0, Math.max(0, room - 1))}…` : command}`;
+	const room = Math.max(1, 40 - Bun.stringWidth(label) - 2);
+	return `${label}: ${truncateToWidth(command, room)}`;
 }
 
 function modeSeg(input: SegInput): SegView | null {
@@ -302,10 +309,10 @@ function modeSeg(input: SegInput): SegView | null {
 	if (facts.plan) {
 		return view(
 			input,
-			[span("Plan", nativeAccent(input, "accent"))],
+			[span(t("status.segment.plan"), nativeAccent(input, "accent"))],
 			[
 				{ icon: "plan", s: accent },
-				{ t: "Plan", s: accent },
+				{ t: t("status.segment.plan"), s: accent },
 			],
 			"plan",
 		);
@@ -313,10 +320,10 @@ function modeSeg(input: SegInput): SegView | null {
 	if (facts.prewalk) {
 		return view(
 			input,
-			[span("Prewalk", nativeAccent(input, "accent"))],
+			[span(t("status.segment.prewalk"), nativeAccent(input, "accent"))],
 			[
 				{ icon: "prewalk", s: accent },
-				{ t: "Prewalk", s: accent },
+				{ t: t("status.segment.prewalk"), s: accent },
 			],
 			"prewalk",
 		);
@@ -332,7 +339,7 @@ function modeSeg(input: SegInput): SegView | null {
 			dropped: { icon: ["status.aborted"], native: "aborted", color: "dim" },
 		};
 		const goalLook = looks[status] ?? looks.active!;
-		let label = "Goal";
+		let label = t("status.segment.goal");
 		if (goal.showBudget && goal.tokensUsed !== undefined) {
 			label += ` ${formatNumber(goal.tokensUsed)}${goal.tokenBudget !== undefined ? `/${formatNumber(goal.tokenBudget)}` : ""}`;
 		}
@@ -351,10 +358,10 @@ function modeSeg(input: SegInput): SegView | null {
 	if (facts.vibe) {
 		return view(
 			input,
-			[span("Vibe", nativeAccent(input, "accent"))],
+			[span(t("status.segment.vibe"), nativeAccent(input, "accent"))],
 			[
 				{ icon: "agents", s: accent },
-				{ t: "Vibe", s: accent },
+				{ t: t("status.segment.vibe"), s: accent },
 			],
 			"agents",
 		);
@@ -362,10 +369,10 @@ function modeSeg(input: SegInput): SegView | null {
 	if (facts.precise) {
 		return view(
 			input,
-			[span("Precise", nativeAccent(input, "accent"))],
+			[span(t("status.segment.precise"), nativeAccent(input, "accent"))],
 			[
 				{ icon: "precise", s: accent },
-				{ t: "Precise", s: accent },
+				{ t: t("status.segment.precise"), s: accent },
 			],
 			"precise",
 		);
@@ -374,8 +381,13 @@ function modeSeg(input: SegInput): SegView | null {
 	if (loop) {
 		const paused = loop.state === "paused";
 		const color = paused ? "warning" : "customMessageLabel";
-		const state = loop.state === "waiting" ? "next prompt repeats" : loop.state;
-		const parts = [`Loop${loop.state === "waiting" ? ":" : ""} ${state}`];
+		const state =
+			loop.state === "waiting"
+				? t("status.segment.waiting")
+				: paused
+					? t("status.segment.paused")
+					: t("status.segment.running");
+		const parts = [t("status.segment.loop", { colon: loop.state === "waiting" ? ":" : "", state })];
 		const limit = loopLimit(loop.limit, facts.now);
 		if (limit) parts.push(limit);
 		if (loop.condition) parts.push(loopCondition(loop.condition));
@@ -572,15 +584,12 @@ function contextSeg(input: SegInput): SegView {
 
 function clock(now: number, opts: StatusLineSegmentOptions["time"]): string {
 	const date = new Date(now);
-	let hours = date.getHours();
-	let suffix = "";
-	if (opts?.format === "12h") {
-		suffix = hours >= 12 ? "pm" : "am";
-		hours = hours % 12 || 12;
-	}
+	const twelveHour = opts?.format === "12h";
+	const hours = twelveHour ? date.getHours() % 12 || 12 : date.getHours();
 	let text = `${hours}:${date.getMinutes().toString().padStart(2, "0")}`;
 	if (opts?.showSeconds) text += `:${date.getSeconds().toString().padStart(2, "0")}`;
-	return text + suffix;
+	if (!twelveHour) return text;
+	return date.getHours() >= 12 ? t("status.segment.pm", { time: text }) : t("status.segment.am", { time: text });
 }
 
 function quotaColor(percent: number): string {
@@ -589,13 +598,15 @@ function quotaColor(percent: number): string {
 
 function resetSpan(value: number, unit: "m" | "h"): string {
 	if (unit === "m") {
-		if (value < 60) return `${value}m`;
+		if (value < 60) return t("status.segment.minutes", { count: value });
+		const hours = t("status.segment.hours", { count: Math.floor(value / 60) });
 		const minutes = value % 60;
-		return minutes > 0 ? `${Math.floor(value / 60)}h ${minutes}m` : `${Math.floor(value / 60)}h`;
+		return minutes > 0 ? `${hours} ${t("status.segment.minutes", { count: minutes })}` : hours;
 	}
-	if (value < 24) return `${value}h`;
+	if (value < 24) return t("status.segment.hours", { count: value });
+	const days = t("status.segment.days", { count: Math.floor(value / 24) });
 	const hours = value % 24;
-	return hours > 0 ? `${Math.floor(value / 24)}d ${hours}h` : `${Math.floor(value / 24)}d`;
+	return hours > 0 ? `${days} ${t("status.segment.hours", { count: hours })}` : days;
 }
 
 function usageSeg(input: SegInput): SegView | null {
@@ -620,19 +631,22 @@ function usageSeg(input: SegInput): SegView | null {
 		if (reset !== undefined) spans.push(span(` (${resetSpan(reset, unit)})`, "muted"));
 		groups.push(spans);
 	};
-	if (quota.fiveHour) window("5h", quota.fiveHour.percent, quota.fiveHour.resetMinutes, "m", false);
-	if (quota.daily) window("1d", quota.daily.percent, quota.daily.resetMinutes, "m", false);
-	if (quota.sevenDay) window("7d", quota.sevenDay.percent, quota.sevenDay.resetHours, "h", false);
+	if (quota.fiveHour)
+		window(t("status.segment.hours", { count: 5 }), quota.fiveHour.percent, quota.fiveHour.resetMinutes, "m", false);
+	if (quota.daily)
+		window(t("status.segment.days", { count: 1 }), quota.daily.percent, quota.daily.resetMinutes, "m", false);
+	if (quota.sevenDay)
+		window(t("status.segment.days", { count: 7 }), quota.sevenDay.percent, quota.sevenDay.resetHours, "h", false);
 	if (quota.monthly && input.facts.model?.provider === "google-ai-ultra") {
 		const percent = Math.round(quota.monthly.percent * 10) / 10;
 		const color = percent >= 95 ? "error" : percent >= 80 ? "warning" : "muted";
-		groups.push([span(`${percent}% used`, color)]);
+		groups.push([span(t("status.segment.used", { percent }), color)]);
 	} else if (quota.monthly) {
-		window("mo", quota.monthly.percent, quota.monthly.resetHours, "h", true);
+		window(t("status.segment.month"), quota.monthly.percent, quota.monthly.resetHours, "h", true);
 	}
 	if (limited) {
 		const spans = [
-			span("limited "),
+			span(t("status.segment.limited")),
 			span(`${limited.count}/${limited.total}`, limited.count < limited.total ? "warning" : "error"),
 		];
 		if (limited.resetMinutes !== undefined) spans.push(span(` (${resetSpan(limited.resetMinutes, "m")})`, "muted"));
@@ -641,10 +655,11 @@ function usageSeg(input: SegInput): SegView | null {
 	if (paid) groups.push([span(sanitizeStatusText(paid.balance), "warning")]);
 	if (resets) {
 		let text = `✦ ${resets.bankedCount}`;
-		if (resets.redeemableCount !== resets.bankedCount) text += ` (${resets.redeemableCount} usable)`;
+		if (resets.redeemableCount !== resets.bankedCount)
+			text += t("status.segment.usable", { count: resets.redeemableCount });
 		if (resets.expiryHours !== undefined) {
-			text += ` ${resets.expiring ? `▲ ${resets.expiring.count} ` : ""}exp ${resetSpan(resets.expiryHours, "h")}`;
-		} else if (resets.expired) text += " expired";
+			text += ` ${resets.expiring ? `▲ ${resets.expiring.count} ` : ""}${t("status.segment.expiry", { time: resetSpan(resets.expiryHours, "h") })}`;
+		} else if (resets.expired) text += ` ${t("status.segment.expired")}`;
 		if (resets.redeemableCount === 0 && resets.unavailableReason) {
 			const reason = sanitizeStatusText(resets.unavailableReason);
 			if (reason) text += ` ${reason}`;
@@ -680,7 +695,13 @@ function vimSeg(input: SegInput): SegView | null {
 	if (vim.display === "none") {
 		return vim.pending ? view(input, [span(vim.pending, "muted")], [{ t: vim.pending, s: "muted" }]) : null;
 	}
-	const labels = { insert: "INSERT", normal: "NORMAL", visual: "VISUAL", "visual-line": "V-LINE", replace: "REPLACE" };
+	const labels = {
+		insert: t("status.segment.insert"),
+		normal: t("status.segment.normal"),
+		visual: t("status.segment.visual"),
+		"visual-line": t("status.segment.line"),
+		replace: t("status.segment.replace"),
+	};
 	const icons = {
 		insert: "vimInsert",
 		normal: "vimNormal",
@@ -696,7 +717,7 @@ function vimSeg(input: SegInput): SegView | null {
 		replace: "accent",
 	};
 	const color = colors[vim.mode];
-	const lines = vim.selectedLines > 1 ? `${vim.selectedLines}L` : "";
+	const lines = vim.selectedLines > 1 ? t("status.segment.selectedLines", { count: vim.selectedLines }) : "";
 	const pieces: LookPiece[] = [];
 	const spans: TspSpan[] = [];
 	if (vim.display === "icon") {
@@ -722,12 +743,18 @@ function treeSeg(input: SegInput): SegView | null {
 	if (!position) return null;
 	const parts: string[] = [];
 	if (position.branch) parts.push(`${position.branch.index}/${position.branch.count}`);
-	if (position.ahead > 0) parts.push(`${position.ahead} ahead`);
+	if (position.ahead > 0) parts.push(t("status.segment.ahead", { count: position.ahead }));
 	const label = parts.join(" · ");
 	if (!label) return null;
 	const facts: string[] = [];
-	if (position.branch) facts.push(`branch ${position.branch.index} of ${position.branch.count}`);
-	if (position.ahead > 0) facts.push(`${position.ahead} ${position.ahead === 1 ? "turn" : "turns"} ahead`);
+	if (position.branch)
+		facts.push(t("status.segment.branch", { index: position.branch.index, count: position.branch.count }));
+	if (position.ahead > 0)
+		facts.push(
+			position.ahead === 1
+				? t("status.segment.oneTurn", { count: position.ahead })
+				: t("status.segment.turns", { count: position.ahead }),
+		);
 	return {
 		...view(
 			input,
@@ -735,7 +762,7 @@ function treeSeg(input: SegInput): SegView | null {
 			[{ icon: "tree", s: "accent" }, { t: label, s: "accent" }, { t: " " }, { t: "/tree", s: "dim" }],
 			"tree",
 		),
-		title: `Session tree: ${facts.join(", ")}\nOpen /tree to move between branches`,
+		title: t("status.segment.tree", { facts: facts.join(", ") }),
 	};
 }
 
@@ -786,13 +813,13 @@ export function segmentView(
 		case "token_rate": {
 			const rate = facts.tokensPerSecond;
 			if (!rate) return null;
-			const text = `${rate.toFixed(1)} tok/s`;
+			const text = t("status.segment.rate", { rate: rate.toFixed(1) });
 			const pieces: LookPiece[] = [
 				{ icon: "throughput", s: "statusLineOutput" },
 				{ t: text, s: "statusLineOutput" },
 			];
 			// The terminal eases the readout between updates.
-			const motion: SegMotion = { kind: "rate", value: Number(rate.toFixed(1)), unit: "tok/s" };
+			const motion: SegMotion = { kind: "rate", value: Number(rate.toFixed(1)), unit: t("status.segment.rateUnit") };
 			return { ...view(input, [], pieces, "throughput"), motion };
 		}
 		case "cost":
@@ -829,7 +856,7 @@ export function segmentView(
 			return view(input, [span(text)], [{ icon: "time" }, { t: text }], "time");
 		}
 		case "session": {
-			const text = facts.sessionId?.slice(0, 13) || "new"; // full UUIDv7 timestamp; 8 chars collide for ~65s
+			const text = facts.sessionId?.slice(0, 13) || t("status.segment.newSession"); // full UUIDv7 timestamp; 8 chars collide for ~65s
 			return view(input, [span(text)], [{ icon: "session" }, { t: text }], "session");
 		}
 		case "hostname": {
@@ -891,7 +918,10 @@ export function segmentView(
 		case "collab": {
 			const collab = facts.collab;
 			if (!collab) return null;
-			const label = `collab${collab.role === "host" ? "" : " guest"}:${collab.participantCount}`;
+			const label =
+				collab.role === "host"
+					? t("status.segment.host", { count: collab.participantCount })
+					: t("status.segment.guest", { count: collab.participantCount });
 			return view(
 				input,
 				[span(label, nativeAccent(input, "accent"))],
@@ -900,8 +930,8 @@ export function segmentView(
 			);
 		}
 		case "stream": {
-			const live = facts.stream ? [`LIVE ${facts.stream.viewers}`] : [];
-			if (facts.recording) live.push("REC");
+			const live = facts.stream ? [t("status.segment.live", { count: facts.stream.viewers })] : [];
+			if (facts.recording) live.push(t("status.segment.recording"));
 			if (live.length === 0) return null;
 			return view(
 				input,

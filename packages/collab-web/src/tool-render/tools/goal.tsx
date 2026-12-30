@@ -1,3 +1,4 @@
+import { webText, statusText } from "../../locale";
 /** `goal` — goal-mode lifecycle: set/check/complete/resume/drop an objective with an optional token budget. */
 import type { ReactNode } from "react";
 import type { Tone } from "../parts";
@@ -33,9 +34,9 @@ function goalOf(details: Record<string, unknown> | null): GoalView | null {
 function describeOp(op: string | null): string {
 	switch (op) {
 		case "create":
-			return "set";
+			return webText("collab.card.goal.set");
 		case "get":
-			return "check";
+			return webText("collab.card.goal.check");
 		default:
 			return op ?? "?";
 	}
@@ -83,7 +84,7 @@ function tokensLine(goal: GoalView): string {
 	const used = fmtNum(goal.tokensUsed ?? 0);
 	if (goal.tokenBudget === null) return `${used} tokens`;
 	const left = Math.max(0, goal.tokenBudget - (goal.tokensUsed ?? 0));
-	return `${used} / ${fmtNum(goal.tokenBudget)} tokens (${fmtNum(left)} left)`;
+	return webText("collab.card.budgetLeft", { used, total: fmtNum(goal.tokenBudget), left: fmtNum(left) });
 }
 
 function Summary({ args, result }: ToolRenderProps): ReactNode {
@@ -95,11 +96,16 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			{op === null && args.op !== undefined ? <InvalidArg what="op" /> : <span>{describeOp(op)}</span>}
-			{goal && <Badge tone={statusTone(goal.status)}>{goal.status}</Badge>}
+			{goal && <Badge tone={statusTone(goal.status)}>{statusText(goal.status)}</Badge>}
 			{objective !== null && objective.trim() !== "" && (
 				<span className="tv-muted">“{truncate(normalizeWs(objective), 64)}”</span>
 			)}
-			{budget !== null && <span className="tv-faint">budget {fmtNum(budget)}</span>}
+			{budget !== null && (
+				<span className="tv-faint">
+					{webText("collab.card.prefix.budget")}
+					{fmtNum(budget)}
+				</span>
+			)}
 		</>
 	);
 }
@@ -115,24 +121,30 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			<KvGrid>
-				<Kv k="op">{describeOp(op)}</Kv>
+				<Kv k={webText("collab.card.op")}>{describeOp(op)}</Kv>
 				{goal && (
-					<Kv k="status">
-						<Badge tone={statusTone(goal.status)}>{goal.status}</Badge>
+					<Kv k={webText("collab.card.status")}>
+						<Badge tone={statusTone(goal.status)}>{statusText(goal.status)}</Badge>
 					</Kv>
 				)}
-				{objective !== null && objective.trim() !== "" && <Kv k="objective">{objective.trim()}</Kv>}
+				{objective !== null && objective.trim() !== "" && (
+					<Kv k={webText("collab.card.objective")}>{objective.trim()}</Kv>
+				)}
 				{hasTokens && goal ? (
-					<Kv k="tokens">{tokensLine(goal)}</Kv>
+					<Kv k={webText("collab.card.tokens")}>{tokensLine(goal)}</Kv>
 				) : (
-					budgetArg !== null && <Kv k="budget">{fmtNum(budgetArg)} tokens</Kv>
+					budgetArg !== null && <Kv k={webText("collab.card.budget")}>{fmtNum(budgetArg)} tokens</Kv>
 				)}
 				{goal !== null && goal.timeUsedSeconds !== null && goal.timeUsedSeconds > 0 && (
-					<Kv k="elapsed">{fmtDuration(goal.timeUsedSeconds)}</Kv>
+					<Kv k={webText("collab.card.elapsed")}>{fmtDuration(goal.timeUsedSeconds)}</Kv>
 				)}
 			</KvGrid>
-			{details !== null && goal === null && !result?.isError && <Note tone="warn">no active goal</Note>}
-			{report !== null && report !== "" && <Output text={report} title="Report" maxLines={12} />}
+			{details !== null && goal === null && !result?.isError && (
+				<Note tone="warn">{webText("collab.card.noActiveGoal")}</Note>
+			)}
+			{report !== null && report !== "" && (
+				<Output text={report} title={webText("collab.card.Report")} maxLines={12} />
+			)}
 			{(goal === null || result?.isError) && <ResultText result={result} maxLines={10} />}
 		</>
 	);

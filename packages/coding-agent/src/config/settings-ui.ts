@@ -1,4 +1,5 @@
 import { SETTING_TABS, type SettingsDisplayEntry, type SettingsHost } from "./settings-defs";
+import { localizeSettingUi } from "../i18n/settings";
 import { isSettingsInitialized, Settings, settings } from "./settings";
 import { orderedSettings } from "./all-settings";
 import { acknowledgeDefaultIfTracked } from "../modes/default-changes";
@@ -24,6 +25,9 @@ import { cfgLspLocalBinaries, cfgLspProjectConfig, cfgLspWorkspaceDiagnostics } 
 import { cfgToolsTextToolCalls } from "../session/context-settings";
 import { nativeRendering } from "@oh-my-pi/pi-tui";
 import { terminalCapabilities } from "@oh-my-pi/pi-tui/driver/session";
+import { defineMessages, languageScope, type LocaleSnapshot } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./settings-ui.messages.json" with { type: "json" };
+const t = defineMessages(copy);
 
 /** Condition over the global settings; hidden (false) until they are initialized. */
 function whenSettings(test: (settings: Settings) => boolean): () => boolean {
@@ -68,27 +72,32 @@ function optionCondition(name: string): boolean {
 function envNote(setting: AnySetting): string {
 	if (!setting.envName || setting.envValue() === undefined) return "";
 	return setting.envFallback
-		? ` Unset, it falls back to $${setting.envName}.`
-		: ` $${setting.envName} overrides this setting while it is set.`;
+		? t("panel.env.fallback", { name: setting.envName })
+		: t("panel.env.override", { name: setting.envName });
 }
 
-/**
- * Adapt the application schema and settings store to the terminal overlay. The panel shows and
- * edits the value of the settings layers, never an environment-supplied one (so an env credential
- * is never pre-filled or written to config); descriptions note an active environment variable.
- */
-export function createSettingsHost(): SettingsHost {
+function displayEntries(locales: readonly string[]): SettingsDisplayEntry[] {
 	const entries: SettingsDisplayEntry[] = [];
 	for (const tab of SETTING_TABS) {
 		for (const setting of orderedSettings()) {
 			const ui = setting.ui;
 			if (ui?.tab !== tab) continue;
 			const note = envNote(setting);
+			const localized = localizeSettingUi(setting.id, ui);
+			if (
+				setting.id === "display.language" &&
+				localized.options &&
+				localized.options !== "runtime" &&
+				locales.length
+			) {
+				localized.options = [...localized.options, ...locales.map(value => ({ value, label: value }))];
+			}
 			entries.push({
 				path: setting.id,
+				sourceUi: ui,
 				type: setting.type,
 				defaultValue: setting.default,
-				ui: note ? { ...ui, description: `${ui.description}${note}` } : ui,
+				ui: note ? { ...localized, description: `${localized.description}${note}` } : localized,
 				enumValues: setting.enumValues,
 				credential: setting.isCredential,
 				condition: ui.condition ? CONDITIONS[ui.condition] : undefined,
@@ -96,13 +105,28 @@ export function createSettingsHost(): SettingsHost {
 			});
 		}
 	}
+	return entries;
+}
+
+/** Show editable layers, never environment credentials. Keep one definition cache per language revision. */
+export function createSettingsHost(locales: readonly string[] = []): SettingsHost {
+	let snapshot: LocaleSnapshot | undefined;
+	let entries: SettingsDisplayEntry[] | undefined;
 	const resolve = (path: string): AnySetting => {
 		const setting = lookup(path);
-		if (!setting) throw new Error(`Unknown setting: ${path}`);
+		if (!setting) throw new Error(t("panel.unknown", { path }));
 		return setting;
 	};
 	return {
-		entries,
+		get entries() {
+			const scope = languageScope();
+			scope?.track?.();
+			if (!entries || snapshot !== scope?.current) {
+				snapshot = scope?.current;
+				entries = displayEntries(locales);
+			}
+			return entries;
+		},
 		get: path => lookup(path)?.layered(settings),
 		set: (path, value) => {
 			const setting = resolve(path);

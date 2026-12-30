@@ -9,10 +9,12 @@
  *
  * Terminal look: `tool-command` (`src/ui/styles/tools/tool-command.ts`).
  */
+import { cardText } from "./card-text";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import type { TspSpan, TspText } from "@oh-my-pi/pi-wire";
+import { toolDisplayName } from "../../i18n/tool-names";
 import type { ToolPresenter, ToolResult, ToolView, ToolViewState } from "./contract";
 import { defaultPresenter, defaultResultChrome } from "./default";
 import { opIcon } from "./eval-status";
@@ -32,6 +34,7 @@ export interface ToolCommandDispatch {
 
 /** What the host knows about a mounted tool. */
 export interface ToolCommandMounted {
+	readonly builtIn?: boolean;
 	readonly label?: string;
 	/** The tool's presenter (built-in or extension). */
 	readonly presenter?: ToolPresenter;
@@ -76,9 +79,10 @@ function mcpLabel(name: string): string | undefined {
 	return at === -1 ? undefined : `${rest.slice(0, at)}/${rest.slice(at + 1)}`;
 }
 
-/** The command's label: the mounted tool's, else `server/tool` for MCP names, else the name. */
+/** Localize built-ins, preserve extension labels, and show unlabelled MCP tools as `server/tool`. */
 export function toolCommandLabel(name: string, mounted: ToolCommandMounted | undefined): string {
-	return replaceTabs(sanitizeText(mounted?.label ?? mcpLabel(name) ?? name));
+	const fallback = mounted?.label ?? mcpLabel(name) ?? name;
+	return replaceTabs(sanitizeText(!mounted || mounted.builtIn ? toolDisplayName(name, fallback) : fallback));
 }
 
 function innerResult(input: ToolCommandInput): ToolResult {
@@ -110,7 +114,7 @@ export function toolCommandView(input: ToolCommandInput, state: ToolViewState): 
 		};
 	}
 	const result = innerResult(input);
-	const presenter = dispatch.args ? (mounted?.presenter ?? toolPresenter(dispatch.tool)) : undefined;
+	const presenter = dispatch.args ? (mounted ? mounted.presenter : toolPresenter(dispatch.tool)) : undefined;
 	if (dispatch.args && presenter?.result) {
 		const view = presenter.result(result, state, dispatch.args);
 		if (view) {
@@ -182,7 +186,7 @@ function nestedHead(view: ToolView, label: string, dispatch: ToolCommandDispatch
 		spans.push({ t: " " }, { t: detail, s: "muted" });
 	}
 	const exit = head?.exit ?? (dispatch.exitCode !== 0 ? dispatch.exitCode : undefined);
-	if (exit) spans.push({ t: " " }, { t: `exit ${exit}`, s: "error" });
+	if (exit) spans.push({ t: " " }, { t: cardText("toolCard.exit", { code: exit }), s: "error" });
 	const note = plain(head?.note);
 	if (note) spans.push({ t: " " }, { t: note, s: "muted" });
 	return spans;

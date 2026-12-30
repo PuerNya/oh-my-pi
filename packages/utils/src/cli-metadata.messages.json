@@ -1,0 +1,1654 @@
+{
+	"security.cli.metadata.auth.Args.action": ["export, import, or key", "操作：export、import 或 key"],
+	"security.cli.metadata.auth.Args.file": [
+		"File written by `omp auth export`, or - for stdin (import); a new master key, or - for stdin (key)",
+		"import：由 `omp auth export` 写入的文件；key：新主密钥。用 - 从标准输入读取"
+	],
+	"security.cli.metadata.auth-broker.Args.action": ["Sub-command", "子命令"],
+	"security.cli.metadata.auth-broker.Args.source": [
+		"OAuth provider id (login/logout) or path (import)",
+		"login/logout 的 OAuth 提供商 ID 或 import 的路径"
+	],
+	"security.cli.metadata.auth-broker.Flags.json": ["Output JSON", "输出 JSON"],
+	"security.cli.metadata.auth-broker.Flags.bind": [
+		"Bind address for `serve` (host:port)",
+		"serve 绑定地址（host:port）"
+	],
+	"security.cli.metadata.auth-broker.Flags.regenerate": ["Regenerate the bearer token", "重新生成 Bearer 令牌"],
+	"security.cli.metadata.auth-broker.Flags.via": [
+		"SSH user@host for remote login (login --via=user@host)",
+		"远程登录的 SSH user@host（login --via=user@host）"
+	],
+	"security.cli.metadata.auth-broker.Flags.provider": [
+		"Override provider id for `import` (e.g. when JSON `type` is unrecognized)",
+		"为 import 指定提供商 ID（如无法识别 JSON 中的 type）"
+	],
+	"security.cli.metadata.auth-broker.Flags.include-disabled": [
+		"Import credentials whose JSON has `disabled: true` (import)",
+		"导入 JSON 标记 disabled: true 的凭据（import）"
+	],
+	"security.cli.metadata.auth-broker.Flags.from-local": [
+		"migrate source: local SQLite + env vars (required for `migrate`)",
+		"迁移来源：本地 SQLite 和环境变量（migrate 必填）"
+	],
+	"security.cli.metadata.auth-broker.Flags.include-env": [
+		"Capture env-var API keys for providers not yet on broker (migrate)",
+		"迁移时收集代理尚未配置的提供商环境变量 API 密钥"
+	],
+	"security.cli.metadata.auth-broker.Flags.include-oauth": [
+		"Also upload OAuth from local SQLite during migrate (default skips them)",
+		"迁移时同时上传本地 SQLite 中的 OAuth 凭据（默认跳过）"
+	],
+	"security.cli.metadata.auth-broker.Flags.dry-run": [
+		"Print actions without executing (import / login --via / migrate)",
+		"只预览操作（import、login --via、migrate）"
+	],
+	"security.cli.metadata.auth-broker.Flags.trust-proxy-headers": [
+		"Trust forwarded peer IP headers from a reverse proxy (serve); off by default.",
+		"信任反向代理转发的对端 IP 请求头（serve，默认关闭）"
+	],
+	"security.cli.metadata.auth-broker.Flags.extension": [
+		"Load an extension file (serve/login/list; repeatable; not with --via)",
+		"加载扩展文件（serve/login/list，可重复，不能与 --via 同用）"
+	],
+	"security.cli.metadata.auth-broker.Flags.no-extensions": [
+		"Disable extension discovery (serve/login/list); explicit -e paths still load",
+		"禁用扩展发现（serve/login/list），仍加载 -e 指定的文件"
+	],
+	"security.cli.metadata.auth-gateway.Flags.json": [
+		"Output JSON (token/status/check)",
+		"以 JSON 输出 token/status/check"
+	],
+	"security.cli.metadata.auth-gateway.Flags.regenerate": [
+		"Regenerate the gateway bearer token (token)",
+		"重新生成网关 Bearer 令牌（token）"
+	],
+	"security.cli.metadata.auth-gateway.Flags.no-auth": [
+		"Disable inbound bearer-token auth (serve). Useful when bound to loopback — any caller is allowed.",
+		"禁用入站 Bearer 令牌认证（serve），适用于回环地址；允许任意调用者"
+	],
+	"security.cli.metadata.auth-gateway.Flags.clients": [
+		"JSON file of scoped client tokens (serve), each limited to its own models and broker accounts; re-read while serving",
+		"限定客户端令牌的 JSON 文件（serve），各自限用指定模型和代理账户，运行中重新读取"
+	],
+	"security.cli.metadata.auth-gateway.Flags.strict": [
+		"For `check`: additionally probe each credential against its provider's chat-completion endpoint. Slower; consumes a tiny amount of quota per credential.",
+		"check：向提供商的聊天补全端点逐个验证凭据，较慢且每项消耗少量配额"
+	],
+	"security.cli.metadata.auth-gateway.Flags.extension": [
+		"Load an extension file (serve; repeatable)",
+		"加载扩展文件（serve，可重复）"
+	],
+	"security.cli.metadata.auth-gateway.Flags.no-extensions": [
+		"Disable extension discovery (serve); explicit -e paths still load",
+		"禁用扩展发现（serve），仍加载 -e 指定的文件"
+	],
+	"cli.metadata.agents.Args.action": ["Agents action", "智能体操作"],
+	"cli.metadata.agents.Flags.force": ["Overwrite existing agent files", "覆盖已有智能体文件"],
+	"cli.metadata.agents.Flags.dir": [
+		"Output directory (overrides --user/--project)",
+		"输出目录（覆盖 --user/--project）"
+	],
+	"cli.metadata.agents.Flags.user": ["Write to ~/.omp/agent/agents (default)", "写入 ~/.omp/agent/agents（默认）"],
+	"cli.metadata.agents.Flags.project": ["Write to ./.omp/agents", "写入 ./.omp/agents"],
+	"cli.metadata.anonymize.Args.session": [
+		"Session file path or id prefix (default: most recent for cwd)",
+		"会话文件路径或 ID 前缀（默认当前目录的最近会话）"
+	],
+	"cli.metadata.anonymize.Flags.out": [
+		"Output directory (default: ./<session-file>.anon)",
+		"输出目录（默认 ./<session-file>.anon）"
+	],
+	"cli.metadata.bench.Args.models": [
+		"Model selectors (provider/model or fuzzy id, e.g. opus)",
+		"模型选择器（provider/model 或模糊 ID，如 opus）"
+	],
+	"cli.metadata.bench.Flags.runs": [
+		"Requests per model (default: 10 chat, 5 prefill/generation, 9 mix); with --detailed, per phase (default: 4)",
+		"每个模型的请求数（默认 chat 10、prefill/generation 5、mix 9）；--detailed 时为每阶段请求数（默认 4）"
+	],
+	"cli.metadata.bench.Flags.max-tokens": [
+		"Max output tokens per request (default: chat 512, prefill 64, generation 2048, cache 64)",
+		"每次请求输出的 token 上限（默认 chat 512、prefill 64、generation 2048、cache 64）"
+	],
+	"cli.metadata.bench.Flags.prompt": [
+		"Custom prompt text (chat and generation profiles only)",
+		"自定义提示文本（仅 chat 和 generation）"
+	],
+	"cli.metadata.bench.Flags.profile": [
+		"Benchmark workload (default chat): chat (balanced, measures TTFT and tok/s), prefill (large cache-busted input, measures input processing), generation (long forced output, measures sustained decode), mix (rotates all three)",
+		"测试负载：chat（默认，测首字延迟和 token/s）、prefill（大输入绕过缓存，测输入处理）、generation（强制长输出，测持续解码）、mix（三者轮换）"
+	],
+	"cli.metadata.bench.Flags.prefill-bytes": [
+		"Synthetic input size for prefill challenges (default: 32768, capped by the context window)",
+		"预填充测试的合成输入大小（默认 32768，不超过上下文窗口）"
+	],
+	"cli.metadata.bench.Flags.detailed": [
+		"Run single-user (1 concurrent), parallel (--par concurrent, with aggregate tok/s and scaling), and prefill phases per model",
+		"逐模型测试单用户（并发 1）、并行（并发 --par，含总 token/s 和扩展性）和预填充"
+	],
+	"cli.metadata.bench.Flags.service-tier": [
+		"Service tier applied per model family (default: configured `tier.*` settings; `none` omits it)",
+		"各模型系列的服务层级（默认使用 tier.*，none 表示省略）"
+	],
+	"cli.metadata.bench.Flags.account": [
+		"Select the Nth OAuth account (1-based, as listed by omp token PROVIDER --list)",
+		"选择第 N 个 OAuth 账户（从 1 起，按 omp token PROVIDER --list 顺序）"
+	],
+	"cli.metadata.bench.Flags.par": [
+		"Execute runs with N parallel queries/requests (default: 4); --detailed's parallel phase width",
+		"并发查询或请求数（默认 4）；--detailed 的并行阶段宽度"
+	],
+	"cli.metadata.bench.Flags.cache": [
+		"Run independent cold/warm prompt-cache pairs (not supported for openai-codex-responses)",
+		"独立测试冷/热提示缓存对（不支持 openai-codex-responses）"
+	],
+	"cli.metadata.bench.Flags.cache-prefix-file": [
+		"Stable prompt prefix file for --cache",
+		"--cache 的固定提示前缀文件"
+	],
+	"cli.metadata.bench.Flags.cache-prefix-bytes": [
+		"Stable prefix byte budget for --cache (default: 8192)",
+		"--cache 的固定前缀字节预算（默认 8192）"
+	],
+	"cli.metadata.bench.Flags.cache-pairs": [
+		"Cold/warm pairs per model for --cache (default: 1)",
+		"--cache 每个模型的冷/热对数（默认 1）"
+	],
+	"cli.metadata.bench.Flags.cache-concurrency": [
+		"Concurrent cache pairs for --cache; each pair remains sequential (default: 1)",
+		"--cache 的并发缓存对数，每对内部串行（默认 1）"
+	],
+	"cli.metadata.browser-relay.Args.action": [
+		"Action: {value} (native-host is launched by Chrome)",
+		"操作：{value}（native-host 由 Chrome 启动）"
+	],
+	"cli.metadata.browser-relay.Flags.dir": [
+		"Extension install directory (install; default ~/.omp/browser-relay/extension)",
+		"扩展安装目录（install，默认 ~/.omp/browser-relay/extension）"
+	],
+	"cli.metadata.browser-relay.Flags.no-chrome": [
+		"Skip the unattended install into Chrome and print the manual steps",
+		"跳过 Chrome 无人值守安装，打印手动步骤"
+	],
+	"cli.metadata.browser-relay.Flags.profile": [
+		"Chrome profile directory for the unattended install (install; default: last used)",
+		"无人值守安装的 Chrome 配置目录（install，默认最近使用的目录）"
+	],
+	"cli.metadata.cleanse.Args.request": [
+		"What to detect and fix (e.g. \"ts errors\"); a discovery agent works out the command",
+		"要检测并修复的问题（如 \"ts errors\"），由探索智能体确定命令"
+	],
+	"cli.metadata.cleanse.Flags.agents": ["Maximum number of file-disjoint subagents", "处理不同文件的子智能体数量上限"],
+	"cli.metadata.cleanse.Flags.model": ["Subagent model selector", "子智能体模型选择器"],
+	"cli.metadata.cleanse.Flags.tests": ["Also run configured project test suites", "同时运行已配置的项目测试套件"],
+	"cli.metadata.cleanse.Flags.all": [
+		"Run every discovered checker without the interactive picker",
+		"不显示交互选择器，运行所有发现的检查器"
+	],
+	"cli.metadata.collab.Args.action": ["list (default) or link", "操作：list（默认）或 link"],
+	"cli.metadata.collab.Args.selector": ["Host instance ID or PID (link only)", "主机实例 ID 或 PID（仅 link）"],
+	"cli.metadata.collab.Flags.view": [
+		"Request a view-only link instead of control access (link only)",
+		"请求只读链接而非控制权限（仅 link）"
+	],
+	"cli.metadata.collab.Flags.json": ["Emit deterministic machine-readable JSON", "输出确定性的机器可读 JSON"],
+	"cli.metadata.commit.Flags.push": ["Push after committing", "提交后推送"],
+	"cli.metadata.commit.Flags.dry-run": ["Preview without committing", "只预览，不提交"],
+	"cli.metadata.commit.Flags.no-changelog": ["Skip changelog updates", "跳过更新变更日志"],
+	"cli.metadata.commit.Flags.legacy": ["Use legacy deterministic pipeline", "使用旧版确定性流程"],
+	"cli.metadata.commit.Flags.context": ["Additional context for the model", "给模型的补充上下文"],
+	"cli.metadata.commit.Flags.model": ["Override model selection", "覆盖模型选择"],
+	"cli.metadata.completions.Args.shell": ["Target shell", "目标 shell"],
+	"cli.metadata.compress.Args.files": ["Files or glob patterns to compress", "要压缩的文件或 glob 模式"],
+	"cli.metadata.compress.Flags.out": [
+		"Write the approved text here instead of stdout (single file)",
+		"将批准的文本写到此处而非标准输出（单文件）"
+	],
+	"cli.metadata.compress.Flags.inPlace": [
+		"Overwrite each source file with its approved text",
+		"用批准的文本覆盖各源文件"
+	],
+	"cli.metadata.compress.Flags.rounds": ["Maximum drafts per file before giving up", "每个文件最多尝试的草稿数"],
+	"cli.metadata.compress.Flags.agents": ["Files compressed concurrently", "并发压缩的文件数"],
+	"cli.metadata.config.Args.action": ["Config action", "配置操作"],
+	"cli.metadata.config.Args.key": ["Setting key", "设置键"],
+	"cli.metadata.config.Args.value": ["Value (for set/reset)", "值（用于 set/reset）"],
+	"cli.metadata.config.Flags.scope": [
+		"With list: only the keys the \"global\" (config.yml in the agent dir) or \"project\" (<cwd>/.omp) layer sets, as written",
+		"list 时只按原样列出 global（智能体目录中的 config.yml）或 project（<cwd>/.omp）层设置的键"
+	],
+	"cli.metadata.config.Flags.config": [
+		"Load an extra config.yml-style overlay for get/list (repeatable)",
+		"为 get/list 额外加载 config.yml 格式的覆盖配置（可重复）"
+	],
+	"cli.metadata.convert-aot.Args.input": [
+		"Trusted omp bytecode executable to run (default: this standalone executable)",
+		"要运行的可信 omp 字节码可执行文件（默认为当前独立程序）"
+	],
+	"cli.metadata.convert-aot.Flags.out": [
+		"Write AOT to a new path instead of renaming the input",
+		"将 AOT 写到新路径，不重命名输入文件"
+	],
+	"cli.metadata.debug.Args.action": [
+		"profile (main thread + every subagent worker), report (the /debug dump bundle), or memory (memory stats + bundle)",
+		"操作：profile（主线程和所有子智能体工作线程）、report（/debug 转储包）或 memory（内存统计及转储包）"
+	],
+	"cli.metadata.debug.Args.pid": ["Process id of the running omp", "正在运行的 omp 进程 ID"],
+	"cli.metadata.debug.Flags.seconds": [
+		"Profile length in seconds (profile; default 10, max 600)",
+		"采样秒数（profile，默认 10，最多 600）"
+	],
+	"cli.metadata.debug.Flags.timeout": [
+		"Seconds to wait for the result (default: 60, plus the profile length for profile)",
+		"等待结果的秒数（默认 60，profile 另加采样时长）"
+	],
+	"cli.metadata.debug.Flags.json": ["Print the raw result record as JSON", "以 JSON 输出原始结果记录"],
+	"cli.metadata.dry-balance.Args.model": [
+		"Model selector (provider/model or fuzzy id). Defaults to the configured default model.",
+		"模型选择器（provider/model 或模糊 ID），默认使用配置的默认模型"
+	],
+	"cli.metadata.dry-balance.Flags.model": [
+		"Model selector (same syntax as --model on omp)",
+		"模型选择器（语法同 omp --model）"
+	],
+	"cli.metadata.dry-balance.Flags.count": ["Number of random session ids to try", "尝试的随机会话 ID 数"],
+	"cli.metadata.dry-balance.Flags.concurrency": ["Maximum concurrent credential resolutions", "并发解析凭据数上限"],
+	"cli.metadata.dry-balance.Flags.bench": [
+		"Send one live benchmark request per OAuth account",
+		"每个 OAuth 账户发送一次真实测试请求"
+	],
+	"cli.metadata.dry-balance.Flags.config": [
+		"Load an extra config.yml-style overlay for this run (repeatable)",
+		"本次额外加载 config.yml 格式的覆盖配置（可重复）"
+	],
+	"cli.metadata.find.Args.query": ["What to find, in plain language", "用自然语言描述查找目标"],
+	"cli.metadata.find.Args.path": ["Directory or omp:// docs scope to search", "搜索目录或 omp:// 文档范围"],
+	"cli.metadata.find.Flags.keyword": [
+		"Extra lexical keyword (repeatable, or comma-separated)",
+		"附加词法关键词（可重复或用逗号分隔）"
+	],
+	"cli.metadata.find.Flags.hidden": ["Include dot-files and dot-folders", "包含点号开头的文件和目录"],
+	"cli.metadata.find.Flags.json": ["Emit the full result as JSON", "以 JSON 输出完整结果"],
+	"cli.metadata.find.Flags.quiet": ["Suppress progress on stderr", "不向标准错误输出进度"],
+	"cli.metadata.find.Flags.no-judge": [
+		"Disallow judge calls without an active session provider",
+		"无活动会话提供商时禁止调用评判模型"
+	],
+	"cli.metadata.find.Flags.no-spotlight": [
+		"Disallow Spotlight calls without an active session provider",
+		"无活动会话提供商时禁止调用 Spotlight"
+	],
+	"cli.metadata.find.Flags.offline": ["Apply both provider restrictions", "同时应用两项提供商限制"],
+	"cli.metadata.gc.Flags.apply": ["Apply changes (default is dry-run)", "应用更改（默认只预览）"],
+	"cli.metadata.gc.Flags.agent-dir": ["Agent directory to maintain", "要维护的智能体目录"],
+	"cli.metadata.gc.Flags.blobs": ["Sweep unreferenced blobs", "清除未引用的数据块"],
+	"cli.metadata.gc.Flags.archive": ["Archive cold sessions", "归档冷会话"],
+	"cli.metadata.gc.Flags.wal": [
+		"Checkpoint history/model database WAL files",
+		"为历史和模型数据库的 WAL 文件建立检查点"
+	],
+	"cli.metadata.gc.Flags.stale": [
+		"Prune dangling session markers/breadcrumbs and old debug reports and collab replicas",
+		"清理失效的会话标记、路径记录、旧调试报告和协作副本"
+	],
+	"cli.metadata.gc.Flags.compress": [
+		"Store idle sessions with filesystem compression in place (APFS, NTFS)",
+		"就地压缩闲置会话（APFS、NTFS）"
+	],
+	"cli.metadata.gc.Flags.strip": [
+		"Strip provider replay data (signatures, encrypted reasoning, cached responses) from idle sessions",
+		"从闲置会话移除提供商回放数据（签名、加密推理、缓存响应）"
+	],
+	"cli.metadata.gc.Flags.cold-archive-after-days": ["Minimum session age before archiving", "归档前最短会话年龄"],
+	"cli.metadata.gc.Flags.retain-newest-global": [
+		"Always keep this many newest sessions active",
+		"始终保留的最新活动会话数"
+	],
+	"cli.metadata.gc.Flags.retain-newest-per-cwd": [
+		"Always keep this many newest sessions per cwd active",
+		"每个工作目录始终保留的最新活动会话数"
+	],
+	"cli.metadata.gc.Flags.stale-retain-newest": [
+		"Always keep this many newest debug reports and collab replicas",
+		"始终保留的最新调试报告和协作副本数"
+	],
+	"cli.metadata.gc.Flags.stale-retain-days": [
+		"Minimum debug report/collab replica age before pruning",
+		"清理调试报告和协作副本前的最短保留期"
+	],
+	"cli.metadata.gc.Flags.compress-after-days": [
+		"Minimum idle days before compressing a session",
+		"压缩会话前最短闲置天数"
+	],
+	"cli.metadata.gc.Flags.strip-after-days": ["Minimum idle days before stripping a session", "精简会话前最短闲置天数"],
+	"cli.metadata.grep.Args.pattern": ["Regex pattern to search for", "搜索正则表达式"],
+	"cli.metadata.grep.Args.path": ["Directory or file to search", "要搜索的目录或文件"],
+	"cli.metadata.grep.Flags.glob": ["Filter files by glob pattern", "按 glob 模式筛选文件"],
+	"cli.metadata.grep.Flags.limit": ["Max matches", "最大匹配数"],
+	"cli.metadata.grep.Flags.context": ["Context lines", "上下文行数"],
+	"cli.metadata.grep.Flags.files": ["Output file names only", "仅输出文件名"],
+	"cli.metadata.grep.Flags.count": ["Output match counts per file", "输出每个文件的匹配数"],
+	"cli.metadata.grep.Flags.no-gitignore": ["Include files excluded by .gitignore", "包含 .gitignore 排除的文件"],
+	"cli.metadata.gallery.Flags.surface": [
+		"Render only tool, composer, or segment surfaces (repeatable; default: all)",
+		"仅渲染工具、输入框或状态栏片段（可重复，默认全部）"
+	],
+	"cli.metadata.gallery.Flags.tool": ["Render a single tool by name", "按名称渲染单个工具"],
+	"cli.metadata.gallery.Flags.composer": ["Render a single composer shape by name", "按名称渲染一种输入框样式"],
+	"cli.metadata.gallery.Flags.segment": ["Render a single status-line segment by name", "按名称渲染一个状态栏片段"],
+	"cli.metadata.gallery.Flags.state": ["Render only the given lifecycle state(s)", "仅渲染指定生命周期状态"],
+	"cli.metadata.gallery.Flags.width": ["Render width in columns", "渲染宽度（列）"],
+	"cli.metadata.gallery.Flags.expanded": ["Render the expanded variant of each renderer", "渲染各项的展开状态"],
+	"cli.metadata.gallery.Flags.plain": ["Strip ANSI styling from the output", "移除输出中的 ANSI 样式"],
+	"cli.metadata.gallery.Flags.screenshot": [
+		"Capture the rendered output as PNG screenshot(s) via VHS instead of printing ANSI (requires vhs)",
+		"用 VHS 捕获 PNG 截图而非输出 ANSI（需 vhs）"
+	],
+	"cli.metadata.gallery.Flags.out": [
+		"Screenshot output path (with --screenshot); suffixed per image when split across multiple",
+		"截图输出路径（配合 --screenshot，多图自动添加后缀）"
+	],
+	"cli.metadata.gallery.Flags.font": [
+		"Screenshot font family (default: JetBrainsMono Nerd Font)",
+		"截图字体（默认 JetBrainsMono Nerd Font）"
+	],
+	"cli.metadata.gallery.Flags.font-size": ["Screenshot font size in points (default: 18)", "截图字号（磅，默认 18）"],
+	"cli.metadata.git.Args.revision": [
+		"Pin the view to one commit (any revision, e.g. HEAD~2 or a sha)",
+		"固定查看一次提交（任意修订，如 HEAD~2 或 SHA）"
+	],
+	"cli.metadata.git.Flags.dir": ["Run in another directory instead of the current one", "在其他目录中运行"],
+	"cli.metadata.grievances.Args.action": ["list (default), clean, or push", "操作：list（默认）、clean 或 push"],
+	"cli.metadata.grievances.Flags.limit": ["Number of recent issues to show (list)", "显示最近问题的数量（list）"],
+	"cli.metadata.grievances.Flags.tool": ["Filter by tool name (list, clean)", "按工具名筛选（list、clean）"],
+	"cli.metadata.grievances.Flags.json": ["Output as JSON", "以 JSON 输出"],
+	"cli.metadata.grievances.Flags.id": ["Delete a single grievance by id (clean)", "按 ID 删除一条问题记录（clean）"],
+	"cli.metadata.grievances.Flags.all": ["Delete every grievance (clean)", "删除所有问题记录（clean）"],
+	"cli.metadata.images.Args.action": [
+		"status (default), doctor, probe, or purge",
+		"操作：status（默认）、doctor、probe 或 purge"
+	],
+	"cli.metadata.images.Flags.json": ["Output one JSON document", "输出一个 JSON 文档"],
+	"cli.metadata.images.Flags.apply": ["Apply purge deletions (default is dry-run)", "执行清理删除（默认只预览）"],
+	"cli.metadata.images.Flags.all": ["Purge all entries instead of expired entries only", "清理所有条目而非仅过期条目"],
+	"cli.metadata.images.Flags.dir": ["Project directory (default: current directory)", "项目目录（默认当前目录）"],
+	"cli.metadata.images.Flags.timeout": ["External health probe timeout in seconds", "外部健康探测超时秒数"],
+	"cli.metadata.if-bench.Flags.turns": [
+		"Maximum turns per model; turn N issues N actions (default: 24)",
+		"每模型最大轮数，第 N 轮发出 N 个动作（默认 24）"
+	],
+	"cli.metadata.if-bench.Flags.length": [
+		"Character-array length, even, 8-26 (default: 24)",
+		"字符数组长度，8 至 26 的偶数（默认 24）"
+	],
+	"cli.metadata.if-bench.Flags.max-tokens": [
+		"Max output tokens per turn (default: 32768)",
+		"每轮输出 token 上限（默认 32768）"
+	],
+	"cli.metadata.if-bench.Flags.nya-max": [
+		"Longest accepted cat sound in nya{1,N} (default: 8)",
+		"允许的最长猫叫声 nya{1,N}（默认 8）"
+	],
+	"cli.metadata.if-bench.Flags.par": ["Models benchmarked concurrently (default: 4)", "并发测试模型数（默认 4）"],
+	"cli.metadata.wm-bench.Args.models": [
+		"Model selectors with optional effort suffixes, e.g. opus:off sonnet:off",
+		"可带推理强度后缀的模型选择器，如 opus:off sonnet:off"
+	],
+	"cli.metadata.wm-bench.Flags.start": ["Starting list size (default: 8)", "初始列表大小（默认 8）"],
+	"cli.metadata.wm-bench.Flags.max": [
+		"Largest list size (default and limit: {value})",
+		"最大列表大小（默认值及上限：{value}）"
+	],
+	"cli.metadata.wm-bench.Flags.refine": [
+		"Bisection steps between pass and failure, 0-10 (default: 2)",
+		"成功与失败之间的二分步数，0 至 10（默认 2）"
+	],
+	"cli.metadata.wm-bench.Flags.seed": [
+		"Fixture seed, an unsigned 32-bit integer (default: 1)",
+		"测试数据种子，无符号 32 位整数（默认 1）"
+	],
+	"cli.metadata.wm-bench.Flags.max-tokens": [
+		"Max output tokens per request (default: 32768)",
+		"每次请求输出 token 上限（默认 32768）"
+	],
+	"cli.metadata.wm-bench.Flags.json": [
+		"Output JSON with fixtures, attempts, span estimates, and usage",
+		"以 JSON 输出测试数据、尝试、跨度估算和用量"
+	],
+	"cli.metadata.size-bench.Args.models": [
+		"Model selectors (provider/model or fuzzy id, e.g. opus sonnet gpt-6.1-terra)",
+		"模型选择器（provider/model 或模糊 ID，如 opus sonnet gpt-6.1-terra）"
+	],
+	"cli.metadata.size-bench.Flags.probes": [
+		"Probes per family (factual + verbatim), 6-{value} (default: {value})",
+		"每类探测数（事实和逐字记忆），6 至 {value}（默认 {value}）"
+	],
+	"cli.metadata.size-bench.Flags.par": [
+		"Models benchmarked concurrently (default: all)",
+		"并发测试模型数（默认全部）"
+	],
+	"cli.metadata.size-bench.Flags.probe-par": [
+		"Concurrent probe requests per model (default: 12)",
+		"每个模型并发探测请求数（默认 12）"
+	],
+	"cli.metadata.size-bench.Flags.json": [
+		"Output JSON with full calibration, tier curve, and estimates",
+		"以 JSON 输出完整校准、层级曲线及估算"
+	],
+	"cli.metadata.install.Args.targets": [
+		"Local path, npm spec, or marketplace ref (e.g. ./my-ext, my-pkg@1.2.3, name@marketplace)",
+		"本地路径、npm 规格或市场引用（如 ./my-ext、my-pkg@1.2.3、name@marketplace）"
+	],
+	"cli.metadata.install.Flags.force": ["Force install", "强制安装"],
+	"cli.metadata.install.Flags.dry-run": ["Show actions without applying changes", "预览操作，不应用更改"],
+	"cli.metadata.install.Flags.scope": [
+		"Install scope: \"user\" (default) or \"project\" (marketplace installs only)",
+		"安装范围：user（默认）或 project（仅市场安装）"
+	],
+	"cli.metadata.join.Args.link": ["Collab link shared by the host (/collab)", "主持人分享的协作链接（/collab）"],
+	"cli.metadata.login.Args.provider": [
+		"OAuth provider id (e.g. anthropic, openai-codex); omit to pick interactively",
+		"OAuth 提供商 ID（如 anthropic、openai-codex），省略时交互选择"
+	],
+	"cli.metadata.models.Args.action": [
+		"ls (default) | find | refresh | <provider>",
+		"操作：ls（默认）| find | refresh | <provider>"
+	],
+	"cli.metadata.models.Args.pattern": [
+		"Filter/search substring, or provider name (required for find)",
+		"筛选或搜索子串，或提供商名（find 必填）"
+	],
+	"cli.metadata.models.Flags.kind": ["Catalog kind to list", "要列出的目录类型"],
+	"cli.metadata.models.Flags.extension": [
+		"Load an extension file before listing (repeatable)",
+		"列出前加载扩展文件（可重复）"
+	],
+	"cli.metadata.models.Flags.no-extensions": [
+		"Disable extension discovery (explicit -e paths still work)",
+		"禁用扩展发现（显式 -e 路径仍生效）"
+	],
+	"cli.metadata.mv.Args.source": [
+		"Directory to move; the daemon pauses its session writers",
+		"要移动的目录；守护进程会暂停写入其中的会话"
+	],
+	"cli.metadata.mv.Args.destination": [
+		"New path (must not exist); on another filesystem the folder is copied, then the original deleted",
+		"新路径（必须不存在）；跨文件系统时先复制目录再删除原目录"
+	],
+	"cli.metadata.mv.Flags.virtual": [
+		"You already moved the directory: relocate OMP history to DESTINATION and touch nothing",
+		"目录已经移动：仅迁移 OMP 历史到 DESTINATION，不改动目录"
+	],
+	"cli.metadata.plugin.Args.action": ["Plugin action", "插件操作"],
+	"cli.metadata.plugin.Args.targets": ["Packages, paths, or plugin names", "软件包、路径或插件名称"],
+	"cli.metadata.plugin.Flags.fix": ["Attempt to fix issues (doctor)", "尝试修复问题（doctor）"],
+	"cli.metadata.plugin.Flags.load-extensions": [
+		"Import and initialize enabled plugins' extensions during doctor (executes plugin code)",
+		"doctor 时导入并初始化已启用插件的扩展（会执行插件代码）"
+	],
+	"cli.metadata.plugin.Flags.dry-run": [
+		"Show actions without applying changes (install, uninstall, link, upgrade of marketplace plugins)",
+		"预览操作而不应用（市场插件的 install、uninstall、link、upgrade）"
+	],
+	"cli.metadata.plugin.Flags.local": ["Operate on local plugin directory", "操作本地插件目录"],
+	"cli.metadata.plugin.Flags.enable": ["Enable a feature", "启用功能"],
+	"cli.metadata.plugin.Flags.disable": ["Disable a feature", "禁用功能"],
+	"cli.metadata.plugin.Flags.set": ["Set plugin config (key=value)", "设置插件配置（key=value）"],
+	"cli.metadata.ps.Args.action": [
+		"list (default), info, logs, stop, kill, restart, send, or mode",
+		"操作：list（默认）、info、logs、stop、kill、restart、send 或 mode"
+	],
+	"cli.metadata.ps.Args.name": [
+		"Unit id, key, or label (required for every action except list)",
+		"单元 ID、键或标签（除 list 外均必填）"
+	],
+	"cli.metadata.ps.Args.value": [
+		"send: input for the unit's stdin; mode: persist, session, or detached",
+		"send：单元的标准输入；mode：persist、session 或 detached"
+	],
+	"cli.metadata.ps.Flags.all": [
+		"List every scope, including other projects and sessions (list)",
+		"列出所有范围，包括其他项目和会话（list）"
+	],
+	"cli.metadata.ps.Flags.json": ["Emit machine-readable JSON", "输出机器可读 JSON"],
+	"cli.metadata.ps.Flags.plain": [
+		"Static listing instead of the interactive monitor (list)",
+		"显示静态列表而非交互监视器（list）"
+	],
+	"cli.metadata.ps.Flags.dir": ["Target another project directory instead of the current one", "指定其他项目目录"],
+	"cli.metadata.ps.Flags.follow": ["Keep streaming new output (logs)", "持续输出新内容（logs）"],
+	"cli.metadata.ps.Flags.head": ["Read from the beginning instead of the tail (logs)", "从开头而非末尾读取（logs）"],
+	"cli.metadata.ps.Flags.lines": ["Number of log lines, max 1000 (logs)", "日志行数，最多 1000（logs）"],
+	"cli.metadata.ps.Flags.grep": ["Regex filter applied to log lines (logs)", "日志行正则筛选（logs）"],
+	"cli.metadata.ps.Flags.timeout": ["Grace period in seconds before hard kill (stop)", "强制终止前的宽限秒数（stop）"],
+	"cli.metadata.ps.Flags.signal": [
+		"Signal to deliver: SIGINT, SIGTERM, SIGHUP, SIGQUIT, or SIGKILL (send)",
+		"发送信号：SIGINT、SIGTERM、SIGHUP、SIGQUIT 或 SIGKILL（send）"
+	],
+	"cli.metadata.say.Args.text": ["Text to speak (or use --file)", "要朗读的文本（也可用 --file）"],
+	"cli.metadata.say.Flags.voice": ["Voice id", "音色 ID"],
+	"cli.metadata.say.Flags.speed": [
+		"Speaking rate, 0.8–1.3 (1 = normal; default: tts.localSpeed)",
+		"语速，0.8 至 1.3（1 为正常，默认 tts.localSpeed）"
+	],
+	"cli.metadata.say.Flags.model": ["Local TTS model key", "本地语音合成模型键"],
+	"cli.metadata.say.Flags.file": ["Read the text to speak from this file", "从此文件读取朗读文本"],
+	"cli.metadata.say.Flags.out": ["Write WAV to this path instead of playing", "将 WAV 写入该路径而不播放"],
+	"cli.metadata.clip.Args.file": [
+		"Recording to upload (default: the newest /record capture)",
+		"要上传的录像（默认最近的 /record 录像）"
+	],
+	"cli.metadata.clip.Flags.title": ["Clip title (defaults to the recording's title)", "片段标题（默认录像标题）"],
+	"cli.metadata.clip.Flags.description": ["Clip description shown under the player", "播放器下方显示的片段说明"],
+	"cli.metadata.clip.Flags.server": [
+		"Stream server base URL (overrides stream.serverUrl)",
+		"直播服务器基础 URL（覆盖 stream.serverUrl）"
+	],
+	"cli.metadata.play.Args.file": [
+		"Recording to play (default: the newest /record capture)",
+		"要播放的录像（默认最近的 /record 录像）"
+	],
+	"cli.metadata.play.Flags.speed": ["Playback speed multiplier (default: 1)", "播放速度倍数（默认 1）"],
+	"cli.metadata.play.Flags.idle-limit": ["Cap pauses between frames to this many seconds", "帧间暂停秒数上限"],
+	"cli.metadata.share.Args.session": [
+		"Session id (prefix) or path to a session .jsonl",
+		"会话 ID（前缀）或会话 .jsonl 路径"
+	],
+	"cli.metadata.share.Flags.gist": [
+		"Upload to a secret GitHub gist instead of the share server",
+		"上传至秘密 GitHub gist 而非分享服务器"
+	],
+	"security.cli.metadata.secrets.Args.action": [
+		"list (default), add/set, rm/delete, or rename",
+		"操作：list（默认）、add/set、rm/delete 或 rename"
+	],
+	"security.cli.metadata.secrets.Args.name": ["Secret name", "密文名称"],
+	"security.cli.metadata.secrets.Args.newName": ["New name (rename only)", "新名称（仅 rename）"],
+	"security.cli.metadata.secrets.Flags.stdin": [
+		"Read the exact secret value from piped stdin (add/set only)",
+		"从管道标准输入原样读取密文（仅 add/set）"
+	],
+	"cli.metadata.session.Args.action": [
+		"pack, unpack, moved, lease, or import-claude",
+		"操作：pack、unpack、moved、lease 或 import-claude"
+	],
+	"cli.metadata.session.Args.source": [
+		"Session path or id (pack, moved); archive (unpack); ids (lease); Claude JSONL (import-claude)",
+		"会话路径或 ID（pack、moved）、归档（unpack）、ID 列表（lease）或 Claude JSONL（import-claude）"
+	],
+	"cli.metadata.session.Args.output": ["Archive file to write (pack)", "输出的归档文件（pack）"],
+	"cli.metadata.session.Flags.cwd": [
+		"Directory to continue in (unpack, import-claude)",
+		"继续工作的目录（unpack、import-claude）"
+	],
+	"cli.metadata.session.Flags.to": [
+		"Where the session went, e.g. a machine name (moved)",
+		"会话迁往的位置，如机器名（moved）"
+	],
+	"cli.metadata.session.Flags.json": [
+		"Print {held, unknown} session id lists as JSON (lease)",
+		"以 JSON 输出 {held, unknown} 会话 ID 列表（lease）"
+	],
+	"cli.metadata.setup.Args.component": ["Optional component to install", "要安装的可选组件"],
+	"cli.metadata.setup.Flags.check": ["Check if dependencies are installed", "检查依赖是否已安装"],
+	"cli.metadata.setup.Flags.json": ["Output status as JSON", "以 JSON 输出状态"],
+	"cli.metadata.shell.Flags.cwd": ["Set working directory for commands", "设置命令工作目录"],
+	"cli.metadata.shell.Flags.timeout": ["Timeout per command in milliseconds", "单条命令超时毫秒数"],
+	"cli.metadata.shell.Flags.no-snapshot": ["Skip sourcing snapshot from user shell", "跳过从用户 shell 加载快照"],
+	"cli.metadata.read.Args.path": [
+		"Path, URL, or internal URI to read (append :sel for line ranges or raw mode, e.g. src/foo.ts:50-100)",
+		"要读取的路径、URL 或内部 URI（附加 :sel 指定行范围或原始模式，如 src/foo.ts:50-100）"
+	],
+	"cli.metadata.render.Flags.width": [
+		"Render width in columns (default: terminal width)",
+		"渲染宽度（列，默认终端宽度）"
+	],
+	"cli.metadata.render.Flags.height": [
+		"Viewport height in rows (default: terminal height)",
+		"视口高度（行，默认终端高度）"
+	],
+	"cli.metadata.render.Flags.timing": [
+		"Print phase timings and emitted byte counts to stderr",
+		"向标准错误输出阶段耗时和字节数"
+	],
+	"cli.metadata.render.Flags.repaint": [
+		"Benchmark N extra full clear-scrollback repaints (the /tree navigation frame)",
+		"额外测试 N 次清空回滚区的完整重绘（/tree 导航帧）"
+	],
+	"cli.metadata.render.Flags.quiet": ["Suppress transcript output (benchmark runs)", "不输出会话记录（用于基准测试）"],
+	"cli.metadata.render-system.Flags.print": [
+		"Render what print mode (`omp -p`) sends: no TUI rendering notes, no personality",
+		"渲染打印模式（omp -p）发送的内容：无 TUI 渲染说明，无个性设定"
+	],
+	"cli.metadata.render-system.Flags.model": [
+		"Model the session starts on, as `--model` takes it (default: the launch default)",
+		"会话初始模型，语法同 --model（默认启动模型）"
+	],
+	"cli.metadata.render-system.Flags.system-prompt-template": [
+		"Template file to render in place of the bundled prompt",
+		"替代内置提示的渲染模板文件"
+	],
+	"cli.metadata.render-system.Flags.no-project": [
+		"Leave out project context: context files (AGENTS.md, CLAUDE.md, …) and the nested-directory list",
+		"忽略项目上下文：上下文文件（AGENTS.md、CLAUDE.md 等）和嵌套目录列表"
+	],
+	"cli.metadata.render-system.Flags.no-skills": ["Leave out the skills listing", "忽略技能列表"],
+	"cli.metadata.render-system.Flags.no-rules": ["Leave out rules", "忽略规则"],
+	"cli.metadata.render-system.Flags.tool-prompts": [
+		"Print every active tool's prompt (description, parameter schema, examples) instead",
+		"改为打印所有活动工具的提示（说明、参数结构、示例）"
+	],
+	"cli.metadata.render-system.Flags.tool": [
+		"Print only this tool's prompt instead (repeatable)",
+		"改为仅打印此工具的提示（可重复）"
+	],
+	"cli.metadata.skill.Args.action": ["Skill action", "技能操作"],
+	"cli.metadata.skill.Args.targets": ["Specs, names, directories, or action arguments", "规格、名称、目录或操作参数"],
+	"cli.metadata.skill.Flags.global": [
+		"Use the user-global skills.json (install/update/uninstall)",
+		"使用用户全局 skills.json（install/update/uninstall）"
+	],
+	"cli.metadata.skill.Flags.yes": [
+		"Install or update skills that ship scripts without asking",
+		"安装或更新带脚本技能时不询问"
+	],
+	"cli.metadata.skill.Flags.json": [
+		"Output JSON (search, info, token, list)",
+		"输出 JSON（search、info、token、list）"
+	],
+	"cli.metadata.skill.Flags.sort": ["Search order", "搜索顺序"],
+	"cli.metadata.skill.Flags.scope": [
+		"Publishing scope (default: your Stencil username)",
+		"发布范围（默认 Stencil 用户名）"
+	],
+	"cli.metadata.skill.Flags.tag": ["Dist-tag for the published version", "发布版本的 dist-tag"],
+	"cli.metadata.skill.Flags.dry-run": ["Pack and validate without publishing", "仅打包和验证，不发布"],
+	"cli.metadata.skill.Flags.allow-secrets": [
+		"Publish even when credential-shaped strings are found",
+		"即使发现疑似凭据字符串也发布"
+	],
+	"cli.metadata.skill.Flags.registry": [
+		"Registry base URL (overrides skills.registryUrl)",
+		"注册表基础 URL（覆盖 skills.registryUrl）"
+	],
+	"cli.metadata.skill.Flags.undo": ["Reverse a yank or deprecation", "撤销下架或弃用"],
+	"cli.metadata.skill.Flags.package": [
+		"Restrict a new token to a package (repeatable)",
+		"限制新令牌可用的软件包（可重复）"
+	],
+	"cli.metadata.skill.Flags.expires": ["Token lifetime in days", "令牌有效天数"],
+	"cli.metadata.spot.Args.path": [
+		"File to score (host path or internal URL); omit it or pass `-` to read stdin",
+		"要评分的文件（主机路径或内部 URL）；省略或传 - 读取标准输入"
+	],
+	"cli.metadata.spot.Flags.query": [
+		"Rank lines by relevance to this goal instead of overall importance",
+		"按与目标的相关性而非总体重要性排列各行"
+	],
+	"cli.metadata.spot.Flags.json": ["Emit scores and usage as JSON", "以 JSON 输出分数和用量"],
+	"cli.metadata.spot.Flags.name": [
+		"Name Spotlight reads the text under (`read <name>`; default: the path, or `stdin`). Scores shift with it, so keep it fixed across runs you compare",
+		"Spotlight 读取文本的名称（read <name>，默认为路径或 stdin）。名称影响分数，对比时应保持一致"
+	],
+	"cli.metadata.ssh.Args.action": ["SSH action", "SSH 操作"],
+	"cli.metadata.ssh.Args.targets": ["Host name or arguments", "主机名或参数"],
+	"cli.metadata.ssh.Flags.host": ["Host address", "主机地址"],
+	"cli.metadata.ssh.Flags.user": ["Username", "用户名"],
+	"cli.metadata.ssh.Flags.port": ["Port number", "端口号"],
+	"cli.metadata.ssh.Flags.key": ["Identity key path", "身份密钥路径"],
+	"cli.metadata.ssh.Flags.desc": ["Host description", "主机说明"],
+	"cli.metadata.ssh.Flags.compat": ["Enable compatibility mode", "启用兼容模式"],
+	"cli.metadata.ssh.Flags.scope": ["Config scope (project|user)", "配置范围（project|user）"],
+	"cli.metadata.stats.Flags.port": ["Port for the dashboard server", "仪表板服务器端口"],
+	"cli.metadata.stats.Flags.host": ["Host to bind", "绑定主机"],
+	"cli.metadata.stats.Flags.json": ["Output stats as JSON", "以 JSON 输出统计"],
+	"cli.metadata.stats.Flags.summary": ["Print summary to console", "将摘要打印到控制台"],
+	"cli.metadata.stats.Flags.predictions": [
+		"Report acceptance across logged composer prediction alternatives",
+		"报告已记录输入预测候选项的采纳率"
+	],
+	"cli.metadata.stream.Flags.title": [
+		"Stream title (defaults to the current directory name)",
+		"直播标题（默认当前目录名）"
+	],
+	"cli.metadata.stream.Flags.no-tui": [
+		"Use the line-oriented console instead of the interactive TUI",
+		"使用逐行控制台代替交互式 TUI"
+	],
+	"cli.metadata.update.Flags.force": ["Force update", "强制更新"],
+	"cli.metadata.update.Flags.check": ["Check for updates without installing", "仅检查更新，不安装"],
+	"cli.metadata.update.Flags.plugins": ["Update installed plugins", "更新已安装的插件"],
+	"cli.metadata.update.Flags.canary": ["Switch to the canary channel and update", "切换至 canary 渠道并更新"],
+	"cli.metadata.update.Flags.stable": ["Switch back to the stable channel", "切回 stable 渠道"],
+	"cli.metadata.usage.Args.action": ["Optional subcommand to execute", "可选子命令"],
+	"cli.metadata.usage.Args.target": [
+		"Saved reset to spend with `reset`: <provider>/<credential id>[:<credit id>] as `omp usage reset` lists it",
+		"reset 要使用的已存重置机会：按 omp usage reset 列出的 <provider>/<credential id>[:<credit id>]"
+	],
+	"cli.metadata.usage.Flags.json": ["Output usage reports as JSON", "以 JSON 输出用量报告"],
+	"cli.metadata.usage.Flags.provider": [
+		"Only show usage for this provider id (e.g. anthropic)",
+		"只显示此提供商 ID 的用量（如 anthropic）"
+	],
+	"cli.metadata.usage.Flags.redact": [
+		"Redact account emails/ids (shortest unique prefix) for sharing screenshots",
+		"隐去账户邮箱和 ID（仅保留最短唯一前缀），便于分享截图"
+	],
+	"cli.metadata.usage.Flags.history": [
+		"Show recorded usage-limit history (hourly snapshots) instead of a live snapshot",
+		"显示用量上限历史（每小时快照）而非实时快照"
+	],
+	"cli.metadata.usage.Flags.days": [
+		"History window in days (with --history or clients)",
+		"历史窗口天数（配合 --history 或 clients）"
+	],
+	"cli.metadata.usage.Flags.extension": [
+		"Load an extension file before fetching usage (repeatable)",
+		"获取用量前加载扩展文件（可重复）"
+	],
+	"cli.metadata.tiny-models.Args.action": ["Action to perform", "要执行的操作"],
+	"cli.metadata.tiny-models.Args.model": [
+		"Model key (`smollm` = word completion), or all",
+		"模型键（smollm 用于单词补全）或 all"
+	],
+	"security.cli.metadata.token.Args.provider": [
+		"Provider ID (e.g. anthropic, openai)",
+		"提供商 ID（如 anthropic、openai）"
+	],
+	"security.cli.metadata.token.Flags.raw": [
+		"Output the raw credential value without parsing nested JSON structures",
+		"输出原始凭据值，不解析嵌套 JSON"
+	],
+	"security.cli.metadata.token.Flags.force-refresh": [
+		"Force refresh the OAuth token even if it has not expired",
+		"即使未过期也强制刷新 OAuth 令牌"
+	],
+	"security.cli.metadata.token.Flags.account": [
+		"Select the Nth OAuth account (1-based) in stored order instead of the round-robin default",
+		"按存储顺序选择第 N 个 OAuth 账户（从 1 起），而非默认轮询"
+	],
+	"security.cli.metadata.token.Flags.list": [
+		"List the provider's OAuth accounts (index + identity) and exit",
+		"列出提供商的 OAuth 账户（序号和身份）并退出"
+	],
+	"cli.metadata.toks.Args.input": [
+		"File path, or literal text when it does not name a file",
+		"文件路径；若并非文件则按字面文本处理"
+	],
+	"cli.metadata.ttsr.Args.action": ["TTSR action", "TTSR 操作"],
+	"cli.metadata.ttsr.Args.snippet": [
+		"Inline snippet text to test (ttsr test) or directory to scan (ttsr scan)",
+		"内联测试片段（ttsr test）或扫描目录（ttsr scan）"
+	],
+	"cli.metadata.ttsr.Flags.file": [
+		"Snippet file path, or - for stdin (ttsr test)",
+		"片段文件路径，或用 - 读取标准输入（ttsr test）"
+	],
+	"cli.metadata.ttsr.Flags.rule": [
+		"Rule markdown file to test in isolation (skips project rule loading)",
+		"单独测试的 Markdown 规则文件（跳过项目规则加载）"
+	],
+	"cli.metadata.ttsr.Flags.source": [
+		"Match source: text, thinking, or tool (inferred from --file when omitted)",
+		"匹配来源：text、thinking 或 tool（省略时由 --file 推断）"
+	],
+	"cli.metadata.ttsr.Flags.tool": [
+		"Tool name when source is tool (e.g. edit, write); defaults to edit",
+		"来源为 tool 时的工具名（如 edit、write，默认 edit）"
+	],
+	"cli.metadata.ttsr.Flags.path": [
+		"Candidate file path for scope/glob matching and AST language inference",
+		"用于作用域和 glob 匹配及 AST 语言推断的候选文件路径"
+	],
+	"cli.metadata.ttsr.Flags.agent": [
+		"Agent name to evaluate rule `agents` scoping as (ttsr test); defaults to main",
+		"评估规则 agents 范围的智能体名（ttsr test，默认 main）"
+	],
+	"cli.metadata.ttsr.Flags.verbose": [
+		"Show every evaluated rule, not just triggered ones",
+		"显示所有已评估规则，而非只显示触发的规则"
+	],
+	"cli.metadata.ttsr.Flags.no-gitignore": [
+		"Include files excluded by .gitignore (ttsr scan)",
+		"包含 .gitignore 排除的文件（ttsr scan）"
+	],
+	"cli.metadata.ttsr.Flags.max-bytes": [
+		"Maximum file size to scan in bytes; 0 disables the limit (ttsr scan)",
+		"扫描文件字节上限，0 表示不限（ttsr scan）"
+	],
+	"cli.metadata.worktree.Args.action": ["list (default), clear, or add", "操作：list（默认）、clear 或 add"],
+	"cli.metadata.worktree.Args.path": ["Worktree path (add)", "工作树路径（add）"],
+	"cli.metadata.worktree.Args.commit": ["Commit-ish to check out (add)", "要检出的提交引用（add）"],
+	"cli.metadata.worktree.Flags.cwd": ["Repository/base directory (add)", "仓库或基础目录（add）"],
+	"cli.metadata.worktree.Flags.branch": ["Create a new branch (add)", "创建新分支（add）"],
+	"cli.metadata.worktree.Flags.force-branch": ["Create or reset a branch (add)", "创建或重置分支（add）"],
+	"cli.metadata.worktree.Flags.detach": ["Detach HEAD (add)", "分离 HEAD（add）"],
+	"cli.metadata.worktree.Flags.quiet": ["Suppress add output", "不显示 add 输出"],
+	"cli.metadata.worktree.Flags.all": [
+		"Clear managed Git and ovnfs worktrees, including live entries (clear)",
+		"清理受管的 Git 和 ovnfs 工作树，包括活动项（clear）"
+	],
+	"cli.metadata.worktree.Flags.dry-run": [
+		"Print what would be removed without touching the filesystem (clear)",
+		"仅打印将移除的内容，不改动文件系统（clear）"
+	],
+	"cli.metadata.search.Args.query": ["Search query text", "搜索查询文本"],
+	"cli.metadata.search.Flags.model": ["Catalog model selector", "目录模型选择器"],
+	"cli.metadata.search.Flags.recency": ["Recency filter", "时效筛选"],
+	"cli.metadata.search.Flags.limit": ["Max results to return", "返回结果数上限"],
+	"cli.metadata.search.Flags.compact": ["Render condensed output", "显示精简输出"],
+	"cli.metadata.compress.Flags.model": ["Model selector", "模型选择器"],
+	"cli.metadata.plugin.Flags.scope": [
+		"Install scope: \"user\" (default) or \"project\"",
+		"安装范围：user（默认）或 project"
+	],
+	"cli.command.acp": [
+		"Run omp as an ACP (Agent Client Protocol) server over stdio",
+		"通过标准输入输出将 omp 作为 ACP（智能体客户端协议）服务器运行"
+	],
+	"cli.command.agents": ["Manage bundled task agents", "管理内置任务智能体"],
+	"cli.command.anonymize": [
+		"Write a shareable copy of a session and its subagents: turn contents redacted, metadata kept, paths and literals replaced by consistent mock tokens",
+		"创建可分享的会话及子智能体副本：隐去轮次内容，保留元数据，用一致的模拟标记替换路径和字面量"
+	],
+	"cli.command.bench": [
+		"Benchmark models: TTFT/prefill vs decode throughput with p50/p95, across chat, prefill, generation, and prompt-cache workloads, or single-user vs parallel load (--detailed)",
+		"测试模型：比较聊天、预填充、生成和提示缓存负载的首字延迟、预填充与解码吞吐量（p50/p95），或用 --detailed 比较单用户和并行负载"
+	],
+	"cli.command.browserRelay": [
+		"Install or sync the omp Chrome extension (its native host serves the browser relay), or restart Chrome without its debugging infobar",
+		"安装或同步 omp Chrome 扩展（原生主机提供浏览器中继），或重启 Chrome 并隐藏调试提示栏"
+	],
+	"cli.command.cleanse": [
+		"Detect and fix project diagnostics with weighted parallel subagents",
+		"使用加权并行子智能体检测并修复项目诊断问题"
+	],
+	"cli.command.collab": [
+		"List active local Collab host metadata without URLs; use collab link <instanceId|pid> to retrieve a control link (--view for view-only)",
+		"列出本地活动协作主机元数据（不含 URL）；用 collab link <instanceId|pid> 获取控制链接（--view 仅查看）"
+	],
+	"cli.command.clip": [
+		"Upload a /record recording to live.omp.sh as a public clip and print its URL",
+		"将 /record 录像作为公开片段上传到 live.omp.sh 并打印 URL"
+	],
+	"cli.command.commit": ["Generate a commit message and update changelogs", "生成提交说明并更新变更日志"],
+	"cli.command.completions": [
+		"Print a shell completion script (bash, zsh, or fish)",
+		"打印 shell 补全脚本（bash、zsh 或 fish）"
+	],
+	"cli.command.compress": [
+		"Rewrite a text file into the dense prompt register, reporting what it drops",
+		"将文本文件改写为紧凑的提示格式，并报告删减内容"
+	],
+	"cli.command.config": ["Manage configuration settings", "管理配置设置"],
+	"cli.command.convertAot": [
+		"Compile a trusted omp executable to AOT in place, keeping the original as *-bytecode (or use --out)",
+		"就地将可信 omp 程序编译为 AOT，原文件保留为 *-bytecode（或用 --out）"
+	],
+	"cli.command.debug": [
+		"Profile, dump a report bundle, or collect memory stats of a running omp from another terminal (SIGUSR2; results in ~/.omp/reports). Signals only an omp session that advertises the handler in ~/.omp/debug/<pid>.ready. The target's main event loop must come back to answer: a wedged main thread cannot",
+		"从另一终端对运行中的 omp 采样、转储报告包或收集内存统计（SIGUSR2，保存于 ~/.omp/reports）。仅向通过 ~/.omp/debug/<pid>.ready 声明处理器的会话发信号；主事件循环必须能响应，主线程卡死则无法处理"
+	],
+	"cli.command.dryBalance": [
+		"Dry-run OAuth account balancing across random session ids",
+		"使用随机会话 ID 模拟 OAuth 账户均衡"
+	],
+	"cli.command.gallery": [
+		"Preview tool, composer, and status-line renderers in a deterministic visual gallery",
+		"在可复现的图集中预览工具、输入框和状态栏渲染效果"
+	],
+	"cli.command.gc": ["Run storage garbage collection", "运行存储垃圾回收"],
+	"cli.command.ifBench": [
+		"Benchmark instruction following and working memory: one cached thread of glyph array actions with a moving cat-sound directive",
+		"测试指令遵循和工作记忆：在单个缓存线程中执行字符数组操作，并动态调整猫叫指令"
+	],
+	"cli.command.wmBench": [
+		"Estimate reliable working-memory span: filter and numerically sort progressively larger shuffled lists of Korean and Chinese names",
+		"估算可靠工作记忆跨度：筛选逐渐增大的乱序韩文和中文姓名列表，并按数字排序"
+	],
+	"cli.command.sizeBench": [
+		"Estimate model parameter count and memory profile using incompressible Wikidata facts and public-domain text memorization",
+		"利用不可压缩的 Wikidata 事实及公版文本记忆估算模型参数量和记忆特征"
+	],
+	"cli.command.git": [
+		"Interactive fullscreen git UI: split diff viewer, staging sidebar, and commit composer",
+		"全屏交互式 Git 界面：分栏差异、暂存侧栏和提交编辑器"
+	],
+	"cli.command.find": [
+		"Semantic search: describe a behavior, get the files and line ranges that implement it",
+		"语义搜索：描述行为，查找实现它的文件和行范围"
+	],
+	"cli.command.grep": ["Test grep tool", "测试 grep 工具"],
+	"cli.command.grievances": [
+		"View, clean, or push reported tool issues (auto-QA grievances)",
+		"查看、清理或推送上报的工具问题（自动质检）"
+	],
+	"cli.command.login": [
+		"Log in to a model provider (terminal counterpart of /login)",
+		"登录模型提供商（终端版 /login）"
+	],
+	"cli.command.images": [
+		"Inspect, diagnose, probe, and purge image publication backends",
+		"检查、诊断、探测和清理图像发布后端"
+	],
+	"cli.command.install": [
+		"Install or link an extension package (alias of `plugin install`/`plugin link`)",
+		"安装或链接扩展包（plugin install/plugin link 的别名）"
+	],
+	"cli.command.join": ["Join a shared collab session (same as /join)", "加入共享协作会话（同 /join）"],
+	"cli.command.models": ["List, search, and refresh available models", "列出、搜索和刷新可用模型"],
+	"cli.command.plugin": ["Manage plugins (install, uninstall, list, etc.)", "管理插件（安装、卸载、列出等）"],
+	"cli.command.mv": [
+		"Move a folder and its OMP sessions, prompt history, and recaps",
+		"移动文件夹及其 OMP 会话、提示历史和回顾"
+	],
+	"cli.command.play": [
+		"Replay a /record session recording in the terminal (space pauses, q quits)",
+		"在终端回放 /record 录像（空格暂停，q 退出）"
+	],
+	"cli.command.predict": [
+		"Type a prompt and compare every word-completion engine's ghost text live",
+		"输入提示，实时比较各单词补全引擎的预览文字"
+	],
+	"cli.command.ps": [
+		"List and control daemon-supervised background processes (logs, stop, kill, restart)",
+		"列出并控制守护进程监管的后台进程（日志、停止、终止、重启）"
+	],
+	"cli.command.read": [
+		"Show what the read tool will return for a path, URL, or internal URI",
+		"预览 read 工具对路径、URL 或内部 URI 的返回内容"
+	],
+	"cli.command.render": [
+		"Draw a session's entire thread through the production transcript pipeline (with repaint timing)",
+		"使用正式会话渲染流程绘制整个会话（含重绘耗时）"
+	],
+	"cli.command.renderSystem": [
+		"Print the system prompt a fresh session in the current directory sends: settings, skills, rules, context files, extensions and MCP tools included",
+		"打印当前目录中新会话发送的系统提示，包括设置、技能、规则、上下文文件、扩展及 MCP 工具"
+	],
+	"cli.command.say": [
+		"Synthesize text with the local TTS engine and play it through the speakers",
+		"用本地语音合成引擎朗读文本并通过扬声器播放"
+	],
+	"cli.command.search": ["Test web search providers", "测试网络搜索提供商"],
+	"cli.command.session": ["Transfer, import, or check ownership of saved sessions", "转移、导入或检查已存会话的归属"],
+	"cli.command.share": [
+		"Share a saved session via an encrypted link (same as /share)",
+		"通过加密链接分享已存会话（同 /share）"
+	],
+	"cli.command.setup": [
+		"Run onboarding setup or install dependencies for optional features",
+		"运行初始设置或安装可选功能的依赖"
+	],
+	"cli.command.shell": ["Interactive shell console", "交互式 shell 控制台"],
+	"cli.command.skill": [
+		"Install, search, publish, and manage skills on the Skillshare registry (skills.omp.sh)",
+		"在 Skillshare 注册表（skills.omp.sh）安装、搜索、发布及管理技能"
+	],
+	"cli.command.spot": [
+		"Print the first 1 MiB of a file (or stdin) heat-tinted, ranking its nonblank lines together with Stencil Spotlight",
+		"输出文件或标准输入的前 1 MiB，用 Stencil Spotlight 统一排序非空行并按热度着色"
+	],
+	"cli.command.ssh": ["Manage SSH host configurations", "管理 SSH 主机配置"],
+	"cli.command.stats": ["View usage statistics and composer prediction acceptance", "查看用量统计和输入预测采纳率"],
+	"cli.command.stream": [
+		"Broadcast local omp session screens and chat to your public live channel",
+		"将本地 omp 会话画面和聊天直播到公开频道"
+	],
+	"cli.command.tinyModels": [
+		"Download tiny local models (session titles, memory, word completion)",
+		"下载小型本地模型（会话标题、记忆、单词补全）"
+	],
+	"cli.command.toks": [
+		"Count a file or text with every embedded offline tokenizer (OpenAI, Claude, Qwen, …)",
+		"用所有内置离线分词器（OpenAI、Claude、Qwen 等）统计文件或文本"
+	],
+	"cli.command.ttsr": ["Inspect and test Time-Traveling Stream Rules (TTSR)", "检查及测试时光回溯流规则（TTSR）"],
+	"cli.command.update": ["Check for and install updates", "检查并安装更新"],
+	"cli.command.usage": [
+		"Show provider usage limits for every authenticated account",
+		"显示各已认证账户的提供商用量限制"
+	],
+	"cli.command.worktree": [
+		"List or clear managed Git and ovnfs worktrees, or add a linked Git worktree at a path",
+		"列出或清理受管的 Git 和 ovnfs 工作树，或在指定路径添加关联 Git 工作树"
+	],
+	"cli.launch.messages": ["Messages to send (prefix files with @)", "要发送的消息（文件前加 @）"],
+	"cli.launch.model": [
+		"Model to use (fuzzy match: \"opus\", \"gpt-5.2\"; exact with a provider: \"openai/gpt-5.2\")",
+		"使用的模型（模糊匹配：\"opus\"、\"gpt-5.2\"；指定提供商时精确匹配：\"openai/gpt-5.2\"）"
+	],
+	"cli.launch.smol": [
+		"Smol/fast model for lightweight tasks (or PI_SMOL_MODEL env)",
+		"轻量任务的小型快速模型（或 PI_SMOL_MODEL）"
+	],
+	"cli.launch.slow": [
+		"Slow/reasoning model for thorough analysis (or PI_SLOW_MODEL env)",
+		"深入分析用的慢速推理模型（或 PI_SLOW_MODEL）"
+	],
+	"cli.launch.plan": [
+		"Plan model for architectural planning (or PI_PLAN_MODEL env)",
+		"架构规划用的计划模型（或 PI_PLAN_MODEL）"
+	],
+	"cli.launch.preset": [
+		"Start on a saved model preset (its role models and default thinking level)",
+		"使用保存的模型预设启动（角色模型及默认思考级别）"
+	],
+	"cli.launch.goal": [
+		"Start fresh in goal mode (interactive only; bypasses autoResume; no positional prompt, startup plan mode, or explicit resume)",
+		"新建目标模式会话（仅交互，绕过 autoResume；不能传位置提示、启动计划模式或显式恢复）"
+	],
+	"cli.launch.prewalk": [
+		"Switch from the active model to a fast/cheap model at the first edit/write after the plan's todo list exists (default off; see prewalk.enabled)",
+		"计划待办列表建立后，首次编辑或写入时切换为快速低价模型（默认关闭，见 prewalk.enabled）"
+	],
+	"cli.launch.no-prewalk": [
+		"Disable prewalk, including prewalk.auto, even if prewalk.enabled is set",
+		"禁用 prewalk 和 prewalk.auto，即使已设置 prewalk.enabled"
+	],
+	"cli.launch.prewalk-into": [
+		"Target model for prewalk (default the \"smol\" role)",
+		"prewalk 目标模型（默认 smol 角色）"
+	],
+	"cli.launch.plan-yolo": [
+		"Force read-only plan mode at start, auto-approve the plan on the model's first resolve call, then switch to --plan-yolo-into to implement it",
+		"启动时强制只读计划模式，模型首次调用 resolve 时自动批准计划，再切换至 --plan-yolo-into 实施"
+	],
+	"cli.launch.plan-yolo-into": [
+		"Target model for plan-yolo execution (default the \"smol\" role)",
+		"plan-yolo 执行模型（默认 smol 角色）"
+	],
+	"cli.launch.provider": ["Provider to use (legacy; prefer --model)", "使用的提供商（旧选项，推荐 --model）"],
+	"cli.launch.provider-session-id": [
+		"Reuse a provider-side session ID for continuity and cache scoping",
+		"复用提供商端的会话 ID，保持连续性和缓存范围"
+	],
+	"cli.launch.prompt-cache-key": [
+		"Override the provider prompt-cache key for this session",
+		"覆盖本次会话的提供商提示缓存键"
+	],
+	"cli.launch.system-prompt": ["System prompt (default: coding assistant prompt)", "系统提示（默认编程助手提示）"],
+	"cli.launch.system-prompt-template": [
+		"System prompt template (mutually exclusive with --system-prompt)",
+		"系统提示模板（与 --system-prompt 互斥）"
+	],
+	"cli.launch.append-system-prompt": [
+		"Append text or file contents to the system prompt",
+		"将文本或文件内容追加到系统提示"
+	],
+	"cli.launch.agent-name": [
+		"Agent name matched by rule `agents` scoping (default \"main\"); changes nothing else",
+		"规则 agents 范围匹配的智能体名称（默认 main），不改变其他行为"
+	],
+	"cli.launch.allow-home": [
+		"Allow starting in ~ without auto-switching to a temp dir",
+		"允许在 ~ 启动而不自动切换到临时目录"
+	],
+	"cli.launch.profile": [
+		"Use an isolated profile for auth, sessions, settings, and caches",
+		"使用独立配置档案隔离认证、会话、设置和缓存"
+	],
+	"cli.launch.alias": [
+		"Create a shell shortcut for the selected profile and exit",
+		"为所选档案创建 shell 快捷命令后退出"
+	],
+	"cli.launch.cwd": ["Directory to start in (overrides the launch cwd)", "起始目录（覆盖启动工作目录）"],
+	"cli.launch.mode": [
+		"Output mode: text (default), json, rpc, acp, or rpc-ui",
+		"输出模式：text（默认）、json、rpc、acp 或 rpc-ui"
+	],
+	"cli.launch.config": [
+		"Load an extra config.yml-style overlay for this run (repeatable)",
+		"本次额外加载 config.yml 格式的覆盖配置（可重复）"
+	],
+	"cli.launch.add-dir": [
+		"Add a workspace directory beyond the working directory (repeatable)",
+		"添加工作目录以外的工作区目录（可重复）"
+	],
+	"cli.launch.print": ["Non-interactive mode: process prompt and exit", "非交互模式：处理提示后退出"],
+	"cli.launch.continue": ["Continue previous session", "继续上一次会话"],
+	"cli.launch.resume": [
+		"Resume a session (by ID prefix, path, or picker if omitted)",
+		"恢复会话（按 ID 前缀或路径，省略时打开选择器）"
+	],
+	"cli.launch.session": [
+		"Resume a session (by ID prefix, path, or picker if omitted)",
+		"恢复会话（按 ID 前缀或路径，省略时打开选择器）"
+	],
+	"cli.launch.restore": [
+		"Resume a session as --resume does, then go on with what its last process left unfinished (the interrupted turn and the subagents it was running)",
+		"按 --resume 方式恢复会话后，继续上个进程未完成的轮次和子智能体任务"
+	],
+	"cli.launch.fork": [
+		"Fork a saved session (by ID prefix or path) into a new session",
+		"由已保存会话（按 ID 前缀或路径）派生新会话"
+	],
+	"cli.launch.from-claude": ["Import a Claude Code session into OMP", "将 Claude Code 会话导入 OMP"],
+	"cli.launch.from-codex": ["Import a Codex session into OMP", "将 Codex 会话导入 OMP"],
+	"cli.launch.from-agy": ["Import an Antigravity CLI (agy) session into OMP", "将 Antigravity CLI（agy）会话导入 OMP"],
+	"cli.launch.session-dir": ["Directory for session storage and lookup", "存储和查找会话的目录"],
+	"cli.launch.session-id": [
+		"Open the session with this ID (a lowercase UUID), or start one under it",
+		"打开指定 ID（小写 UUID）的会话，不存在则以该 ID 新建"
+	],
+	"cli.launch.no-session": ["Don't save session (ephemeral)", "不保存会话（临时）"],
+	"cli.launch.models": [
+		"Comma-separated model patterns for {value} cycling",
+		"用于 {value} 循环切换的模型模式，逗号分隔"
+	],
+	"cli.launch.no-tools": [
+		"Allow only the built-in tools named in --tools; load no MCP, LSP, extensions, custom tools or memory",
+		"仅允许 --tools 指定的内置工具；不加载 MCP、LSP、扩展、自定义工具和记忆"
+	],
+	"cli.launch.no-judge": ["Restrict judge calls to the active model's provider", "仅允许调用当前模型提供商的评判模型"],
+	"cli.launch.no-spotlight": [
+		"Restrict Spotlight calls to the active model's provider",
+		"仅允许调用当前模型提供商的 Spotlight"
+	],
+	"cli.launch.offline": [
+		"Restrict auxiliary services to the active model's provider (not a network firewall)",
+		"把辅助服务限制为当前模型的提供商（并非网络防火墙）"
+	],
+	"cli.launch.no-lsp": ["Disable LSP tools, formatting, and diagnostics", "禁用 LSP 工具、格式化和诊断"],
+	"cli.launch.no-pty": ["Disable PTY-based interactive bash execution", "禁用基于 PTY 的交互式 bash 执行"],
+	"cli.launch.tools": [
+		"Comma-separated built-in or extension tool names to enable (default: tools enabled in settings; see Built-in Tools)",
+		"要启用的内置或扩展工具名，用逗号分隔（默认使用设置启用的工具，见内置工具）"
+	],
+	"cli.launch.thinking": ["Set thinking level: {value}", "设置思考级别：{value}"],
+	"cli.launch.service-tier": [
+		"OpenAI service tier for this session (none omits service_tier)",
+		"本次会话的 OpenAI 服务层级（none 省略 service_tier）"
+	],
+	"cli.launch.hide-thinking": [
+		"Hide thinking blocks in TUI output (display only, does not disable model thinking)",
+		"在 TUI 输出中隐藏思考块（仅影响显示，不禁用模型思考）"
+	],
+	"cli.launch.advisor": [
+		"Enable the advisor runtime (passively reviews each turn and injects notes)",
+		"启用顾问（被动审阅每轮并注入备注）"
+	],
+	"cli.launch.wait-async": [
+		"Print mode: before exiting, wait for this run's background jobs and wake the session with each result, even when async.printWake is off; no time limit unless --max-time is set",
+		"打印模式：退出前等待本次后台任务，每项结果都会唤醒会话，即使 async.printWake 已关闭；未设 --max-time 时不限时"
+	],
+	"cli.launch.external-thinking": [
+		"Use a private scratchpad while disabling supported GPT, Claude, and Gemini reasoning (at your own risk: providers have flagged this request shape as abuse)",
+		"使用私有草稿区并禁用受支持的 GPT、Claude 和 Gemini 推理（风险自负：提供商曾将此请求形式标为滥用）"
+	],
+	"cli.launch.hook": ["Load a hook/extension file (can be used multiple times)", "加载钩子或扩展文件（可重复）"],
+	"cli.launch.extension": ["Load an extension file (can be used multiple times)", "加载扩展文件（可重复）"],
+	"cli.launch.plugin-dir": [
+		"Add a local plugin directory to discovery (repeatable)",
+		"添加本地插件发现目录（可重复）"
+	],
+	"cli.launch.no-extensions": [
+		"Disable extension discovery (explicit -e paths still work)",
+		"禁用扩展发现（显式 -e 路径仍生效）"
+	],
+	"cli.launch.no-skills": ["Disable skills discovery and loading", "禁用技能发现和加载"],
+	"cli.launch.skills": [
+		"Comma-separated glob patterns to filter skills (e.g., git-*,docker)",
+		"筛选技能的 glob 模式，逗号分隔（如 git-*,docker）"
+	],
+	"cli.launch.skill": [
+		"Load a skill file or directory outside discovery (repeatable; loads under --no-skills)",
+		"加载发现范围外的技能文件或目录（可重复，--no-skills 下仍加载）"
+	],
+	"cli.launch.only-mcp": [
+		"Comma-separated MCP server names; load only these, skipping every other discovered server",
+		"仅加载列出的 MCP 服务器（名称用逗号分隔），跳过其他服务器"
+	],
+	"cli.launch.no-rules": ["Disable rules discovery and loading", "禁用规则发现和加载"],
+	"cli.launch.no-context-files": [
+		"Disable context files (AGENTS.md, CLAUDE.md, ...)",
+		"禁用上下文文件（AGENTS.md、CLAUDE.md 等）"
+	],
+	"cli.launch.export": ["Export session file to HTML and exit", "导出会话文件为 HTML 后退出"],
+	"cli.launch.no-title": ["Disable title auto-generation", "禁用自动生成标题"],
+	"cli.launch.spinner-interval": [
+		"Milliseconds between spinner frames (default 80, terminal title 250; 0 = static). Overrides tui.spinnerInterval and PI_SPINNER_INTERVAL for this run",
+		"加载动画帧间隔毫秒数（默认 80，终端标题 250；0 静止）。本次覆盖 tui.spinnerInterval 和 PI_SPINNER_INTERVAL"
+	],
+	"cli.launch.max-fps": [
+		"Repaint ceiling in frames per second (default 30; 1-120); keystroke echo keeps 30 fps. Overrides tui.maxFps and PI_MAX_FPS for this run",
+		"每秒重绘帧数上限（默认 30，范围 1 至 120）；按键回显保持 30 帧。本次覆盖 tui.maxFps 和 PI_MAX_FPS"
+	],
+	"cli.launch.motion": [
+		"Animation preset: full (default), reduced (250 ms spinners, no shimmer or blink), or none (static). Overrides tui.motion and PI_MOTION for this run",
+		"动画预设：full（默认）、reduced（250 毫秒间隔，无流光和闪烁）、none（静止）。本次覆盖 tui.motion 和 PI_MOTION"
+	],
+	"cli.launch.prepaint": [
+		"Draw the composer before startup finishes: on (default; skipped when other flags or a --config overlay would change that frame), off, or force",
+		"启动完成前绘制输入框：on（默认，其他选项或 --config 会改变该帧时跳过）、off 或 force"
+	],
+	"cli.launch.no-ui": [
+		"With --mode rpc or rpc-ui: run extensions headless (rpc-ui tool UI remains enabled)",
+		"配合 --mode rpc 或 rpc-ui：无界面运行扩展（保留 rpc-ui 工具界面）"
+	],
+	"cli.launch.print-thoughts": ["Include thinking blocks in print mode text output", "打印模式文本输出包含思考块"],
+	"cli.launch.max-time": [
+		"Stop the session after this duration (e.g., 600, 10m, 1h)",
+		"在指定时长后停止会话（如 600、10m、1h）"
+	],
+	"cli.launch.output-schema": [
+		"Headless runs only: end the run with a yield whose data matches this schema (JTD or JSON Schema), inline JSON or a file path; adds the yield tool, also under --no-tools",
+		"仅无界面运行：以符合指定结构（JTD 或 JSON Schema，内联 JSON 或文件路径）的 yield 数据结束；即使 --no-tools 也会添加 yield 工具"
+	],
+	"cli.launch.output-schema-mode": [
+		"With --output-schema: strict (default) fails a result that violates the schema (exit 4); permissive accepts data the yield tool let through after its retries, and warns",
+		"配合 --output-schema：strict（默认）在结果不合规时失败（退出码 4）；permissive 接受 yield 工具重试后放行的数据并警告"
+	],
+	"cli.launch.warn-cost": [
+		"Warn once when the session's spend, subagents included, reaches this many USD",
+		"会话费用（含子智能体）达到指定美元数时警告一次"
+	],
+	"cli.launch.max-cost": [
+		"Stop sending model requests once the session's spend reaches this many USD; requests already in flight can finish past it (print mode exits 3)",
+		"会话费用达到指定美元数后停止发送模型请求；在途请求可能超支（打印模式退出码 3）"
+	],
+	"cli.launch.lang": ["Interface language (e.g. en-US or zh-Hans)", "界面语言（如 en-US 或 zh-Hans）"],
+	"cli.command.launch": ["AI coding assistant", "AI 编程助手"],
+	"cli.command.zsh": [
+		"Run zsh 5.9 on the built-in shell engine (all arguments go to zsh)",
+		"在内置 shell 引擎上运行 zsh 5.9（所有参数传给 zsh）"
+	],
+	"cli.command.zshArgs": [
+		"Arguments passed to zsh unchanged (options, -c COMMAND, a script and its arguments)",
+		"原样传给 zsh 的参数（选项、-c COMMAND、脚本及其参数）"
+	],
+	"cli.command.bash": [
+		"Run bash 5.3 on the built-in shell engine (all arguments go to bash)",
+		"在内置 shell 引擎上运行 bash 5.3（所有参数传给 bash）"
+	],
+	"cli.command.bashArgs": [
+		"Arguments passed to bash unchanged (options, -c COMMAND, a script and its arguments)",
+		"原样传给 bash 的参数（选项、-c COMMAND、脚本及其参数）"
+	],
+	"cli.command.sh": [
+		"Run a POSIX sh on the built-in shell engine (all arguments go to sh)",
+		"在内置 shell 引擎上运行 POSIX sh（所有参数传给 sh）"
+	],
+	"cli.command.shArgs": [
+		"Arguments passed to sh unchanged (options, -c COMMAND, a script and its arguments)",
+		"原样传给 sh 的参数（选项、-c COMMAND、脚本及其参数）"
+	],
+	"cli.example.agents.exportBundledAgentsIntoUserConfigDefault": [
+		"# Export bundled agents into user config (default)",
+		"# 将内置智能体导出到用户配置（默认）"
+	],
+	"cli.example.agents.exportBundledAgentsIntoProjectConfig": [
+		"# Export bundled agents into project config",
+		"# 将内置智能体导出到项目配置"
+	],
+	"cli.example.agents.overwriteExistingLocalAgentFiles": [
+		"# Overwrite existing local agent files",
+		"# 覆盖已有本地智能体文件"
+	],
+	"cli.example.agents.exportIntoACustomDirectory": ["# Export into a custom directory", "# 导出到自定义目录"],
+	"cli.example.bench.compareTTFTAndTokSOfTwo": [
+		"# Compare TTFT and tok/s of two models",
+		"# 比较两个模型的首字延迟和每秒 token 数"
+	],
+	"cli.example.bench.fuzzySelectorsWork": ["# Fuzzy selectors work", "# 使用模糊选择器"],
+	"cli.example.bench.averageOver3RunsEach": ["# Average over 3 runs each", "# 各运行三次取平均值"],
+	"cli.example.bench.rotateChatPrefillAndGenerationChallengesIn": [
+		"# Rotate chat, prefill, and generation challenges in one run",
+		"# 一次运行轮换聊天、预填充和生成负载"
+	],
+	"cli.example.bench.isolatePromptIngestionSpeedWithA64": [
+		"# Isolate prompt-ingestion speed with a 64 KiB cache-busted input",
+		"# 用绕过缓存的 64 KiB 输入单独测试提示处理速度"
+	],
+	"cli.example.bench.isolateSustainedDecodeThroughput": [
+		"# Isolate sustained decode throughput",
+		"# 单独测试持续解码吞吐量"
+	],
+	"cli.example.bench.compareSingleUserVs8ConcurrentUsers": [
+		"# Compare single-user vs 8 concurrent users, plus prefill speed",
+		"# 比较单用户与 8 用户并发，并测试预填充速度"
+	],
+	"cli.example.bench.forcePriorityServingTier": ["# Force priority serving tier", "# 强制使用优先服务层级"],
+	"cli.example.bench.measureOneColdWarmPromptCachePair": [
+		"# Measure one cold/warm prompt-cache pair",
+		"# 测量一对冷、热提示缓存请求"
+	],
+	"cli.example.completions.zshEvalAtStartupOrWriteTo": [
+		"# zsh — eval at startup, or write to a file in $fpath",
+		"# zsh：启动时执行，或写入 $fpath 下的文件"
+	],
+	"cli.example.completions.bash": ["# bash", "# 用于 bash"],
+	"cli.example.completions.fish": ["# fish", "# 用于 fish"],
+	"cli.example.dry-balance.dryRunTheConfiguredDefaultModelWith": [
+		"# Dry-run the configured default model with 100 random session ids",
+		"# 用 100 个随机会话 ID 模拟默认模型"
+	],
+	"cli.example.dry-balance.dryRunASpecificModel": ["# Dry-run a specific model", "# 模拟指定模型"],
+	"cli.example.dry-balance.largerRunWithBoundedConcurrency": [
+		"# Larger run with bounded concurrency",
+		"# 限制并发进行较大规模测试"
+	],
+	"cli.example.dry-balance.benchmarkEveryOAuthAccountInParallel": [
+		"# Benchmark every OAuth account in parallel",
+		"# 并行测试所有 OAuth 账户"
+	],
+	"cli.example.dry-balance.machineReadableOutput": ["# Machine-readable output", "# 机器可读输出"],
+	"cli.example.if-bench.compareThreeModelsOnTheIncrementalArray": [
+		"# Compare three models on the incremental array machine",
+		"# 在增量数组任务上比较三个模型"
+	],
+	"cli.example.if-bench.goDeeperOneModelAtATime": ["# Go deeper, one model at a time", "# 每次深入测试一个模型"],
+	"cli.example.if-bench.shorterArrayTighterCatSound": [
+		"# Shorter array, tighter cat sound",
+		"# 缩短数组并收紧猫叫声限制"
+	],
+	"cli.example.if-bench.machineReadablePerTurnTranscript": [
+		"# Machine-readable per-turn transcript",
+		"# 机器可读的逐轮记录"
+	],
+	"cli.example.wm-bench.estimateDirectWorkingMemorySpanAcrossModels": [
+		"# Estimate direct working-memory span across models",
+		"# 跨模型估算直接工作记忆跨度"
+	],
+	"cli.example.wm-bench.resumeAboveAPreviousPassWithoutBisection": [
+		"# Resume above a previous pass without bisection",
+		"# 从之前成功的规模以上继续，不进行二分"
+	],
+	"cli.example.wm-bench.replayASingleListSizeAsJSON": [
+		"# Replay a single list size as JSON",
+		"# 以 JSON 回放单一列表规模"
+	],
+	"cli.example.size-bench.estimateTotalParameterSizeAndKnowledgeProfile": [
+		"# Estimate total parameter size and knowledge profile",
+		"# 估算总参数量和知识特征"
+	],
+	"cli.example.size-bench.faster96ProbeStratifiedRun48Factual": [
+		"# Faster 96-probe stratified run (48 factual + 48 verbatim)",
+		"# 快速分层测试 96 次（事实和逐字记忆各 48 次）"
+	],
+	"cli.example.size-bench.jsonOutputForScriptingOrPlotting": [
+		"# JSON output for scripting or plotting",
+		"# 以 JSON 输出供脚本处理或绘图"
+	],
+	"cli.example.login.pickAProviderInteractively": ["# Pick a provider interactively", "# 交互选择提供商"],
+	"cli.example.login.logInToASpecificProvider": ["# Log in to a specific provider", "# 登录指定提供商"],
+	"cli.example.models.listAvailableChatModelsGroupedByProvider": [
+		"# List available chat models, grouped by provider",
+		"# 按提供商分组列出可用聊天模型"
+	],
+	"cli.example.models.listModelsOfEveryCatalogKind": [
+		"# List models of every catalog kind",
+		"# 列出所有目录类型的模型"
+	],
+	"cli.example.models.listOneProviderSModelsAnyProvider": [
+		"# List one provider's models (any provider name works)",
+		"# 列出某提供商的模型（任意提供商名均可）"
+	],
+	"cli.example.models.findModelsBySubstring": ["# Find models by substring", "# 按子串查找模型"],
+	"cli.example.models.forceAFreshCatalogFetchReplacesRm": [
+		"# Force a fresh catalog fetch (replaces rm -rf ~/.omp/models.db)",
+		"# 强制重新获取目录（替代 rm -rf ~/.omp/models.db）"
+	],
+	"cli.example.models.machineReadableOutput": ["# Machine-readable output", "# 机器可读输出"],
+	"cli.example.session.packASessionWithItsArtifactsAnd": [
+		"# Pack a session with its artifacts and image blobs",
+		"# 打包会话、产物及图像数据"
+	],
+	"cli.example.session.unpackItOnAnotherMachinePrintsThe": [
+		"# Unpack it on another machine; prints the session file path",
+		"# 在另一台机器解包并打印会话文件路径"
+	],
+	"cli.example.session.markTheLocalCopyStaleResumingIt": [
+		"# Mark the local copy stale; resuming it later forks it",
+		"# 标记本地副本已过时；恢复时创建分支"
+	],
+	"cli.example.session.listWhichOfTheseSessionsARunning": [
+		"# List which of these sessions a running omp owns, without taking ownership (`--` keeps ids starting with `-` from parsing as options)",
+		"# 列出运行中的 omp 持有的会话，不接管所有权（-- 防止将以 - 开头的 ID 当作选项）"
+	],
+	"cli.example.session.importALocalClaudeTranscriptIntoA": [
+		"# Import a local Claude transcript into a specific checkout without starting a turn",
+		"# 将本地 Claude 记录导入指定工作副本，不启动对话轮次"
+	],
+	"cli.example.usage.detailedPerAccountUsageBreakdownAcrossAll": [
+		"# Detailed per-account usage breakdown across all providers",
+		"# 显示各提供商每个账户的用量明细"
+	],
+	"cli.example.usage.onlyAnthropicAccounts": ["# Only Anthropic accounts", "# 仅 Anthropic 账户"],
+	"cli.example.usage.redactAccountIdentifiersForScreenshots": [
+		"# Redact account identifiers for screenshots",
+		"# 隐藏账户标识以便截图"
+	],
+	"cli.example.usage.machineReadableOutput": ["# Machine-readable output", "# 机器可读输出"],
+	"cli.example.usage.usageLimitTrendOverTheLast30": [
+		"# Usage-limit trend over the last 30 days",
+		"# 近 30 天用量限制趋势"
+	],
+	"cli.example.usage.perClientTokenBurnWhichMachineApp": [
+		"# Per-client token burn (which machine/app spent what) over the last 30 days",
+		"# 近 30 天各客户端 token 消耗（按机器或应用）"
+	],
+	"cli.example.usage.oauthIdentityKeysForTaskAgentAccountPoolsNo": [
+		"# OAuth identity keys for task.agentAccountPools (no tokens)",
+		"# 用于 task.agentAccountPools 的 OAuth 身份键（不含令牌）"
+	],
+	"cli.example.usage.savedCodexClaudeAndOmpPassRate": [
+		"# Saved Codex, Claude and omp pass rate-limit resets per account: credential ids, each reset's id, and what each Claude reset clears",
+		"# 按账户列出 Codex、Claude 和 omp pass 的限额重置机会、凭据 ID、重置 ID 及各 Claude 重置清除的限制"
+	],
+	"cli.example.usage.spendOneSavedResetOnAListed": [
+		"# Spend one saved reset on a listed account",
+		"# 为列出的账户使用一次已存重置机会"
+	],
+	"cli.example.usage.spendExactlyTheNamedResetRequiredWhen": [
+		"# Spend exactly the named reset (required when an account holds resets that clear different limits)",
+		"# 使用指定重置机会（账户有多种重置范围时必填）"
+	],
+	"cli.example.usage.invalidateCachedUsageReportsForAllProviders": [
+		"# Invalidate cached usage reports for all providers",
+		"# 使所有提供商的缓存用量报告失效"
+	],
+	"cli.example.usage.invalidateCachedUsageReportsForASpecific": [
+		"# Invalidate cached usage reports for a specific provider",
+		"# 使指定提供商的缓存用量报告失效"
+	],
+	"cli.example.launch.interactiveMode": ["# Interactive mode", "# 交互模式"],
+	"cli.example.launch.interactiveModeWithInitialPrompt": [
+		"# Interactive mode with initial prompt",
+		"# 带初始提示的交互模式"
+	],
+	"cli.example.launch.startWorkingOnAGoalImmediately": ["# Start working on a goal immediately", "# 立即开始处理目标"],
+	"cli.example.launch.includeFilesInInitialMessage": ["# Include files in initial message", "# 在初始消息中附加文件"],
+	"cli.example.launch.nonInteractiveModeProcessAndExit": [
+		"# Non-interactive mode (process and exit)",
+		"# 非交互模式（处理后退出）"
+	],
+	"cli.example.launch.continuePreviousSession": ["# Continue previous session", "# 继续上一次会话"],
+	"cli.example.launch.pickASessionBackUpAfterA": [
+		"# Pick a session back up after a crash, subagents included",
+		"# 崩溃后恢复会话及子智能体"
+	],
+	"cli.example.launch.createAShellShortcutForAWork": [
+		"# Create a shell shortcut for a work profile",
+		"# 为工作档案创建 shell 快捷命令"
+	],
+	"cli.example.launch.useDifferentModelFuzzyMatching": [
+		"# Use different model (fuzzy matching)",
+		"# 使用其他模型（模糊匹配）"
+	],
+	"cli.example.launch.startOnASavedModelPreset": ["# Start on a saved model preset", "# 使用保存的模型预设启动"],
+	"cli.example.launch.limitModelCyclingToSpecificModels": [
+		"# Limit model cycling to specific models",
+		"# 限制循环切换的模型范围"
+	],
+	"cli.example.launch.exportASessionFileToHTML": ["# Export a session file to HTML", "# 将会话文件导出为 HTML"],
+	"security.cli.command.auth": [
+		"Export or import stored provider credentials (API keys and OAuth logins) as JSON, or show or set the key that encrypts them",
+		"以 JSON 导入或导出已存的提供商凭据（API 密钥和 OAuth 登录），或查看、设置加密密钥"
+	],
+	"security.cli.command.authBroker": ["Manage the omp auth-broker (credential vault)", "管理 omp 认证代理（凭据库）"],
+	"security.cli.command.authGateway": [
+		"Run an auth-gateway: an HTTP forward proxy backed by the configured broker, or JSON lines on stdio with your own credentials",
+		"运行认证网关：使用已配置代理的 HTTP 正向代理，或使用自有凭据通过标准输入输出交换逐行 JSON"
+	],
+	"security.cli.command.secrets": [
+		"List, add, remove, or rename encrypted named secrets",
+		"列出、添加、删除或重命名加密的具名密文"
+	],
+	"security.cli.command.token": [
+		"Get the API key or OAuth token for a provider",
+		"获取提供商的 API 密钥或 OAuth 令牌"
+	],
+	"security.cli.launch.api-key": ["API key (defaults to env vars)", "API 密钥（默认读环境变量）"],
+	"security.cli.launch.untrusted-project": [
+		"Ignore all configuration, prompts and code the project supplies to omp, and disable LSP; start outside the project and pass --cwd. Relative --config and --extension paths resolve against the agent directory (~/.omp/agent), so prefer absolute ones",
+		"忽略项目提供给 omp 的所有配置、提示和代码，禁用 LSP；请在项目外启动并传 --cwd。相对 --config 和 --extension 路径基于智能体目录（~/.omp/agent）解析，建议用绝对路径"
+	],
+	"security.cli.launch.trusted-extension": [
+		"Load an exact allowlisted extension module by absolute path (repeatable)",
+		"按绝对路径加载精确列入许可名单的扩展模块（可重复）"
+	],
+	"security.cli.launch.auto-approve": [
+		"Auto-approve all tool calls (skip approval prompts)",
+		"自动批准所有工具调用（跳过审批提示）"
+	],
+	"security.cli.launch.approval-mode": [
+		"Override tools.approvalMode for this session (always-ask|always-ask-cached|write|yolo)",
+		"覆盖本次会话的 tools.approvalMode（always-ask、always-ask-cached、write 或 yolo）"
+	],
+	"security.cli.example.auth.writeEveryStoredCredentialToAFile": [
+		"# Write every stored credential to a file (keep it secret)",
+		"# 将所有已存凭据写入文件（请保密）"
+	],
+	"security.cli.example.auth.mergeThemIntoThisMachineSCredential": [
+		"# Merge them into this machine's credential store",
+		"# 合并到本机凭据库"
+	],
+	"security.cli.example.auth.copyCredentialsToAnotherMachineOverSSH": [
+		"# Copy credentials to another machine over SSH",
+		"# 通过 SSH 将凭据复制到另一台机器"
+	],
+	"security.cli.example.auth.printTheMasterKeyThatEncryptsThis": [
+		"# Print the master key that encrypts this machine's agent.db (keep it secret)",
+		"# 打印加密本机 agent.db 的主密钥（请保密）"
+	],
+	"security.cli.example.auth.giveAnotherMachineTheSameMasterKey": [
+		"# Give another machine the same master key, re-encrypting its stored credentials",
+		"# 在另一台机器使用相同主密钥，重新加密已存凭据"
+	],
+	"security.cli.example.auth-broker.bootTheBrokerAgainstTheLocalSQLite": [
+		"# Boot the broker against the local SQLite store",
+		"# 使用本地 SQLite 存储启动代理"
+	],
+	"security.cli.example.auth-broker.bootOnANonDefaultPort": ["# Boot on a non-default port", "# 使用非默认端口启动"],
+	"security.cli.example.auth-broker.trustClientIPHeadersFromATrusted": [
+		"# Trust client IP headers from a trusted reverse proxy",
+		"# 信任可信反向代理的客户端 IP 请求头"
+	],
+	"security.cli.example.auth-broker.serveWithoutLoadingInstalledOrProjectExtensions": [
+		"# Serve without loading installed or project extensions",
+		"# 启动服务，不加载已安装或项目扩展"
+	],
+	"security.cli.example.auth-broker.printTheBearerToken": ["# Print the bearer token", "# 打印 Bearer 令牌"],
+	"security.cli.example.auth-broker.rotateTheBearerToken": ["# Rotate the bearer token", "# 轮换 Bearer 令牌"],
+	"security.cli.example.auth-broker.listSupportedOAuthProviders": [
+		"# List supported OAuth providers",
+		"# 列出支持的 OAuth 提供商"
+	],
+	"security.cli.example.auth-broker.localLoginRunOnTheBrokerHost": [
+		"# Local login (run on the broker host)",
+		"# 本地登录（在代理主机运行）"
+	],
+	"security.cli.example.auth-broker.interactiveProviderSelection": [
+		"# Interactive provider selection",
+		"# 交互选择提供商"
+	],
+	"security.cli.example.auth-broker.remoteLoginOverSSHTunnel": [
+		"# Remote login over SSH tunnel",
+		"# 通过 SSH 隧道远程登录"
+	],
+	"security.cli.example.auth-broker.logOutOfAProviderInteractiveWithout": [
+		"# Log out of a provider (interactive without provider arg)",
+		"# 退出提供商账户（省略提供商时交互选择）"
+	],
+	"security.cli.example.auth-broker.importACLIProxyAPIAuthDump": [
+		"# Import a CLIProxyAPI auth dump",
+		"# 导入 CLIProxyAPI 认证转储"
+	],
+	"security.cli.example.auth-broker.importASingleCLIProxyAPIJSONOverridingThe": [
+		"# Import a single CLIProxyAPI JSON, overriding the provider mapping",
+		"# 导入单个 CLIProxyAPI JSON 并覆盖提供商映射"
+	],
+	"security.cli.example.auth-broker.previewAMigrationFromLocalStoreEnv": [
+		"# Preview a migration from local store + env vars to the configured broker",
+		"# 预览将本地存储和环境变量迁至已配置代理的操作"
+	],
+	"security.cli.example.auth-broker.applyTheMigration": ["# Apply the migration", "# 执行迁移"],
+	"security.cli.example.auth-broker.healthCheckTheConfiguredRemoteBroker": [
+		"# Health-check the configured remote broker",
+		"# 检查远程代理健康状态"
+	],
+	"security.cli.example.auth-gateway.bootTheGatewayAgainstTheConfiguredBroker": [
+		"# Boot the gateway against the configured broker",
+		"# 连接已配置的代理启动网关"
+	],
+	"security.cli.example.auth-gateway.bootOnANonDefaultPort": ["# Boot on a non-default port", "# 使用非默认端口启动"],
+	"security.cli.example.auth-gateway.trustClientIPHeadersFromATrusted": [
+		"# Trust client IP headers from a trusted reverse proxy",
+		"# 信任可信反向代理的客户端 IP 请求头"
+	],
+	"security.cli.example.auth-gateway.printTheGatewayBearerTokenCreatesOne": [
+		"# Print the gateway bearer token (creates one on first run)",
+		"# 打印网关 Bearer 令牌（首次运行时创建）"
+	],
+	"security.cli.example.auth-gateway.rotateTheGatewayBearerToken": [
+		"# Rotate the gateway bearer token",
+		"# 轮换网关 Bearer 令牌"
+	],
+	"security.cli.example.auth-gateway.runOnLoopbackWithoutAnyBearerAnyone": [
+		"# Run on loopback without any bearer (anyone on this host can call)",
+		"# 在回环地址无令牌运行（本机任何人均可调用）"
+	],
+	"security.cli.example.auth-gateway.alsoAdmitScopedClientTokensListedIn": [
+		"# Also admit scoped client tokens listed in a file",
+		"# 也允许文件中列出的限定范围客户端令牌"
+	],
+	"security.cli.example.auth-gateway.serveWithoutLoadingInstalledOrProjectExtensions": [
+		"# Serve without loading installed or project extensions",
+		"# 启动服务，不加载已安装或项目扩展"
+	],
+	"security.cli.example.auth-gateway.showLocalGatewayBrokerConfigStatus": [
+		"# Show local gateway + broker config status",
+		"# 显示本地网关和代理配置状态"
+	],
+	"security.cli.example.auth-gateway.probeEachBrokerCredentialToSeeWhich": [
+		"# Probe each broker credential to see which one is producing 401s",
+		"# 逐项探测代理凭据以查找 401 的来源"
+	],
+	"security.cli.example.auth-gateway.sameMachineReadableForScripts": [
+		"# Same, machine-readable for scripts",
+		"# 以机器可读格式输出相同结果供脚本使用"
+	],
+	"security.cli.example.auth-gateway.strictCheckAlsoExercisesEachCredentialWith": [
+		"# Strict check — also exercises each credential with a real chat-completion ping",
+		"# 严格检查：还会用每项凭据发起真实聊天补全请求"
+	],
+	"security.cli.example.token.getAPIKeyForAnthropic": ["# Get API key for Anthropic", "# 获取 Anthropic API 密钥"],
+	"security.cli.example.token.getRawCopilotCredentialJSON": [
+		"# Get raw Copilot credential JSON",
+		"# 获取原始 Copilot 凭据 JSON"
+	],
+	"security.cli.example.token.forceRefreshAndGetACodexToken": [
+		"# Force refresh and get a Codex token",
+		"# 强制刷新并获取 Codex 令牌"
+	],
+	"security.cli.example.token.listAnthropicOAuthAccounts": [
+		"# List Anthropic OAuth accounts",
+		"# 列出 Anthropic OAuth 账户"
+	],
+	"security.cli.example.token.getThe2ndAnthropicOAuthAccountS": [
+		"# Get the 2nd Anthropic OAuth account's token",
+		"# 获取第二个 Anthropic OAuth 账户的令牌"
+	]
+}

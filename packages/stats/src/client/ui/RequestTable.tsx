@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import type { ReactNode } from "react";
 import { formatMessageCost } from "../data/formatters";
 import type { MessageStats } from "../types";
@@ -6,8 +7,8 @@ import { type Column, Table } from "./Table";
 /** The API-equivalent cost column the request and failure logs share. */
 export const REQUEST_COST_COLUMN: Column<MessageStats> = {
 	key: "cost",
-	header: "Cost",
-	title: "API-equivalent estimate",
+	header: statsText("stats.Models.Cost"),
+	title: statsText("stats.Costs.APIEquivalentEstimate"),
 	align: "right",
 	sort: row => row.usage.cost.total,
 	render: row => <span className="num">{formatMessageCost(row, 4)}</span>,

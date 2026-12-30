@@ -1,0 +1,168 @@
+{
+	"rpc.host.cursor": [
+		"cursor must be an integer UTF-16 offset within text",
+		"cursor 必须是 text 范围内的整数 UTF-16 偏移量"
+	],
+	"rpc.host.parse": ["Failed to parse command: {error}", "解析命令失败：{error}"],
+	"rpc.host.notRunning": ["Subagent not running: {id}", "子智能体未运行：{id}"],
+	"rpc.host.refused": ["Subagent refused the message: {error}", "子智能体拒绝了消息：{error}"],
+	"rpc.host.sessionChange": ["Unsupported RPC session change command", "不支持的 RPC 会话切换命令"],
+	"rpc.host.persistence": [
+		"open_session requires session persistence (omit --no-session)",
+		"open_session 需要启用会话持久化（请移除 --no-session）"
+	],
+	"rpc.host.sessionDir": ["sessionDir or sessionId is required", "必须提供 sessionDir 或 sessionId"],
+	"rpc.host.sessionConflict": ["Give sessionPath or sessionId, not both", "sessionPath 和 sessionId 只能提供其中一个"],
+	"rpc.host.sessionPath": ["sessionPath or sessionId is required", "必须提供 sessionPath 或 sessionId"],
+	"rpc.host.sessionMissing": ["Session {id} not found", "找不到会话 {id}"],
+	"rpc.host.modelPair": ["provider and modelId must be given together", "必须同时提供 provider 和 modelId"],
+	"rpc.host.modelMissing": ["Model not found: {provider}/{modelId}", "找不到模型：{provider}/{modelId}"],
+	"rpc.host.tool.name": [
+		"Host tool at index {index} must provide a non-empty name",
+		"索引为 {index} 的宿主工具必须提供非空名称"
+	],
+	"rpc.host.tool.description": [
+		"Host tool \"{name}\" must provide a non-empty description",
+		"宿主工具“{name}”必须提供非空描述"
+	],
+	"rpc.host.tool.schema": [
+		"Host tool \"{name}\" must provide a JSON Schema object",
+		"宿主工具“{name}”必须提供 JSON Schema 对象"
+	],
+	"rpc.host.ask.count": [
+		"Ask dialog response must carry {count} answers in question order",
+		"提问对话框的响应必须按问题顺序提供 {count} 个回答"
+	],
+	"rpc.host.ask.id": [
+		"Ask dialog answer {index} must have id {id}",
+		"提问对话框中索引为 {index} 的回答必须使用 id {id}"
+	],
+	"rpc.host.ask.options": [
+		"Ask dialog answer {id} must carry a selectedOptions array",
+		"提问对话框的回答 {id} 必须包含 selectedOptions 数组"
+	],
+	"rpc.host.ask.unknown": [
+		"Ask dialog answer {id} selected unknown option {option}",
+		"提问对话框的回答 {id} 选择了未知选项 {option}"
+	],
+	"rpc.host.ask.duplicate": [
+		"Ask dialog answer {id} selected {option} twice",
+		"提问对话框的回答 {id} 重复选择了 {option}"
+	],
+	"rpc.host.ask.custom": [
+		"Ask dialog answer {id} customInput must be a string",
+		"提问对话框的回答 {id} 中的 customInput 必须是字符串"
+	],
+	"rpc.host.ask.single": [
+		"Ask dialog answer {id} is single-select but carries more than one answer",
+		"提问对话框的单选题 {id} 收到了多个回答"
+	],
+	"rpc.host.form.array": ["Form field {label} must carry an array of strings", "表单字段 {label} 必须是字符串数组"],
+	"rpc.host.form.single": [
+		"Form field {label} must carry one string, not an array",
+		"表单字段 {label} 必须是单个字符串，不能是数组"
+	],
+	"rpc.host.form.disabled": [
+		"Form field {label} carries disabled option {option}",
+		"表单字段 {label} 包含已禁用的选项 {option}"
+	],
+	"rpc.host.form.unexpected": [
+		"Form field {label} carries unexpected value {value}",
+		"表单字段 {label} 包含意外的值 {value}"
+	],
+	"rpc.host.form.string": ["Form field {label} must carry a string", "表单字段 {label} 必须是字符串"],
+	"rpc.host.form.numeric": [
+		"Form field {label} must carry a string or a number",
+		"表单字段 {label} 必须是字符串或数字"
+	],
+	"rpc.host.form.data": ["Form dialog response must carry a data object", "表单对话框的响应必须包含 data 对象"],
+	"rpc.host.form.unknown": ["Form dialog data carries unknown field {name}", "表单对话框数据包含未知字段 {name}"],
+	"rpc.host.form.card": ["Form card {name} must carry true or false", "表单卡片 {name} 的值必须是 true 或 false"],
+	"rpc.host.form.size": [
+		"Form is too large for the RPC host ({bytes} bytes, limit {limit}); use fewer or smaller images, or split the form",
+		"表单超出 RPC 宿主的大小限制（{bytes} 字节，上限为 {limit} 字节）；请减少图片数量、缩小图片或拆分表单"
+	],
+	"rpc.host.theme": ["Theme switching not supported in RPC mode", "RPC 模式不支持切换主题"],
+	"rpc.host.startupDisconnect": ["RPC client disconnected during startup", "RPC 客户端在启动时断开了连接"],
+	"rpc.host.version": ["Unsupported RPC protocol version: {version}", "不支持的 RPC 协议版本：{version}"],
+	"rpc.host.message": ["message must be a string", "message 必须是字符串"],
+	"rpc.host.queue": ["queue must be \"steering\" or \"followUp\"", "queue 必须是 \"steering\" 或 \"followUp\""],
+	"rpc.host.aborted": ["RPC command aborted by host", "宿主已中止 RPC 命令"],
+	"rpc.host.busy.clear": ["clear the context", "清空上下文"],
+	"rpc.host.busy.fork": ["fork the session", "派生会话"],
+	"rpc.host.busy.navigate": ["navigate the session tree", "在会话树中导航"],
+	"rpc.host.entryId": ["entryId must be a string", "entryId 必须是字符串"],
+	"rpc.host.entryMissing": ["Entry {id} not found", "找不到条目 {id}"],
+	"rpc.host.reanswer": [
+		"Re-answering an ask is not available over RPC; select another entry",
+		"RPC 不支持重新回答问题；请选择其他条目"
+	],
+	"rpc.host.label": ["label must be a string", "label 必须是字符串"],
+	"rpc.host.fast": ["Fast mode is unavailable for the current model.", "当前模型不支持快速模式。"],
+	"rpc.host.slowFlag": ["set_slow_mode requires boolean enabled", "set_slow_mode 要求 enabled 为布尔值"],
+	"rpc.host.slow": ["Slow mode is unavailable for the current model.", "当前模型不支持慢速模式。"],
+	"rpc.host.offer": ["live_connect requires a non-empty sdpOffer", "live_connect 需要非空的 sdpOffer"],
+	"rpc.host.endDictation": ["End dictation before starting live voice", "请先结束听写，再启动实时语音"],
+	"rpc.host.changing": ["Session is changing or shutting down", "会话正在切换或关闭"],
+	"rpc.host.endVoice": ["End live voice before starting dictation", "请先结束实时语音，再开始听写"],
+	"rpc.host.stt": [
+		"Speech-to-text is disabled. Enable it in settings: stt.enabled",
+		"语音转文字已禁用。请在设置中启用 stt.enabled"
+	],
+	"rpc.host.bus": ["Subagent event bus is unavailable", "子智能体事件总线不可用"],
+	"rpc.host.level": ["Invalid subagent subscription level: {level}", "无效的子智能体订阅级别：{level}"],
+	"rpc.host.events": [
+		"events must be null or an array of non-empty event type strings",
+		"events 必须为 null 或由非空事件类型字符串组成的数组"
+	],
+	"rpc.host.updates": ["messageUpdates must be \"full\" or \"delta\"", "messageUpdates 必须是 \"full\" 或 \"delta\""],
+	"rpc.host.fromByte": ["fromByte must be a finite number", "fromByte 必须是有限数值"],
+	"rpc.host.subagentId": ["`subagentId` must be a non-empty string.", "`subagentId` 必须是非空字符串。"],
+	"rpc.host.steerMessage": ["`message` is required for steer_subagent.", "steer_subagent 必须提供 `message`。"],
+	"rpc.host.limit": ["`limit` must be a positive integer.", "`limit` 必须是正整数。"],
+	"rpc.host.cache": ["Invalid cache warming mode: {mode}", "无效的缓存预热模式：{mode}"],
+	"rpc.host.exclude": ["excludeFromContext must be a boolean", "excludeFromContext 必须是布尔值"],
+	"rpc.host.context": [
+		"Context usage is unavailable: no model is selected or its context window is unknown",
+		"无法获取上下文用量：未选择模型或模型的上下文窗口大小未知"
+	],
+	"rpc.host.sessionIds": ["sessionIds must be an array of strings", "sessionIds 必须是字符串数组"],
+	"rpc.host.sessionName": ["Session name cannot be empty", "会话名称不能为空"],
+	"rpc.host.handoff": ["Local handoff does not take custom instructions", "本地交接不接受自定义指令"],
+	"security.rpc.host.unknownProvider": ["Unknown OAuth provider: {provider}", "未知的 OAuth 提供商：{provider}"],
+	"security.rpc.host.secret": [
+		"Provider '{provider}' requires secret input, which is not supported in RPC mode. Use the terminal UI to log in.",
+		"提供商“{provider}”需要输入机密信息，RPC 模式不支持此操作。请使用终端界面登录。"
+	],
+	"security.rpc.host.interactive": [
+		"Provider '{provider}' requires interactive prompts which are not supported in RPC mode. Use the terminal UI to log in.",
+		"提供商“{provider}”需要交互式提示，RPC 模式不支持此操作。请使用终端界面登录。"
+	],
+	"security.rpc.host.providerId": ["providerId must be a string", "providerId 必须是字符串"],
+	"security.rpc.host.logout": [
+		"providerId must be a string and credentialId an integer",
+		"providerId 必须是字符串，credentialId 必须是整数"
+	],
+	"security.rpc.host.credential": [
+		"Credential {id} is not stored for {provider}",
+		"提供商 {provider} 未存储凭据 {id}"
+	],
+	"rpc.host.feedback": [
+		"suggestion must be a string and accepted a boolean",
+		"suggestion 必须是字符串，accepted 必须是布尔值"
+	],
+	"rpc.host.unknown": ["Unknown command: {command}", "未知命令：{command}"],
+	"rpc.host.uiDisconnect": [
+		"RPC client disconnected before extension UI response completed",
+		"扩展界面尚未完成响应，RPC 客户端已断开连接"
+	],
+	"rpc.host.toolDisconnect": [
+		"RPC client disconnected before host tool execution completed",
+		"宿主工具尚未执行完毕，RPC 客户端已断开连接"
+	],
+	"rpc.host.uriDisconnect": [
+		"RPC client disconnected before host URI request completed",
+		"宿主 URI 请求尚未完成，RPC 客户端已断开连接"
+	],
+	"rpc.host.disconnect": ["RPC client disconnected", "RPC 客户端已断开连接"]
+}

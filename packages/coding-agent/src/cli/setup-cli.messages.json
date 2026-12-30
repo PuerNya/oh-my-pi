@@ -1,0 +1,28 @@
+{
+	"onboarding.cli.install": [
+		"Install Python 3.8+ or set python.interpreter to its executable path",
+		"安装 Python 3.8+，或将 python.interpreter 设为可执行文件路径"
+	],
+	"onboarding.cli.stt": ["Speech-to-Text model", "语音转文字模型"],
+	"onboarding.cli.tts": ["Text-to-Speech model", "文字转语音模型"],
+	"onboarding.cli.failed": ["Failed to download the local text-to-speech model.", "下载本地文字转语音模型失败。"],
+	"onboarding.cli.speech": ["Speech dependencies:", "语音依赖项："],
+	"onboarding.cli.missing": ["{symbol} Python not found", "{symbol} 找不到 Python"],
+	"onboarding.cli.environment": ["Using managed environment: {path}", "正在使用托管环境：{path}"],
+	"onboarding.cli.pythonReady": ["\n{symbol} Python execution is ready", "\n{symbol} Python 执行环境已就绪"],
+	"onboarding.cli.pythonFailed": [
+		"\n{symbol} Python interpreter reported failure",
+		"\n{symbol} Python 解释器报告失败"
+	],
+	"onboarding.cli.noModel": ["No local model is available for the {role} role.", "角色 {role} 没有可用的本地模型。"],
+	"onboarding.cli.uncached": ["{key} — not downloaded", "{key} — 尚未下载"],
+	"onboarding.cli.downloading": ["Downloading {model} model", "正在下载 {model} 模型"],
+	"onboarding.cli.ready": ["{symbol} {name} ready", "{symbol} {name} 已就绪"],
+	"onboarding.cli.preparing": ["Preparing {name}...", "正在准备 {name}…"],
+	"onboarding.cli.setupFailure": ["Failed to set up {name}", "设置 {name} 失败"],
+	"onboarding.cli.speechReady": ["\n{symbol} Speech is ready", "\n{symbol} 语音功能已就绪"],
+	"onboarding.cli.help": [
+		"Enable speech-to-text via stt.enabled, then hold {key} by default to talk (remap or disable it with app.stt.pushToTalk, or bind app.stt.toggle separately); ask omp to write speech to audio files (media.enabled); speak replies aloud via speech.enabled.",
+		"通过 stt.enabled 启用语音转文字，默认按住 {key} 说话（通过 app.stt.pushToTalk 重新绑定或禁用，或单独绑定 app.stt.toggle）；可让 omp 将语音写入音频文件（media.enabled），或通过 speech.enabled 朗读回复。"
+	]
+}

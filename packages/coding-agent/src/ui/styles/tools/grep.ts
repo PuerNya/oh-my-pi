@@ -5,6 +5,7 @@
  * rows and fits the tree to a few rows, ending in `… N more matches`;
  * missing/binary notes follow in the warning color.
  */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { highlightCode, supportsLanguage } from "@oh-my-pi/pi-tui/text/highlight";
@@ -71,14 +72,13 @@ function paintGrep(node: UiNode, cx: PaintContext): Block {
 			),
 		};
 	const isResult = term.error !== undefined || term.output !== undefined || term.detailed === true;
-	const truncated = props.badges?.some(badge => badge.text === "truncated") ?? false;
+	const truncated = term.truncated;
 	const meta: string[] = [];
 	const plain = !term.detailed ? term.output?.split("\n").filter(line => line.trim() !== "") : undefined;
-	if (term.detailed && term.matchCount === 0) meta.push(theme.fg("warning", "0 matches"));
-	else if (plain) meta.push(`${plain.length} items`);
-	else if (term.detailed)
-		for (const fact of props.meta ?? []) if (typeof fact === "string" && !fact.startsWith("in ")) meta.push(fact);
-	if (truncated) meta.push(theme.fg("warning", "truncated"));
+	if (term.detailed && term.matchCount === 0) meta.push(theme.fg("warning", cardText("toolCard.zeroMatches")));
+	else if (plain) meta.push(cardText("toolCard.items", { count: plain.length }));
+	else if (term.counts) meta.push(term.counts);
+	if (truncated) meta.push(theme.fg("warning", cardText("toolCard.truncated")));
 	const head: SearchHead = {
 		glyph:
 			term.error !== undefined

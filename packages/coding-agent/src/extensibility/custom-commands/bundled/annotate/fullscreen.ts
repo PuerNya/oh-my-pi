@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { uiText } from "../../../../i18n/interactive-feedback";
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import { jsx, nativeRendering } from "@oh-my-pi/pi-tui";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
@@ -26,11 +27,9 @@ import { type AnnotationDraft, type OpenAnnotationDraft, openAnnotationDraft } f
 /** What the overlay host reads: the UI surface plus the live session cwd for editor paths. */
 export type AnnotationOverlayContext = Pick<CustomCommandContext, "ui" | "cwd" | "sessionManager">;
 
-const MISSING_EDITOR = "Set $VISUAL or $EDITOR to edit in an external editor.";
-
 function requireEditor(): string {
 	const editor = getEditorCommand();
-	if (!editor) throw new Error(MISSING_EDITOR);
+	if (!editor) throw new Error(uiText("feedbackUI.annotate.editorMissing"));
 	return editor;
 }
 
@@ -69,14 +68,14 @@ async function editTextSource(
 			exitCode: 0,
 		};
 	});
-	if (exitCode !== 0) ctx.ui.notify(`Editor exited with code ${exitCode}; using what it saved.`, "warning");
+	if (exitCode !== 0) ctx.ui.notify(uiText("feedbackUI.annotate.editor", { exitCode }), "warning");
 	if (next === null || next === current) return;
 	const dropped = review.replaceTextSource(next);
 	if (dropped > 0) {
 		ctx.ui.notify(
 			dropped === 1
-				? "Dropped 1 line note that no longer matches the edited text."
-				: `Dropped ${dropped} line notes that no longer match the edited text.`,
+				? uiText("feedbackUI.annotate.dropOne")
+				: uiText("feedbackUI.annotate.dropMany", { count: dropped }),
 			"warning",
 		);
 	}
@@ -89,17 +88,17 @@ async function editReviewedFile(
 	repository: string | undefined,
 ): Promise<void> {
 	const relative = review.reviewFilePath();
-	if (!relative) throw new Error("No file to open.");
+	if (!relative) throw new Error(uiText("feedbackUI.annotate.noFile"));
 	const editor = requireEditor();
 	// Diff paths are repository-relative and exact, so resolve them from the repo root, not the session cwd.
 	const cwd = ctx.sessionManager.getCwd?.() ?? ctx.cwd;
 	const absolute = path.resolve(repository ?? vcs.repo(cwd)?.root() ?? cwd, relative);
 	if (!(await Bun.file(absolute).exists())) {
-		throw new Error(`${relative} is not on disk. The review still uses the frozen diff.`);
+		throw new Error(uiText("feedbackUI.annotate.notOnDisk", { path: relative }));
 	}
 	const exitCode = await ui.suspend(() => openEditorOnPath(editor, absolute));
-	if (exitCode !== 0) ctx.ui.notify(`Editor exited with code ${exitCode}.`, "warning");
-	ctx.ui.notify(`Opened ${relative}. The review still uses the frozen diff.`, "info");
+	if (exitCode !== 0) ctx.ui.notify(uiText("feedbackUI.annotate.exit", { exitCode }), "warning");
+	ctx.ui.notify(uiText("feedbackUI.annotate.frozen", { path: relative }), "info");
 }
 
 /** The review's close and external-editor keys from the host keymap. */
@@ -159,7 +158,7 @@ export async function showCodeReviewOverlay(
 	resumed?: AnnotationDraft,
 ): Promise<CodeReviewOverlayResult | undefined> {
 	const draft = await openAnnotationDraft(ctx.sessionManager, { kind: "diff", target, focus }, resumed);
-	if (draft.restored && !resumed) ctx.ui.notify("Restored the saved annotation draft.", "info");
+	if (draft.restored && !resumed) ctx.ui.notify(uiText("feedbackUI.annotate.restored"), "info");
 	const result = await showAnnotationReview<CodeReviewOverlayResult>(
 		ctx,
 		{ kind: "diff", files: target.snapshot.files, mode: target.mode },
@@ -173,7 +172,9 @@ export async function showCodeReviewOverlay(
 					: () => editReviewedFile(ui, ctx, review(), target.repository),
 		}),
 	);
-	await draft.close(result).catch(error => ctx.ui.notify(`Could not save the annotation draft: ${error}`, "warning"));
+	await draft
+		.close(result)
+		.catch(error => ctx.ui.notify(uiText("feedbackUI.annotate.saveFailed", { reason: error }), "warning"));
 	return result;
 }
 
@@ -184,7 +185,7 @@ export async function showTextReviewOverlay(
 	resumed?: AnnotationDraft,
 ): Promise<TextReviewOverlayResult | undefined> {
 	const draft = await openAnnotationDraft(ctx.sessionManager, { kind: "text", source }, resumed);
-	if (draft.restored && !resumed) ctx.ui.notify("Restored the saved annotation draft.", "info");
+	if (draft.restored && !resumed) ctx.ui.notify(uiText("feedbackUI.annotate.restored"), "info");
 	const provenance = source.provenance;
 	const editable = provenance?.kind === "file" || provenance?.kind === "prompt" ? provenance : undefined;
 	const result = await showAnnotationReview<TextReviewOverlayResult>(
@@ -196,6 +197,8 @@ export async function showTextReviewOverlay(
 			onExternalEditor: editable ? () => editTextSource(ui, ctx, review(), editable) : undefined,
 		}),
 	);
-	await draft.close(result).catch(error => ctx.ui.notify(`Could not save the annotation draft: ${error}`, "warning"));
+	await draft
+		.close(result)
+		.catch(error => ctx.ui.notify(uiText("feedbackUI.annotate.saveFailed", { reason: error }), "warning"));
 	return result;
 }

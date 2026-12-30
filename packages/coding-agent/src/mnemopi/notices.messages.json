@@ -1,0 +1,26 @@
+{
+	"mnemopi.recall.relevanceFailed": [
+		"Automatic memory recall skipped: the task relevance check failed or exceeded {seconds} seconds. Explicit memory search is still available.",
+		"已跳过自动记忆召回：任务相关性检查失败或耗时超过 {seconds} 秒。仍可手动搜索记忆。"
+	],
+	"mnemopi.embedding.noBody": ["no response body", "无响应正文"],
+	"mnemopi.embedding.failed": [
+		"Memory embeddings failed ({url}, model {model}); recall falls back to keyword search: {detail}",
+		"记忆向量生成失败（地址“{url}”，模型“{model}”），召回时改用关键词搜索：{detail}"
+	],
+	"mnemopi.embedding.httpFailed": [
+		"Memory embeddings failed (HTTP {status} from {url}, model {model}); recall falls back to keyword search: {detail}",
+		"记忆向量生成失败（“{url}”返回 HTTP {status}，模型“{model}”），召回时改用关键词搜索：{detail}"
+	],
+	"mnemopi.backend.inactive": [
+		"Mnemopi backend is not initialised for this session.",
+		"当前会话尚未初始化 Mnemopi 后端。"
+	],
+	"mnemopi.backend.configuredInactive": [
+		"Mnemopi backend is configured but not initialised for this session.",
+		"当前会话已配置 Mnemopi 后端，但尚未初始化。"
+	],
+	"mnemopi.search.aborted": ["Search aborted.", "搜索已中止。"],
+	"mnemopi.save.empty": ["Memory content is empty.", "记忆内容为空。"],
+	"mnemopi.save.failed": ["Mnemopi did not store the memory: {reason}", "Mnemopi 未保存该记忆：{reason}"]
+}

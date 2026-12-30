@@ -1,0 +1,6 @@
+{
+	"execRun.expand": ["… {count} more lines ({key} to expand)", "… 另有 {count} 行（按 {key} 展开）"],
+	"execRun.running": ["Running… ({key} to cancel)", "正在运行…（按 {key} 取消）"],
+	"execRun.cancelled": ["cancelled", "已取消"],
+	"execRun.exit": ["exit {code}", "退出码 {code}"]
+}

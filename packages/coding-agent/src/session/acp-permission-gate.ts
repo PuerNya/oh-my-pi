@@ -1,5 +1,6 @@
 import { editInspect } from "@oh-my-pi/pi-natives";
 import { isRecord, stringProperty } from "@oh-my-pi/pi-utils";
+import { acpText as t } from "../modes/acp/acp-text";
 import { resolveToCwd } from "../tools/path-utils";
 import type { ClientBridgePermissionOption } from "./client-bridge";
 
@@ -15,10 +16,34 @@ const URL_TARGET = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 /** Permission options presented to the client on each gated tool call. */
 export const PERMISSION_OPTIONS: ClientBridgePermissionOption[] = [
-	{ optionId: "allow_once", name: "Allow once", kind: "allow_once" },
-	{ optionId: "allow_always", name: "Always allow", kind: "allow_always" },
-	{ optionId: "reject_once", name: "Reject", kind: "reject_once" },
-	{ optionId: "reject_always", name: "Always reject", kind: "reject_always" },
+	{
+		optionId: "allow_once",
+		get name() {
+			return t("approval.acp.allowOnce");
+		},
+		kind: "allow_once",
+	},
+	{
+		optionId: "allow_always",
+		get name() {
+			return t("approval.acp.allowAlways");
+		},
+		kind: "allow_always",
+	},
+	{
+		optionId: "reject_once",
+		get name() {
+			return t("approval.acp.rejectOnce");
+		},
+		kind: "reject_once",
+	},
+	{
+		optionId: "reject_always",
+		get name() {
+			return t("approval.acp.rejectAlways");
+		},
+		kind: "reject_always",
+	},
 ];
 
 /** Permission options indexed by their wire identifiers; unknown IDs miss and fail closed. */
@@ -60,7 +85,7 @@ export function getPermissionIntent(
 		const filePath = stringProperty(input, "path");
 		return {
 			toolName,
-			title: filePath ? `Delete ${filePath}` : toolName,
+			title: filePath ? t("approval.acp.delete", { path: filePath }) : toolName,
 			paths: filePath ? [filePath] : undefined,
 			cacheKey: toolName,
 		};
@@ -69,10 +94,11 @@ export function getPermissionIntent(
 		const from = stringProperty(input, "oldPath") ?? stringProperty(input, "path") ?? stringProperty(input, "from");
 		const to =
 			stringProperty(input, "newPath") ?? stringProperty(input, "to") ?? stringProperty(input, "destination");
-		if (from && to) return { toolName, title: `Move ${from} to ${to}`, paths: [from, to], cacheKey: toolName };
+		if (from && to)
+			return { toolName, title: t("approval.acp.moveTo", { from, to }), paths: [from, to], cacheKey: toolName };
 		return {
 			toolName,
-			title: from ? `Move ${from}` : toolName,
+			title: from ? t("approval.acp.move", { path: from }) : toolName,
 			paths: from ? [from] : undefined,
 			cacheKey: toolName,
 		};
@@ -83,7 +109,7 @@ export function getPermissionIntent(
 		if (intent.kind === "delete") {
 			return {
 				toolName,
-				title: `Delete ${intent.paths[0] ?? "edit target"}`,
+				title: t("approval.acp.delete", { path: intent.paths[0] ?? t("approval.acp.editTarget") }),
 				paths: intent.paths,
 				cacheKey: "edit:delete",
 			};
@@ -92,7 +118,10 @@ export function getPermissionIntent(
 		const to = intent.paths[1];
 		return {
 			toolName,
-			title: from && to ? `Move ${from} to ${to}` : `Move ${from ?? to ?? "edit target"}`,
+			title:
+				from && to
+					? t("approval.acp.moveTo", { from, to })
+					: t("approval.acp.move", { path: from ?? to ?? t("approval.acp.editTarget") }),
 			paths: intent.paths,
 			cacheKey: "edit:move",
 		};

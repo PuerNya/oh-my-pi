@@ -1,0 +1,22 @@
+{
+	"cli.heading.usage": ["USAGE", "用法"],
+	"cli.heading.commands": ["COMMANDS", "命令"],
+	"cli.heading.arguments": ["ARGUMENTS", "参数"],
+	"cli.heading.flags": ["FLAGS", "选项"],
+	"cli.heading.examples": ["EXAMPLES", "示例"],
+	"cli.usage.integer": ["Expected integer for --{name}, got \"{rawValue}\"", "--{name} 需要整数，收到“{rawValue}”"],
+	"cli.usage.choice": [
+		"Expected --{name} to be one of: {options}; got \"{value}\"",
+		"--{name} 必须是以下选项之一：{options}；收到“{value}”"
+	],
+	"cli.usage.flag": ["Missing required flag: --{name}", "缺少必填选项：--{name}"],
+	"cli.usage.argument": ["Missing required argument: {argName}", "缺少必填参数：{argName}"],
+	"cli.usage.argumentChoice": [
+		"Expected {argName} to be one of: {options}; got \"{argVal}\"",
+		"{argName} 必须是以下选项之一：{options}；收到“{argVal}”"
+	],
+	"cli.usage.unknown": ["Unknown command: {commandId}\n", "未知命令：{commandId}\n"],
+	"cli.usage.notFound": ["Error: command {commandId} not found\n", "错误：找不到命令 {commandId}\n"],
+	"cli.usage.error": ["error: {message}\n\n", "错误：{message}\n\n"],
+	"cli.usage.details": ["\nRun `{bin} {name} --help` for details.\n", "\n运行 `{bin} {name} --help` 查看详情。\n"]
+}

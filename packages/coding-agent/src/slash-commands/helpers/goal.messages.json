@@ -1,0 +1,18 @@
+{
+	"slash.goal.alreadyActive": [
+		"Goal mode is already active. Use /goal to manage it, or /goal drop to start over.",
+		"目标模式已启用。使用 /goal 管理当前目标，或使用 /goal drop 重新开始。"
+	],
+	"slash.goal.resumeFirst": [
+		"Resume the current goal first, or drop it before setting a new objective.",
+		"请先恢复当前目标，或放弃当前目标后再设置新目标。"
+	],
+	"slash.goal.invalidBudget": ["Goal budget must be a positive integer or `off`.", "目标预算必须是正整数或 `off`。"],
+	"slash.goal.budget": ["{used} / {budget} ({left} left)", "{used} / {budget}（剩余 {left}）"],
+	"slash.goal.unlimited": ["{used} (no budget)", "{used}（未设预算）"],
+	"slash.goal.objective": ["Objective: {objective}", "目标：{objective}"],
+	"slash.goal.status": ["Status: {status}", "状态：{status}"],
+	"slash.goal.paused": ["Status: {status} (paused)", "状态：{status}（已暂停）"],
+	"slash.goal.tokens": ["Tokens: {tokens}", "令牌数：{tokens}"],
+	"slash.goal.time": ["Time spent: {time}", "已用时间：{time}"]
+}

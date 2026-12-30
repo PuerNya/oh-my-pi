@@ -7,6 +7,7 @@
  *
  * Terminal look: `default` (`src/ui/styles/tools/default.ts`).
  */
+import { cardText } from "./card-text";
 import { formatBytes } from "@oh-my-pi/pi-utils";
 import type { SavedMedia } from "../../tools/media-files";
 import { PREVIEW_LIMITS, sanitizeDisplayWarning, shortenPath } from "../../utils/render-utils";
@@ -47,7 +48,7 @@ function mediaHead(args: MediaGenArgs = {}): ToolHead {
 		.filter(part => typeof part === "string" && part !== "")
 		.join(" ");
 	return {
-		title: "Generate Media",
+		title: cardText("toolCard.media"),
 		...(target ? { target: sanitizeDisplayWarning(target) } : {}),
 		targetKind: "text",
 		...(args.op === "models" || args.op === "schema" || args.op === "job" ? { meta: [args.op] } : {}),
@@ -68,7 +69,7 @@ export const mediaGenPresenter: ToolPresenter<MediaGenArgs, { files?: SavedMedia
 						.split("\n")
 						.map(line => sanitizeDisplayWarning(line));
 		const shown = state.expanded || result.isError ? lines : lines.slice(0, PREVIEW_LIMITS.COLLAPSED_ITEMS);
-		if (shown.length < lines.length) shown.push(`… ${lines.length - shown.length} more`);
+		if (shown.length < lines.length) shown.push(cardText("toolCard.more", { count: lines.length - shown.length }));
 		return {
 			head: mediaHead(args),
 			...(result.isError ? { tone: "error" as const } : {}),

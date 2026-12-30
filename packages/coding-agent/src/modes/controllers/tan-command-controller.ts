@@ -32,6 +32,10 @@ import type { InteractiveModeContext } from "../types";
 import { feedback } from "../view-model/chrome/status-notice";
 
 import { cfgTaskEnableLsp } from "../../task/settings";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./tan-command-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** What a tan's observer frames name it: the registry's `tan` type, with the runtime-neutral source a revived tan reports. */
 const TAN_AGENT: Pick<AgentDefinition, "name" | "source"> = { name: "tan", source: "user" };
@@ -92,7 +96,7 @@ async function generateTanName(session: AgentSession, work: string): Promise<str
 		const context = tanNameContext(work, session.messages);
 		// The race bounds the wait even where a request path ignores the signal.
 		const title = await untilAborted(timeout, () => session.generateTitle(context, TAN_NAME_SYSTEM_PROMPT, timeout));
-		return title ? tanNameFromTitle(title) : undefined;
+		return title || undefined;
 	} catch (error) {
 		logger.debug("tan: name generation failed", { error: error instanceof Error ? error.message : String(error) });
 		return undefined;
@@ -145,7 +149,7 @@ export class TanCommandController {
 	async start(work: string, images?: ImageContent[]): Promise<boolean> {
 		const trimmedWork = work.trim();
 		if (!trimmedWork) {
-			this.ctx.showStatus("Usage: /tan <work>");
+			this.ctx.showStatus(t("status.tan.usage"));
 			return false;
 		}
 
@@ -153,19 +157,19 @@ export class TanCommandController {
 
 		const model = session.model;
 		if (!model) {
-			this.ctx.showError("No active model available for /tan.");
+			this.ctx.showError(t("status.tan.noModel"));
 			return false;
 		}
 
 		const manager = session.asyncJobManager;
 		if (!manager) {
-			this.ctx.showError("Background jobs are disabled; enable async jobs to use /tan.");
+			this.ctx.showError(t("status.tan.disabled"));
 			return false;
 		}
 
 		const parentFile = this.ctx.sessionManager.getSessionFile();
 		if (!parentFile) {
-			this.ctx.showError("/tan requires a persisted session.");
+			this.ctx.showError(t("status.tan.persisted"));
 			return false;
 		}
 
@@ -228,7 +232,6 @@ export class TanCommandController {
 		const settings = createSubagentSettings(this.ctx.settings);
 		const enableLsp = cfgTaskEnableLsp.get(this.ctx.settings) !== false;
 		const agentRegistry = AgentRegistry.global();
-		const label = `/tan ${previewWork(trimmedWork)}`;
 		const naming = generateTanName(session, trimmedWork);
 		// Tern draws the card now, its name pending; the job keeps the dispatch's clock.
 		const startTime = Date.now();
@@ -239,7 +242,10 @@ export class TanCommandController {
 
 		// The clone's transcript nests beside the parent's task subagents, so its id
 		// comes from the same allocator; registry ids cover agents not yet on disk.
-		const name = (await naming) ?? generateTaskName();
+		const title = await naming;
+		const label = `/tan ${previewWork(title ?? trimmedWork)}`;
+		// Keep the localized title for display; only the file and agent:// id require ASCII.
+		const name = (title && tanNameFromTitle(title)) ?? generateTaskName();
 		const ids =
 			session.agentOutputManager ?? new AgentOutputManager(() => sessionDir, { settings: this.ctx.settings });
 		await ids.reserve(agentRegistry.list().map(ref => ref.id));
@@ -320,7 +326,7 @@ export class TanCommandController {
 								syncMCPTools: mcpFollower ? () => mcpFollower.sync() : undefined,
 								enableLsp,
 								agentId: cloneId,
-								agentDisplayName: TAN_AGENT.name,
+								agentDisplayName: title ?? TAN_AGENT.name,
 								parentTaskPrefix: cloneId,
 								tanFork: true,
 								asyncJobManager: manager,
@@ -526,7 +532,7 @@ export class TanCommandController {
 			attribution: "agent",
 			details: { jobId, agentId: cloneId, work: trimmedWork, sessionFile: cloneFile },
 		});
-		this.ctx.showStatus(`Dispatched background tan ${cloneId}`, feedback.state);
+		this.ctx.showStatus(t("status.tan.dispatched", { cloneId }), feedback.state);
 		return true;
 	}
 }

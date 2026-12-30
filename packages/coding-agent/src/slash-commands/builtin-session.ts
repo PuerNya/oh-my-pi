@@ -1,8 +1,9 @@
+import { t } from "./slash-i18n";
 import { clearSubmittedText, refuseImages, restoreDetachedDraft } from "./helpers/draft";
 import { markdownView, reportTextView } from "../modes/controllers/command-views";
 import {
 	emptyPerfReportText,
-	PERF_REPORT_USAGE,
+	perfReportUsage,
 	parsePerfReportDays,
 	perfSummaryLine,
 	readPerfReport,
@@ -62,15 +63,14 @@ import { buildUsageReportText } from "./helpers/usage-report";
 import type { ParsedSlashCommand, SlashCommandRuntime, SlashCommandSpec, TuiSlashCommandRuntime } from "./types";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { StatsNotice } from "../ui/overlays/panels/stats-notice";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import resultCopy from "./builtin-session.messages.json" with { type: "json" };
+
+const tr = defineMessages(resultCopy);
 
 const SESSION_INPUT_HINT = "[info|delete|pin [account]|unpin]";
-const SESSION_USAGE = `Usage: /session ${SESSION_INPUT_HINT}`;
-const SECRETS_USAGE =
-	"Usage: /secrets [list | add [name] | rm <name> | rm #<n>]. Enter values only in the hidden prompt.";
-const JOBS_USAGE = "Usage: /jobs [full|kill <id>|kill all]";
-const USAGE_USAGE = "Usage: /usage [show|reset [provider/credential-id|provider/active][:credit-id]]";
 const SCHEDULE_INPUT_HINT = "<2h30m|14:05|reset> <prompt>";
-const SCHEDULE_USAGE = `Usage: /schedule ${SCHEDULE_INPUT_HINT}, /schedule [list] or /schedule cancel <id>|all`;
+
 /** Longest `/schedule reset` waits on a usage refresh before answering from what it already knows. */
 const SCHEDULE_RESET_LOOKUP_MS = 10_000;
 
@@ -79,14 +79,16 @@ function scheduleCancelReply(target: string, scheduler: PromptScheduler): string
 	if (target === "all") {
 		const count = scheduler.cancelAll();
 		return count === 0
-			? "No scheduled prompts to cancel."
-			: `Cancelled ${count} scheduled prompt${count === 1 ? "" : "s"}.`;
+			? tr("slashResult.schedule.noCancel")
+			: count === 1
+				? tr("slashResult.schedule.cancelCountOne", { count })
+				: tr("slashResult.schedule.cancelCount", { count });
 	}
 	const id = Number(target.replace(/^#/, ""));
-	if (!target || !Number.isSafeInteger(id)) return "Usage: /schedule cancel <id>|all";
+	if (!target || !Number.isSafeInteger(id)) return tr("slashResult.schedule.cancelUsage");
 	return scheduler.cancel(id)
-		? `Cancelled scheduled prompt #${id}.`
-		: `No scheduled prompt #${id}; /schedule lists them.`;
+		? tr("slashResult.schedule.cancelled", { id })
+		: tr("slashResult.schedule.notFound", { id });
 }
 
 /**
@@ -101,7 +103,7 @@ async function handleScheduleTui(command: ParsedSlashCommand, runtime: TuiSlashC
 		clearSubmittedText(runtime);
 		const text = formatScheduledList(scheduler.prompts, Date.now());
 		if (scheduler.prompts.length === 0) ctx.showStatus(text);
-		else ctx.showCommandReport({ title: "Scheduled prompts", body: () => reportTextView(text) });
+		else ctx.showCommandReport({ title: tr("slashResult.schedule.title"), body: () => reportTextView(text) });
 		return;
 	}
 	if (parsed.kind === "cancel") {
@@ -116,7 +118,7 @@ async function handleScheduleTui(command: ParsedSlashCommand, runtime: TuiSlashC
 		ctx.showWarning(message);
 	};
 	if (!parsed.text) {
-		keepDraft(`Write the prompt after the time, on the same or following lines. ${SCHEDULE_USAGE}`);
+		keepDraft(tr("slashResult.schedule.prompt", { hint: SCHEDULE_INPUT_HINT }));
 		return;
 	}
 	const when = await resolveScheduleWhen(parsed.when, Date.now(), () =>
@@ -135,23 +137,23 @@ async function handleScheduleTui(command: ParsedSlashCommand, runtime: TuiSlashC
 async function usageResetReply(arg: string, session: AgentSession): Promise<string> {
 	let accounts: ResetUsageAccount[];
 	try {
-		accounts = toResetUsageAccounts(await session.listResetCredits());
+		accounts = toResetUsageAccounts(await session.listResetCredits(), true);
 	} catch (error) {
-		return `Could not load saved resets: ${oneLine(errorMessage(error))}`;
+		return tr("slashResult.reset.loadError", { error: oneLine(errorMessage(error)) });
 	}
-	if (accounts.length === 0) return "No provider accounts found. Use /login to add one.";
+	if (accounts.length === 0) return tr("slashResult.reset.noAccounts");
 	if (!arg.trim()) {
 		return [
-			"Saved rate-limit resets:",
+			tr("security.slashResult.reset.heading"),
 			...accounts.map(formatResetUsageAccountLine),
 			"",
-			"Spend one with `/usage reset <provider>/<credential id>` or `/usage reset <provider>/active`; name the reset with `:<credit id>` after either.",
+			tr("security.slashResult.reset.instructions"),
 		].join("\n");
 	}
-	const resolved = resolveResetUsageTarget(accounts, arg, "/usage reset");
+	const resolved = resolveResetUsageTarget(accounts, arg, "/usage reset", true);
 	if ("error" in resolved) return resolved.error;
 	const outcome = await session.redeemResetCredit(resolved.account.target);
-	return oneLine(describeRedeemOutcome(outcome, resolved.account.label));
+	return oneLine(describeRedeemOutcome(outcome, resolved.account.label, true));
 }
 
 /**
@@ -162,80 +164,85 @@ async function usageResetReply(arg: string, session: AgentSession): Promise<stri
  */
 function jobsKillReply(arg: string, session: AgentSession): string {
 	const target = arg.trim();
-	if (!target) return "Usage: /jobs kill <id>|all";
+	if (!target) return tr("slashResult.jobs.usage");
 	const snapshot = session.getAsyncJobSnapshot({ recentLimit: 0 });
-	if (!snapshot) return "Async background jobs are unavailable in this session.";
+	if (!snapshot) return tr("slashResult.jobs.unavailable");
 	if (target === "all") {
 		const cancelled = snapshot.running.filter(job => session.cancelAsyncJob(job.id)).length;
 		return cancelled === 0
-			? "No running background jobs to cancel."
-			: `Cancelled ${cancelled} background job${cancelled === 1 ? "" : "s"}.`;
+			? tr("slashResult.jobs.none")
+			: cancelled === 1
+				? tr("slashResult.jobs.countOne", { count: cancelled })
+				: tr("slashResult.jobs.count", { count: cancelled });
 	}
 	const safeTarget = truncateToWidth(sanitizeText(target).replace(/\s+/g, " ").trim(), 60);
-	if (!snapshot.running.some(job => job.id === target)) return `No running background job with id "${safeTarget}".`;
+	if (!snapshot.running.some(job => job.id === target)) return tr("slashResult.jobs.notFound", { id: safeTarget });
 	return session.cancelAsyncJob(target)
-		? `Cancelled background job ${safeTarget}.`
-		: `Could not cancel background job ${safeTarget}.`;
+		? tr("slashResult.jobs.cancelled", { id: safeTarget })
+		: tr("slashResult.jobs.cancelFailed", { id: safeTarget });
 }
 
 /** `/session pin [account]`: list the current provider's stored OAuth accounts, or pin the one `arg` names. */
 async function sessionPinReply(arg: string, session: AgentSession): Promise<string> {
-	if (session.isStreaming) return "Cannot pin an account while the session is streaming.";
+	if (session.isStreaming) return tr("slashResult.pin.streaming");
 	let accountList: SessionOAuthAccountList | undefined;
 	try {
 		accountList = await session.listCurrentProviderOAuthAccounts();
 	} catch (error) {
-		return `Could not load provider accounts: ${errorMessage(error)}`;
+		return tr("slashResult.pin.loadError", { error: errorMessage(error) });
 	}
-	if (!accountList) return "Select a model before pinning a provider account.";
+	if (!accountList) return tr("slashResult.pin.noModel");
 	const { provider } = accountList;
 	const providerName = getOAuthProviders().find(candidate => candidate.id === provider)?.name ?? provider;
 	const accounts = toSessionPinAccounts(accountList.accounts);
 	if (accounts.length === 0) {
 		const source = session.modelRegistry.authStorage.keys.describe(provider, session.sessionId);
 		return source
-			? `No stored OAuth accounts for ${providerName}. Current auth comes from ${source}.`
-			: `No stored OAuth accounts for ${providerName}. Use /login to add one.`;
+			? tr("slashResult.pin.authSource", { providerName, source })
+			: tr("slashResult.pin.noAccounts", { providerName });
 	}
 	const selector = arg.trim();
 	if (!selector) {
 		return [
-			`OAuth accounts for ${providerName}:`,
-			...accounts.map(account => `${account.position + 1}. ${account.label}${account.active ? " (active)" : ""}`),
+			tr("security.slashResult.pin.heading", { providerName }),
+			...accounts.map(
+				account =>
+					`${account.position + 1}. ${account.label}${account.active ? tr("security.slashResult.pin.active") : ""}`,
+			),
 			"",
-			"Pin one with `/session pin <number|email|account id>`.",
+			tr("security.slashResult.pin.instructions"),
 		].join("\n");
 	}
 	const matches = matchSessionPinAccounts(accounts, selector);
-	if (matches.length === 0) return `No ${providerName} account matches "${selector}".`;
+	if (matches.length === 0) return tr("slashResult.pin.noMatch", { providerName, selector });
 	if (matches.length > 1) {
 		const listed = matches.map(account => `${account.position + 1}. ${account.label}`).join(", ");
-		return `"${selector}" matches multiple ${providerName} accounts: ${listed}. Use the account number.`;
+		return tr("slashResult.pin.ambiguous", { selector, providerName, listed });
 	}
 	const account = matches[0];
 	if (!account || !session.pinCurrentProviderOAuthAccount(account.credentialId)) {
-		return `${account?.label ?? selector} is no longer available to pin.`;
+		return tr("slashResult.pin.unavailable", { label: account?.label ?? selector });
 	}
-	return `Pinned ${account.label} to this session for ${providerName}.`;
+	return tr("slashResult.pin.pinned", { label: account.label, providerName });
 }
 
 /** `/session unpin`: drop this session's pinned OAuth account so OMP picks the provider account again. */
 async function sessionUnpinReply(session: AgentSession): Promise<string> {
-	if (session.isStreaming) return "Cannot unpin an account while the session is streaming.";
+	if (session.isStreaming) return tr("slashResult.pin.streamingUnpin");
 	let accountList: SessionOAuthAccountList | undefined;
 	try {
 		accountList = await session.listCurrentProviderOAuthAccounts();
 	} catch (error) {
-		return `Could not load provider accounts: ${errorMessage(error)}`;
+		return tr("slashResult.pin.loadError", { error: errorMessage(error) });
 	}
-	if (!accountList) return "Select a model before unpinning a provider account.";
+	if (!accountList) return tr("slashResult.pin.noModelUnpin");
 	const { provider } = accountList;
 	const providerName = getOAuthProviders().find(candidate => candidate.id === provider)?.name ?? provider;
 	const pinned = toSessionPinAccounts(accountList.accounts).find(account => account.active);
-	if (!session.unpinCurrentProviderOAuthAccount()) return `No ${providerName} account is pinned to this session.`;
+	if (!session.unpinCurrentProviderOAuthAccount()) return tr("slashResult.pin.none", { providerName });
 	return pinned
-		? `Unpinned ${pinned.label}; ${providerName} account selection is automatic again.`
-		: `Unpinned the ${providerName} account; selection is automatic again.`;
+		? tr("slashResult.pin.unpinned", { label: pinned.label, providerName })
+		: tr("slashResult.pin.auto", { providerName });
 }
 
 /**
@@ -257,7 +264,7 @@ function launchSessionStatsDashboard(
 		telemetry: owner.session.agent.telemetry,
 		cache: sharedJudgmentCache(),
 	});
-	return launchStatsDashboard(args, async () => judge);
+	return launchStatsDashboard(args, async () => judge, true);
 }
 
 /** `/jobs [full]` as plain text: one fenced block keeps the tree rails aligned. */
@@ -265,7 +272,7 @@ function renderJobsText(session: AgentSession, full: boolean): string {
 	if (full) session.requestJobCaptions();
 	const tree = session.getAsyncJobTree();
 	if (!tree || (tree.running.length === 0 && tree.recent.length === 0)) {
-		return "No background jobs running. (Background jobs run async tools — e.g. long-running bash, debug, or task subagents that would otherwise tie up a turn. They appear here while alive and briefly after (until their result is delivered; at most ~5 minutes).)";
+		return tr("slashResult.jobs.emptyReport");
 	}
 	const now = Date.now();
 	const rows: string[] = [];
@@ -294,7 +301,14 @@ function renderJobsText(session: AgentSession, full: boolean): string {
 	// The fence outgrows any run inside a command.
 	const body = rows.join("\n");
 	const fence = markdownFenceFor(body);
-	return ["Background Jobs", `Running: ${tree.running.length}`, "", `${fence}text`, body, fence].join("\n");
+	return [
+		tr("slashResult.jobs.heading"),
+		tr("slashResult.jobs.runningCount", { count: tree.running.length }),
+		"",
+		`${fence}text`,
+		body,
+		fence,
+	].join("\n");
 }
 
 async function handleSecretsTui(command: ParsedSlashCommand, runtime: TuiSlashCommandRuntime): Promise<void> {
@@ -307,7 +321,7 @@ async function handleSecretsTui(command: ParsedSlashCommand, runtime: TuiSlashCo
 		(action === "rm" && name === undefined) ||
 		(action && action !== "list" && action !== "add" && action !== "rm")
 	) {
-		ctx.showWarning(SECRETS_USAGE);
+		ctx.showWarning(tr("security.slashResult.secrets.usage"));
 		return;
 	}
 
@@ -319,15 +333,17 @@ async function handleSecretsTui(command: ParsedSlashCommand, runtime: TuiSlashCo
 			const ephemeral = (ctx.session.obfuscator?.getNamedSecrets() ?? [])
 				.filter(entry => entry.ephemeral && entry.n !== undefined)
 				.map(({ n }) => `  ${numberedChipLabel(lock, n)}`);
-			const source = store.encrypted ? "OS keychain" : "agent.db (OS keychain unavailable)";
+			const source = store.encrypted
+				? tr("security.slashResult.secrets.keychain")
+				: tr("security.slashResult.secrets.db");
 			const text = [
-				`Storage: ${source}`,
-				"Saved secrets:",
-				...(saved.length ? saved : ["  None"]),
-				"Session-only secrets:",
-				...(ephemeral.length ? ephemeral : ["  None"]),
+				tr("security.slashResult.secrets.storage", { source }),
+				tr("security.slashResult.secrets.saved"),
+				...(saved.length ? saved : [tr("security.slashResult.secrets.none")]),
+				tr("security.slashResult.secrets.session"),
+				...(ephemeral.length ? ephemeral : [tr("security.slashResult.secrets.none")]),
 			].join("\n");
-			ctx.showCommandReport({ title: "Secrets", body: () => reportTextView(text) });
+			ctx.showCommandReport({ title: tr("security.slashResult.secrets.title"), body: () => reportTextView(text) });
 			return;
 		}
 
@@ -339,58 +355,72 @@ async function handleSecretsTui(command: ParsedSlashCommand, runtime: TuiSlashCo
 				const obfuscator = ctx.session.obfuscator;
 				const entry = obfuscator?.getNamedSecrets().find(secret => secret.ephemeral && secret.n === n);
 				if (!obfuscator || !entry) {
-					ctx.showWarning(`Session-only secret #${n} not found.`);
+					ctx.showWarning(tr("security.slashResult.secrets.sessionMissing", { n }));
 					return;
 				}
 				obfuscator.removeNamedSecret(entry.id);
 				ctx.invalidateSecretsAutocomplete();
-				ctx.showStatus(`Removed ${numberedChipLabel(currentTheme().symbols.symbol("chip.secret"), n)}`);
+				ctx.showStatus(
+					tr("security.slashResult.secrets.removed", {
+						label: numberedChipLabel(currentTheme().symbols.symbol("chip.secret"), n),
+					}),
+				);
 				return;
 			}
 			const id = normalizeSecretId(name!);
 			if (!id || isUnsafeSecretName(name!, "")) {
-				ctx.showWarning("Invalid or unsafe secret name.");
+				ctx.showWarning(tr("security.slashResult.secrets.invalid"));
 				return;
 			}
 			const store = await ctx.session.userSecretStore;
 			if (!store.delete(id)) {
-				ctx.showWarning("Saved secret not found.");
+				ctx.showWarning(tr("security.slashResult.secrets.missing"));
 				return;
 			}
 			ctx.session.obfuscator?.removeNamedSecret(id);
 			ctx.invalidateSecretsAutocomplete();
-			ctx.showStatus(`Removed @s:${id}`);
+			ctx.showStatus(tr("security.slashResult.secrets.removedSaved", { id }));
 			return;
 		}
 
 		if (!isSecretsPasteEnabled(cfgSecretsEnabled.get(ctx.settings))) {
-			ctx.showWarning("Secret protection is disabled. Change secrets.enabled to add a secret.");
+			ctx.showWarning(tr("security.slashResult.secrets.disabled"));
 			return;
 		}
 		const rawName =
 			name ??
-			(await ctx.showHookInput("Name for the secret", "e.g. stripe-api-key", { secret: true }, { kind: "user" }));
+			(await ctx.showHookInput(
+				tr("security.slashResult.secrets.name"),
+				tr("security.slashResult.secrets.example"),
+				{ secret: true },
+				{ kind: "user" },
+			));
 		if (rawName === undefined) return;
 		const id = normalizeSecretId(rawName);
 		if (!id || isUnsafeSecretName(rawName, "")) {
-			ctx.showWarning("Invalid or unsafe secret name.");
+			ctx.showWarning(tr("security.slashResult.secrets.invalid"));
 			return;
 		}
-		const value = await ctx.showHookInput("Secret value", undefined, { secret: true }, { kind: "user" });
+		const value = await ctx.showHookInput(
+			tr("security.slashResult.secrets.value"),
+			undefined,
+			{ secret: true },
+			{ kind: "user" },
+		);
 		if (value === undefined) return;
 		if (!value) {
-			ctx.showWarning("A secret value cannot be empty.");
+			ctx.showWarning(tr("security.slashResult.secrets.empty"));
 			return;
 		}
 		if (id === normalizeSecretId(value) || isUnsafeSecretName(rawName, value)) {
-			ctx.showWarning("The name resembles a secret value. Choose a different name.");
+			ctx.showWarning(tr("security.slashResult.secrets.unsafe"));
 			return;
 		}
 		const store = await ctx.session.userSecretStore;
 		if (store.has(id) && store.get(id) !== value) {
 			const confirmed = await ctx.showHookConfirm(
-				"Overwrite secret?",
-				`Replace the saved value for @s:${id}?`,
+				tr("security.slashResult.secrets.overwrite"),
+				tr("security.slashResult.secrets.replace", { id }),
 				undefined,
 				{ kind: "user" },
 			);
@@ -401,13 +431,13 @@ async function handleSecretsTui(command: ParsedSlashCommand, runtime: TuiSlashCo
 		try {
 			await ctx.session.registerNamedSecret(id, value);
 		} catch {
-			ctx.showWarning("Secret saved, but it could not be activated in this session.");
+			ctx.showWarning(tr("security.slashResult.secrets.activationFailed"));
 			return;
 		}
-		if (!store.encrypted) ctx.showWarning("Saved in agent.db (OS keychain unavailable).");
-		ctx.showStatus(`Saved @s:${id}`);
+		if (!store.encrypted) ctx.showWarning(tr("security.slashResult.secrets.fallback"));
+		ctx.showStatus(tr("security.slashResult.secrets.stored", { id }));
 	} catch {
-		ctx.showWarning("Could not access saved secrets.");
+		ctx.showWarning(tr("security.slashResult.secrets.accessError"));
 	}
 }
 
@@ -437,7 +467,7 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
 			const count = runtime.ctx.session.scheduledPrompts.prompts.length;
-			return count === 0 ? undefined : `Scheduled: ${count}`;
+			return count === 0 ? undefined : t("slash.schedule.count", { count });
 		},
 		handleTui: handleScheduleTui,
 	},
@@ -464,10 +494,14 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
 			const tasks = runtime.ctx.todoPhases.flatMap(phase => phase.tasks);
-			if (tasks.length === 0) return "Todos: none";
+			if (tasks.length === 0) return t("slash.todo.none");
 			const count = (status: string) => tasks.filter(task => task.status === status).length;
 			const inProgress = count("in_progress");
-			return `Todos: ${count("pending") + inProgress} open (${inProgress} in progress, ${count("completed")} done)`;
+			return t("slash.todo.count", {
+				open: count("pending") + inProgress,
+				active: inProgress,
+				done: count("completed"),
+			});
 		},
 		handle: handleTodoAcp,
 		handleTui: thenClear((ctx, command) => ctx.handleTodoCommand(command.args)),
@@ -492,9 +526,9 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if (!verb || (verb === "info" && !rest)) {
 				await runtime.output(
 					[
-						`Session: ${session.sessionId}`,
-						...(session.sessionName ? [`Title: ${session.sessionName}`] : []),
-						`CWD: ${runtime.cwd}`,
+						tr("slashResult.session.id", { id: session.sessionId }),
+						...(session.sessionName ? [tr("slashResult.session.title", { title: session.sessionName })] : []),
+						tr("slashResult.session.cwd", { cwd: runtime.cwd }),
 						...sessionModeRows(session).map(([label, value]) => `${label}: ${value}`),
 					].join("\n"),
 				);
@@ -508,30 +542,35 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 				await runtime.output(await sessionUnpinReply(session));
 				return;
 			}
-			if (verb !== "delete" || rest) return usage(SESSION_USAGE, runtime);
-			if (session.isStreaming) return usage("Cannot delete the session while streaming.", runtime);
+			if (verb !== "delete" || rest)
+				return usage(tr("slashResult.session.syntax", { hint: SESSION_INPUT_HINT }), runtime);
+			if (session.isStreaming) return usage(tr("slashResult.session.streaming"), runtime);
 			const sessionFile = sessionManager.getSessionFile();
-			if (!sessionFile) return usage("No session file to delete (in-memory session).", runtime);
+			if (!sessionFile) return usage(tr("slashResult.session.inMemory"), runtime);
 			// Detach the live agent before deleting its file; the next prompt must
 			// belong to a fresh session with a valid header and no old history.
 			// `drop` deletes the old file and keeps the successor lazy, so deleting
 			// never leaves an empty session behind.
 			try {
-				if (!(await session.newSession({ drop: true }))) return usage("Session deletion cancelled.", runtime);
+				if (!(await session.newSession({ drop: true }))) return usage(tr("slashResult.session.cancelled"), runtime);
 			} catch (err) {
-				return usage(`Failed to start a new session: ${errorMessage(err)}`, runtime);
+				return usage(tr("slashResult.session.startFailed", { error: errorMessage(err) }), runtime);
 			}
 			try {
 				// `drop` only logs a failed delete; retry here to report it (ENOENT is success).
 				await sessionManager.dropSession(sessionFile);
 			} catch (err) {
 				return usage(
-					`Started new session ${session.sessionId}, but failed to delete ${sessionFile}: ${errorMessage(err)}`,
+					tr("slashResult.session.deleteFailed", { id: session.sessionId, sessionFile, error: errorMessage(err) }),
 					runtime,
 				);
 			}
 			await runtime.output(
-				`Session deleted: ${sessionFile}. New session: ${session.sessionId} (${session.sessionFile}).`,
+				tr("slashResult.session.deleted", {
+					sessionFile,
+					id: session.sessionId,
+					file: String(session.sessionFile),
+				}),
 			);
 		},
 		handleTui: async (command, runtime) => {
@@ -550,7 +589,7 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 				ctx.showStatus(await sessionUnpinReply(ctx.session));
 				ctx.statusLine.refresh();
 			} else if (!verb || (verb === "info" && !rest)) await ctx.handleSessionCommand();
-			else ctx.showStatus(SESSION_USAGE);
+			else ctx.showStatus(tr("slashResult.session.syntax", { hint: SESSION_INPUT_HINT }));
 			clearSubmittedText(runtime);
 		},
 	},
@@ -568,19 +607,19 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
 			const snapshot = runtime.ctx.session.getAsyncJobSnapshot({ recentLimit: 5 });
-			if (!snapshot || (snapshot.running.length === 0 && snapshot.recent.length === 0)) return "Jobs: none";
-			return `Jobs: ${snapshot.running.length} running, ${snapshot.recent.length} recent`;
+			if (!snapshot || (snapshot.running.length === 0 && snapshot.recent.length === 0)) return t("slash.jobs.none");
+			return t("slash.jobs.count", { running: snapshot.running.length, recent: snapshot.recent.length });
 		},
 		handle: async (command, runtime) => {
 			const { verb, rest } = parseSubcommand(command.args);
 			if (verb === "kill") await runtime.output(jobsKillReply(rest, runtime.session));
-			else if (rest || (verb && verb !== "full")) return usage(JOBS_USAGE, runtime);
+			else if (rest || (verb && verb !== "full")) return usage(tr("slashResult.jobs.syntax"), runtime);
 			else await runtime.output(renderJobsText(runtime.session, verb === "full"));
 		},
 		handleTui: thenClear(async (ctx, command) => {
 			const { verb, rest } = parseSubcommand(command.args);
 			if (verb === "kill") ctx.showStatus(jobsKillReply(rest, ctx.session));
-			else if (rest || (verb && verb !== "full")) ctx.showStatus(JOBS_USAGE);
+			else if (rest || (verb && verb !== "full")) ctx.showStatus(tr("slashResult.jobs.syntax"));
 			else await ctx.handleJobsCommand({ full: verb === "full" });
 		}),
 	},
@@ -600,14 +639,14 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			const { verb, rest } = parseSubcommand(command.args);
 			if (!verb || (verb === "show" && !rest)) await runtime.output(await buildUsageReportText(runtime));
 			else if (verb === "reset") await runtime.output(await usageResetReply(rest, runtime.session));
-			else return usage(USAGE_USAGE, runtime);
+			else return usage(tr("slashResult.usage.syntax"), runtime);
 		},
 		handleTui: thenClear(async (ctx, command) => {
 			const { verb, rest } = parseSubcommand(command.args);
 			if (!verb || (verb === "show" && !rest)) await ctx.handleUsageCommand();
 			else if (verb === "reset" && rest) ctx.showStatus(await usageResetReply(rest, ctx.session));
 			else if (verb === "reset") await ctx.showResetUsageSelector();
-			else ctx.showStatus(USAGE_USAGE);
+			else ctx.showStatus(tr("slashResult.usage.syntax"));
 		}),
 	},
 	{
@@ -617,13 +656,13 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		inlineHint: "[--port <port>] [--host <host>]",
 		allowArgs: true,
 		handle: async (command, runtime) => {
-			const parsed = parseStatsDashboardArgs(command.args);
+			const parsed = parseStatsDashboardArgs(command.args, true);
 			if ("error" in parsed) return usage(parsed.error, runtime);
-			await runtime.output("Syncing session files...");
+			await runtime.output(tr("slashResult.stats.syncing"));
 			try {
 				await runtime.output((await launchSessionStatsDashboard(parsed, runtime)).message);
 			} catch (error) {
-				await runtime.output(`Stats dashboard failed: ${errorMessage(error)}`);
+				await runtime.output(tr("slashResult.stats.failed", { error: errorMessage(error) }));
 				// Mark the failure like `usage()` does, for hosts that report a
 				// failed builtin (print mode does not dispatch `/stats`).
 				return commandConsumed({ failed: true });
@@ -632,7 +671,7 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		handleTui: async (command, runtime) => {
 			const ctx = runtime.ctx;
 			ctx.composer.setText("");
-			const parsed = parseStatsDashboardArgs(command.args);
+			const parsed = parseStatsDashboardArgs(command.args, true);
 			if ("error" in parsed) {
 				ctx.showStatus(parsed.error);
 				return;
@@ -647,7 +686,7 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 				});
 				ctx.presentCommandOutput(() => StatsNotice({ message: result.message, url: result.url }));
 			} catch (error) {
-				ctx.showError(`Stats dashboard failed: ${errorMessage(error)}`);
+				ctx.showError(tr("slashResult.stats.failed", { error: errorMessage(error) }));
 			}
 		},
 	},
@@ -660,25 +699,25 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		handle: async (command, runtime) => {
 			const days = parsePerfReportDays(command.args);
-			if (days === undefined) return usage(PERF_REPORT_USAGE, runtime);
+			if (days === undefined) return usage(perfReportUsage(), runtime);
 			const report = await readPerfReport(days);
-			await runtime.output(renderPerfReportMarkdown(report, cfgDevPerfSampling.get(runtime.settings)));
+			await runtime.output(renderPerfReportMarkdown(report, cfgDevPerfSampling.get(runtime.settings), true));
 		},
 		handleTui: thenClear(async (ctx, command) => {
 			const days = parsePerfReportDays(command.args);
 			if (days === undefined) {
-				ctx.showStatus(PERF_REPORT_USAGE);
+				ctx.showStatus(perfReportUsage());
 				return;
 			}
 			const report = await readPerfReport(days);
 			if (!report) {
-				ctx.showStatus(emptyPerfReportText(cfgDevPerfSampling.get(ctx.settings)));
+				ctx.showStatus(emptyPerfReportText(cfgDevPerfSampling.get(ctx.settings), true));
 				return;
 			}
-			const markdown = renderPerfReportMarkdown(report, true);
+			const markdown = renderPerfReportMarkdown(report, true, true);
 			ctx.showCommandReport({
-				title: "CPU sampling",
-				head: perfSummaryLine(report),
+				title: tr("slashResult.perf.title"),
+				head: perfSummaryLine(report, true),
 				body: () => () => (nativeRendering() ? PerfReportView({ report }) : markdownView(markdown)),
 			});
 		}),
@@ -700,7 +739,7 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if ("error" in view) return usage(view.error, runtime);
 			const entries = selectChangelogEntries(await parseChangelog(getChangelogPath()), view);
 			await runtime.output(
-				entries.length === 0 ? "No changelog entries found." : renderChangelogEntries(entries).markdown,
+				entries.length === 0 ? tr("slashResult.changelog.empty") : renderChangelogEntries(entries).markdown,
 			);
 		},
 		handleTui: thenClear((ctx, command) => ctx.handleChangelogCommand(command.args)),
@@ -723,13 +762,13 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if (!isLocalAgentSession(session)) return undefined;
 			const active = session.getActiveToolNames().length;
 			const all = session.getAllToolNames().length;
-			return all === 0 ? "Tools: none available" : `Tools: ${active} active / ${all} available`;
+			return all === 0 ? t("slash.tools.none") : t("slash.tools.count", { active, all });
 		},
 		handle: async (_command, runtime) => {
 			const active = runtime.session.getActiveToolNames();
 			const all = runtime.session.getAllToolNames();
 			if (all.length === 0) {
-				await runtime.output("No tools are available.");
+				await runtime.output(tr("slashResult.tools.empty"));
 				return;
 			}
 			const lines = all.map(name => `${active.includes(name) ? "*" : "-"} ${name}`);
@@ -746,8 +785,12 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		acpDescription: "Show context usage",
 		getTuiAutocompleteDescription: runtime => {
 			const usage = runtime.ctx.viewSession.getContextUsage();
-			if (!usage) return "Context: unavailable";
-			return `Context: ${Math.round(usage.percent)}% (${usage.tokens.toLocaleString()}/${usage.contextWindow.toLocaleString()})`;
+			if (!usage) return t("slash.context.none");
+			return t("slash.context.usage", {
+				percent: Math.round(usage.percent),
+				tokens: usage.tokens.toLocaleString(),
+				limit: usage.contextWindow.toLocaleString(),
+			});
 		},
 		handle: async (_command, runtime) => {
 			await runtime.output(await buildContextReportText(runtime));
@@ -816,7 +859,7 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if (!args) return ctx.handleForkCommand();
 			const placement = args === "pane" ? "pane" : args === "window" || args === "tab" ? "window" : undefined;
 			if (placement) await ctx.handleForkCommand(placement);
-			else ctx.showError("Usage: /fork [pane|window|tab]");
+			else ctx.showError(tr("slashResult.fork.usage"));
 		}),
 	},
 	{
@@ -833,22 +876,24 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime =>
 			runtime.ctx.oauthManualInput.hasPending()
-				? `Login: waiting for ${runtime.ctx.oauthManualInput.pendingProviderId ?? "OAuth"} callback`
-				: "Login: choose provider",
+				? t("slash.login.wait", { provider: runtime.ctx.oauthManualInput.pendingProviderId ?? "OAuth" })
+				: t("slash.login.choose"),
 		handleTui: thenClear((ctx, command) => {
 			const manualInput = ctx.oauthManualInput;
 			const args = command.args.trim();
 			const provider = args ? getOAuthProviders().find(candidate => candidate.id === args) : undefined;
 			if (args && !provider) {
 				// Not a provider id: a pasted redirect URL for the pending login.
-				if (manualInput.submit(args)) ctx.showStatus("OAuth callback received; completing login…");
-				else ctx.showWarning("No OAuth login is waiting for a manual callback.");
+				if (manualInput.submit(args)) ctx.showStatus(tr("security.slashResult.login.received"));
+				else ctx.showWarning(tr("security.slashResult.login.none"));
 				return;
 			}
 			if (manualInput.hasPending()) {
 				const pending = manualInput.pendingProviderId;
 				ctx.showWarning(
-					`OAuth login already in progress${pending ? ` for ${pending}` : ""}. Paste the redirect URL with /login <url>.`,
+					tr("security.slashResult.login.pending", {
+						provider: pending ? tr("security.slashResult.login.provider", { pending }) : "",
+					}),
 				);
 			} else if (provider) void ctx.showOAuthSelector("login", provider.id);
 			else void ctx.showOAuthSelector("login");
@@ -865,7 +910,7 @@ export const BUILTIN_SESSION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if (!providerId) void ctx.showOAuthSelector("logout");
 			else if (getOAuthProviders().some(provider => provider.id === providerId)) {
 				void ctx.showOAuthSelector("logout", providerId);
-			} else ctx.showWarning(`Unknown OAuth provider: ${providerId}`);
+			} else ctx.showWarning(tr("security.slashResult.login.unknown", { providerId }));
 		}),
 	},
 	{

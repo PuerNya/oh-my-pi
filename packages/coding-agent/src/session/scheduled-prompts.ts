@@ -13,6 +13,10 @@ import { TRUNCATE_LENGTHS } from "../utils/render-utils";
 import { singleLine, truncateToWidth } from "../utils/text-width";
 import { formatSlowModeResetClock } from "./anthropic-slow-mode";
 import type { SessionEntry } from "./session-entries";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import resultCopy from "./scheduled-prompts.messages.json" with { type: "json" };
+
+const tr = defineMessages(resultCopy);
 
 export const SCHEDULED_PROMPTS_CUSTOM_TYPE = "scheduled_prompts";
 
@@ -272,8 +276,7 @@ export async function resolveScheduleWhen(
 		if (at === undefined || at <= nowMs) {
 			return {
 				kind: "unknown-reset",
-				message:
-					"omp does not know when the current provider's rate limit resets. Use a duration (2h30m) or a clock time (14:05).",
+				message: tr("slashResult.schedule.unknownReset"),
 			};
 		}
 		return { dueAt: at + RESET_GRACE_MS };
@@ -284,7 +287,7 @@ export async function resolveScheduleWhen(
 		const ms =
 			Number(d ?? 0) * 86_400_000 + Number(h ?? 0) * 3_600_000 + Number(m ?? 0) * 60_000 + Number(s ?? 0) * 1_000;
 		if (ms > 0) return { dueAt: nowMs + ms };
-		return { kind: "invalid", message: "A duration must be longer than zero." };
+		return { kind: "invalid", message: tr("slashResult.schedule.duration") };
 	}
 	const clock = CLOCK.exec(token);
 	// A bare number is neither a duration nor a time: `/schedule 5 …` is ambiguous.
@@ -308,12 +311,12 @@ export async function resolveScheduleWhen(
 	}
 	return {
 		kind: "invalid",
-		message: `Unknown time "${sanitizeText(when)}". Use a duration (2h30m), a clock time (14:05) or reset.`,
+		message: tr("slashResult.schedule.unknown", { when: sanitizeText(when) }),
 	};
 }
 
 function invalidTime(when: string): ScheduleWhenError {
-	return { kind: "invalid", message: `"${sanitizeText(when)}" is not a valid clock time.` };
+	return { kind: "invalid", message: tr("slashResult.schedule.invalid", { when: sanitizeText(when) }) };
 }
 
 // ─── Rate-limit reset ───────────────────────────────────────────────────────
@@ -363,8 +366,16 @@ export function formatScheduledStatus(prompts: readonly ScheduledPrompt[], nowMs
 	const next = prompts[0];
 	if (!next) return undefined;
 	const remaining = next.dueAt - nowMs;
-	const when = remaining > 0 ? `${clockLabel(next.dueAt, nowMs)} (in ${countdown(remaining)})` : "sending";
-	return prompts.length === 1 ? `scheduled ${when}` : `${prompts.length} scheduled · next ${when}`;
+	const when =
+		remaining > 0
+			? tr("slashResult.schedule.remaining", {
+					clock: clockLabel(next.dueAt, nowMs),
+					remaining: countdown(remaining),
+				})
+			: tr("slashResult.schedule.sending");
+	return prompts.length === 1
+		? tr("slashResult.schedule.single", { when })
+		: tr("slashResult.schedule.next", { count: prompts.length, when });
 }
 
 /** Delay until {@link formatScheduledStatus} reads differently. */
@@ -380,18 +391,28 @@ export function scheduledStatusRefreshMs(prompts: readonly ScheduledPrompt[], no
 /** `/schedule`'s listing. */
 export function formatScheduledList(prompts: readonly ScheduledPrompt[], nowMs: number): string {
 	if (prompts.length === 0) {
-		return "No scheduled prompts. Schedule one with /schedule <2h30m|14:05|reset> <prompt>.";
+		return tr("slashResult.schedule.empty");
 	}
 	const rows = prompts.map(prompt => {
 		const remaining = prompt.dueAt - nowMs;
-		const when = remaining > 0 ? `${clockLabel(prompt.dueAt, nowMs)} (in ${countdown(remaining)})` : "sending";
+		const when =
+			remaining > 0
+				? tr("slashResult.schedule.remaining", {
+						clock: clockLabel(prompt.dueAt, nowMs),
+						remaining: countdown(remaining),
+					})
+				: tr("slashResult.schedule.sending");
 		const preview = truncateToWidth(singleLine(sanitizeText(prompt.text)).trim(), TRUNCATE_LENGTHS.CONTENT);
 		return `#${prompt.id}  ${when}  ${preview}`;
 	});
-	return [...rows, "", "Cancel one with /schedule cancel <id>, or all with /schedule cancel all."].join("\n");
+	return [...rows, "", tr("slashResult.schedule.cancelHelp")].join("\n");
 }
 
 /** Confirmation after `/schedule <when> <prompt>`. */
 export function formatScheduledConfirmation(prompt: ScheduledPrompt, nowMs: number): string {
-	return `Scheduled prompt #${prompt.id} for ${clockLabel(prompt.dueAt, nowMs)} (in ${countdown(prompt.dueAt - nowMs)}).`;
+	return tr("slashResult.schedule.added", {
+		id: prompt.id,
+		clock: clockLabel(prompt.dueAt, nowMs),
+		remaining: countdown(prompt.dueAt - nowMs),
+	});
 }

@@ -10,6 +10,7 @@ import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import { MENTIONABLE_PRELUDES, preludeMentionUrl } from "../../../eval/mentionable-preludes";
 import { MCPManager, type MCPManagerApi } from "../../../mcp/manager";
 import { FuzzyQuery, FuzzyText } from "../../../utils/fuzzy";
+import { mentionText as t } from "../labels";
 import { MENTION_STYLES } from "../style";
 import {
 	MATCH_TIER,
@@ -62,6 +63,22 @@ const PRELUDE_ENTRIES: readonly IntegrationEntry[] = MENTIONABLE_PRELUDES.map(pr
 
 function buildIntegrationItem(entry: IntegrationEntry, tier: MatchTier): MentionItem {
 	const symbols = currentTheme().symbols;
+	let label = entry.label;
+	let detail = entry.detail;
+	switch (entry.id) {
+		case "prelude:computer":
+			label = t("security.mention.computer.label");
+			detail = t("security.mention.computer.detail");
+			break;
+		case "prelude:browser":
+			label = t("security.mention.browser.label");
+			detail = t("security.mention.browser.detail");
+			break;
+		case "prelude:media":
+			label = t("mention.media.label");
+			detail = t("mention.media.detail");
+			break;
+	}
 	return {
 		category: "integrations",
 		tier,
@@ -70,14 +87,14 @@ function buildIntegrationItem(entry: IntegrationEntry, tier: MatchTier): Mention
 		appendSpace: true,
 		label: entry.label,
 		description: entry.detail,
-		nativeDetail: entry.detail,
+		nativeDetail: detail,
 		...(entry.server ? { state: entry.server } : {}),
 		icon: symbols.symbol(entry.symbol),
 		iconName: entry.icon,
 		pickerItem: {
 			id: entry.id,
-			label: entry.label,
-			...(entry.detail ? { detail: entry.detail } : {}),
+			label,
+			...(detail ? { detail } : {}),
 			icon: entry.icon,
 			...(entry.server ? { facts: { right: entry.server } } : {}),
 		},

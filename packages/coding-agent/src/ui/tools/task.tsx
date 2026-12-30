@@ -12,8 +12,9 @@
  * their session identity colour (`agent-identity.ts`).
  */
 import type { JSXNode } from "@oh-my-pi/pi-tui";
-import { formatDuration, formatNumber, pluralize, sanitizeText } from "@oh-my-pi/pi-utils";
+import { formatDuration, formatNumber, sanitizeText } from "@oh-my-pi/pi-utils";
 import type { TspAgentProps, TspPropNode, TspSpan, TspTone } from "@oh-my-pi/pi-wire";
+import { toolDisplayName } from "../../i18n/tool-names";
 import { repairDoubleEncodedJsonString } from "../../task/repair-args";
 import { retrySummaryText } from "../../session/retry-display";
 import {
@@ -45,6 +46,10 @@ import {
 	taskSummary,
 } from "./task/model";
 import { taskRetryText, toolCallDetail } from "./task/rows";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./task.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** What the task look draws from (`term.task`). */
 export interface TaskTerm {
@@ -118,11 +123,11 @@ function nestedAgents(
 	const out: JSXNode[] = [];
 	for (const details of snapshots) {
 		if (state.seen.has(details)) {
-			out.push(<NoteText message="↻ nested task cycle" token="dim" />);
+			out.push(<NoteText message={t("taskCard.nested_task_cycle")} token="dim" />);
 			continue;
 		}
 		if (depth >= MAX_NESTED_DEPTH) {
-			out.push(<NoteText message="… nested task depth limit reached" token="dim" />);
+			out.push(<NoteText message={t("taskCard.nested_task_depth_limit_reached")} token="dim" />);
 			continue;
 		}
 		state.seen.add(details);
@@ -149,7 +154,7 @@ function progressAgent(progress: AgentProgress, state: DescribeState, depth: num
 	const tool =
 		running && !retry && progress.currentTool
 			? {
-					name: sanitizeText(progress.currentTool),
+					name: sanitizeText(toolDisplayName(progress.currentTool)),
 					intent:
 						sanitizeText(
 							toolCallDetail(progress.currentToolIntent, progress.currentToolArgs, progress.currentToolArgsKey),
@@ -157,7 +162,8 @@ function progressAgent(progress: AgentProgress, state: DescribeState, depth: num
 					age: progress.currentToolStartMs ? Math.max(0, nowMs - progress.currentToolStartMs) : undefined,
 				}
 			: null;
-	const summary = taskSummary(progress.description || progress.assignment || progress.task);
+	const description = progress.description?.trim() ? taskSummary(progress.description) : undefined;
+	const summary = description ? formatTaskId(progress.id) : taskSummary(progress.assignment || progress.task);
 	const stage = retry ? taskRetryText(retry, nowMs) : running && progress.stage ? sanitizeText(progress.stage) : "";
 	const task: TspAgentProps["task"] = stage
 		? summary
@@ -167,12 +173,12 @@ function progressAgent(progress: AgentProgress, state: DescribeState, depth: num
 	const assignment = assignmentNode(progress.assignment ?? progress.task);
 	const failure = progress.retryFailure;
 	const badges: { text: string; tone?: TspTone }[] = [];
-	if (state.background && !state.frozen) badges.push({ text: "background" });
+	if (state.background && !state.frozen) badges.push({ text: t("taskCard.background") });
 	if (!retry && progress.retrySummary) badges.push({ text: retrySummaryText(progress.retrySummary) });
 	return (
 		<agent
 			key={progress.id}
-			name={formatTaskId(progress.id)}
+			name={description || formatTaskId(progress.id)}
 			agent={progress.agent || undefined}
 			task={task}
 			status={status}
@@ -201,7 +207,13 @@ function progressAgent(progress: AgentProgress, state: DescribeState, depth: num
 			{progress.resolvedModelRoute ? <NoteText message={progress.resolvedModelRoute} token="dim" /> : undefined}
 			{!running && failure && !progress.retrySummary
 				? errorLine(
-						`auto-retry gave up after ${failure.attempt} ${pluralize("attempt", failure.attempt)}: ${sanitizeText(failure.errorMessage)}`,
+						t("taskCard.gaveUp", {
+							attempts:
+								failure.attempt === 1
+									? t("taskCard.attemptOne")
+									: t("taskCard.attemptMany", { count: failure.attempt }),
+							error: sanitizeText(failure.errorMessage),
+						}),
 					)
 				: undefined}
 			{nestedAgents(progress, state, depth)}
@@ -217,26 +229,27 @@ function resultAgent(result: SingleResult, state: DescribeState, depth: number):
 	const thread = depth === 0 ? state.fleet?.thread(result.id) : undefined;
 	const output = sanitizeText(stripGeneratedOutputNotice(outcome.output)).trim();
 	const badges: { text: string; tone?: TspTone }[] = [];
-	if (state.background) badges.push({ text: "background" });
-	if (result.isolated) badges.push({ text: "isolated" });
-	if (mergeFailed) badges.push({ text: "merge failed", tone: "warning" });
-	else if (outcome.missingYield && success) badges.push({ text: "warning", tone: "warning" });
-	if (result.truncated) badges.push({ text: "truncated", tone: "warning" });
+	if (state.background) badges.push({ text: t("taskCard.background") });
+	if (result.isolated) badges.push({ text: t("taskCard.isolated") });
+	if (mergeFailed) badges.push({ text: t("taskCard.merge_failed"), tone: "warning" });
+	else if (outcome.missingYield && success) badges.push({ text: t("taskCard.warning"), tone: "warning" });
+	if (result.truncated) badges.push({ text: t("taskCard.truncated"), tone: "warning" });
 	if (result.retrySummary) badges.push({ text: retrySummaryText(result.retrySummary) });
 	const cost = result.usage?.cost.total ?? 0;
 	const assignment = assignmentNode(result.assignment ?? result.task);
 	const structured = result.structuredOutput?.data;
 	const artifacts: { k: TspSpan[]; v: string }[] = [];
 	if (result.patchPath && result.hasRootChanges !== false && success)
-		artifacts.push({ k: [{ s: "muted", t: "Patch" }], v: shortenPath(result.patchPath) });
+		artifacts.push({ k: [{ s: "muted", t: t("taskCard.Patch") }], v: shortenPath(result.patchPath) });
 	if (result.branchName && success)
-		artifacts.push({ k: [{ s: "muted", t: "Branch" }], v: sanitizeText(result.branchName) });
+		artifacts.push({ k: [{ s: "muted", t: t("taskCard.Branch") }], v: sanitizeText(result.branchName) });
+	const description = result.description?.trim() ? taskSummary(result.description) : undefined;
 	return (
 		<agent
 			key={result.id}
-			name={formatTaskId(result.id)}
+			name={description || formatTaskId(result.id)}
 			agent={result.agent || undefined}
-			task={taskSummary(result.description || result.assignment || result.task) || undefined}
+			task={description ? formatTaskId(result.id) : taskSummary(result.assignment || result.task) || undefined}
 			status={status}
 			model={result.resolvedModelIdentity ?? result.resolvedModel}
 			thinking={thinkingToken(result.resolvedThinkingLevel)}
@@ -262,8 +275,8 @@ function resultAgent(result: SingleResult, state: DescribeState, depth: number):
 			{aborted && result.abortReason ? errorLine(sanitizeText(result.abortReason)) : undefined}
 			{outcome.missingYield ? errorLine(outcome.missingYield, "warning") : undefined}
 			{result.error ? errorLine(sanitizeText(result.error)) : undefined}
-			{result.retryFailure
-				? errorLine(`auto-retry gave up: ${sanitizeText(result.retryFailure.errorMessage)}`)
+			{result.retryFailure && !result.retrySummary
+				? errorLine(t("taskCard.retryFailed", { error: sanitizeText(result.retryFailure.errorMessage) }))
 				: undefined}
 			{structured !== undefined ? (
 				<json value={structured} open={1} />
@@ -288,7 +301,7 @@ function agentNodes(details: TaskToolDetails, state: DescribeState, depth: numbe
 }
 
 function agentCount(count: number): string {
-	return `${count} ${pluralize("agent", count)}`;
+	return count === 1 ? t("taskCard.agentOne") : t("taskCard.agentMany", { count: count });
 }
 
 function termFacts(
@@ -321,13 +334,13 @@ function callView(args: Partial<TaskParams> | undefined, state: ToolViewState): 
 				agent={spawn.agent}
 				task={taskSummary(spawn.brief) || undefined}
 				status="pending"
-				badges={spawn.isolated ? [{ text: "isolated" }] : undefined}
+				badges={spawn.isolated ? [{ text: t("taskCard.isolated") }] : undefined}
 				hovercard={assignment}
 			/>
 		);
 	});
 	return {
-		head: { title: "Task", target, targetKind: target ? "text" : undefined },
+		head: { title: t("taskCard.Task"), target, targetKind: target ? "text" : undefined },
 		body: [<ContextLine args={args} />, ...agents],
 		term: termFacts(state, args, {}),
 	};
@@ -355,14 +368,14 @@ function resultView(
 		const fallback = text.trim();
 		if (result.isError) {
 			return {
-				head: { title: "Task", target: label, targetKind: "text" },
+				head: { title: t("taskCard.Task"), target: label, targetKind: "text" },
 				tone: "error",
-				body: [<ContextLine args={args} />, <ErrorText message={fallback || "Task failed"} />],
+				body: [<ContextLine args={args} />, <ErrorText message={fallback || t("taskCard.Task_failed")} />],
 				term,
 			};
 		}
 		return {
-			head: { title: "Task", target: label, targetKind: label ? "text" : undefined },
+			head: { title: t("taskCard.Task"), target: label, targetKind: label ? "text" : undefined },
 			body: [<ContextLine args={args} />, fallback ? <NoteText message={fallback} token="dim" /> : undefined],
 			term,
 		};
@@ -380,28 +393,28 @@ function resultView(
 	const tally = runTally(details.results);
 	const summary: string[] = [];
 	if (details.results.length > 0) {
-		if (tally.succeeded) summary.push(`${tally.succeeded} succeeded`);
-		if (tally.failed) summary.push(`${tally.failed} failed`);
-		if (tally.aborted) summary.push(`${tally.aborted} aborted`);
-		if (tally.requests) summary.push(`${formatNumber(tally.requests)} req`);
+		if (tally.succeeded) summary.push(t("taskCard.succeeded", { count: tally.succeeded }));
+		if (tally.failed) summary.push(t("taskCard.failed", { count: tally.failed }));
+		if (tally.aborted) summary.push(t("taskCard.aborted", { count: tally.aborted }));
+		if (tally.requests) summary.push(t("taskCard.req", { count: formatNumber(tally.requests) }));
 		summary.push(formatDuration(details.totalDurationMs));
 	}
 	const trailer = noticeLines(text).join("\n");
 	const target = agents.length > 0 ? agentCount(agents.length) : label;
 	return {
 		head: {
-			title: "Task",
+			title: t("taskCard.Task"),
 			target,
 			targetKind: target ? "text" : undefined,
 			meta: summary.length > 0 ? [summary.join(" · ")] : undefined,
-			badges: !describe.frozen && describe.background ? [{ text: "background" }] : undefined,
+			badges: !describe.frozen && describe.background ? [{ text: t("taskCard.background") }] : undefined,
 		},
 		tone: tally.aborted + tally.failed > 0 ? "error" : undefined,
 		preview: "none",
 		body: [
 			<ContextLine args={args} />,
 			...agents,
-			agents.length === 0 ? <NoteText message={text.trim() || "No results"} token="dim" /> : undefined,
+			agents.length === 0 ? <NoteText message={text.trim() || t("taskCard.No_results")} token="dim" /> : undefined,
 			trailer ? (
 				<text role="omp.tool.stats" spans={[{ s: "muted", t: sanitizeText(trailer) }]} wrap="word" />
 			) : undefined,

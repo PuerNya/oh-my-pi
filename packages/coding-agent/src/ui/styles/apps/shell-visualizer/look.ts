@@ -14,12 +14,21 @@ import { formatDuration } from "@oh-my-pi/pi-utils";
 import type { ShellVizPresentation } from "@oh-my-pi/pi-wire";
 import { SHELL_VIZ_LAYERS, type ShellVisualizerModel } from "../../../apps/shell-visualizer/model";
 import { shellVizRows, shellVizText } from "../../tools/shell-viz";
+import { cardText } from "../../../tools/card-text";
+import copy from "../../../tools/card.messages.json" with { type: "json" };
 
 /** Terminal role of the inspector node. */
 export const INSPECTOR_ROLE = "omp.app.shell";
 
-/** What the inspector shows without a presentation. */
-export const NO_PRESENTATION: readonly string[] = ["No complete bash command available", "Escape closes"];
+const EMPTY_KEYS = ["toolCard.visualizerEmpty", "toolCard.escapeCloses"] as const;
+
+/** Default English rows for callers outside a language scope. */
+export const NO_PRESENTATION: readonly string[] = EMPTY_KEYS.map(key => copy[key][0]!);
+
+/** What the inspector shows without a presentation, in the active language. */
+export function noPresentation(): readonly string[] {
+	return EMPTY_KEYS.map(key => cardText(key));
+}
 
 /** The selected node's detail lines: row detail, segment tips and expansions, variables, effects. */
 function detailLines(presentation: ShellVizPresentation): string[] {
@@ -53,11 +62,11 @@ function detailLines(presentation: ShellVizPresentation): string[] {
 /** The inspector's rows at `width` (clamps the model's scroll positions). */
 export function inspectorRows(model: ShellVisualizerModel, theme: Theme, width: number): string[] {
 	const presentation = model.presentation();
-	if (!presentation) return NO_PRESENTATION.map(line => truncate(line, width));
+	if (!presentation) return noPresentation().map(line => truncate(line, width));
 	const prefs = presentation.preferences;
 	const timeline = presentation.timeline;
 	const header = [
-		theme.style("strong", "Bash visualizer  ·  Escape closes"),
+		theme.style("strong", cardText("toolCard.visualizer")),
 		`v  Raw ↔ Pseudo  ·  ${prefs.view === "pseudo" ? "Pseudo" : "Raw"}`,
 		SHELL_VIZ_LAYERS.map(layer => `${layer}:${prefs.layers[layer] ? "on" : "off"}`).join("  "),
 		`c/i/d/e/u layers · s split:${prefs.split ? "on" : "off"} · ↑↓/Tab select · Enter details · PgUp/PgDn scroll`,

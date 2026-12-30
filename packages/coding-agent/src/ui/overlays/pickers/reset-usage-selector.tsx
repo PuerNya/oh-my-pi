@@ -19,6 +19,10 @@ import { closeAction, PICKER_KEY, pickerAction } from "./select-sheet";
 import { confirmKbd } from "../../keys/hints";
 import { matchesSelectCancel, selectKeyId } from "../../../config/keybindings/matchers";
 import { bindingGlyph, selectNavGlyphs } from "../../styles/panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./reset-usage-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface ResetUsageSelectorProps {
 	readonly accounts: readonly ResetUsageAccount[];
@@ -28,14 +32,17 @@ export interface ResetUsageSelectorProps {
 	now?(): number;
 }
 
-const SUBTITLE = "Spend a saved reset to refresh an account's rate limit now";
 const actions = (): TspPickerAction[] => [
-	pickerAction("confirm", "Spend reset", confirmKbd(), { primary: true }),
+	pickerAction("confirm", t("onboarding.reset.spend"), confirmKbd(), { primary: true }),
 	closeAction(),
 ];
 /** The key hint, in the user's bindings. */
 const hintText = (): string =>
-	`${selectNavGlyphs()} select · ${bindingGlyph("tui.select.confirm", "enter")} spend a reset · ${bindingGlyph("tui.select.cancel", "escape")} cancel`;
+	t("onboarding.reset.hint", {
+		move: selectNavGlyphs(),
+		confirm: bindingGlyph("tui.select.confirm", "enter"),
+		cancel: bindingGlyph("tui.select.cancel", "escape"),
+	});
 
 const oneLine = (value: string): string => sanitizeText(value.replace(/[\r\n\t]+/g, " "));
 
@@ -52,10 +59,18 @@ function countLabel(account: ResetUsageAccount, now: number): string {
 			account.redeemableCount <= 0 && account.unavailableReason ? ` · ${oneLine(account.unavailableReason)}` : "";
 		return `${oneLine(account.creditLine)}${reason}`;
 	}
-	let label = `${account.availableCount} saved reset${account.availableCount === 1 ? "" : "s"}`;
-	if (account.redeemableCount !== account.availableCount) label += ` · ${account.redeemableCount} usable now`;
+	let label =
+		account.availableCount === 1
+			? t("onboarding.reset.single")
+			: t("onboarding.reset.multiple", { count: account.availableCount });
+	if (account.redeemableCount !== account.availableCount)
+		label += t("onboarding.reset.now", { count: account.redeemableCount });
 	const expiry = account.expiresAt ? Date.parse(account.expiresAt) : Number.NaN;
-	if (!Number.isNaN(expiry)) label += expiry > now ? ` · expires in ${formatDuration(expiry - now)}` : " · expired";
+	if (!Number.isNaN(expiry))
+		label +=
+			expiry > now
+				? t("onboarding.reset.until", { duration: formatDuration(expiry - now) })
+				: t("onboarding.reset.expired");
 	if (account.redeemableCount <= 0 && account.unavailableReason) label += ` · ${oneLine(account.unavailableReason)}`;
 	return label;
 }
@@ -64,20 +79,26 @@ function countLabel(account: ResetUsageAccount, now: number): string {
 function pickerItem(account: ResetUsageAccount, now: number): TspPickerItem {
 	const redeemable = account.redeemableCount > 0;
 	const detail: TspSpan[] = [{ t: `${oneLine(account.providerLabel)} · #${account.target.credentialId}` }];
-	const reason = account.error ?? (redeemable ? undefined : (account.unavailableReason ?? "no resets usable now"));
+	const reason = account.error ?? (redeemable ? undefined : (account.unavailableReason ?? t("onboarding.reset.none")));
 	if (reason) detail.push({ t: ` · ${oneLine(reason)}`, s: account.error ? "error" : "warning" });
 	let resets: TspSpan;
-	if (account.error) resets = { t: "unavailable", s: "error" };
+	if (account.error) resets = { t: t("onboarding.reset.unavailable"), s: "error" };
 	else if (account.creditLine) resets = { t: oneLine(account.creditLine), s: redeemable ? "success" : "dim" };
-	else if (!redeemable) resets = { t: `${account.availableCount} saved`, s: "dim" };
+	else if (!redeemable) resets = { t: t("onboarding.reset.saved", { count: account.availableCount }), s: "dim" };
 	else if (account.redeemableCount === account.availableCount)
-		resets = { t: `${account.redeemableCount} usable`, s: "success" };
-	else resets = { t: `${account.redeemableCount} of ${account.availableCount} usable`, s: "success" };
+		resets = { t: t("onboarding.reset.usable", { count: account.redeemableCount }), s: "success" };
+	else
+		resets = {
+			t: t("onboarding.reset.available", { count: account.redeemableCount, total: account.availableCount }),
+			s: "success",
+		};
 	const facts: Record<string, TspSpan[]> = { resets: [resets] };
 	const expiry = account.expiresAt ? Date.parse(account.expiresAt) : Number.NaN;
 	if (!Number.isNaN(expiry)) {
 		facts.expires = [
-			expiry > now ? { t: `expires in ${formatDuration(expiry - now)}`, s: "dim" } : { t: "expired", s: "warning" },
+			expiry > now
+				? { t: t("onboarding.reset.expires", { duration: formatDuration(expiry - now) }), s: "dim" }
+				: { t: t("onboarding.reset.expiry"), s: "warning" },
 		];
 	}
 	return {
@@ -111,15 +132,20 @@ function confirmationNotes(account: ResetUsageAccount): { subject: string; notes
 	const credit = account.credit;
 	const id = credit?.id ? oneLine(credit.id) : undefined;
 	const title = credit?.title ? `“${credit.title}”` : undefined;
-	const subject = title && id ? `${title} (${id})` : (title ?? (id ? `saved reset ${id}` : "1 saved reset"));
+	const subject =
+		title && id
+			? `${title} (${id})`
+			: (title ?? (id ? t("onboarding.reset.identified", { id }) : t("onboarding.reset.one")));
 	const notes: string[] = [];
 	if (account.credit?.program === "juniper_tide") {
-		notes.push("This resets Claude's 5h session limit only; weekly limits stay unchanged.");
+		notes.push(t("onboarding.reset.claude"));
 	} else if (account.credit?.clears?.length) {
-		notes.push(`Covers ${account.credit.clears.map(formatUsageResetWindow).join(", ")}.`);
+		notes.push(
+			t("onboarding.reset.covers", { windows: account.credit.clears.map(formatUsageResetWindow).join(", ") }),
+		);
 	}
 	if (account.credit?.requiresLimit === false) {
-		notes.push("Optional early use: this can be spent before the covered limit is reached.");
+		notes.push(t("onboarding.reset.early"));
 	}
 	return { subject, notes };
 }
@@ -149,19 +175,21 @@ export function ResetUsageSelector(props: ResetUsageSelectorProps): JSXNode {
 		const account = byKey.get(selected() ?? "");
 		if (!account) return;
 		if (account.error) {
-			status.set(`That account's saved resets could not be loaded: ${account.error}`);
+			status.set(t("onboarding.reset.failed", { error: account.error }));
 			return;
 		}
 		if (account.redeemableCount <= 0) {
 			if (account.creditLine) {
 				status.set(
-					`That reset can't be spent now${account.unavailableReason ? `: ${account.unavailableReason}` : "."}`,
+					account.unavailableReason
+						? t("onboarding.reset.blocked", { reason: account.unavailableReason })
+						: t("onboarding.reset.blockedGeneric"),
 				);
 			} else {
 				status.set(
 					account.unavailableReason
-						? `That account's saved resets are unavailable: ${account.unavailableReason}`
-						: "That account has no saved resets usable right now.",
+						? t("onboarding.reset.reason", { reason: account.unavailableReason })
+						: t("onboarding.reset.empty"),
 				);
 			}
 			return;
@@ -221,14 +249,18 @@ export function ResetUsageSelector(props: ResetUsageSelectorProps): JSXNode {
 		const account = byKey.get(pending() ?? "");
 		if (!account) return null;
 		const { subject } = confirmationNotes(account);
-		return { text: `Spend ${subject} on ${oneLine(account.label)}?`, act: "confirm", label: "Spend" };
+		return {
+			text: t("onboarding.reset.confirm", { subject, account: oneLine(account.label) }),
+			act: "confirm",
+			label: t("onboarding.reset.use"),
+		};
 	};
 	const subtitle = (): TspPickerProps["subtitle"] => {
 		const message = status();
 		if (message) return [{ t: oneLine(message), s: "warning" }];
 		const account = byKey.get(pending() ?? "");
 		const notes = account ? confirmationNotes(account).notes : [];
-		return notes.length > 0 ? oneLine(notes.join(" ")) : SUBTITLE;
+		return notes.length > 0 ? oneLine(notes.join(" ")) : t("onboarding.reset.subtitle");
 	};
 	const term = () => {
 		const account = byKey.get(pending() ?? "");
@@ -236,9 +268,14 @@ export function ResetUsageSelector(props: ResetUsageSelectorProps): JSXNode {
 		if (account) {
 			const { subject, notes } = confirmationNotes(account);
 			const message = [
-				`Press ${bindingGlyph("tui.select.confirm", "enter")} again to spend ${subject} for ${account.label} (${account.providerLabel}).`,
+				t("onboarding.reset.check", {
+					key: bindingGlyph("tui.select.confirm", "enter"),
+					subject,
+					account: account.label,
+					provider: account.providerLabel,
+				}),
 				...notes,
-				`${bindingGlyph("tui.select.cancel", "escape")} cancels.`,
+				t("onboarding.reset.cancel", { key: bindingGlyph("tui.select.cancel", "escape") }),
 			].join(" ");
 			hint = [{ t: oneLine(message), s: "warning" }];
 		}
@@ -248,9 +285,9 @@ export function ResetUsageSelector(props: ResetUsageSelectorProps): JSXNode {
 		]);
 		const message = status();
 		return {
-			title: "Spend a saved rate-limit reset",
+			title: t("onboarding.reset.title"),
 			rows,
-			empty: [{ t: "No provider accounts with saved resets", s: "muted" }],
+			empty: [{ t: t("onboarding.reset.noAccounts"), s: "muted" }],
 			hint,
 			hintWrap: true,
 			notes: message
@@ -265,7 +302,7 @@ export function ResetUsageSelector(props: ResetUsageSelectorProps): JSXNode {
 		<col>
 			<picker
 				key={PICKER_KEY}
-				title="Rate-limit resets"
+				title={t("onboarding.reset.resets")}
 				subtitle={subtitle}
 				icon="refresh"
 				noun="accounts"
@@ -280,7 +317,7 @@ export function ResetUsageSelector(props: ResetUsageSelectorProps): JSXNode {
 				items={items}
 				current={accounts.filter(account => account.active).map(resetAccountKey)}
 				selected={selected}
-				empty="No provider accounts with saved resets"
+				empty={t("onboarding.reset.noAccounts")}
 				actions={actions}
 				confirm={confirm}
 				term={term}

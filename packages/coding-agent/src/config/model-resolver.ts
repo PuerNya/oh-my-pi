@@ -7,6 +7,7 @@ import {
 	splitUpstreamRouting,
 } from "./model-selector";
 import type { ModelSpeed } from "./service-tier";
+import { sessionText } from "../i18n/session-feedback";
 /**
  * Model resolution, scoping, and initial selection.
  *
@@ -1032,7 +1033,7 @@ export function providerModelHint(selector: string, models: readonly Model<Api>[
 		.sort((a, b) => a.match.score - b.match.score)
 		.slice(0, 3)
 		.map(entry => formatModelString(entry.model));
-	return nearMatches.length > 0 ? ` Did you mean ${nearMatches.join(", ")}?` : "";
+	return nearMatches.length > 0 ? sessionText("sessionUI.model.suggestions", { models: nearMatches.join(", ") }) : "";
 }
 
 /**
@@ -1173,7 +1174,7 @@ function parseModelPatternInPool(
 		return {
 			model: result.model,
 			thinkingLevel: undefined,
-			warning: `Invalid thinking level "${suffix}" in pattern "${pattern}". Using default instead.`,
+			warning: sessionText("sessionUI.model.thinking", { suffix, pattern }),
 			explicitThinkingLevel: false,
 		};
 	}
@@ -2523,7 +2524,7 @@ export function resolveCliModel(options: CliModelOptions): ResolveCliModelResult
 		selector: undefined,
 		thinkingLevel: undefined,
 		warning: enabled.warning,
-		error: `Provider "${blocked}" is disabled. Remove "${blocked}" from disabledProviders to use "${cliModel.trim()}".`,
+		error: sessionText("sessionUI.model.disabled", { provider: blocked, model: cliModel.trim() }),
 		disabledProvider: blocked,
 	};
 }
@@ -2674,7 +2675,7 @@ export function tryResolveExplicitProviderCliModel(
 				selector: undefined,
 				thinkingLevel: undefined,
 				warning: undefined,
-				error: `Provider "${canonicalProvider}" is disabled. Remove "${canonicalProvider}" from disabledProviders to use "${trimmedModel}".`,
+				error: sessionText("sessionUI.model.disabled", { provider: canonicalProvider, model: trimmedModel }),
 				disabledProvider: canonicalProvider,
 			};
 		}
@@ -2762,7 +2763,7 @@ function resolveCliModelInScope(
 			model: undefined,
 			selector: undefined,
 			warning: undefined,
-			error: "No models available. Check your installation or add models to models.json.",
+			error: sessionText("sessionUI.model.none"),
 		};
 	}
 
@@ -2777,7 +2778,7 @@ function resolveCliModelInScope(
 			model: undefined,
 			selector: undefined,
 			warning: undefined,
-			error: `Unknown provider "${cliProvider}". Run "omp models" to see available providers/models.`,
+			error: sessionText("sessionUI.model.unknownProvider", { provider: cliProvider }),
 		};
 	}
 
@@ -2866,7 +2867,7 @@ function resolveCliModelInScope(
 					selector: undefined,
 					thinkingLevel: undefined,
 					warning: resolved.warning,
-					error: `Model "${trimmedModel}" not found. Run "omp models" to see available models.`,
+					error: sessionText("sessionUI.model.notFound", { model: trimmedModel }),
 				};
 			}
 		}
@@ -2927,7 +2928,7 @@ function resolveCliModelInScope(
 			selector: undefined,
 			thinkingLevel: undefined,
 			warning,
-			error: `Model "${display}" not found.${hint} Run "omp models" to see available models.`,
+			error: sessionText("sessionUI.model.notFoundHint", { model: display, hint }),
 		};
 	}
 

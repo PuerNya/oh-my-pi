@@ -5,6 +5,7 @@
  * maintenance step such as `/wt`. A gap the run did not yield in gets no wait label.
  */
 import { afterEach, describe, expect, it } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { createMockModel, type MockModel } from "@oh-my-pi/pi-ai/providers/mock";
 import { AsyncJobManager } from "@oh-my-pi/pi-coding-agent/async";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
@@ -54,6 +55,17 @@ describe("InteractiveMode live working label", () => {
 		h.mode.finishPendingSubmission(input);
 		return jobId;
 	}
+
+	it("resolves the live working placeholder on each paint and never replaces a supplied label", () => {
+		withLocale("zh-Hans", () => {
+			h.mode.ensureWorkingRow();
+			expect(statusRows().join("\n")).toContain("处理中…");
+			h.mode.setWorkingMessage("raw English status");
+			expect(statusRows().join("\n")).toContain("raw English status");
+			h.mode.setWorkingMessage();
+			expect(statusRows().join("\n")).toContain("处理中…");
+		});
+	});
 
 	it("keeps a long live label on one row", () => {
 		const ids = ["bg_1", "bg_2", "bg_3", "bg_4", "bg_5", "bg_6"];

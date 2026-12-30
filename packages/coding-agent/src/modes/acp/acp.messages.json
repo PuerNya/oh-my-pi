@@ -1,0 +1,166 @@
+{
+	"acp.stdio": [
+		"omp acp: ACP server speaking JSON-RPC over stdio.\nThis command is meant to be spawned by an ACP client (e.g. Zed's \"agent_servers\" config), not run directly.\nWaiting for protocol frames on stdin; logs: {logs}\n",
+		"omp acp：ACP 服务器通过标准输入输出使用 JSON-RPC 通信。\n此命令应由 ACP 客户端启动（例如通过 Zed 的 \"agent_servers\" 配置），而非直接运行。\n正在等待标准输入中的协议帧；日志：{logs}\n"
+	],
+	"security.acp.disk": [
+		"Your editor can't see the files omp works on in {cwd} on {host}, so omp reads and writes them there directly. If omp runs on another machine, open that folder as a remote project in your editor to see its changes.\n\n",
+		"编辑器无法访问 omp 在 {host} 上的 {cwd} 中操作的文件，因此 omp 会直接在该位置读写文件。如果 omp 在另一台计算机上运行，请在编辑器中将该文件夹作为远程项目打开，以查看更改。\n\n"
+	],
+	"security.acp.local": ["Use existing local credentials", "使用已有的本地凭据"],
+	"security.acp.localDetail": [
+		"Authenticate via the provider keys/OAuth state already configured under ~/.omp.",
+		"使用 ~/.omp 下已配置的提供商密钥或 OAuth 状态进行身份验证。"
+	],
+	"security.acp.terminal": ["Set up omp in terminal", "在终端中设置 omp"],
+	"security.acp.terminalDetail": [
+		"Launch the omp TUI to add provider keys and select models.",
+		"启动 omp 终端界面以添加提供商密钥并选择模型。"
+	],
+	"security.acp.method": ["Unknown ACP auth method: {method}", "未知的 ACP 身份验证方式：{method}"],
+	"approval.acp.allowOnce": ["Allow once", "仅允许一次"],
+	"approval.acp.allowAlways": ["Always allow", "始终允许"],
+	"approval.acp.allowSession": ["Always allow in this session", "在本次会话中始终允许"],
+	"approval.acp.rejectOnce": ["Reject", "拒绝"],
+	"approval.acp.rejectAlways": ["Always reject", "始终拒绝"],
+	"approval.acp.delete": ["Delete {path}", "删除 {path}"],
+	"approval.acp.move": ["Move {path}", "移动 {path}"],
+	"approval.acp.moveTo": ["Move {from} to {to}", "将 {from} 移至 {to}"],
+	"approval.acp.editTarget": ["edit target", "编辑目标"],
+	"approval.acp.plan": [
+		"Approve plan \"{title}\" and start implementation?\n\n{preview}",
+		"批准计划“{title}”并开始实施？\n\n{preview}"
+	],
+	"approval.acp.execute": ["Approve and execute", "批准并执行"],
+	"approval.acp.refine": ["Refine plan", "完善计划"],
+	"approval.acp.reserve": ["Coding-plan reserve reached", "已达到编程套餐预留额度"],
+	"approval.acp.margin": ["inside the configured reserve margin", "已进入设定的预留范围"],
+	"approval.acp.remaining": ["{percent}% remaining", "剩余 {percent}%"],
+	"approval.acp.switch": [
+		"{from} has {reserve}. Switch to {to}? Choose No to keep using the current plan.",
+		"{from} {reserve}。切换到 {to} 吗？选择“否”以继续使用当前套餐。"
+	],
+	"acp.form.other": ["{title} — Other", "{title} — 其他"],
+	"acp.form.additional": ["Another answer, added to those checked", "在已选项之外添加其他答案"],
+	"acp.form.instead": ["Your own answer instead", "改用自填答案"],
+	"acp.form.custom": ["Other (type your own)", "其他（自行填写）"],
+	"acp.form.fill": ["Fill in the form", "填写表单"],
+	"acp.form.questions": ["Answer {count} questions", "回答 {count} 个问题"],
+	"acp.form.failed": [
+		"ACP client failed the {method} elicitation: {reason}",
+		"ACP 客户端未能完成 {method} 交互：{reason}"
+	],
+	"acp.theme": ["Theme changes are unavailable in ACP mode", "ACP 模式下无法更改主题"],
+	"acp.config.boolean": ["Unsupported boolean ACP config option: {id}", "不支持的布尔型 ACP 配置项：{id}"],
+	"acp.config.unknown": ["Unknown ACP config option: {id}", "未知的 ACP 配置项：{id}"],
+	"acp.config.mode": ["Mode", "模式"],
+	"acp.config.model": ["Model", "模型"],
+	"acp.config.thinking": ["Thinking", "思考"],
+	"acp.config.off": ["Off", "关闭"],
+	"acp.effort.minimal": ["minimal", "最低"],
+	"acp.effort.low": ["low", "低"],
+	"acp.effort.medium": ["medium", "中"],
+	"acp.effort.high": ["high", "高"],
+	"acp.effort.xhigh": ["xhigh", "极高"],
+	"acp.effort.max": ["max", "最高"],
+	"acp.effort.ultra": ["ultra", "超强"],
+	"acp.effort.persistent": ["persistent", "持续"],
+	"acp.config.auto": ["Auto", "自动"],
+	"acp.config.autoDetail": ["Auto-detect per prompt", "根据每次提示自动判断"],
+	"acp.config.default": ["Default", "默认"],
+	"acp.config.defaultDetail": ["Standard ACP headless mode", "标准 ACP 无界面模式"],
+	"acp.config.plan": ["Plan", "计划"],
+	"acp.config.planDetail": [
+		"Read-only planning mode that drafts a plan to a markdown file before any code changes",
+		"只读计划模式，在更改代码前先将计划草稿写入 Markdown 文件"
+	],
+	"acp.config.unknownModel": ["Unknown ACP model: {id}", "未知的 ACP 模型：{id}"],
+	"acp.config.unknownThinking": ["Unknown ACP thinking level: {level}", "未知的 ACP 思考级别：{level}"],
+	"acp.config.unsupportedMode": ["Unsupported ACP mode: {id}", "不支持的 ACP 模式：{id}"],
+	"acp.cancelTimeout": ["ACP cancel cleanup timed out", "ACP 取消后的清理操作超时"],
+	"acp.required": ["{field} required", "必须提供 {field}"],
+	"acp.method": ["Unknown ACP ext method: {method}", "未知的 ACP 扩展方法：{method}"],
+	"acp.params": ["params must be an object", "params 必须是对象"],
+	"acp.session.unknown": ["unknown session: {id}", "未知会话：{id}"],
+	"acp.session.missing": ["ACP session not found: {id}", "找不到 ACP 会话：{id}"],
+	"acp.session.forkCancelled": ["ACP session fork was cancelled: {id}", "已取消创建 ACP 会话分支：{id}"],
+	"acp.session.forkFailed": ["ACP session fork failed: {id}", "创建 ACP 会话分支失败：{id}"],
+	"acp.session.loadCancelled": ["ACP session load was cancelled: {id}", "已取消加载 ACP 会话：{id}"],
+	"acp.session.loaded": [
+		"ACP session {id} is already loaded for {actual}, not {cwd}",
+		"ACP 会话 {id} 已在 {actual} 中加载，而非 {cwd}"
+	],
+	"acp.session.busy": [
+		"ACP session fork is unavailable while a prompt is in progress: {id}",
+		"正在处理提示，无法创建 ACP 会话分支：{id}"
+	],
+	"acp.session.unsaved": [
+		"ACP session cannot be forked before it is persisted: {id}",
+		"ACP 会话保存前无法创建分支：{id}"
+	],
+	"acp.session.cursor": ["Invalid ACP session cursor: {cursor}", "无效的 ACP 会话游标：{cursor}"],
+	"acp.retry.start": [
+		"Retry {attempt}/{maxAttempts} in {delayMs} ms: {error}",
+		"将在 {delayMs} 毫秒后重试（{attempt}/{maxAttempts}）：{error}"
+	],
+	"acp.retry.failed": ["Retry {attempt} failed", "第 {attempt} 次重试失败"],
+	"acp.retry.fallback": ["Retry switched from {from} to {to} ({role})", "重试时已从 {from} 切换到 {to}（{role}）"],
+	"acp.agentFailed": ["Agent run failed", "智能体运行失败"],
+	"acp.providerFailed": ["Provider request failed", "提供商请求失败"],
+	"acp.failureDetail": ["{failure}: {error}", "{failure}：{error}"],
+	"acp.remote": [
+		"{cwd} is a folder on your editor's machine, but omp runs on another one ({host}). Open the folder there as a remote project in your editor and start omp from that project.",
+		"{cwd} 是编辑器所在计算机上的文件夹，但 omp 在另一台计算机（{host}）上运行。请在编辑器中将那台计算机上的文件夹作为远程项目打开，并从该项目启动 omp。"
+	],
+	"acp.absolute": ["ACP cwd must be absolute: {cwd}", "ACP cwd 必须是绝对路径：{cwd}"],
+	"acp.mcp.transport": ["Unsupported MCP server transport: {type}", "不支持的 MCP 服务器传输方式：{type}"],
+	"acp.mcp.failure": [
+		"MCP server \"{name}\" failed to connect: {message}. Its tools are unavailable {recovery}.",
+		"MCP 服务器“{name}”连接失败：{message}。{recovery}，其工具不可用。"
+	],
+	"acp.mcp.reauth": [
+		"until it is reauthorized (/mcp reauth {name}) or the client restarts the session",
+		"在重新授权（/mcp reauth {name}）或客户端重启会话之前"
+	],
+	"acp.mcp.restart": ["until the client restarts the session", "在客户端重启会话之前"],
+	"acp.prompt.empty": ["prompt is empty", "prompt 为空"],
+	"acp.prompt.blocks": ["prompt must be content blocks", "prompt 必须由内容块组成"],
+	"acp.prompt.objects": ["prompt blocks must be objects", "prompt 块必须是对象"],
+	"acp.prompt.type": ["prompt block requires a string type", "prompt 块必须包含字符串类型的 type"],
+	"acp.prompt.unsupported": ["unsupported prompt block type: {type}", "不支持的 prompt 块类型：{type}"],
+	"acp.prompt.field": ["prompt block {type} requires string {field}", "prompt 块 {type} 必须包含字符串字段 {field}"],
+	"acp.prompt.uri": [
+		"resource block requires a resource object with a string uri",
+		"resource 块必须包含具有字符串 uri 的 resource 对象"
+	],
+	"acp.prompt.text": ["resource block with a text arm requires string text", "resource 块的 text 必须是字符串"],
+	"acp.prompt.blob": ["resource block with a blob arm requires string blob", "resource 块的 blob 必须是字符串"],
+	"acp.prompt.content": [
+		"resource block requires string text or string blob",
+		"resource 块必须包含字符串类型的 text 或 blob"
+	],
+	"acp.prompt.mime": [
+		"resource block mimeType must be a string when present",
+		"resource 块的 mimeType 如有提供，必须是字符串"
+	],
+	"acp.prompt.linkField": [
+		"resource_link {field} must be a string or null when present",
+		"resource_link 的 {field} 如有提供，必须是字符串或 null"
+	],
+	"acp.prompt.linkSize": [
+		"resource_link size must be a number or null when present",
+		"resource_link 的 size 如有提供，必须是数字或 null"
+	],
+	"acp.tool.unknownError": ["Unknown error", "未知错误"],
+	"acp.tool.background": ["[running in the background as {id}]\n", "[正在后台运行，任务 ID：{id}]\n"],
+	"acp.tool.timeout": ["timed out", "已超时"],
+	"acp.tool.timeoutAfter": ["timed out after {seconds}s", "运行 {seconds} 秒后超时"],
+	"acp.tool.skipped": ["[… output skipped]", "[… 已跳过部分输出]"],
+	"acp.job.duration": [" after {duration}", "，耗时 {duration}"],
+	"acp.job.failed": ["failed", "失败"],
+	"acp.job.exit": ["failed (exit code {code})", "失败（退出码 {code}）"],
+	"acp.job.cancelled": ["was cancelled", "已取消"],
+	"acp.job.finished": ["finished", "已完成"],
+	"acp.job.summary": ["Background job {id} {outcome}{duration}", "后台任务 {id} {outcome}{duration}"],
+	"acp.job.label": ["{summary}: {label}", "{summary}：{label}"]
+}

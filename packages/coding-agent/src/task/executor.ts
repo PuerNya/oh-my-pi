@@ -535,6 +535,8 @@ export interface ExecutorOptions {
 	 */
 	steps?: string[];
 	assignment?: string;
+	/** Captured parent request language for captions created by this subagent. */
+	captionLocale?: string;
 	/** Shared background from the task call (`task.batch`), rendered into the subagent's system prompt. */
 	context?: string;
 	/**
@@ -6575,6 +6577,7 @@ async function runSubprocessOnThisThread(options: ExecutorOptions): Promise<Sing
 				systemPrompt: session.agent.state.systemPrompt,
 				task,
 				context: sessionSpec.prompt.context || undefined,
+				captionLocale: options.captionLocale,
 				tools: persistedSubagentTools,
 				mountedTools: session.getMountedToolCommandNames(),
 				agent: agent.name,

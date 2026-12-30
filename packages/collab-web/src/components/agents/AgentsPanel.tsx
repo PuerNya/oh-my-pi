@@ -1,3 +1,4 @@
+import { webText, statusText } from "../../locale";
 import type {
 	AgentProgress,
 	AgentSnapshot,
@@ -43,8 +44,8 @@ function activityLine(
 		return p.currentTool;
 	}
 	if (p?.lastIntent) return p.lastIntent;
-	if (lc) return lc.status;
-	return agent.status;
+	if (lc) return statusText(lc.status);
+	return statusText(agent.status);
 }
 
 const AgentRow = memo(function AgentRow(props: {
@@ -104,7 +105,7 @@ export const AgentsPanel = memo(function AgentsPanel(props: {
 
 	return (
 		<div className="ag-panel">
-			<div className="ag-heading">Session</div>
+			<div className="ag-heading">{webText("collab.session")}</div>
 			{sorted.mains.map(agent => (
 				<AgentRow
 					key={agent.id}
@@ -117,7 +118,7 @@ export const AgentsPanel = memo(function AgentsPanel(props: {
 				/>
 			))}
 			<div className="ag-heading">
-				Subagents
+				{webText("collab.subagents")}
 				{sorted.subs.length > 0 && <span className="ag-heading-count">{sorted.subs.length}</span>}
 			</div>
 			{sorted.subs.map(agent => (
@@ -131,7 +132,7 @@ export const AgentsPanel = memo(function AgentsPanel(props: {
 					onSelect={onSelect}
 				/>
 			))}
-			{sorted.subs.length === 0 ? <div className="ag-empty">No subagents yet</div> : null}
+			{sorted.subs.length === 0 ? <div className="ag-empty">{webText("collab.noSubs")}</div> : null}
 		</div>
 	);
 });

@@ -26,8 +26,11 @@ import {
 	type TodoPhase,
 	todoMatchesAnyDescription,
 } from "../../tools/details/todo";
-import { formatMoreItems } from "../../utils/render-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import "../styles/dock";
+import messages from "./todo.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Stages shown after the active one while collapsed. */
 const FOLLOWING_STAGES = 4;
@@ -156,7 +159,7 @@ export function nextTodo(phases: readonly TodoPhase[]): TodoItem | undefined {
 
 /** `… 3 more stages`. */
 export function moreStages(count: number): string {
-	return formatMoreItems(count, "stage");
+	return count === 1 ? t("dock.todo.stage") : t("dock.todo.stages", { count: Number.isFinite(count) ? count : 0 });
 }
 
 function taskNode(todo: TodoItem, id: string, matched: boolean): TspTreeNode {
@@ -238,7 +241,7 @@ export function TodoHud(props: { readonly model: TodoHudModel }): JSXNode {
 		return (
 			<col key="todo" role="omp.hud.todo" term={{ todo: model }}>
 				<row gap="sm" align="center">
-					<text spans={[{ t: "TODO", s: "accent strong" }]} />
+					<text spans={[{ t: t("dock.todo.heading"), s: "accent strong" }]} />
 					<progress value={view.closed / view.total} label={`${view.closed}/${view.total}`} />
 				</row>
 				<tree nodes={todoTreeNodes(view)} />

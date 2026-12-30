@@ -6,6 +6,7 @@ import {
 	createToolScopedAbortReason,
 } from "@oh-my-pi/pi-agent-core";
 import type { RepeatedToolCallDetection } from "@oh-my-pi/pi-ai/utils/tool-call-loop-guard";
+import { emitLocalizedNotice } from "../i18n/session-notices";
 import { logger, prompt } from "@oh-my-pi/pi-utils";
 import type { Settings } from "../config/settings";
 import streamingEditRecoveryTemplate from "../prompts/system/streaming-edit-recovery.md" with { type: "text" };
@@ -143,9 +144,11 @@ export class StreamingEditGuard {
 				sequence,
 				recoveries: this.#recoveryCount - 1,
 			});
-			this.#host.emitNotice(
+			emitLocalizedNotice(
+				this.#host,
 				"warning",
-				`Streaming edit preview failed ${this.#recoveryCount} times; stopped auto-recovery for this prompt.`,
+				"sessionNotice.preview.stopped",
+				{ count: String(this.#recoveryCount) },
 				STREAMING_EDIT_NOTICE_SOURCE,
 			);
 			return;
@@ -169,9 +172,11 @@ export class StreamingEditGuard {
 				timestamp: Date.now(),
 			});
 			this.#host.sessionManager.appendCustomMessageEntry(STREAMING_EDIT_RECOVERY_TYPE, content, false);
-			this.#host.emitNotice(
+			emitLocalizedNotice(
+				this.#host,
 				"info",
-				`Streaming edit preview failed; retrying with the error context (attempt ${attempt}/${STREAMING_EDIT_RECOVERY_LIMIT}).`,
+				"sessionNotice.preview.retry",
+				{ attempt, limit: String(STREAMING_EDIT_RECOVERY_LIMIT) },
 				STREAMING_EDIT_NOTICE_SOURCE,
 			);
 			try {

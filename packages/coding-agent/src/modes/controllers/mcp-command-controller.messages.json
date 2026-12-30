@@ -1,0 +1,307 @@
+{
+	"status.mcpCommand.userScope": ["user", "用户"],
+	"status.mcpCommand.projectScope": ["project", "项目"],
+	"status.mcpCommand.commandTip": [
+		"Tip: Check that the command or URL is correct.",
+		"提示：请检查命令或 URL 是否正确。"
+	],
+	"status.mcpCommand.permissionTip": ["Tip: Check file/command permissions.", "提示：请检查文件或命令的权限。"],
+	"status.mcpCommand.refusedTip": [
+		"Tip: Check that the server is running and the URL/port is correct.",
+		"提示：请检查服务器是否正在运行，以及 URL 和端口是否正确。"
+	],
+	"status.mcpCommand.timeoutTip": [
+		"Tip: The server may be slow or unresponsive. Try increasing the timeout.",
+		"提示：服务器可能响应缓慢或无响应。请尝试延长超时时间。"
+	],
+	"status.mcpCommand.credentialsTip": ["Tip: Check your authentication credentials.", "提示：请检查身份验证凭据。"],
+	"status.mcpCommand.connectedLabel": [" ● connected", " ● 已连接"],
+	"status.mcpCommand.connectingLabel": [" ◌ connecting", " ◌ 正在连接"],
+	"status.mcpCommand.disconnectedLabel": [" ○ not connected", " ○ 未连接"],
+	"status.mcpCommand.runningPid": ["running, pid {pid}", "运行中，进程 ID {pid}"],
+	"status.mcpCommand.shared": ["shared by {count} sessions", "由 {count} 个会话共享"],
+	"status.mcpCommand.clearFailed": ["Failed to clear auth", "清除身份验证信息失败"],
+	"status.mcpCommand.enableFailed": ["Failed to enable server", "启用服务器失败"],
+	"status.mcpCommand.disableFailed": ["Failed to disable server", "禁用服务器失败"],
+	"status.mcpCommand.reconnectFailed": ["Failed to reconnect to \"{name}\"", "重新连接到“{name}”失败"],
+	"status.mcpCommand.nameRequired": [
+		"Server name required. Usage: /mcp {subcommand} <name>",
+		"需要服务器名称。用法：/mcp {subcommand} <name>"
+	],
+	"status.mcpCommand.listFailed": ["Failed to list servers", "列出服务器失败"],
+	"status.mcpCommand.removeFailed": ["Failed to remove server", "移除服务器失败"],
+	"status.mcpCommand.reloadFailed": ["Failed to reload MCP", "重新加载 MCP 失败"],
+	"status.mcpCommand.unknown": [
+		"Unknown subcommand: {subcommand}. Type /mcp help for usage.",
+		"未知子命令：{subcommand}。输入 /mcp help 查看用法。"
+	],
+	"status.mcpCommand.intro": [
+		"Manage Model Context Protocol (MCP) servers for external tool integrations.",
+		"管理用于集成外部工具的模型上下文协议（MCP）服务器。"
+	],
+	"status.mcpCommand.commands": ["Commands:", "命令："],
+	"status.mcpCommand.management": ["MCP Server Management", "MCP 服务器管理"],
+	"status.mcpCommand.urlMissing": ["Missing value for --url.", "缺少 --url 的值。"],
+	"status.mcpCommand.transportInvalid": [
+		"Invalid --transport value. Use http or sse.",
+		"--transport 的值无效。请使用 http 或 sse。"
+	],
+	"status.mcpCommand.tokenMissing": ["Missing value for --token.", "缺少 --token 的值。"],
+	"status.mcpCommand.unknownOption": ["Unknown option: {flag}", "未知选项：{flag}"],
+	"status.mcpCommand.quickName": [
+		"Server name required for quick add. Usage: /mcp add <name> ...",
+		"快速添加时需要服务器名称。用法：/mcp add <name> ..."
+	],
+	"status.mcpCommand.exclusive": [
+		"Use either --url or -- <command...>, not both.",
+		"--url 和 -- <command...> 只能使用其中一个。"
+	],
+	"status.mcpCommand.tokenRequiresUrl": [
+		"--token requires --url (HTTP/SSE transport).",
+		"--token 需要配合 --url 使用（HTTP/SSE 传输）。"
+	],
+	"status.mcpCommand.authFailed": ["Authentication failed for \"{name}\": {error}", "“{name}”身份验证失败：{error}"],
+	"status.mcpCommand.authRequired": [
+		"Authentication required for \"{name}\": {error}",
+		"“{name}”需要身份验证：{error}"
+	],
+	"status.mcpCommand.oauthFailed": ["OAuth flow failed for \"{name}\": {error}", "“{name}”的 OAuth 流程失败：{error}"],
+	"status.mcpCommand.authorized": ["✓ Authorization completed in browser.", "✓ 已在浏览器中完成授权。"],
+	"status.mcpCommand.anotherProvider": ["another provider", "其他提供商"],
+	"status.mcpCommand.busy": [
+		"OAuth login already in progress for {pendingProvider}. Complete or cancel it before starting MCP OAuth.",
+		"{pendingProvider} 正在进行 OAuth 登录。请先完成或取消该登录，再启动 MCP OAuth。"
+	],
+	"status.mcpCommand.connectedTo": ["{icon} Connected to \"{safeName}\"", "{icon} 已连接到“{safeName}”"],
+	"status.mcpCommand.refreshFailed": [
+		"{icon} Connected to \"{safeName}\", but failed to refresh tools: {safeError}",
+		"{icon} 已连接到“{safeName}”，但刷新工具失败：{safeError}"
+	],
+	"status.mcpCommand.pending": ["◌ \"{safeName}\" is still connecting...", "◌ “{safeName}”仍在连接…"],
+	"status.mcpCommand.checked": ["◌ Connection check complete for \"{safeName}\"", "◌ 已完成对“{safeName}”的连接检查"],
+	"status.mcpCommand.notYetConnected": [
+		"{icon} Could not connect to \"{safeName}\" yet",
+		"{icon} 暂时无法连接到“{safeName}”"
+	],
+	"status.mcpCommand.connectionFailed": [
+		"{icon} Failed to connect to \"{safeName}\": {safeError}",
+		"{icon} 连接到“{safeName}”失败：{safeError}"
+	],
+	"status.mcpCommand.connectedServer": ["{icon} Successfully connected to server", "{icon} 已成功连接到服务器"],
+	"status.mcpCommand.addedOffline": ["{icon} Server added but not yet connected", "{icon} 已添加服务器，但尚未连接"],
+	"status.mcpCommand.added": ["+ Added server \"{name}\" to {scope} config", "+ 已将服务器“{name}”添加到{scope}配置"],
+	"status.mcpCommand.listHint": [
+		"Run {command} to see all configured servers.",
+		"运行 {command} 查看所有已配置的服务器。"
+	],
+	"status.mcpCommand.configPermissions": [
+		"Tip: Check file permissions for the config directory.",
+		"提示：请检查配置目录的文件权限。"
+	],
+	"status.mcpCommand.noSpace": ["Tip: Insufficient disk space.", "提示：磁盘空间不足。"],
+	"status.mcpCommand.existingHint": [
+		"Tip: Use {command} to see existing servers.",
+		"提示：使用 {command} 查看现有服务器。"
+	],
+	"status.mcpCommand.addFailed": ["Failed to add server: {message}{tip}", "添加服务器失败：{message}{tip}"],
+	"status.mcpCommand.cancelled": ["Server creation cancelled.", "已取消创建服务器。"],
+	"status.mcpCommand.cancelHint": [
+		"Tip: Press {ctrlC} or {interruptKey} anytime to cancel",
+		"提示：随时按 {ctrlC} 或 {interruptKey} 取消"
+	],
+	"status.mcpCommand.userLevel": ["User level", "用户级"],
+	"status.mcpCommand.projectLevel": ["Project level", "项目级"],
+	"status.mcpCommand.servers": ["MCP Servers", "MCP 服务器"],
+	"status.mcpCommand.addHint": ["Use {command} to add a server.", "使用 {command} 添加服务器。"],
+	"status.mcpCommand.inactive": [" ◌ inactive", " ◌ 未激活"],
+	"status.mcpCommand.mounted": ["Mounted", "已挂载"],
+	"status.mcpCommand.mountNote": [" (o2ctl mcp mount, not saved):", "（o2ctl mcp mount，未保存）："],
+	"status.mcpCommand.disabledLabel": [" ◌ disabled", " ◌ 已禁用"],
+	"status.mcpCommand.configured": ["Configured MCP Servers", "已配置的 MCP 服务器"],
+	"status.mcpCommand.missingInScope": [
+		"Server \"{name}\" not found in {scope} config.",
+		"在{scope}配置中找不到服务器“{name}”。"
+	],
+	"status.mcpCommand.removed": [
+		"- Removed server \"{name}\" from {scope} config",
+		"- 已从{scope}配置中移除服务器“{name}”"
+	],
+	"status.mcpCommand.helpAdd": [
+		"  /mcp add              Add a new MCP server (interactive wizard)",
+		"  /mcp add              添加 MCP 服务器（交互式向导）"
+	],
+	"status.mcpCommand.helpList": [
+		"  /mcp list             List all configured MCP servers",
+		"  /mcp list             列出所有已配置的 MCP 服务器"
+	],
+	"status.mcpCommand.helpRemove": [
+		"  /mcp remove <name> [--scope project|user]    Remove an MCP server (default: project)",
+		"  /mcp remove <name> [--scope project|user]   移除 MCP 服务器（默认：project）"
+	],
+	"status.mcpCommand.helpTest": [
+		"  /mcp test <name>      Test connection to an MCP server",
+		"  /mcp test <name>      测试与 MCP 服务器的连接"
+	],
+	"status.mcpCommand.helpReauth": [
+		"  /mcp reauth <name>    Reauthorize OAuth for an MCP server",
+		"  /mcp reauth <name>    为 MCP 服务器重新进行 OAuth 授权"
+	],
+	"status.mcpCommand.helpUnauth": [
+		"  /mcp unauth <name>    Remove OAuth auth from an MCP server",
+		"  /mcp unauth <name>    移除 MCP 服务器的 OAuth 授权"
+	],
+	"status.mcpCommand.helpEnable": [
+		"  /mcp enable <name>    Enable an MCP server",
+		"  /mcp enable <name>    启用 MCP 服务器"
+	],
+	"status.mcpCommand.helpDisable": [
+		"  /mcp disable <name>   Disable an MCP server",
+		"  /mcp disable <name>   禁用 MCP 服务器"
+	],
+	"status.mcpCommand.helpReconnect": [
+		"  /mcp reconnect <name> Reconnect to a specific MCP server",
+		"  /mcp reconnect <name> 重新连接到指定的 MCP 服务器"
+	],
+	"status.mcpCommand.helpReload": [
+		"  /mcp reload           Force reload and rediscover MCP runtime tools",
+		"  /mcp reload           强制重新加载并重新发现 MCP 运行时工具"
+	],
+	"status.mcpCommand.helpResources": [
+		"  /mcp resources        List available resources from connected servers",
+		"  /mcp resources        列出已连接服务器的可用资源"
+	],
+	"status.mcpCommand.helpPrompts": [
+		"  /mcp prompts          List available prompts from connected servers",
+		"  /mcp prompts          列出已连接服务器的可用提示词"
+	],
+	"status.mcpCommand.helpNotifications": [
+		"  /mcp notifications    Show notification capabilities and subscription state",
+		"  /mcp notifications    显示通知功能和订阅状态"
+	],
+	"status.mcpCommand.helpHelp": [
+		"  /mcp help             Show this help message",
+		"  /mcp help             显示此帮助信息"
+	],
+	"status.mcpCommand.removeUsage": [
+		"Server name required. Usage: /mcp remove <name> [--scope project|user]",
+		"需要服务器名称。用法：/mcp remove <name> [--scope project"
+	],
+	"status.mcpCommand.alreadyTested": ["MCP test for \"{name}\" already finished", "“{name}”的 MCP 测试已结束"],
+	"status.mcpCommand.tested": ["Tested connection to \"{name}\".", "已测试与“{name}”的连接。"],
+	"status.mcpCommand.testing": ["Testing connection to \"{name}\"...", "正在测试与“{name}”的连接…"],
+	"status.mcpCommand.missingHint": [
+		"Server \"{name}\" not found.\n\nTip: Run {command} to see available servers.",
+		"找不到服务器“{name}”。\n\n提示：运行 {command} 查看可用服务器。"
+	],
+	"status.mcpCommand.disabledHint": [
+		"Server \"{name}\" is disabled. Run /mcp enable {name} first.",
+		"服务器“{name}”已禁用。请先运行 /mcp enable {name}。"
+	],
+	"status.mcpCommand.cancelledTest": ["Cancelled MCP test for \"{name}\"", "已取消“{name}”的 MCP 测试"],
+	"status.mcpCommand.testingHint": [
+		"Testing connection to \"{name}\"... ({interruptKey} to cancel)",
+		"正在测试与“{name}”的连接…（按 {interruptKey} 取消）"
+	],
+	"status.mcpCommand.success": ["{icon} Successfully connected to \"{name}\"", "{icon} 已成功连接到“{name}”"],
+	"status.mcpCommand.serverInfo": ["  Server: {server} v{version}", "  服务器：{server} v{version}"],
+	"status.mcpCommand.tools": ["  Tools: {count}", "  工具数：{count}"],
+	"status.mcpCommand.cancelledConnection": [
+		"Cancelled connection test for \"{name}\".",
+		"已取消与“{name}”的连接测试。"
+	],
+	"status.mcpCommand.testFailed": ["Connection test for \"{name}\" failed.", "与“{name}”的连接测试失败。"],
+	"status.mcpCommand.failed": [
+		"Failed to connect to \"{name}\": {message}{tip}",
+		"连接到“{name}”失败：{message}{tip}"
+	],
+	"status.mcpCommand.notFound": ["Server \"{name}\" not found.", "找不到服务器“{name}”。"],
+	"status.mcpCommand.already": ["Server \"{name}\" is already {state}.", "服务器“{name}”已{state}。"],
+	"status.mcpCommand.configScope": [" ({scope} config)", "（{scope}配置）"],
+	"status.mcpCommand.connected": ["Connected", "已连接"],
+	"status.mcpCommand.connecting": ["Connecting", "正在连接"],
+	"status.mcpCommand.disconnected": ["Not connected yet", "尚未连接"],
+	"status.mcpCommand.enabledServer": ["{icon} Enabled \"{name}\"{scopeSuffix}", "{icon} 已启用“{name}”{scopeSuffix}"],
+	"status.mcpCommand.status": ["  Status: {status}", "  状态：{status}"],
+	"status.mcpCommand.disabledServer": [
+		"{icon} Disabled \"{name}\"{scopeSuffix}",
+		"{icon} 已禁用“{name}”{scopeSuffix}"
+	],
+	"status.mcpCommand.noAuth": [
+		"No stored OAuth auth to remove for \"{name}\".",
+		"“{name}”没有可移除的已保存 OAuth 授权。"
+	],
+	"status.mcpCommand.cleared": [
+		"- Cleared auth for \"{name}\" ({scope} config)",
+		"- 已清除“{name}”的身份验证信息（{scope}配置）"
+	],
+	"status.mcpCommand.reauthorizing": ["Reauthorizing \"{name}\"...", "正在为“{name}”重新授权…"],
+	"status.mcpCommand.connectedState": ["connected", "已连接"],
+	"status.mcpCommand.connectingState": ["connecting", "正在连接"],
+	"status.mcpCommand.disconnectedState": ["not connected", "未连接"],
+	"status.mcpCommand.reauthorized": [
+		"✓ Reauthorized \"{name}\" ({scope} config)",
+		"✓ 已为“{name}”重新授权（{scope}配置）"
+	],
+	"status.mcpCommand.reauthFailed": ["Failed to reauthorize server: {error}", "重新授权服务器失败：{error}"],
+	"status.mcpCommand.reloading": [
+		"Reloading MCP servers and runtime tools...",
+		"正在重新加载 MCP 服务器和运行时工具…"
+	],
+	"status.mcpCommand.reloaded": ["{icon} MCP reload complete", "{icon} MCP 重新加载完成"],
+	"status.mcpCommand.connectedCount": ["  Connected servers: {count}", "  已连接的服务器数：{count}"],
+	"status.mcpCommand.connectingCount": [
+		"  Connecting servers: {connectingCount}",
+		"  正在连接的服务器数：{connectingCount}"
+	],
+	"status.mcpCommand.unavailable": ["MCP manager not available.", "MCP 管理器不可用。"],
+	"status.mcpCommand.reconnecting": ["Reconnecting to \"{name}\"...", "正在重新连接到“{name}”…"],
+	"status.mcpCommand.reconnectHint": [
+		"Failed to reconnect to \"{name}\". Check server status and logs.",
+		"无法重新连接到“{name}”。请检查服务器状态和日志。"
+	],
+	"status.mcpCommand.reconnected": ["{icon} Reconnected to \"{name}\"", "{icon} 已重新连接到“{name}”"],
+	"status.mcpCommand.partialFailure": ["Some servers failed to connect:", "部分服务器连接失败："],
+	"status.mcpCommand.noManager": ["No MCP manager available.", "没有可用的 MCP 管理器。"],
+	"status.mcpCommand.noResources": ["No resources available on connected servers.", "已连接的服务器上没有可用资源。"],
+	"status.mcpCommand.noPrompts": ["No prompts available on connected servers.", "已连接的服务器上没有可用提示词。"],
+	"status.mcpCommand.noNotifications": ["No servers support notifications.", "没有支持通知的服务器。"],
+	"status.mcpCommand.notificationsInactive": ["inactive (notifications disabled)", "未激活（通知已禁用）"],
+	"status.mcpCommand.noSubscriptions": ["no active subscriptions", "没有活动订阅"],
+	"status.mcpCommand.availableTools": ["  Available tools:", "  可用工具："],
+	"status.mcpCommand.invalidScope": [
+		"Invalid --scope value. Use project or user.",
+		"--scope 的值无效。请使用 project 或 user。"
+	],
+	"status.mcpCommand.noOAuth": [
+		"Authentication required for \"{name}\", but OAuth endpoints could not be discovered. Use /mcp add {name} (wizard) or configure auth manually.",
+		"“{name}”需要身份验证，但找不到 OAuth 端点。请使用 /mcp add {name}（向导）或手动配置身份验证。"
+	],
+	"status.mcpCommand.testLater": ["  Run {command} in a few seconds.", "  请稍后运行 {command}。"],
+	"status.mcpCommand.testNow": ["  Run {command} to test the connection.", "  运行 {command} 测试连接。"],
+	"status.mcpCommand.enabled": ["enabled", "启用"],
+	"status.mcpCommand.disabled": ["disabled", "禁用"],
+	"status.mcpCommand.background": ["◌ Server is connecting in background...", "◌ 服务器正在后台连接…"],
+	"status.mcpCommand.empty": ["No MCP servers configured.", "尚未配置 MCP 服务器。"],
+	"status.mcpCommand.disabledSection": ["Disabled", "已禁用"],
+	"status.mcpCommand.discovered": [" (discovered servers):", "（自动发现的服务器）："],
+	"status.mcpCommand.skipped": [" ◌ skipped:", " ◌ 已跳过："],
+	"status.mcpCommand.replaced": [" ◌ replaced:", " ◌ 已替换："],
+	"status.mcpCommand.builtins": ["Replaced by built-ins", "已被内置服务器替代"],
+	"status.mcpCommand.platforms": ["Other platforms", "其他平台"],
+	"status.mcpCommand.forceConnect": [
+		" (/mcp enable <name> connects one anyway):",
+		"（可用 /mcp enable <name> 强制连接）："
+	],
+	"status.mcpCommand.resources": ["MCP Resources", "MCP 资源"],
+	"status.mcpCommand.templates": ["Templates:", "模板："],
+	"status.mcpCommand.prompts": ["MCP Prompts", "MCP 提示词"],
+	"status.mcpCommand.notifications": ["MCP Notifications", "MCP 通知"],
+	"status.mcpCommand.unsupported": ["not supported", "不支持"],
+	"status.mcpCommand.setting": ["(mcp.notifications setting)", "（mcp.notifications 设置）"],
+	"status.mcpCommand.oneUri": ["subscribed ({count} URI)", "已订阅（{count} 个 URI）"],
+	"status.mcpCommand.manyUris": ["subscribed ({count} URIs)", "已订阅（{count} 个 URI）"],
+	"status.mcpCommand.runtimeIdle": ["idle", "空闲"],
+	"status.mcpCommand.runtimeStarting": ["starting", "正在启动"],
+	"status.mcpCommand.runtimeRunning": ["running", "运行中"],
+	"status.mcpCommand.runtimeFailed": ["failed", "失败"]
+}

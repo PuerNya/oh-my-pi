@@ -34,6 +34,10 @@ import type { HookLookTerm } from "../../styles/pickers/hook";
 import { editSearchLine, type LineState } from "../settings/line-edit";
 import { menuCoerce, menuMove } from "./menu";
 import { closeAction, PICKER_KEY, pickerAction } from "./select-sheet";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./search-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface SearchSelectorProps<T> {
 	readonly title: string;
@@ -89,7 +93,7 @@ export function SearchSelector<T>(props: SearchSelectorProps<T>): JSXNode {
 	const minLength = Math.max(1, source.minQueryLength ?? 1);
 	const debounceMs = Math.max(0, source.debounceMs ?? SEARCH_SELECT_DEFAULT_DEBOUNCE_MS);
 	const maxVisible = Math.max(3, props.maxVisible ?? 12);
-	const noun = source.noun ?? "results";
+	const noun = source.noun ?? t("ui.search-selector.results");
 	const windowed = (): boolean => props.windowed?.() === true;
 
 	/** Every item seen, in first-seen order; ids by identity (label and description, repeats numbered). */
@@ -232,7 +236,11 @@ export function SearchSelector<T>(props: SearchSelectorProps<T>): JSXNode {
 		for (const entry of entries) add(entry);
 		const more = own?.next !== undefined && own.items === entries ? own : undefined;
 		if (more && !windowed())
-			out.push({ id: MORE_ID, label: more.loading ? "Loading more…" : "Load more…", disabled: more.loading });
+			out.push({
+				id: MORE_ID,
+				label: more.loading ? t("ui.search-selector.loadingMore") : t("ui.search-selector.more"),
+				disabled: more.loading,
+			});
 		return { rows: out, more };
 	});
 	const rows = (): readonly Row<T>[] => listing().rows;
@@ -240,12 +248,16 @@ export function SearchSelector<T>(props: SearchSelectorProps<T>): JSXNode {
 		const { query, own } = view();
 		if (own?.error) return { text: own.error, tone: "error" };
 		const pending = !own || (own.loading && own.items.length === 0);
-		if (pending) return { text: query ? `Searching ${noun}…` : `Loading ${noun}…`, tone: "dim" };
+		if (pending)
+			return {
+				text: query ? t("ui.search-selector.search", { noun }) : t("ui.search-selector.loading", { noun }),
+				tone: "dim",
+			};
 		return undefined;
 	});
 	const emptyText = (): string => {
 		const { text } = view();
-		return text ? `No ${noun} matching "${text}"` : `No ${noun}`;
+		return text ? t("ui.search-selector.matches", { noun, text }) : t("ui.search-selector.none", { noun });
 	};
 
 	const isDisabled = (position: number): boolean => rows()[position]?.disabled === true;
@@ -373,7 +385,10 @@ export function SearchSelector<T>(props: SearchSelectorProps<T>): JSXNode {
 				state={() => (status()?.tone === "error" ? "error" : status() ? "loading" : "ready")}
 				message={() => status()?.text}
 				empty={emptyText}
-				actions={[pickerAction("confirm", "Select", confirmKbd(), { primary: true }), closeAction()]}
+				actions={[
+					pickerAction("confirm", t("ui.search-selector.select"), confirmKbd(), { primary: true }),
+					closeAction(),
+				]}
 				term={term}
 				onSelect={id => focus(id, false)}
 				onActivate={id => focus(id, true)}

@@ -5,6 +5,7 @@
  * the editor gap, progress rows and the deferred preview.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { createRoot, type JSXNode, resolveChildren, signal, type UiNode } from "@oh-my-pi/pi-tui";
 import { type Block, paintNode, staticEnvironment } from "@oh-my-pi/pi-tui/term/paint";
 import { stripEscapes } from "@oh-my-pi/pi-tui/text/ansi";
@@ -431,6 +432,30 @@ describe("job lines", () => {
 });
 
 describe("status row", () => {
+	test("native and terminal retries render the same attempt, deadline and raw provider reason", () => {
+		const spec = {
+			label: "",
+			startedAt: NOW,
+			variant: {
+				kind: "retry",
+				attempt: 2,
+				max: 10,
+				delayMs: 4000,
+				reason: "HTTP 529 {error}",
+				resetAt: NOW + 60_000,
+			},
+			interruptKey: "escape",
+		} as const;
+		withLocale("zh-Hans", () => {
+			expect(workingLabel(spec, NOW)).toBe(
+				`正在重试 · 第 2/10 次 · HTTP 529 {error}；${formatDuration(60_000)} 后重置`,
+			);
+			expect(workingMessage(spec, NOW + 2000, () => "Esc")).toBe(
+				`${formatDuration(2000)} 后重试（第 2/10 次） · HTTP 529 {error}；${formatDuration(58_000)} 后重置（按 Esc 取消）`,
+			);
+			expect(workingLabel(spec, NOW + 61_000)).toEndWith(`${formatDuration(0)} 后重置`);
+		});
+	});
 	test("maintenance rows: spinner, muted line, cancel hint; retry counts down", () => {
 		const compaction = paint(() => (
 			<WorkingRow
@@ -459,9 +484,17 @@ describe("status row", () => {
 		const spec = {
 			label: "",
 			startedAt: NOW,
-			variant: { kind: "retry", attempt: 1, max: 3, delayMs: 4000, reason: "Account usage limit reached", resetAt: NOW + 60_000 },
+			variant: {
+				kind: "retry",
+				attempt: 1,
+				max: 3,
+				delayMs: 4000,
+				reason: "Account usage limit reached",
+				resetAt: NOW + 60_000,
+			},
 		} as const;
-		const at = (ms: number) => `Retrying · attempt 1 of 3 · Account usage limit reached; resets in ${formatDuration(ms)}`;
+		const at = (ms: number) =>
+			`Retrying · attempt 1 of 3 · Account usage limit reached; resets in ${formatDuration(ms)}`;
 		expect(workingLabel(spec, NOW)).toBe(at(60_000));
 		expect(workingLabel(spec, NOW + 30_000)).toBe(at(30_000));
 		expect(workingLabel(spec, NOW + 90_000)).toBe(at(0));

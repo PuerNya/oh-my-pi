@@ -15,8 +15,14 @@ import { evaluateSubmitTrigger } from "./submit-trigger";
 import { encodePcm16Wav, floatToPcm16, rmsLevel } from "./wav";
 
 import { cfgSttEnabled, cfgSttLanguage, cfgSttSubmitTrigger } from "./settings";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./stt-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export type SttState = "idle" | "recording" | "transcribing";
+
+class DictationProviderChangedError extends Error {}
 
 /** How a capture reports progress and state to its host. */
 export interface SttCallbacks {
@@ -163,7 +169,7 @@ export class STTController {
 	/** Start dictating into `editor`, reporting to `options` until the capture ends. A no-op while a
 	 *  capture is starting, recording, or transcribing. */
 	async start(editor: SttTarget, options: SttCallbacks): Promise<void> {
-		if (this.#state === "transcribing") options.showStatus("Transcription in progress...");
+		if (this.#state === "transcribing") options.showStatus(t("status.sttCommand.transcribing"));
 		if (this.#disposed || this.#toggling || this.#state !== "idle") return;
 		await this.#transition(options, () => this.#start(editor, options));
 	}
@@ -233,7 +239,7 @@ export class STTController {
 			// A cancelled start is not a setup failure; the worker finishes the load for the next start.
 			if (signal.aborted) return null;
 			const msg = err instanceof Error ? err.message : "Failed to setup STT dependencies";
-			options.showWarning(msg);
+			options.showWarning(err instanceof Error ? msg : t("status.sttCommand.setup"));
 			logger.error("STT dependency setup failed", { error: msg });
 			return null;
 		}
@@ -268,12 +274,16 @@ export class STTController {
 	async #startWith(editor: SttTarget, options: SttCallbacks, signal: AbortSignal): Promise<void> {
 		const first = this.#resolveCandidate();
 		if (cfgOffline.get(this.#settings) && !first) {
-			options.showWarning("No dictation model matches the active session provider in offline mode.");
+			options.showWarning(t("status.sttCommand.offline"));
 			return;
 		}
 		if (first?.replaces) {
 			options.showWarning(
-				`Dictation model ${first.replaces} not found; using ${first.model.provider}/${first.model.id}`,
+				t("status.sttCommand.replacement", {
+					model: first.replaces,
+					provider: first.model.provider,
+					id: first.model.id,
+				}),
 			);
 		} else if (!first && this.#registry) {
 			// Empty chain: nothing replaced the configured selector, so the built-in local model runs.
@@ -281,7 +291,7 @@ export class STTController {
 			const qualified = role
 				? (resolveConfiguredModelPatterns(role, this.#settings) ?? [role]).find(pattern => pattern.includes("/"))
 				: undefined;
-			if (qualified) options.showWarning(`Dictation model ${qualified} not found; using the built-in local model`);
+			if (qualified) options.showWarning(t("status.sttCommand.local", { qualified }));
 		}
 		let model = first?.model;
 		if (model && isTranscriptionApi(model.api)) {
@@ -289,7 +299,7 @@ export class STTController {
 			return;
 		}
 		if (model && model.api !== "local-inference") {
-			options.showWarning(`Unsupported speech-to-text API: ${model.api}`);
+			options.showWarning(t("status.sttCommand.unsupported", { api: model.api }));
 			return;
 		}
 
@@ -297,7 +307,7 @@ export class STTController {
 		if (!modelKey || signal.aborted) return;
 		model = this.#resolveCandidate()?.model;
 		if (cfgOffline.get(this.#settings) && !model) {
-			options.showWarning("No dictation model matches the active session provider in offline mode.");
+			options.showWarning(t("status.sttCommand.offline"));
 			return;
 		}
 		if (model && isTranscriptionApi(model.api)) {
@@ -305,7 +315,7 @@ export class STTController {
 			return;
 		}
 		if (model && model.api !== "local-inference") {
-			options.showWarning(`Unsupported speech-to-text API: ${model.api}`);
+			options.showWarning(t("status.sttCommand.unsupported", { api: model.api }));
 			return;
 		}
 		const startModelKey = this.#resolveModelKey(model);
@@ -314,7 +324,7 @@ export class STTController {
 			if (!modelKey || signal.aborted) return;
 		}
 		if (cfgOffline.get(this.#settings) && model?.provider !== this.#getSessionProvider?.()) {
-			options.showWarning("Dictation is unavailable: the active session provider changed in offline mode.");
+			options.showWarning(t("status.sttCommand.providerChanged"));
 			return;
 		}
 		await this.#startStreaming(editor, options, modelKey, signal);
@@ -372,7 +382,7 @@ export class STTController {
 			// A cancelled start is not a capture failure.
 			if (signal.aborted) return;
 			const msg = err instanceof Error ? err.message : "Failed to start microphone capture";
-			options.showWarning(msg);
+			options.showWarning(err instanceof Error ? msg : t("status.sttCommand.capture"));
 			logger.error("STT recording failed to start", { error: msg });
 			return;
 		}
@@ -414,7 +424,9 @@ export class STTController {
 			"cloud",
 			() => {
 				if (cfgOffline.get(this.#settings) && model.provider !== this.#getSessionProvider?.()) {
-					throw new Error("Dictation is unavailable: the active session provider changed in offline mode.");
+					throw new DictationProviderChangedError(
+						"Dictation is unavailable: the active session provider changed in offline mode.",
+					);
 				}
 				const language = cfgSttLanguage.get(this.#settings);
 				return transcribeAudio(
@@ -454,7 +466,13 @@ export class STTController {
 			failed = true;
 			if (!this.#disposed) {
 				const msg = err instanceof Error ? err.message : "Transcription failed";
-				options.showWarning(msg);
+				options.showWarning(
+					err instanceof DictationProviderChangedError
+						? t("status.sttCommand.providerChanged")
+						: err instanceof Error
+							? msg
+							: t("status.sttCommand.failed"),
+				);
 				logger.error(`STT ${kind} transcription failed`, { error: msg });
 			}
 		}
@@ -511,7 +529,7 @@ export class STTController {
 				if (this.#disposed || this.#deviceFallbackWarned) return;
 				this.#deviceFallbackWarned = true;
 				options.showWarning(
-					`Dictation model could not load on ${device} (${error.split("\n")[0]}); running on ${fallbackDevice} instead, which may be slower.`,
+					t("status.sttCommand.fallback", { device, reason: error.split("\n")[0], fallbackDevice }),
 				);
 			},
 			onSegment: text => {
@@ -559,7 +577,7 @@ export class STTController {
 			// A cancelled start is not a capture failure.
 			if (signal.aborted) return;
 			const msg = err instanceof Error ? err.message : "Failed to start microphone capture";
-			options.showWarning(msg);
+			options.showWarning(err instanceof Error ? msg : t("status.sttCommand.capture"));
 			logger.error("STT recording failed to start", { error: msg });
 			return;
 		}
@@ -621,7 +639,7 @@ export class STTController {
 		}
 		if (!failed) {
 			if (this.#streamCommitted) options.clearStatus();
-			else options.showStatus("No speech detected.");
+			else options.showStatus(t("status.sttCommand.noSpeech"));
 		}
 
 		if (!options.manualSubmit && this.#streamCommitted && !failed && this.#streamEditor) {

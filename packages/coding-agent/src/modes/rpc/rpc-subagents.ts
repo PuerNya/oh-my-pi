@@ -21,6 +21,10 @@ import type {
 	RpcSubagentSnapshot,
 	RpcSubagentSubscriptionLevel,
 } from "./rpc-types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-subagents.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface RpcSubagentTranscriptSelector {
 	subagentId?: string;
@@ -266,17 +270,17 @@ export class RpcSubagentRegistry {
 			const snapshot = this.#subagents.get(selector.subagentId);
 			const sessionFile = snapshot?.sessionFile ?? this.#transcriptSessionFilesBySubagentId.get(selector.subagentId);
 			if (!sessionFile) {
-				throw new Error(`Unknown subagent or session file unavailable: ${selector.subagentId}`);
+				throw new Error(t("rpc.subagent.unavailable", { id: selector.subagentId }));
 			}
 			return sessionFile;
 		}
 
 		if (selector.sessionFile) {
 			if (this.#hasTranscriptSessionFile(selector.sessionFile)) return selector.sessionFile;
-			throw new Error("Unknown subagent session file");
+			throw new Error(t("rpc.subagent.unknownFile"));
 		}
 
-		throw new Error("get_subagent_messages requires subagentId or sessionFile");
+		throw new Error(t("rpc.subagent.required"));
 	}
 }
 

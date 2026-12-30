@@ -5,13 +5,14 @@
  * reading on screen between turns.
  */
 import { adjustHsv } from "@oh-my-pi/pi-utils";
+import { activityText } from "../../i18n/activity";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import type { StatusHudModel, WorkingAccent, WorkingSpec } from "../../ui/dock";
 import { sessionAccentHex } from "../../ui/status/accent";
 import type { WorkingKind } from "../types";
 
 /** The turn row's label until something more specific is set. */
-export const DEFAULT_WORKING_MESSAGE = "Working…";
+export const DEFAULT_WORKING_MESSAGE = () => activityText("activity.working");
 
 /** What the working rows read from the app. */
 export interface WorkingHost {

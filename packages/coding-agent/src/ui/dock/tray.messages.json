@@ -1,0 +1,18 @@
+{
+	"dock.tray.steer": ["Steer", "引导"],
+	"security.dock.stopTurn": ["Stop turn", "停止本轮"],
+	"security.dock.killAgent": ["Kill", "终止"],
+	"dock.tray.retry": ["Retry", "重试"],
+	"dock.tray.log": ["Log", "日志"],
+	"dock.tray.result": ["Result", "结果"],
+	"dock.tray.switchModel": ["Switch model", "切换模型"],
+	"dock.tray.failed": ["failed", "失败"],
+	"dock.tray.done": ["done", "已完成"],
+	"dock.tray.stopped": ["stopped", "已停止"],
+	"dock.tray.open": ["Open", "打开"],
+	"dock.tray.close": ["Close", "关闭"],
+	"dock.tray.dismiss": ["Dismiss", "收起"],
+	"dock.tray.tool": ["1 tool", "1 次工具调用"],
+	"dock.tray.tools": ["{count} tools", "{count} 次工具调用"],
+	"dock.tray.earlier": ["+{count} earlier", "更早还有 {count} 项"]
+}

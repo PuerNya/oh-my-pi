@@ -1,0 +1,6 @@
+{
+	"onboarding.welcome.ready": [" next launch", " 下次启动时生效"],
+	"onboarding.welcome.failed": [" update failed", " 更新失败"],
+	"onboarding.welcome.busy": [" updating…", " 正在更新…"],
+	"onboarding.welcome.new": ["New", "新"]
+}

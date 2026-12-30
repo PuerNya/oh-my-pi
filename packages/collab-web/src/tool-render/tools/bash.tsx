@@ -1,3 +1,4 @@
+import { webText, statusText } from "../../locale";
 /** `bash` — shell command execution: prompt line with env prefix, badges, output tail. */
 import { parseSpillUrl, spillUrl } from "@oh-my-pi/pi-utils/spill-url";
 import type { ReactNode } from "react";
@@ -59,7 +60,7 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 		stats.push(wallTimeMs < 1000 ? `wall ${Math.round(wallTimeMs)}ms` : `wall ${(wallTimeMs / 1000).toFixed(1)}s`);
 	}
 	if (requestedTimeoutSeconds !== null && requestedTimeoutSeconds !== timeoutSeconds) {
-		stats.push(`requested timeout ${requestedTimeoutSeconds}s clamped`);
+		stats.push(webText("collab.card.timeoutLimit", { seconds: requestedTimeoutSeconds }));
 	}
 	if (job?.jobId) stats.push(`job ${job.jobId}`);
 	if (spillId !== undefined) stats.push(spillUrl(spillId));
@@ -78,13 +79,18 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 					cwd && <Badge>cwd={shortenPath(cwd)}</Badge>,
 					timeoutSeconds !== null && <Badge>timeout={timeoutSeconds}s</Badge>,
 					args.pty === true && <Badge tone="accent">pty</Badge>,
-					!job && args.async === true && <Badge tone="accent">async</Badge>,
+					!job && args.async === true && <Badge tone="accent">{webText("collab.card.async")}</Badge>,
 					head !== null && <Badge>head={head}</Badge>,
 					tail !== null && <Badge>tail={tail}</Badge>,
-					exitCode !== null && <Badge tone="err">exit {exitCode}</Badge>,
+					exitCode !== null && (
+						<Badge tone="err">
+							{webText("collab.card.prefix.exit")}
+							{exitCode}
+						</Badge>
+					),
 					job && (
 						<Badge tone={job.state === "failed" ? "err" : job.state === "running" ? "accent" : "ok"}>
-							async {job.state}
+							{webText("collab.card.async")} {statusText(job.state)}
 						</Badge>
 					),
 				]}

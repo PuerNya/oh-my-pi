@@ -1,3 +1,4 @@
+import { description } from "../i18n/description";
 import { combine, effect, register, type Setting } from "../config/registry";
 import type { Settings } from "../config/settings";
 import type { ThemePreferences } from "../ui/theme/service";
@@ -32,6 +33,25 @@ const EMPTY_UNKNOWN_RECORD: Record<string, unknown> = {};
 // General settings (no UI)
 // ────────────────────────────────────────────────────────────────────────
 export const cfgSetupVersion = register({ id: "setupVersion", type: "number", default: 0 });
+
+export const cfgDisplayLanguage = register({
+	id: "display.language",
+	type: "string",
+	default: "auto",
+	env: "OMP_LANG",
+	ui: {
+		tab: "appearance",
+		group: "Display",
+		label: "Interface Language",
+		description:
+			"Change the interface, not model replies, task titles or history. Run /language reload to reload language packs.",
+		options: [
+			{ value: "auto", label: "Automatic (system language)" },
+			{ value: "en-US", label: "English" },
+			{ value: "zh-Hans", label: "简体中文" },
+		],
+	},
+});
 
 export const cfgAutoResume = register({
 	id: "autoResume",
@@ -506,27 +526,27 @@ export const cfgTuiScreen = register({
 	type: "enum",
 	values: ["inline", "fullscreen"] as const,
 	default: "inline",
-	ui: {
-		tab: "appearance",
-		group: "Display",
-		label: "Screen",
-		get description() {
-			const shift = formatKeyHint("shift");
-			return `Where the session draws in a plain terminal (Tern draws its own): inline keeps the transcript in terminal scrollback; fullscreen uses the alternate screen with the composer pinned to the bottom and the transcript scrolled in omp (PgUp/PgDn, Ctrl+Home/Ctrl+End, mouse wheel), written to the terminal on exit unless Fullscreen Exit Transcript is off. Drag to select text; double-click selects a word, triple-click a line. ${shift}+drag (Option+drag in iTerm2) bypasses omp selection`;
+	ui: description(
+		{
+			tab: "appearance",
+			group: "Display",
+			label: "Screen",
+			options: [
+				{
+					value: "inline",
+					label: "Inline",
+					description: "Draw below the shell prompt; settled output goes into terminal scrollback",
+				},
+				{
+					value: "fullscreen",
+					label: "Fullscreen",
+					description: "Alternate screen, composer pinned to the bottom, transcript scrolled in omp",
+				},
+			],
 		},
-		options: [
-			{
-				value: "inline",
-				label: "Inline",
-				description: "Draw below the shell prompt; settled output goes into terminal scrollback",
-			},
-			{
-				value: "fullscreen",
-				label: "Fullscreen",
-				description: "Alternate screen, composer pinned to the bottom, transcript scrolled in omp",
-			},
-		],
-	},
+		"Where the session draws in a plain terminal (Tern draws its own): inline keeps the transcript in terminal scrollback; fullscreen uses the alternate screen with the composer pinned to the bottom and the transcript scrolled in omp (PgUp/PgDn, Ctrl+Home/Ctrl+End, mouse wheel), written to the terminal on exit unless Fullscreen Exit Transcript is off. Drag to select text; double-click selects a word, triple-click a line. {key0}+drag (Option+drag in iTerm2) bypasses omp selection",
+		() => ({ key0: formatKeyHint("shift") }),
+	),
 });
 
 export const cfgTuiCopyOnSelect = register({
@@ -743,14 +763,15 @@ export const cfgTuiCodexResetFireworks = register({
 	id: "tui.codexResetFireworks",
 	type: "boolean",
 	default: false,
-	ui: {
-		tab: "appearance",
-		group: "Display",
-		label: "Codex Reset Fireworks",
-		get description() {
-			return `Celebrate unscheduled Codex weekly usage resets and newly banked saved resets with a top-third fireworks overlay that remains until ${formatKeyHint("escape")}`;
+	ui: description(
+		{
+			tab: "appearance",
+			group: "Display",
+			label: "Codex Reset Fireworks",
 		},
-	},
+		"Celebrate unscheduled Codex weekly usage resets and newly banked saved resets with a top-third fireworks overlay that remains until {key0}",
+		() => ({ key0: formatKeyHint("escape") }),
+	),
 });
 
 export const cfgTuiTitleState = register({
@@ -884,15 +905,15 @@ export const cfgTuiMouse = register({
 	id: "tui.mouse",
 	type: "boolean",
 	default: false,
-	ui: {
-		tab: "appearance",
-		group: "Display",
-		label: "Mouse Click-to-Focus",
-		get description() {
-			const shift = formatKeyHint("shift");
-			return `Capture mouse clicks in the main session so live subagent cards and HUD rows focus on click, with a hover highlight on the target, and clicks on extension-owned links reach their extension (the link-hint key picks them without the mouse). Native text selection becomes ${shift}+drag while on, and in inline mode mouse capture stops native wheel scrolling — the terminal reports wheel ticks to omp instead — so scroll with the terminal's keyboard scrollback keys, or turn this off`;
+	ui: description(
+		{
+			tab: "appearance",
+			group: "Display",
+			label: "Mouse Click-to-Focus",
 		},
-	},
+		"Capture mouse clicks in the main session so live subagent cards and HUD rows focus on click, with a hover highlight on the target, and clicks on extension-owned links reach their extension (the link-hint key picks them without the mouse). Native text selection becomes {key0}+drag while on, and in inline mode mouse capture stops native wheel scrolling — the terminal reports wheel ticks to omp instead — so scroll with the terminal's keyboard scrollback keys, or turn this off",
+		() => ({ key0: formatKeyHint("shift") }),
+	),
 });
 
 /** Whether terminal output removes a cell of horizontal padding on each side. */
@@ -1099,7 +1120,7 @@ export const cfgDisplayStepSummaries = register({
 		group: "Display",
 		label: "Step Summaries",
 		description:
-			"Caption each tool-calling step in plain English above its usage row; a step of reads folded into a read group has no row of its own and stays uncaptioned. Each caption sends a small request to the tiny role's model, which may be another provider unless models.offline is on. The request carries the step's text and its tool calls and results, but not your request or the model's thinking.",
+			"Caption each tool-calling step above its usage row; a step of reads folded into a read group has no row of its own and stays uncaptioned. Each caption sends a small request to the tiny role's model, which may be another provider unless models.offline is on. The request carries the step's text and its tool calls and results, but not your request or the model's thinking.",
 		condition: "requestUsageShown",
 	},
 });
@@ -1296,14 +1317,15 @@ export const cfgTuiVimMode = register({
 	prepaint: true,
 	type: "boolean",
 	default: false,
-	ui: {
-		tab: "interaction",
-		group: "Input",
-		label: "Vim Editing Mode",
-		get description() {
-			return `Modal prompt editing. ${formatKeyHint("escape")} leaves Insert mode; Normal mode has hjkl, 0, $, ^, w, b, e, gg, G, counts, x/D/C, dd/yy, p and u; operators take motions or text objects (diw, ca(, dap); v/V start a Visual selection that y copies and d deletes`;
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Input",
+			label: "Vim Editing Mode",
 		},
-	},
+		"Modal prompt editing. {key0} leaves Insert mode; Normal mode has hjkl, 0, $, ^, w, b, e, gg, G, counts, x/D/C, dd/yy, p and u; operators take motions or text objects (diw, ca(, dap); v/V start a Visual selection that y copies and d deletes",
+		() => ({ key0: formatKeyHint("escape") }),
+	),
 });
 
 export const cfgTuiVimModeDisplay = register({
@@ -1425,14 +1447,15 @@ export const cfgComposerRecallClearedDrafts = register({
 	id: "composer.recallClearedDrafts",
 	type: "boolean",
 	default: true,
-	ui: {
-		tab: "interaction",
-		group: "Input",
-		label: "Recall Cleared Drafts",
-		get description() {
-			return `Keep drafts cleared with ${formatKeyHint("ctrl+c")} in local ${formatKeyHints(["up", "down"])} history until exit; disabling affects future clears`;
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Input",
+			label: "Recall Cleared Drafts",
 		},
-	},
+		"Keep drafts cleared with {key0} in local {key1} history until exit; disabling affects future clears",
+		() => ({ key0: formatKeyHint("ctrl+c"), key1: formatKeyHints(["up", "down"]) }),
+	),
 });
 
 export const cfgDoubleEscapeAction = register({
@@ -1440,14 +1463,15 @@ export const cfgDoubleEscapeAction = register({
 	type: "enum",
 	values: ["rewind", "tree", "none"] as const,
 	default: "rewind",
-	ui: {
-		tab: "interaction",
-		group: "Input",
-		label: "Double-Escape Action",
-		get description() {
-			return `What pressing ${formatKeyHint("escape")} twice with an empty editor does: open the transcript rewind selector, open the session tree, or nothing`;
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Input",
+			label: "Double-Escape Action",
 		},
-	},
+		"What pressing {key0} twice with an empty editor does: open the transcript rewind selector, open the session tree, or nothing",
+		() => ({ key0: formatKeyHint("escape") }),
+	),
 });
 
 export const cfgBareExitOnEmptySession = register({
@@ -1468,14 +1492,15 @@ export const cfgConfirmExit = register({
 	type: "enum",
 	values: ["off", "double", "confirm"] as const,
 	default: "off",
-	ui: {
-		tab: "interaction",
-		group: "Input",
-		label: "Exit Confirmation",
-		get description() {
-			return `What ${formatKeyHint("ctrl+d")} on an empty editor does before quitting: nothing (quit at once), require a second press within a moment, or ask for confirmation`;
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Input",
+			label: "Exit Confirmation",
 		},
-	},
+		"What {key0} on an empty editor does before quitting: nothing (quit at once), require a second press within a moment, or ask for confirmation",
+		() => ({ key0: formatKeyHint("ctrl+d") }),
+	),
 });
 
 export const cfgConfirmClear = register({
@@ -1483,28 +1508,30 @@ export const cfgConfirmClear = register({
 	type: "enum",
 	values: ["off", "double", "confirm"] as const,
 	default: "off",
-	ui: {
-		tab: "interaction",
-		group: "Input",
-		label: "Clear Confirmation",
-		get description() {
-			return `What ${formatKeyHint("ctrl+c")} on a non-empty prompt does before clearing it: nothing (clear at once), require a second press within a moment, or ask for confirmation`;
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Input",
+			label: "Clear Confirmation",
 		},
-	},
+		"What {key0} on a non-empty prompt does before clearing it: nothing (clear at once), require a second press within a moment, or ask for confirmation",
+		() => ({ key0: formatKeyHint("ctrl+c") }),
+	),
 });
 
 export const cfgConfirmInterrupt = register({
 	id: "input.confirmInterrupt",
 	type: "boolean",
 	default: false,
-	ui: {
-		tab: "interaction",
-		group: "Input",
-		label: "Confirm Stopping a Turn",
-		get description() {
-			return `${formatKeyHint("escape")} on a running main-agent turn asks before stopping it; the stop control still stops at once`;
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Input",
+			label: "Confirm Stopping a Turn",
 		},
-	},
+		"{key0} on a running main-agent turn asks before stopping it; the stop control still stops at once",
+		() => ({ key0: formatKeyHint("escape") }),
+	),
 });
 
 export const cfgBareSlashCommands = register({
@@ -1607,60 +1634,63 @@ export const cfgSpellingAutocomplete = register({
 	type: "enum",
 	values: WORD_COMPLETION_METHODS,
 	default: "auto",
-	ui: {
-		tab: "interaction",
-		group: "Input",
-		label: "Word Autocomplete",
-		get description() {
-			return `Show predicted word completions as inline hints: ${formatKeyHint("tab")} accepts with a space, ${formatKeyHint("right")} without`;
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Input",
+			label: "Word Autocomplete",
+			options: [
+				{ value: "off", label: "Off", description: "No word completion" },
+				{
+					value: "auto",
+					label: "Auto",
+					description: "N-gram (nothing to download)",
+				},
+				{ value: "ngram", label: "N-gram", description: "Learns your vocabulary from prompt history" },
+				{
+					value: "smollm",
+					label: "SmolLM",
+					description: "Small on-device language model blended with N-gram (downloads weights on first use)",
+				},
+				...(process.platform === "darwin"
+					? [{ value: "apple" as const, label: "Apple", description: "macOS dictionary completions" }]
+					: []),
+			],
 		},
-		options: [
-			{ value: "off", label: "Off", description: "No word completion" },
-			{
-				value: "auto",
-				label: "Auto",
-				description: "N-gram (nothing to download)",
-			},
-			{ value: "ngram", label: "N-gram", description: "Learns your vocabulary from prompt history" },
-			{
-				value: "smollm",
-				label: "SmolLM",
-				description: "Small on-device language model blended with N-gram (downloads weights on first use)",
-			},
-			...(process.platform === "darwin"
-				? [{ value: "apple" as const, label: "Apple", description: "macOS dictionary completions" }]
-				: []),
-		],
-	},
+		"Show predicted word completions as inline hints: {key0} accepts with a space, {key1} without",
+		() => ({ key0: formatKeyHint("tab"), key1: formatKeyHint("right") }),
+	),
 });
 
 export const cfgComposerPredictions = register({
 	id: "composer.predictions",
 	type: "boolean",
 	default: true,
-	ui: {
-		tab: "interaction",
-		group: "Input",
-		label: "Composer Predictions",
-		get description() {
-			return `After a completed turn, ask the active model to predict your next message and show it as ghost text in the empty composer; ${formatKeyHint("tab")} or ${formatKeyHint("right")} inserts it without sending. Extra usage: every completed turn sends one more billed request over the whole conversation (counted in /stats)`;
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Input",
+			label: "Composer Predictions",
 		},
-	},
+		"After a completed turn, ask the active model to predict your next message and show it as ghost text in the empty composer; {key0} or {key1} inserts it without sending. Extra usage: every completed turn sends one more billed request over the whole conversation (counted in /stats)",
+		() => ({ key0: formatKeyHint("tab"), key1: formatKeyHint("right") }),
+	),
 });
 
 export const cfgComposerPredictionAlternatives = register({
 	id: "composer.predictionAlternatives",
 	type: "boolean",
 	default: false,
-	ui: {
-		tab: "interaction",
-		group: "Input",
-		label: "Prediction Alternatives",
-		get description() {
-			return `Ask for up to four distinct predictions instead of one, most likely first. The ghost text shows the first one your draft matches; after inserting one, press ${formatKeyHint("tab")} again to pick another. The same single request returns a few more output tokens`;
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Input",
+			label: "Prediction Alternatives",
+			condition: "composerPredictionsEnabled",
 		},
-		condition: "composerPredictionsEnabled",
-	},
+		"Ask for up to four distinct predictions instead of one, most likely first. The ghost text shows the first one your draft matches; after inserting one, press {key0} again to pick another. The same single request returns a few more output tokens",
+		() => ({ key0: formatKeyHint("tab") }),
+	),
 });
 
 /** Below this a prediction has no time to arrive before the request is abandoned. */
@@ -1918,12 +1948,15 @@ export const cfgMagicKeywordsEnabled = register({
 	id: "magicKeywords.enabled",
 	type: "boolean",
 	default: true,
-	ui: {
-		tab: "interaction",
-		group: "Magic Keywords",
-		label: "Magic Keywords",
-		description: `Enable hidden notices for standalone ${MAGIC_KEYWORDS.map(keyword => keyword.word).join(", ")} keywords`,
-	},
+	ui: description(
+		{
+			tab: "interaction",
+			group: "Magic Keywords",
+			label: "Magic Keywords",
+		},
+		"Enable hidden notices for standalone {key0} keywords",
+		() => ({ key0: MAGIC_KEYWORDS.map(keyword => keyword.word).join(", ") }),
+	),
 });
 
 /** One `magicKeywords.<id>` toggle per registered keyword, keyed by keyword id. */

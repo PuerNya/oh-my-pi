@@ -1,0 +1,18 @@
+{
+	"onboarding.wizard.exit": ["exit", "退出"],
+	"onboarding.wizard.exitSetup": ["exit setup", "退出设置"],
+	"onboarding.wizard.step": ["Step", "步骤"],
+	"onboarding.wizard.setupStep": ["Setup step", "设置步骤"],
+	"onboarding.wizard.defaults": ["Defaults", "默认值"],
+	"onboarding.wizard.setup": ["Setup", "设置"],
+	"onboarding.wizard.leave": ["Exit", "退出"],
+	"onboarding.wizard.leaveSetup": ["Exit setup", "退出设置"],
+	"onboarding.wizard.done": ["You're all set", "设置完成"],
+	"onboarding.wizard.default": ["Default model", "默认模型"],
+	"onboarding.wizard.start": ["Starting omp…", "正在启动 omp…"],
+	"onboarding.wizard.footer": [
+		"{move} select · {confirm} confirm · {skip} skip · {exit} {hint}",
+		"{move} 选择 · {confirm} 确认 · {skip} 跳过 · {exit} {hint}"
+	],
+	"onboarding.wizard.counter": ["{prefix} {index} of {total}", "{prefix} {index}/{total}"]
+}

@@ -5,6 +5,7 @@
  * when expanded), hover as the highlighted signature with its docs (collapsed:
  * the first line and `… N more lines`), other answers as a tree of lines.
  */
+import { cardCount, cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { highlightCode, supportsLanguage } from "@oh-my-pi/pi-tui/text/highlight";
@@ -71,8 +72,9 @@ function paintLsp(node: UiNode, cx: PaintContext): Block {
 		glyph = theme.fg("error", theme.symbols.symbol("status.error"));
 	else if (term.empty || props.tone === "warning") glyph = theme.fg("warning", theme.symbols.symbol("status.warning"));
 	else glyph = theme.fg("accent", theme.symbols.symbol("tool.lsp"));
-	let head = `${glyph} ${theme.fg("accent", "LSP")}: ${theme.fg("muted", replaceTabs(term.description ?? ""))}`;
-	if (term.newName !== undefined) head += ` ${theme.fg("dim", `new:${replaceTabs(term.newName)}`)}`;
+	let head = `${glyph} ${theme.fg("accent", cardText("toolCard.lsp"))}: ${theme.fg("muted", replaceTabs(term.description ?? ""))}`;
+	if (term.newName !== undefined)
+		head += ` ${theme.fg("dim", cardText("toolCard.lspNew", { name: replaceTabs(term.newName) }))}`;
 	if (term.facts && term.facts.length > 0) head += ` ${theme.fg("dim", term.facts.join(" · "))}`;
 	let body: string[] = [];
 	if (term.error !== undefined) {
@@ -124,7 +126,7 @@ function paintLsp(node: UiNode, cx: PaintContext): Block {
 		body = rows;
 		if (hidden > 0) {
 			head += expandHint(theme);
-			body.push(theme.fg("muted", `${theme.symbols.ellipsis} ${hidden} more ${hidden === 1 ? "line" : "lines"}`));
+			body.push(theme.fg("muted", `${theme.symbols.ellipsis} ${cardCount(hidden, "more line")}`));
 		}
 		body = body.flatMap(row => wrap(row, cx.width));
 	} else if (term.lines) {

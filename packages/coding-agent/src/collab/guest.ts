@@ -19,6 +19,7 @@
  * transcript behavior are native by construction.
  */
 import * as fs from "node:fs/promises";
+import { uiText } from "../i18n/interactive-feedback";
 import * as path from "node:path";
 import type { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessage, AssistantMessageEvent, ImageContent } from "@oh-my-pi/pi-ai";
@@ -318,7 +319,7 @@ export class CollabGuestLink {
 	/** Shows the read-only status hint when applicable; true when the action must be dropped. */
 	#rejectReadOnly(): boolean {
 		if (!this.#readOnly) return false;
-		this.#ctx.showStatus("This collab link is read-only");
+		this.#ctx.showStatus(uiText("feedbackUI.collab.readOnly"));
 		return true;
 	}
 
@@ -377,10 +378,10 @@ export class CollabGuestLink {
 		const rejoin = (message: string): void => {
 			if (this.#left) return;
 			if (!takeAutoRejoin(this.#autoRejoins)) {
-				this.#ctx.showError(`Collab host: ${message}`);
+				this.#ctx.showError(uiText("feedbackUI.collab.host", { message }));
 				return;
 			}
-			this.#ctx.showStatus(`Collab host: ${message}; rejoining…`, { dim: true });
+			this.#ctx.showStatus(uiText("feedbackUI.collab.rejoin", { message }), { dim: true });
 			// The host no longer counts us as a recipient of its open dialogs.
 			this.#clearUiRequests();
 			introduce();
@@ -431,7 +432,7 @@ export class CollabGuestLink {
 						// Fail the join with the host's message instead of hanging
 						// until the welcome timeout.
 						this.#clearWelcomeTimer();
-						if (joined) this.#ctx.showError(`Collab host: ${frame.message}`);
+						if (joined) this.#ctx.showError(uiText("feedbackUI.collab.host", { message: frame.message }));
 						else firstWelcome.reject(new Error(frame.message));
 						return;
 					}
@@ -456,10 +457,10 @@ export class CollabGuestLink {
 				return;
 			}
 			if (willReconnect) {
-				this.#ctx.showStatus(`Collab connection lost (${reason}), reconnecting…`, { dim: true });
+				this.#ctx.showStatus(uiText("feedbackUI.collab.disconnected", { reason }), { dim: true });
 				return;
 			}
-			this.#ctx.showStatus(`Collab session ended (${reason})`);
+			this.#ctx.showStatus(uiText("feedbackUI.collab.ended", { reason }));
 			this.#restoreAfterDisconnect();
 		};
 		try {
@@ -638,9 +639,9 @@ export class CollabGuestLink {
 		this.#updateStatusSegment();
 		this.#readOnly = pending.readOnly;
 		this.#welcomed = true;
-		const suffix = this.#readOnly ? " (read-only)" : "";
+		const suffix = this.#readOnly ? uiText("feedbackUI.collab.readOnlySuffix") : "";
 		this.#ctx.showStatus(
-			pending.isResync ? `Reconnected to collab session${suffix}` : `Joined collab session${suffix}`,
+			uiText(pending.isResync ? "feedbackUI.collab.reconnected" : "feedbackUI.collab.joined", { suffix }),
 		);
 	}
 
@@ -734,12 +735,12 @@ export class CollabGuestLink {
 				break;
 			}
 			case "bye": {
-				this.#ctx.showStatus(`Collab session ended (${frame.reason})`);
+				this.#ctx.showStatus(uiText("feedbackUI.collab.ended", { reason: frame.reason }));
 				this.#restoreAfterDisconnect();
 				break;
 			}
 			case "error":
-				this.#ctx.showError(`Collab host: ${frame.message}`);
+				this.#ctx.showError(uiText("feedbackUI.collab.host", { message: frame.message }));
 				break;
 			default:
 				logger.debug("collab guest ignoring unexpected frame", { type: frame.t });
@@ -984,7 +985,9 @@ export class CollabGuestLink {
 	#restoreAfterDisconnect(): void {
 		void this.#restoreLocalSession().catch(err => {
 			logger.warn("Collab local restoration failed", { error: String(err) });
-			this.#ctx.showError(`Failed to restore local session: ${err instanceof Error ? err.message : String(err)}`);
+			this.#ctx.showError(
+				uiText("feedbackUI.collab.restore", { error: err instanceof Error ? err.message : String(err) }),
+			);
 		});
 	}
 

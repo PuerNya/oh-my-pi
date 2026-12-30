@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 import { formatInteger } from "../data/formatters";
@@ -155,7 +156,7 @@ export function Table<T>({
 			{limit !== undefined && sorted.length > limit && (
 				<div className="table-more">
 					<span className="micro">
-						{formatInteger(visible.length)} of {formatInteger(sorted.length)}
+						{formatInteger(visible.length)} {statsText("stats.Hero.Of")} {formatInteger(sorted.length)}
 					</span>
 					{sorted.length > shown && (
 						<button
@@ -165,7 +166,7 @@ export function Table<T>({
 							data-variant="ghost"
 							onClick={() => setShown(n => n + limit * 4)}
 						>
-							Show more
+							{statsText("stats.Table.ShowMore")}
 						</button>
 					)}
 					{shown > limit && (
@@ -176,7 +177,7 @@ export function Table<T>({
 							data-variant="ghost"
 							onClick={() => setShown(limit)}
 						>
-							Show fewer
+							{statsText("stats.Table.ShowFewer")}
 						</button>
 					)}
 				</div>

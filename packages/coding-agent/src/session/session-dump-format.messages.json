@@ -1,0 +1,28 @@
+{
+	"security.dumpArchive.path": ["Session dump archive: {path}", "会话转储归档：{path}"],
+	"security.dumpArchive.oneFile": ["Contains {count} file ({transcripts}):", "包含 {count} 个文件（{transcripts}）："],
+	"security.dumpArchive.files": ["Contains {count} files ({transcripts}):", "包含 {count} 个文件（{transcripts}）："],
+	"security.dumpArchive.oneTranscript": ["{count} subagent transcript", "{count} 份子代理记录"],
+	"security.dumpArchive.transcripts": ["{count} subagent transcripts", "{count} 份子代理记录"],
+	"security.dumpArchive.unavailable": ["Subagent transcripts unavailable: {error}", "子代理记录不可用：{error}"],
+	"security.dumpArchive.skippedOne": [
+		"Skipped {count} malformed record in {member}",
+		"已跳过 {member} 中的 {count} 条格式错误的记录"
+	],
+	"security.dumpArchive.skipped": [
+		"Skipped {count} malformed records in {member}",
+		"已跳过 {member} 中的 {count} 条格式错误的记录"
+	],
+	"security.dumpArchive.unreadable": [
+		"Not exported (no readable session header): {member}",
+		"未导出（会话头不可读）：{member}"
+	],
+	"security.dumpArchive.review": [
+		"Turn contents and error text are redacted and paths/literals replaced; metadata such as model names is kept — review before sharing.",
+		"已隐去对话内容和错误文本，替换路径和字面量，但保留了模型名称等元数据，请在分享前检查。"
+	],
+	"security.dumpArchive.warning": [
+		"This archive persists on disk and may contain raw context/secrets — treat accordingly.",
+		"该归档会保留在磁盘上，可能包含原始上下文或密钥，请妥善保管。"
+	]
+}

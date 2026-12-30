@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** Shared rendering for the code-forge CLI tools (`github`, `gitlab`): op summary, args, CI logs, checkouts, details. */
 import type { ReactNode } from "react";
 import { Badge, InvalidArg, Kv, KvGrid, Note, Output, ResultText, Row } from "../parts";
@@ -88,7 +89,7 @@ export function SearchSalient({ args, repo }: { args: Args; repo: string | null 
 export function CreateSalient({ args }: { args: Args }): ReactNode {
 	const title = str(args.title);
 	if (title) return <span>{truncate(normalizeWs(title), 60)}</span>;
-	return args.fill === true ? <span className="tv-muted">fill from commits</span> : null;
+	return args.fill === true ? <span className="tv-muted">{webText("collab.card.fillFromCommits")}</span> : null;
 }
 
 function argValue(value: unknown): ReactNode {
@@ -134,7 +135,13 @@ export function ciTone(
 /** A failed CI job's log tail, or a warning when the tail could not be fetched. */
 export function FailedLogTail({ title, entry }: { title: string; entry: Args }): ReactNode {
 	const tail = str(entry.tail);
-	if (!tail || entry.available === false) return <Note tone="warn">{title}: log tail unavailable</Note>;
+	if (!tail || entry.available === false)
+		return (
+			<Note tone="warn">
+				{title}
+				{webText("collab.card.suffix.LogTailUnavailable")}
+			</Note>
+		);
 	return <Output text={tail} maxLines={12} error title={title} />;
 }
 
@@ -160,7 +167,8 @@ export function createForgeRenderer(spec: ForgeRendererSpec): ToolRenderer {
 		const op = str(props.args.op);
 		return (
 			<>
-				{op ? <Badge tone="accent">{op}</Badge> : <Badge tone="warn">no op</Badge>} <Salient args={props.args} />
+				{op ? <Badge tone="accent">{op}</Badge> : <Badge tone="warn">{webText("collab.card.noOp")}</Badge>}{" "}
+				<Salient args={props.args} />
 			</>
 		);
 	}
@@ -176,7 +184,7 @@ export function createForgeRenderer(spec: ForgeRendererSpec): ToolRenderer {
 						<Row k={id !== null ? `${checkout.prefix}${id}` : checkout.label} key={id ?? index}>
 							<span>{str(entry.branch) ?? ""}</span>
 							{worktree && <span className="tv-muted"> {shortenPath(worktree)}</span>}
-							{entry.reused === true && <Badge>reused</Badge>}
+							{entry.reused === true && <Badge>{webText("collab.card.reused")}</Badge>}
 						</Row>
 					);
 				})}
@@ -211,7 +219,7 @@ export function createForgeRenderer(spec: ForgeRendererSpec): ToolRenderer {
 			}
 			if (jobs.length > 0) {
 				rows.push(
-					<Kv k="failedJobs" key="failedJobs">
+					<Kv k={webText("collab.card.failedJobs")} key="failedJobs">
 						<span className="tv-err-text">{jobs.join(", ")}</span>
 					</Kv>,
 				);
@@ -228,7 +236,7 @@ export function createForgeRenderer(spec: ForgeRendererSpec): ToolRenderer {
 		return (
 			<>
 				<ArgsGrid args={args} />
-				{bodyText && <Output text={bodyText} maxLines={8} title="body" />}
+				{bodyText && <Output text={bodyText} maxLines={8} title={webText("collab.card.body")} />}
 				{watch && <WatchView watch={watch} />}
 				{checkouts && checkouts.length > 0 && <CheckoutRows checkouts={checkouts} />}
 				{details && !watch && <DetailsGrid details={details} />}

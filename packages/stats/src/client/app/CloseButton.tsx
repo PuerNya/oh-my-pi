@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { closeDashboard, getClosable } from "../api";
@@ -25,16 +26,22 @@ export function CloseButton() {
 
 	if (!closable) return null;
 	return (
-		<button type="button" className="btn" data-variant="ghost" onClick={close} title="Close the dashboard (Esc)">
+		<button
+			type="button"
+			className="btn"
+			data-variant="ghost"
+			onClick={close}
+			title={statsText("stats.CloseButton.CloseTheDashboardEsc")}
+		>
 			<X size={15} />
-			Close
+			{statsText("stats.CloseButton.Close")}
 			<span className="kbd">Esc</span>
 		</button>
 	);
 }
 
 function close(): void {
-	closeDashboard().catch(error => console.error("Closing the dashboard failed", error));
+	closeDashboard().catch(error => console.error(statsText("stats.CloseButton.ClosingTheDashboardFailed"), error));
 }
 
 function useClosable(): boolean {

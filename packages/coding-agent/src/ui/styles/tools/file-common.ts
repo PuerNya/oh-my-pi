@@ -4,6 +4,7 @@
  * the OSC 8 links every tool look draws on them, and which result images a
  * card draws as pictures.
  */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import { terminalIdentity } from "@oh-my-pi/pi-tui/driver/session";
 import { type PaintContext, roleOf } from "@oh-my-pi/pi-tui/term/paint";
@@ -115,7 +116,7 @@ export function diagnosticsRows(
 	diag: FileDiagnostics,
 	expanded: boolean,
 	langIcon: (filePath: string) => string,
-	title = "Diagnostics",
+	title = cardText("toolCard.diagnostics"),
 ): string[] {
 	if (diag.messages.length === 0) return [];
 	const tree = theme.symbols;
@@ -185,7 +186,9 @@ export function diagnosticsRows(
 		shown++;
 	}
 	if (total > shown)
-		rows.push(` ${theme.fg("dim", lastGlyph)} ${theme.fg("muted", `… ${total - shown} more`)} ${expandHint(theme)}`);
+		rows.push(
+			` ${theme.fg("dim", lastGlyph)} ${theme.fg("muted", cardText("toolCard.more", { count: total - shown }))} ${expandHint(theme)}`,
+		);
 	return rows;
 }
 

@@ -33,6 +33,7 @@ import {
 	withMentionModifiers,
 } from "../../../session/model-mention-syntax";
 import { AUTO_THINKING } from "../../../thinking/levels";
+import { speedLabel, thinkingLabel } from "../../../ui/overlays/pickers/model-labels";
 import { type DiscoveryRetryRegistry, modelSuffixCompletions } from "../../model-mention";
 import {
 	bestMatchTier,
@@ -145,9 +146,9 @@ function buildModelItem(
 	const chips = roleChipsFor(item.selector, roles, source);
 	if (effort) {
 		const dot = thinkingDotToken(effort);
-		chips.push({ text: effort, on: true, ...(dot ? { dot } : {}) });
+		chips.push({ text: thinkingLabel(effort, effort), on: true, ...(dot ? { dot } : {}) });
 	}
-	if (speed) chips.push({ text: speed, on: true });
+	if (speed) chips.push({ text: speedLabel(speed), on: true });
 	const facts: Record<string, TspText> = { right: price };
 	if (ctx) facts.meta = ctx;
 

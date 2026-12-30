@@ -1,7 +1,6 @@
 /**
- * Step summaries (`display.stepSummaries`): after each agent step that called
- * tools, one plain-English line saying what came of it leads the step's usage
- * row.
+ * Step summaries (`display.stepSummaries`): a one-line outcome above the
+ * usage row of a step that called tools.
  *
  * A small model (the `tiny` role) writes the line from a bounded digest of the
  * step: its text and its tool calls with their purposes and results, rendered
@@ -23,9 +22,8 @@ import type { CompletionJournal } from "../session/model-usage-journal";
 import { formatSessionHistoryMarkdown } from "../session/session-history-format";
 import type { SessionEntry } from "../session/session-entries";
 import { normalizeCaption, safeHead, STEP_CAPTION_MAX_WIDTH } from "../utils/caption";
+import { captionLanguage } from "../session/caption-language";
 import { completeSideRequest } from "../session/side-request";
-
-const SYSTEM_PROMPT = prompt.render(stepSummaryPrompt);
 
 /** `purpose` of the `model_usage` entry that saves a step's caption. */
 export const STEP_SUMMARY_PURPOSE = "step-summary";
@@ -93,6 +91,7 @@ export async function requestStepSummary(
 	owner: AgentSession,
 	digest: string,
 	journal: CompletionJournal | undefined,
+	locale = owner.captionLocale,
 ): Promise<string | undefined> {
 	const { settings } = owner;
 	const sessionId = owner.sessionId;
@@ -114,7 +113,7 @@ export async function requestStepSummary(
 			},
 			{
 				role: "tiny",
-				systemPrompt: SYSTEM_PROMPT,
+				systemPrompt: prompt.render(stepSummaryPrompt, { language: captionLanguage(locale) }),
 				prompt: digest,
 				maxTokens: MAX_TOKENS,
 				temperature: 0,

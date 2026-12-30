@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `ast_edit` — structural AST rewrites: per-op pattern/replacement pairs, replacement counts, diffs. */
 import type { ReactNode } from "react";
 import { Badge, CodeBlock, DiffBlock, InvalidArg, Note, Output, PathText, ResultText, Row } from "../parts";
@@ -81,16 +82,23 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			{first ? <PathText path={first} /> : <InvalidArg what="paths" />}
-			{paths.length > 1 && <span className="tv-faint">+{paths.length - 1} more</span>}
+			{paths.length > 1 && (
+				<span className="tv-faint">
+					+{paths.length - 1}
+					{webText("collab.card.suffix.More")}
+				</span>
+			)}
 			<Badge tone="accent">
-				{opCount} op{opCount === 1 ? "" : "s"}
+				{webText(opCount === 1 ? "collab.card.count.op" : "collab.card.count.ops", { count: opCount })}
 			</Badge>
 			{total != null && (
 				<Badge tone={total > 0 ? "ok" : "warn"}>
-					{total} replacement{total === 1 ? "" : "s"}
+					{webText(total === 1 ? "collab.card.count.replacement" : "collab.card.count.replacements", {
+						count: total,
+					})}
 				</Badge>
 			)}
-			{details?.limitReached && <Badge tone="warn">limit</Badge>}
+			{details?.limitReached && <Badge tone="warn">{webText("collab.card.limit")}</Badge>}
 		</>
 	);
 }
@@ -99,14 +107,14 @@ function OpCell({ op, lang }: { op: AstEditOp; lang: string | null }): ReactNode
 	return (
 		<div className="tv-cell">
 			{op.pat ? (
-				<CodeBlock code={op.pat} lang={lang} title="pattern" maxLines={10} />
+				<CodeBlock code={op.pat} lang={lang} title={webText("collab.card.pattern")} maxLines={10} />
 			) : (
 				<InvalidArg what="pattern" />
 			)}
 			{op.out ? (
-				<CodeBlock code={op.out} lang={lang} title="replacement" maxLines={10} />
+				<CodeBlock code={op.out} lang={lang} title={webText("collab.card.replacement")} maxLines={10} />
 			) : (
-				<div className="tv-muted">deletion — matched code is removed</div>
+				<div className="tv-muted">{webText("collab.card.deletionMatchedCodeIsRemoved")}</div>
 			)}
 		</div>
 	);
@@ -141,17 +149,34 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 				<span className="tv-badges">
 					{details.totalReplacements != null && (
 						<Badge tone={details.totalReplacements > 0 ? "ok" : "warn"}>
-							{details.totalReplacements} replacement{details.totalReplacements === 1 ? "" : "s"}
+							{webText(
+								details.totalReplacements === 1
+									? "collab.card.count.replacement"
+									: "collab.card.count.replacements",
+								{ count: details.totalReplacements },
+							)}
 						</Badge>
 					)}
 					{details.filesTouched != null && (
 						<Badge>
-							{details.filesTouched} file{details.filesTouched === 1 ? "" : "s"}
+							{webText(details.filesTouched === 1 ? "collab.card.count.file" : "collab.card.count.files", {
+								count: details.filesTouched,
+							})}
 						</Badge>
 					)}
-					{details.filesSearched != null && <Badge>searched {details.filesSearched}</Badge>}
-					{details.scopePath && <Badge>in {shortenPath(details.scopePath)}</Badge>}
-					{details.limitReached && <Badge tone="warn">limit reached</Badge>}
+					{details.filesSearched != null && (
+						<Badge>
+							{webText("collab.card.prefix.searched")}
+							{details.filesSearched}
+						</Badge>
+					)}
+					{details.scopePath && (
+						<Badge>
+							{webText("collab.card.prefix.in")}
+							{shortenPath(details.scopePath)}
+						</Badge>
+					)}
+					{details.limitReached && <Badge tone="warn">{webText("collab.card.limitReached")}</Badge>}
 				</span>
 			)}
 			{details && details.fileReplacements.length > 0 && (
@@ -163,12 +188,12 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 					))}
 				</div>
 			)}
-			{details?.limitReached && <Note tone="warn">limit reached; narrow path</Note>}
+			{details?.limitReached && <Note tone="warn">{webText("collab.card.limitReachedNarrowPath")}</Note>}
 			{details && details.parseErrors.length > 0 && (
 				<Output
 					text={details.parseErrors.join("\n")}
 					maxLines={6}
-					title={`parse issues (${parseErrorsTotal})`}
+					title={webText("collab.card.parseCount", { count: parseErrorsTotal })}
 					variant="plain"
 				/>
 			)}

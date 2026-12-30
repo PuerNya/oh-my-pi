@@ -1,4 +1,5 @@
 /** The `glob` look: a head line and a branch tree of the matched paths, capped while collapsed, then notes. */
+import { cardText } from "../../tools/card-text";
 import * as path from "node:path";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
@@ -41,10 +42,10 @@ function paintGlob(node: UiNode, cx: PaintContext): Block {
 			}),
 		};
 	}
-	const truncated = props.badges?.some(badge => badge.text === "truncated") ?? false;
+	const truncated = term.truncated;
 	const meta = (props.meta ?? []).filter((fact): fact is string => typeof fact === "string");
 	if (typeof props.note === "string") meta.push(theme.fg("warning", props.note));
-	if (truncated) meta.push(theme.fg("warning", "truncated"));
+	if (truncated) meta.push(theme.fg("warning", cardText("toolCard.truncated")));
 	const warning = props.tone === "warning" || truncated;
 	const rows = searchHeadRows(cx, {
 		glyph: warning ? "warning" : "search",

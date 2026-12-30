@@ -2,6 +2,10 @@ import type { UsageLimit, UsageReport } from "@oh-my-pi/pi-ai";
 import { matchesUsageAccount } from "@oh-my-pi/pi-ai/auth/usage-report";
 import type { AuthStorage, OAuthAccountIdentity } from "../../session/auth-storage";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./active-oauth-account.messages.json" with { type: "json" };
+
+const tr = defineMessages(messages);
 
 /** Codex's orgName is the login-time plan, not a workspace name. */
 export function codexUsagePlan(report: UsageReport): string | undefined {
@@ -47,7 +51,9 @@ export function formatCodexUsageReportLabel(
 	const collision =
 		typeof email === "string" && !!email && peers.some(peer => peer !== report && peer.metadata?.email === email);
 	const rawOrg = collision
-		? (report.metadata?.orgId ?? report.metadata?.accountId ?? `account ${peers.indexOf(report) + 1}`)
+		? (report.metadata?.orgId ??
+			report.metadata?.accountId ??
+			tr("usageAccount.duplicate", { number: peers.indexOf(report) + 1 }))
 		: undefined;
 	const clean = (value: string): string => sanitizeText((redaction?.get(value) ?? value).replace(/[\r\n\t]+/g, " "));
 	const org =
@@ -58,7 +64,7 @@ export function formatCodexUsageReportLabel(
 			: "";
 	const identity = clean(base);
 	const plan = includePlan ? codexUsagePlan(report) : undefined;
-	return `${identity}${org}${plan ? ` · plan: ${plan}` : ""}`;
+	return `${identity}${org}${plan ? tr("usageAccount.plan", { plan }) : ""}`;
 }
 
 /**

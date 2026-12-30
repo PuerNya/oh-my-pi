@@ -21,6 +21,10 @@ import { pickerAge, pickerDate } from "./format";
 import { PICKER_KEY, pickerAction } from "./select-sheet";
 import { matchesAppInterrupt, selectKeyId } from "../../../config/keybindings/matchers";
 import { cancelKbd, confirmKbd } from "../../keys/hints";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./history-search.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** A past prompt the search shows. */
 export interface HistorySearchEntry {
@@ -63,8 +67,8 @@ const SLICE_MS = 8;
 /** Characters of a prompt a row can show: prompts can be megabytes, and the rest never reaches the screen. */
 const SHOWN_CHARS = 1024;
 const actions = (): TspPickerAction[] => [
-	pickerAction("insert", "Insert", confirmKbd(), { primary: true }),
-	pickerAction("close", "Close", cancelKbd(), { end: true }),
+	pickerAction("insert", t("ui.history-search.insert"), confirmKbd(), { primary: true }),
+	pickerAction("close", t("ui.history-search.close"), cancelKbd(), { end: true }),
 ];
 
 /** Query words as the history store splits them. */
@@ -246,7 +250,7 @@ export function HistorySearch(props: HistorySearchProps): JSXNode {
 		const { query, tokens, prompts } = results();
 		return {
 			look: "omp.history",
-			title: "History",
+			title: t("ui.history-search.title"),
 			field: line(),
 			prompts,
 			tokens,
@@ -259,19 +263,19 @@ export function HistorySearch(props: HistorySearchProps): JSXNode {
 		<col>
 			<picker
 				key={PICKER_KEY}
-				title="History"
+				title={t("ui.history-search.title")}
 				icon="history"
-				noun="prompts"
+				noun={t("ui.history-search.prompts")}
 				size="md"
 				layout="rows"
 				preview="none"
 				query={() => line().text}
 				cursor={() => line().cursor}
-				placeholder="Search prompts…"
+				placeholder={t("ui.history-search.search")}
 				columns={[{ id: "when", format: "time" }]}
 				items={items}
 				selected={selected}
-				empty="No history yet"
+				empty={t("ui.history-search.empty")}
 				actions={actions}
 				term={term}
 				onKey={onKey}

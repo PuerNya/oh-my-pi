@@ -2,6 +2,7 @@
  * Regressions for MCP rebinding and task-agent discovery on `/reload keep` and `/reload`.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -84,6 +85,11 @@ describe("/reload keep runtime refresh", () => {
 		vi.restoreAllMocks();
 		setProjectDir(originalProjectDir);
 		await removeWithRetries(projectDir);
+	});
+
+	test("reports unchanged model context in the local interface language after reloading plugins", async () => {
+		const { showStatus } = await withLocale("zh-Hans", () => reloadPlugins(projectDir));
+		expect(showStatus).toHaveBeenCalledWith("已重新加载，模型使用的上下文已是最新。");
 	});
 
 	test("reconnects MCP servers, rebinds tools, and clears stale prompt commands", async () => {

@@ -1,3 +1,4 @@
+import { webText, statusText } from "../../locale";
 import type { AssistantMessage, ImageContent, SessionEntry, TextContent, ToolResultMessage } from "@oh-my-pi/pi-wire";
 import type { ReactNode } from "react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -81,7 +82,7 @@ function MsgContent({ content }: { content: string | readonly (TextContent | Ima
 								key={i}
 								className="tr-msg-img"
 								src={`data:${block.mimeType};base64,${block.data}`}
-								alt="attachment"
+								alt={webText("collab.attachment")}
 							/>
 						);
 					default:
@@ -143,7 +144,9 @@ function AssistantBody({
 			{blocks}
 			{failed && (
 				<div className="tr-stop">
-					<span className={`tr-chip ${stop === "error" ? "tr-chip--err" : "tr-chip--warn"}`}>{stop}</span>
+					<span className={`tr-chip ${stop === "error" ? "tr-chip--err" : "tr-chip--warn"}`}>
+						{statusText(stop)}
+					</span>
 					{message.errorMessage !== undefined && message.errorMessage.length > 0 && (
 						<span className="tr-stop-msg">{message.errorMessage}</span>
 					)}
@@ -197,13 +200,13 @@ const EntryRow = memo(function EntryRow({ entry, results, active, host }: EntryR
 			switch (msg.role) {
 				case "user":
 					return (
-						<Row kind="user" gutter="host" title={entry.timestamp}>
+						<Row kind="user" gutter={webText("collab.host")} title={entry.timestamp}>
 							<MsgContent content={msg.content} />
 						</Row>
 					);
 				case "assistant":
 					return (
-						<Row kind="assistant" gutter="agent" title={entry.timestamp}>
+						<Row kind="assistant" gutter={webText("collab.agent")} title={entry.timestamp}>
 							<AssistantBody message={msg} results={results} active={active} pending={false} host={host} />
 						</Row>
 					);
@@ -240,19 +243,23 @@ const EntryRow = memo(function EntryRow({ entry, results, active, host }: EntryR
 		case "branch_summary":
 			return (
 				<div className="tr-divider" title={entry.summary}>
-					<span>branch summary</span>
+					<span>{webText("collab.branchSummary")}</span>
 				</div>
 			);
 		case "model_change":
 			return (
 				<Row kind="marker" gutter="" title={entry.timestamp}>
-					<span className="tr-marker">model → {entry.model}</span>
+					<span className="tr-marker">
+						{webText("collab.model")} → {entry.model}
+					</span>
 				</Row>
 			);
 		case "thinking_level_change":
 			return (
 				<Row kind="marker" gutter="" title={entry.timestamp}>
-					<span className="tr-marker">thinking → {entry.thinkingLevel ?? "off"}</span>
+					<span className="tr-marker">
+						{webText("collab.thinking")} → {entry.thinkingLevel ?? webText("collab.off")}
+					</span>
 				</Row>
 			);
 		default:
@@ -385,18 +392,18 @@ export function Transcript(props: TranscriptProps): ReactNode {
 			}}
 		>
 			{settled && entries.length === 0 && stream === null && !working && (
-				<div className="tr-empty">no activity yet</div>
+				<div className="tr-empty">{webText("collab.noActivity")}</div>
 			)}
 			{start > 0 && (
 				<button type="button" className="tr-earlier" onClick={showEarlier}>
-					show {start.toLocaleString("en-US")} earlier
+					{webText("collab.showEarlier", { count: start.toLocaleString("en-US") })}
 				</button>
 			)}
 			{visible.map(entry => (
 				<EntryRow key={entry.id} entry={entry} results={results} active={activeTools} host={host} />
 			))}
 			{stream !== null && (
-				<Row kind="assistant" gutter="agent">
+				<Row kind="assistant" gutter={webText("collab.agent")}>
 					<AssistantBody
 						message={stream}
 						results={results}
@@ -423,8 +430,8 @@ export function Transcript(props: TranscriptProps): ReactNode {
 				</Row>
 			)}
 			{working && stream === null && activeTools.size === 0 && (
-				<Row kind="assistant" gutter="agent">
-					<div className="tr-shimmer">thinking…</div>
+				<Row kind="assistant" gutter={webText("collab.agent")}>
+					<div className="tr-shimmer">{webText("collab.thinkingBusy")}</div>
 				</Row>
 			)}
 		</div>

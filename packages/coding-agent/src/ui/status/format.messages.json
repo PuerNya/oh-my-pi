@@ -1,0 +1,5 @@
+{
+	"status.billing.credits": ["{amount} cr", "{amount} 点额度"],
+	"status.billing.subscription": ["(sub)", "（订阅）"],
+	"status.billing.advisor": ["{amount} (adv)", "{amount}（顾问）"]
+}

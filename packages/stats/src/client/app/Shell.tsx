@@ -1,3 +1,4 @@
+import { statsText, statsLocale } from "../i18n";
 import { Menu } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { rangeMeta, TIME_RANGES } from "../data/range";
@@ -32,6 +33,7 @@ const RANGE_OPTIONS = TIME_RANGES.map((range, i) => ({
  */
 export function Shell({ section, onSectionChange, range, onRangeChange, children }: ShellProps) {
 	const [menuOpen, setMenuOpen] = useState(false);
+	const [languageError, setLanguageError] = useState(false);
 	const scrolled = useScrolled();
 	const { sync } = useLiveStatus();
 	useShortcuts(onSectionChange, onRangeChange);
@@ -54,7 +56,7 @@ export function Shell({ section, onSectionChange, range, onRangeChange, children
 					data-variant="ghost"
 					data-icon="true"
 					onClick={() => setMenuOpen(true)}
-					aria-label="Open navigation"
+					aria-label={statsText("stats.Shell.OpenNavigation")}
 				>
 					<Menu size={16} />
 				</button>
@@ -71,14 +73,19 @@ export function Shell({ section, onSectionChange, range, onRangeChange, children
 					</svg>
 					<span>omp</span>
 					<span className="topbar-slash">/</span>
-					<span className="topbar-title">stats</span>
+					<span className="topbar-title">{statsText("stats.Shell.Stats")}</span>
 				</div>
 				<div className="topbar-spacer" />
 				<div className="topbar-actions">
 					<span className="topbar-hide-narrow">
 						<LiveChip />
 					</span>
-					<Segmented options={RANGE_OPTIONS} value={range} onChange={onRangeChange} aria-label="Time range" />
+					<Segmented
+						options={RANGE_OPTIONS}
+						value={range}
+						onChange={onRangeChange}
+						aria-label={statsText("stats.Shell.TimeRange")}
+					/>
 					<ThemeToggle store={statsTheme} className="btn" data-variant="ghost" data-icon="true" iconSize={15} />
 					<CloseButton />
 				</div>
@@ -94,7 +101,7 @@ export function Shell({ section, onSectionChange, range, onRangeChange, children
 			</header>
 
 			{menuOpen && <div className="drawer-scrim" onClick={() => setMenuOpen(false)} role="presentation" />}
-			<nav className="sidebar" data-open={menuOpen} aria-label="Pages">
+			<nav className="sidebar" data-open={menuOpen} aria-label={statsText("stats.Shell.Pages")}>
 				{NAV.map(group => (
 					<div key={group.heading} className="nav-group">
 						<div className="nav-heading">{group.heading}</div>
@@ -115,11 +122,35 @@ export function Shell({ section, onSectionChange, range, onRangeChange, children
 					</div>
 				))}
 				<div className="sidebar-foot micro">
+					<label>
+						{statsText("stats.language")}{" "}
+						<select
+							className="btn"
+							value={statsLocale}
+							onChange={event => {
+								try {
+									localStorage.setItem("omp.language", event.currentTarget.value);
+								} catch {
+									setLanguageError(true);
+									return;
+								}
+								window.location.reload();
+							}}
+						>
+							<option lang="en-US" value="en-US">
+								English
+							</option>
+							<option lang="zh-Hans" value="zh-Hans">
+								简体中文
+							</option>
+						</select>
+					</label>
+					{languageError && <span role="alert">{statsText("stats.languageError")}</span>}
 					<span>
-						<span className="kbd">1</span>–<span className="kbd">8</span> range
+						<span className="kbd">1</span>–<span className="kbd">8</span> {statsText("stats.Shell.Range")}
 					</span>
 					<span>
-						<span className="kbd">G</span> then letter to jump
+						<span className="kbd">G</span> {statsText("stats.Shell.ThenLetterToJump")}
 					</span>
 				</div>
 			</nav>

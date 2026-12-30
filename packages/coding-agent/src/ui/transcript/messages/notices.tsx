@@ -28,13 +28,23 @@ import type { NotificationRule } from "../../../session/transcript/ttsr-notifica
 import { expandKeyLabel } from "../../keys/hints";
 import { cardExpansion } from "../expansion";
 import { ansiSpans } from "./spans";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "../../../i18n/language.messages.json" with { type: "json" };
+import notices from "./notices.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
+const notice = defineMessages(notices);
 
 export type NoticeTone = "info" | "success" | "warning" | "error";
 
 /** The word a warning or error leads with in a text terminal (natively the icon's name for screen readers). */
 const TONE_LABEL: Partial<Record<NoticeTone, string>> = {
-	warning: "Warning",
-	error: "Error",
+	get warning() {
+		return t("notice.warning");
+	},
+	get error() {
+		return t("notice.error");
+	},
 };
 
 /** A toned notice row. */
@@ -190,7 +200,13 @@ export function StatusNotice(props: {
 /** The idle recap: where the session stands, written while the user was away. */
 export function Recap(props: { recap: string }): JSXNode {
 	return (
-		<row gap="sm" align="start" role="omp.recap" title="Recap while you were away" term={{ recap: props.recap }}>
+		<row
+			gap="sm"
+			align="start"
+			role="omp.recap"
+			title={notice("notice.transcript.recap")}
+			term={{ recap: props.recap }}
+		>
 			<icon key="icon" name="history" />
 			<text text={props.recap} wrap="word" />
 		</row>
@@ -199,7 +215,9 @@ export function Recap(props: { recap: string }): JSXNode {
 
 /** Tool calls stripped from the resolved branch (tool activity: hidden with it). */
 export function StrippedToolCalls(props: { count: number; visible: Reactive<boolean> }): JSXNode {
-	const label = `${props.count} tool call${props.count === 1 ? "" : "s"} elided — no result on this branch`;
+	const label = notice(props.count === 1 ? "notice.transcript.elidedCall" : "notice.transcript.elidedCalls", {
+		count: props.count,
+	});
 	return (
 		<text
 			role="omp.tool.elided"
@@ -220,15 +238,16 @@ function previewWork(work: string): string {
 
 /** A `/tan` background dispatch breadcrumb: one compact line, never shown to the model. */
 export function TangentDispatch(props: { details?: Partial<BackgroundTanDispatchDetails> }): JSXNode {
-	const jobId = props.details?.jobId ?? "unknown";
+	const jobId = props.details?.jobId ?? notice("notice.transcript.unknown");
+	const title = notice("notice.transcript.dispatched");
 	// Breadcrumbs recorded before they carried the clone's id name its job.
 	const agentId = props.details?.agentId;
 	const work = props.details?.work ? previewWork(props.details.work) : undefined;
 	const symbols = currentTheme().symbols;
 	const message: TspSpan[] = [
-		{ t: "Tangent dispatched" },
+		{ t: title },
 		{ t: " · ", s: "dim" },
-		{ t: agentId ?? `task ${jobId}`, s: "dim" },
+		{ t: agentId ?? `${notice("notice.transcript.task")} ${jobId}`, s: "dim" },
 	];
 	if (work) message.push({ t: " · ", s: "dim" }, { t: work, s: "dim" });
 	const block = (
@@ -237,10 +256,10 @@ export function TangentDispatch(props: { details?: Partial<BackgroundTanDispatch
 				{
 					parts: [
 						{
-							text: `${symbols.icon("output")} Tangent dispatched`,
+							text: `${symbols.icon("output")} ${title}`,
 							color: "muted",
 						},
-						agentId ? undefined : { text: "[task]", color: "dim" },
+						agentId ? undefined : { text: `[${notice("notice.transcript.task")}]`, color: "dim" },
 						{ text: agentId ?? jobId, color: "accent" },
 						work ? { text: `${symbols.symbol("format.dash")} ${work}`, color: "dim" } : undefined,
 					],
@@ -264,15 +283,16 @@ export function TangentResult(props: {
 	obfuscator?: () => SecretObfuscator | undefined;
 }): JSXNode {
 	const details = props.details;
-	const name = details?.agentId ?? details?.jobId ?? "unknown";
+	const id = details?.agentId ?? details?.jobId;
+	const name = id ?? "unknown";
 	const work = details?.work ? previewWork(details.work) : undefined;
 	const duration = typeof details?.durationMs === "number" ? formatDuration(details.durationMs) : undefined;
 	const failed = details?.failed === true;
-	const title = failed ? "Tangent failed" : "Tangent finished";
+	const title = notice(failed ? "notice.transcript.failed" : "notice.transcript.finished");
 	const report = details?.report ?? "";
 	const meta = [
 		duration,
-		details?.tokens ? `${formatNumber(details.tokens)} tok` : undefined,
+		details?.tokens ? notice("notice.transcript.tokens", { count: formatNumber(details.tokens) }) : undefined,
 		details?.cost ? formatCost(details.cost) : undefined,
 	]
 		.filter(Boolean)
@@ -284,7 +304,7 @@ export function TangentResult(props: {
 			text: `${symbols.symbol(failed ? "status.error" : "status.success")} ${title}`,
 			color: failed ? "error" : "success",
 		},
-		{ text: name, color: "accent" },
+		{ text: id ?? notice("notice.transcript.unknown"), color: "accent" },
 		work ? { text: `${symbols.symbol("format.dash")} ${work}`, color: "dim" } : undefined,
 		duration ? { text: `(${duration})`, color: "dim" } : undefined,
 	];
@@ -456,10 +476,10 @@ function ttsrBox(rules: readonly NotificationRule[], expanded: boolean): NoticeB
 	const bold = (text: string) => `\x1b[1m${text}\x1b[22m`;
 	const italic = (text: string) => theme.style("em", text);
 	const rewind = theme.symbols.icon("rewind");
-	const expandHint = expanded ? "" : ` (${expandKeyLabel(theme)} to expand)`;
+	const expandHint = expanded ? "" : notice("notice.transcript.expand", { key: expandKeyLabel(theme) });
 	if (rules.length === 1) {
 		const rule = rules[0]!;
-		const header = `Injecting rule: ${bold(rule.name)}  ${rewind}`;
+		const header = `${notice("notice.transcript.injectRule", { name: bold(rule.name) })}  ${rewind}`;
 		const desc = ruleDescription(rule);
 		if (!desc) return { icon: "status.warning", header };
 		const lines = desc.split("\n");
@@ -484,11 +504,11 @@ function ttsrBox(rules: readonly NotificationRule[], expanded: boolean): NoticeB
 		body.push(line);
 	}
 	const hidden = rules.length - visible.length;
-	if (hidden > 0) body.push(italic(`… +${hidden} more${expandHint}`));
+	if (hidden > 0) body.push(italic(`${notice("notice.transcript.moreRules", { count: hidden })}${expandHint}`));
 	else if (elided) body.push(italic(expandHint));
 	return {
 		icon: "status.warning",
-		header: `Injecting ${rules.length} rules:  ${rewind}`,
+		header: `${notice("notice.transcript.injectRules", { count: rules.length })}  ${rewind}`,
 		body,
 	};
 }
@@ -514,11 +534,11 @@ export function TtsrNotice(props: {
 					const single = list.length === 1 ? list[0] : undefined;
 					const head: TspSpan[] = single
 						? [
-								{ t: "Rule applied: ", s: "warning" },
+								{ t: notice("notice.transcript.ruleApplied"), s: "warning" },
 								{ t: single.name, s: "mono strong" },
 							]
 						: [
-								{ t: `${list.length} rules applied: `, s: "warning" },
+								{ t: notice("notice.transcript.rulesApplied", { count: list.length }), s: "warning" },
 								{
 									t: list.map(rule => rule.name).join(", "),
 									s: "mono strong",
@@ -561,8 +581,8 @@ export function TodoReminder(props: {
 	visible?: Reactive<boolean>;
 }): JSXNode {
 	const count = props.todos.length;
-	const note = `reminder ${props.attempt}/${props.maxAttempts}`;
-	const header = `${count} incomplete ${count === 1 ? "todo" : "todos"} - ${note}`;
+	const note = notice("notice.transcript.reminder", { attempt: props.attempt, max: props.maxAttempts });
+	const header = notice(count === 1 ? "notice.transcript.todo" : "notice.transcript.todos", { count, note });
 	const unchecked = currentTheme().symbols.symbol("checkbox.unchecked");
 	const list = props.todos.map(todo => `  ${unchecked} ${todo.content}`).join("\n");
 	return (

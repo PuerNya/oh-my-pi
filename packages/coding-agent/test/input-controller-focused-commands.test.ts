@@ -16,6 +16,7 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { CommandController } from "@oh-my-pi/pi-coding-agent/modes/controllers/command-controller";
 import { InputController } from "@oh-my-pi/pi-coding-agent/modes/controllers/input-controller";
 import type { InteractiveModeContext } from "@oh-my-pi/pi-coding-agent/modes/types";
+import type { SessionReport } from "../src/modes/view-model/overlays/session-info";
 import { buildTuiBuiltinSlashCommands } from "@oh-my-pi/pi-coding-agent/slash-commands/builtin-registry";
 import * as clipboard from "@oh-my-pi/pi-coding-agent/utils/clipboard";
 import { printRows } from "../src/ui/print-rows";
@@ -260,11 +261,18 @@ describe("focused subagent view slash commands", () => {
 			getPromptCacheStatus: () => undefined,
 			getContextUsage: () => undefined,
 		});
-		const showSessionInfo = vi.fn((_info: string) => {});
-		await viewing(infoSession("main-1c2"), infoSession("worker-7f3"), { showSessionInfo }).handleSessionCommand();
-		const info = showSessionInfo.mock.calls[0]![0];
-		expect(info).toContain("/sessions/worker-7f3.jsonl");
-		expect(info).not.toContain("main-1c2");
+		const showSessionInfo = vi.fn((_info: SessionReport) => {});
+		const worker = infoSession("worker-7f3");
+		await viewing(
+			infoSession("main-1c2"),
+			{ ...worker, sessionId: "provider-only" },
+			{ showSessionInfo },
+		).handleSessionCommand();
+		expect(showSessionInfo.mock.calls[0]![0]).toMatchObject({
+			id: "worker-7f3",
+			file: "/sessions/worker-7f3.jsonl",
+			local: "/work/worker-7f3",
+		});
 	});
 
 	it("lists the focused agent's tools with /tools, not the main session's", () => {

@@ -20,7 +20,6 @@ import type {
 	TspSpan,
 } from "@oh-my-pi/pi-wire";
 import {
-	MODEL_PICKER_COLUMNS,
 	type ModelBrowserItem,
 	providerMark,
 	thinkingDotToken,
@@ -32,7 +31,7 @@ import type {
 	ModelHubSource,
 	ScopedModelItem,
 } from "../../../modes/view-model/overlays/model-hub";
-import { getConfiguredThinkingLevelMetadata } from "../../../thinking/levels";
+import { thinkingLabel, roleName, modelColumns } from "./model-labels";
 import "../../styles/pickers/model-hub";
 import { compactionNotice, type ModelHubTerm, nameNotice } from "../../styles/pickers/model-hub";
 import { modelPreview } from "./model-browser";
@@ -49,11 +48,15 @@ import {
 } from "./model-hub-state";
 import { closeAction, pickerAction } from "./select-sheet";
 import { confirmKbd } from "../../keys/hints";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./model-hub.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Fact columns of the Roles view. */
-const ROLE_PICKER_COLUMNS: readonly TspPickerColumn[] = [
-	{ id: "model", head: "Model", format: "text", priority: 2 },
-	{ id: "thinking", head: "Thinking", format: "dim", priority: 1 },
+const rolePickerColumns = (): readonly TspPickerColumn[] => [
+	{ id: "model", head: t("ui.model-hub.model"), format: "text", priority: 2 },
+	{ id: "thinking", head: t("ui.model-hub.thinking"), format: "dim", priority: 1 },
 ];
 
 export interface ModelHubProps {
@@ -80,16 +83,21 @@ function pickerScopes(hub: ModelHubState): TspPickerScope[] {
 			case "separator":
 				break;
 			case "roles":
-				scopes.push({ id: entry.id, label: "Roles", icon: "sparkles", count: hub.visibleRoleIds().length });
+				scopes.push({
+					id: entry.id,
+					label: t("ui.model-hub.roles"),
+					icon: "sparkles",
+					count: hub.visibleRoleIds().length,
+				});
 				break;
 			case "all": {
 				const count = counts ? hub.searchTotal : hub.availableItems.length;
-				scopes.push({ id: entry.id, label: "All models", icon: "list", count });
+				scopes.push({ id: entry.id, label: t("ui.model-hub.allModels"), icon: "list", count });
 				break;
 			}
 			case "recent": {
 				const count = counts ? hub.recentSearchCount : hub.recentItems.length;
-				scopes.push({ id: entry.id, label: "Recent", icon: "clock", count });
+				scopes.push({ id: entry.id, label: t("ui.model-hub.recent"), icon: "clock", count });
 				break;
 			}
 			case "provider": {
@@ -101,12 +109,12 @@ function pickerScopes(hub: ModelHubState): TspPickerScope[] {
 						id: entry.id,
 						label: entry.label,
 						mark,
-						group: "Not signed in",
+						group: t("ui.model-hub.signedOut"),
 						disabled: oauth.has(providerId)
-							? "Sign in with /login"
+							? t("ui.model-hub.signIn")
 							: envVars.length > 0
-								? `Set ${envVars.join(" or ")} to sign in`
-								: "Add an API key in config to sign in",
+								? t("ui.model-hub.env", { vars: envVars.join(t("ui.model-hub.or")) })
+								: t("ui.model-hub.key"),
 						dot: "muted",
 					});
 					break;
@@ -116,7 +124,7 @@ function pickerScopes(hub: ModelHubState): TspPickerScope[] {
 					id: entry.id,
 					label: entry.label,
 					mark,
-					group: "Providers",
+					group: t("ui.model-hub.providers"),
 					count: counts ? (counts.get(providerId) ?? 0) : Number(entry.annotation ?? 0),
 					...(dot ? { dot } : {}),
 				});
@@ -157,38 +165,46 @@ function pickerActions(hub: ModelHubState): TspPickerAction[] {
 				? strip.purpose === "compaction"
 					? pickerAction(
 							"compactionPoint",
-							compactionConfirmPending(strip) ? "Accept compaction point" : "Set compaction point",
+							compactionConfirmPending(strip) ? t("ui.model-hub.confirmLimit") : t("ui.model-hub.setLimit"),
 							"enter",
 							{ primary: true },
 						)
 					: pickerAction(
 							strip.purpose === "preset" ? "presetName" : "roleName",
-							strip.purpose === "preset" ? "Save preset" : "Create role",
+							strip.purpose === "preset" ? t("ui.model-hub.savePreset") : t("ui.model-hub.create"),
 							"enter",
 							{ primary: true },
 						)
 				: pickerAction(
 						"stripApply",
-						strip.kind === "thinking" ? "Apply" : strip.kind === "scope" ? "Save to scope" : "Assign / clear",
+						strip.kind === "thinking"
+							? t("ui.model-hub.apply")
+							: strip.kind === "scope"
+								? t("ui.model-hub.scope")
+								: t("ui.model-hub.assignClear"),
 						"enter",
 						{ primary: true },
 					);
-		return [apply, closeAction(strip.kind === "thinking" ? "Keep" : "Cancel")];
+		return [apply, closeAction(strip.kind === "thinking" ? t("ui.model-hub.keep") : t("ui.model-hub.cancel"))];
 	}
 	const entry = hub.activeEntry();
 	const refresh =
-		entry.kind === "provider" && !entry.locked ? pickerAction("refresh", "Refresh provider", "f5") : undefined;
-	const manage = hub.manageUrl() ? pickerAction("manage", "Manage access", "f6") : undefined;
-	const icon = hub.iconProviderId() ? pickerAction("icon", "Set icon", "f7") : undefined;
+		entry.kind === "provider" && !entry.locked ? pickerAction("refresh", t("ui.model-hub.refresh"), "f5") : undefined;
+	const manage = hub.manageUrl() ? pickerAction("manage", t("ui.model-hub.manage"), "f6") : undefined;
+	const icon = hub.iconProviderId() ? pickerAction("icon", t("ui.model-hub.icon"), "f7") : undefined;
 	const assigning = hub.assigning;
 	if (assigning !== null) {
 		const label =
 			assigning.kind === "fallback"
-				? "Pick fallback"
+				? t("ui.model-hub.fallback")
 				: assigning.kind === "fallbackKey"
-					? "Pick protected model"
-					: "Assign";
-		return present([pickerAction("assign", label, confirmKbd(), { primary: true }), refresh, closeAction("Cancel")]);
+					? t("ui.model-hub.protected")
+					: t("ui.model-hub.assign");
+		return present([
+			pickerAction("assign", label, confirmKbd(), { primary: true }),
+			refresh,
+			closeAction(t("ui.model-hub.cancel")),
+		]);
 	}
 	if (hub.rolesView()) {
 		const row = hub.rolesRows[hub.roleIndex];
@@ -203,65 +219,74 @@ function pickerActions(hub: ModelHubState): TspPickerAction[] {
 			);
 		const compaction =
 			hub.callbacks.onCompactionPointChange && hub.roleRowModel()
-				? action("compaction", "Compaction limit", "k")
+				? action("compaction", t("ui.model-hub.limit"), "k")
 				: undefined;
 		const actions: (TspPickerAction | undefined)[] = [];
 		switch (row?.kind) {
 			case "role": {
 				const assigned = hub.roles[row.role];
 				actions.push(
-					action("pick", "Pick model", "enter", true),
-					action("fallback", "Add fallback", "f"),
-					assigned && !assigned.autoSelected ? action("clear", "Clear", "x") : undefined,
-					hub.roleThinkingTarget(row.role) ? action("thinking", "Thinking", "t") : undefined,
+					action("pick", t("ui.model-hub.pick"), "enter", true),
+					action("fallback", t("ui.model-hub.add"), "f"),
+					assigned && !assigned.autoSelected ? action("clear", t("ui.model-hub.clear"), "x") : undefined,
+					hub.roleThinkingTarget(row.role) ? action("thinking", t("ui.model-hub.thinking"), "t") : undefined,
 					compaction,
-					action("cycle", hub.cycleOrder().includes(row.role) ? "Leave cycle" : "Add to cycle", "c"),
-					action("new", "New role", "n"),
-					hub.callbacks.onSavePreset ? action("save", "Save preset", "s") : undefined,
-					hub.presets().names.length > 0 ? action("nextPreset", "Next preset", "p") : undefined,
+					action(
+						"cycle",
+						hub.cycleOrder().includes(row.role) ? t("ui.model-hub.leave") : t("ui.model-hub.join"),
+						"c",
+					),
+					action("new", t("ui.model-hub.newRole"), "n"),
+					hub.callbacks.onSavePreset ? action("save", t("ui.model-hub.savePreset"), "s") : undefined,
+					hub.presets().names.length > 0 ? action("nextPreset", t("ui.model-hub.next"), "p") : undefined,
 				);
 				break;
 			}
 			case "fallback":
 				actions.push(
-					action("pick", "Replace", "enter", true),
-					action("fallback", "Add another", "f"),
-					action("clear", "Remove", "x"),
-					hub.resolveFallbackEntry(row.role, row.chainIndex) ? action("thinking", "Thinking", "t") : undefined,
+					action("pick", t("ui.model-hub.replace"), "enter", true),
+					action("fallback", t("ui.model-hub.another"), "f"),
+					action("clear", t("ui.model-hub.remove"), "x"),
+					hub.resolveFallbackEntry(row.role, row.chainIndex)
+						? action("thinking", t("ui.model-hub.thinking"), "t")
+						: undefined,
 					compaction,
-					action("earlier", "Earlier", "["),
-					action("later", "Later", "]"),
+					action("earlier", t("ui.model-hub.earlier"), "["),
+					action("later", t("ui.model-hub.later"), "]"),
 				);
 				break;
 			case "chainKey":
-				actions.push(action("pick", "Add fallback", "enter", true), action("clear", "Clear chain", "x"));
+				actions.push(
+					action("pick", t("ui.model-hub.add"), "enter", true),
+					action("clear", t("ui.model-hub.clearChain"), "x"),
+				);
 				break;
 			case "newFallback":
-				actions.push(action("pick", "New fallback chain", "enter", true));
+				actions.push(action("pick", t("ui.model-hub.newChain"), "enter", true));
 				break;
 			case "newRole":
-				actions.push(action("pick", "New role", "enter", true));
+				actions.push(action("pick", t("ui.model-hub.newRole"), "enter", true));
 				break;
 		}
 		return present([...actions, closeAction()]);
 	}
 	if (hub.lockedView())
 		return present([
-			entry.oauth ? pickerAction("login", "Log in", confirmKbd(), { primary: true }) : undefined,
+			entry.oauth ? pickerAction("login", t("ui.model-hub.login"), confirmKbd(), { primary: true }) : undefined,
 			icon,
 			closeAction(),
 		]);
 	return present([
 		pickerAction(
 			"assign",
-			"Assign role",
+			t("ui.model-hub.assignRole"),
 			"enter",
-			hub.browser.pickerSelected ? { primary: true } : { primary: true, disabled: "No model selected" },
+			hub.browser.pickerSelected ? { primary: true } : { primary: true, disabled: t("ui.model-hub.noSelection") },
 		),
 		refresh,
 		manage,
 		icon,
-		closeAction(hub.browser.query.length > 0 ? "Clear search" : undefined),
+		closeAction(hub.browser.query.length > 0 ? t("ui.model-hub.clearSearch") : undefined),
 	]);
 }
 
@@ -273,7 +298,7 @@ function pickerStrip(hub: ModelHubState, strip: StripState): NonNullable<TspPick
 			return {
 				label: [
 					{ s: "mono", t: strip.model.id },
-					{ s: "muted", t: " limit " },
+					{ s: "muted", t: t("ui.model-hub.limitField") },
 					{ s: "mono", t: strip.field.text },
 					{ s: "accent", t: "▏" },
 					{ s: notice.style, t: `  ${notice.text}` },
@@ -284,7 +309,7 @@ function pickerStrip(hub: ModelHubState, strip: StripState): NonNullable<TspPick
 		const notice = nameNotice(strip);
 		return {
 			label: [
-				{ s: "muted", t: strip.purpose === "preset" ? "Preset name " : "New role name " },
+				{ s: "muted", t: strip.purpose === "preset" ? t("ui.model-hub.presetName") : t("ui.model-hub.name") },
 				{ s: "mono", t: strip.field.text },
 				{ s: "accent", t: "▏" },
 				{ s: notice.style, t: `  ${notice.text}` },
@@ -295,21 +320,21 @@ function pickerStrip(hub: ModelHubState, strip: StripState): NonNullable<TspPick
 	let label: TspSpan[];
 	if (strip.kind === "role") {
 		// The second step of "New fallback chain…" reuses the role strip with key chips only.
-		label = strip.chips.every(chip => chip.label.startsWith("for "))
-			? [{ s: "muted", t: "New fallback chain" }]
+		label = strip.chips.every(chip => chip.action === "fallbackModel" || chip.action === "fallbackProvider")
+			? [{ s: "muted", t: t("ui.model-hub.newChain") }]
 			: [
-					{ s: "muted", t: "Assign " },
+					{ s: "muted", t: t("ui.model-hub.assignPrefix") },
 					{ s: "mono", t: strip.item.id },
-					{ s: "muted", t: " to" },
+					{ s: "muted", t: t("ui.model-hub.to") },
 				];
 	} else {
 		const info = hub.source.getRoleInfo(strip.role ?? "");
 		label = [
-			{ s: "muted", t: strip.kind === "thinking" ? "Thinking for " : "Save " },
+			{ s: "muted", t: strip.kind === "thinking" ? t("ui.model-hub.thinkingFor") : t("ui.model-hub.save") },
 			{ s: "strong", t: (info.tag ?? strip.role ?? "").toLowerCase() },
 			{ s: "muted", t: " · " },
 			{ s: "mono", t: strip.item.id },
-			...(strip.kind === "scope" ? [{ s: "muted", t: " to" }] : []),
+			...(strip.kind === "scope" ? [{ s: "muted", t: t("ui.model-hub.saveTo") }] : []),
 		];
 	}
 	return {
@@ -344,16 +369,28 @@ function rolePickerItems(hub: ModelHubState): TspPickerItem[] {
 			case "separator":
 				return;
 			case "newRole":
-				items.push({ id, label: "New role…", icon: "plus", tone: "muted" });
+				items.push({ id, label: t("ui.model-hub.newRoleAction"), icon: "plus", tone: "muted" });
 				return;
 			case "newFallback":
-				items.push({ id, label: "New fallback chain…", icon: "plus", tone: "muted" });
+				items.push({ id, label: t("ui.model-hub.newChainAction"), icon: "plus", tone: "muted" });
 				return;
 			case "chainKey":
-				items.push({ id, label: row.role, mono: true, icon: "git-branch", detail: "fallback chain" });
+				items.push({
+					id,
+					label: row.role,
+					mono: true,
+					icon: "git-branch",
+					detail: t("ui.model-hub.fallbackChain"),
+				});
 				return;
 			case "fallback":
-				items.push({ id, label: row.selector, mono: true, depth: 1, detail: `fallback ${row.chainIndex + 1}` });
+				items.push({
+					id,
+					label: row.selector,
+					mono: true,
+					depth: 1,
+					detail: t("ui.model-hub.fallbackIndex", { position: row.chainIndex + 1 }),
+				});
 				return;
 			case "role":
 				break;
@@ -364,24 +401,24 @@ function rolePickerItems(hub: ModelHubState): TspPickerItem[] {
 		const facts: Record<string, string> = {};
 		if (assignment) {
 			const selector = `${assignment.model.provider}/${assignment.model.id}`;
-			facts.model = assignment.autoSelected ? `auto → ${selector}` : selector;
+			facts.model = assignment.autoSelected ? t("ui.model-hub.auto", { selector }) : selector;
 			if (assignment.thinkingLevel !== ThinkingLevel.Inherit)
-				facts.thinking = getConfiguredThinkingLevelMetadata(assignment.thinkingLevel).label;
+				facts.thinking = thinkingLabel(assignment.thinkingLevel);
 		} else facts.model = "—";
 		const stop = cycle.indexOf(row.role);
 		items.push({
 			id,
 			label: tag,
-			...(info.name && info.name !== tag ? { detail: info.name } : {}),
+			...(info.name && info.name !== tag ? { detail: roleName(row.role, info.name) } : {}),
 			facts,
 			...(assignment && !assignment.autoSelected ? {} : { tone: "muted" as const }),
 			...(stop >= 0
 				? {
 						badges: [
 							{
-								text: `cycle ${stop + 1}`,
+								text: t("ui.model-hub.cycle", { index: stop + 1 }),
 								tone: "accent" as const,
-								title: `Stop ${stop + 1} of the quick-switch cycle`,
+								title: t("ui.model-hub.cycleStop", { index: stop + 1 }),
 							},
 						],
 					}
@@ -399,11 +436,14 @@ function rolePickerOrder(hub: ModelHubState): (string | TspPickerGroup)[] {
 		head = { group, label, count: 0 };
 		order.push(head);
 	};
-	open(hub.roleTab === "kind" ? "kind" : "chat", hub.roleTab === "kind" ? "Kind roles" : "Chat roles");
+	open(
+		hub.roleTab === "kind" ? "kind" : "chat",
+		hub.roleTab === "kind" ? t("ui.model-hub.kindRoles") : t("ui.model-hub.chatRoles"),
+	);
 	hub.rolesRows.forEach((row, index) => {
 		if (row.kind === "separator") {
-			if (hub.rolesRows[index - 1]?.kind === "newRole") open("chains", "Model fallback chains");
-			else open("kind", "Kind roles");
+			if (hub.rolesRows[index - 1]?.kind === "newRole") open("chains", t("ui.model-hub.chains"));
+			else open("kind", t("ui.model-hub.kindRoles"));
 			return;
 		}
 		order.push(rolesRowKey(row, index));
@@ -424,7 +464,7 @@ function rolePreview(hub: ModelHubState, row: RolesRow | undefined): JSXNode[] {
 		const entries = hub.fallbackChains()[key] ?? [];
 		if (entries.length === 0) return;
 		children.push(
-			<section head="Fallback chain">
+			<section head={t("ui.model-hub.chain")}>
 				<md text={entries.map((selector, index) => `${index + 1}. \`${selector}\``).join("\n")} />
 			</section>,
 		);
@@ -438,19 +478,22 @@ function rolePreview(hub: ModelHubState, row: RolesRow | undefined): JSXNode[] {
 				children.push(
 					<kv
 						items={[
-							{ k: [{ s: "muted", t: "Role" }], v: info.name },
+							{ k: [{ s: "muted", t: t("ui.model-hub.role") }], v: roleName(row.role, info.name) },
 							{
-								k: [{ s: "muted", t: "Thinking" }],
-								v: getConfiguredThinkingLevelMetadata(assignment.thinkingLevel).label,
+								k: [{ s: "muted", t: t("ui.model-hub.thinking") }],
+								v: thinkingLabel(assignment.thinkingLevel),
 							},
-							{ k: [{ s: "muted", t: "Source" }], v: assignment.autoSelected ? "auto-selected" : "configured" },
+							{
+								k: [{ s: "muted", t: t("ui.model-hub.source") }],
+								v: assignment.autoSelected ? t("ui.model-hub.autoSelected") : t("ui.model-hub.configured"),
+							},
 						]}
 					/>,
 				);
 			} else {
 				children.push(
-					<text role="omp.picker.title" text={info.name} />,
-					<text spans={[{ s: "muted", t: "Not assigned; no available model fits this role." }]} wrap="word" />,
+					<text role="omp.picker.title" text={roleName(row.role, info.name)} />,
+					<text spans={[{ s: "muted", t: t("ui.model-hub.unassigned") }]} wrap="word" />,
 				);
 			}
 			chain(row.role);
@@ -469,17 +512,14 @@ function rolePreview(hub: ModelHubState, row: RolesRow | undefined): JSXNode[] {
 			break;
 		case "newRole":
 			children.push(
-				<text role="omp.picker.title" text="New role" />,
-				<text spans={[{ s: "muted", t: "Name a custom role, then pick the model it runs on." }]} wrap="word" />,
+				<text role="omp.picker.title" text={t("ui.model-hub.newRole")} />,
+				<text spans={[{ s: "muted", t: t("ui.model-hub.instructions") }]} wrap="word" />,
 			);
 			break;
 		case "newFallback":
 			children.push(
-				<text role="omp.picker.title" text="New fallback chain" />,
-				<text
-					spans={[{ s: "muted", t: "Pick the model (or provider) a new retry fallback chain protects." }]}
-					wrap="word"
-				/>,
+				<text role="omp.picker.title" text={t("ui.model-hub.newChain")} />,
+				<text spans={[{ s: "muted", t: t("ui.model-hub.protect") }]} wrap="word" />,
 			);
 			break;
 	}
@@ -497,7 +537,7 @@ function lockedPreview(hub: ModelHubState): JSXNode[] {
 	const models = hub.lockedCatalog(entry);
 	if (count > 0 && !hub.scoped)
 		children.push(
-			<section head={`${count} models in catalog`}>
+			<section head={t("ui.model-hub.catalog", { count })}>
 				<md text={models.map(model => `- \`${model.id}\``).join("\n")} />
 			</section>,
 		);
@@ -511,59 +551,60 @@ function hubProps(hub: ModelHubState): TspPickerProps {
 	const rolesView = hub.rolesView();
 	const strip = hub.strip;
 	const subtitle = (): TspPickerProps["subtitle"] => {
-		if (hub.assignmentPending) return "Applying model…";
+		if (hub.assignmentPending) return t("ui.model-hub.applying");
 		const assigning = hub.assigning;
 		if (assigning !== null) {
-			if (assigning.kind === "fallbackKey") return "New fallback chain — pick the model it protects";
+			if (assigning.kind === "fallbackKey") return t("ui.model-hub.pickProtected");
 			const info = hub.source.getRoleInfo(assigning.role);
 			const verb =
 				assigning.kind === "role"
-					? "Assigning"
+					? t("ui.model-hub.assigning")
 					: assigning.index === null
-						? "Adding fallback for"
-						: "Replacing fallback of";
-			const scope = assigning.kind === "role" && hub.source.modelRoleStorage === "session" ? " (this session)" : "";
+						? t("ui.model-hub.adding")
+						: t("ui.model-hub.replacing");
+			const scope =
+				assigning.kind === "role" && hub.source.modelRoleStorage === "session" ? t("ui.model-hub.session") : "";
 			return [{ t: `${verb} ` }, { s: "strong", t: `${info.tag ?? info.name ?? assigning.role}${scope}` }];
 		}
 		if (hub.configError && entry.kind !== "provider") return [{ s: "error", t: hub.configError }];
 		if (entry.kind === "provider" && hub.isRefreshing(entry.providerId))
-			return `${entry.label} · refreshing model list…`;
+			return t("ui.model-hub.refreshing", { label: entry.label });
 		const manageUrl = hub.manageUrl(entry);
 		if (manageUrl && entry.providerId) {
 			const off = hub.accessOff(entry.providerId);
 			return [
-				{ s: off ? "warning" : "muted", t: off ? "Off for this account · " : "On · " },
-				{ s: "muted", t: `F6 manages access at ${manageUrl}` },
+				{ s: off ? "warning" : "muted", t: off ? t("ui.model-hub.off") : t("ui.model-hub.on") },
+				{ s: "muted", t: t("ui.model-hub.access", { url: manageUrl }) },
 			];
 		}
-		if (!rolesView) return hub.scoped ? "--models scope" : undefined;
+		if (!rolesView) return hub.scoped ? t("ui.model-hub.modelScope") : undefined;
 		const roleHint =
 			hub.source.modelRoleStorage === "session"
-				? `Role edits: this session${hub.scoped ? " · --models scope" : ""}`
+				? t("ui.model-hub.edits", { scope: hub.scoped ? t("ui.model-hub.scoped") : "" })
 				: hub.scoped
-					? "--models scope"
-					: "Cleared roles fall back to auto-selection";
+					? t("ui.model-hub.modelScope")
+					: t("ui.model-hub.reset");
 		const presets = hub.presets();
 		if (presets.names.length > 0)
 			return [
-				{ s: "muted", t: "Preset " },
-				presets.active ? { s: "strong", t: presets.active } : { s: "muted", t: "custom" },
+				{ s: "muted", t: t("ui.model-hub.preset") },
+				presets.active ? { s: "strong", t: presets.active } : { s: "muted", t: t("ui.model-hub.custom") },
 				{ s: "muted", t: ` · ${roleHint}` },
 			];
 		return roleHint;
 	};
 	const base: TspPickerProps = {
-		title: "Models",
+		title: t("ui.model-hub.title"),
 		subtitle: subtitle(),
 		icon: "cpu",
-		noun: rolesView ? "roles" : "models",
+		noun: rolesView ? t("ui.model-hub.roleNoun") : t("ui.model-hub.modelNoun"),
 		size: "lg",
 		layout: "rows",
 		preview: "side",
 		// The Roles rows' letter commands own printable keys until a query is live.
 		query: rolesView && hub.browser.query.length === 0 ? null : hub.browser.query,
 		cursor: hub.browser.cursor,
-		placeholder: "Search models…",
+		placeholder: t("ui.model-hub.search"),
 		scopes: pickerScopes(hub),
 		scope: entry.id,
 		actions: pickerActions(hub),
@@ -576,12 +617,17 @@ function hubProps(hub: ModelHubState): TspPickerProps {
 			...base,
 			tabs: ROLE_TABS.map(tab => ({
 				id: tab,
-				label: tab === "all" ? "All" : tab === "chat" ? "Chat" : "Kinds",
+				label:
+					tab === "all"
+						? t("ui.model-hub.all")
+						: tab === "chat"
+							? t("ui.model-hub.chat")
+							: t("ui.model-hub.kinds"),
 				count: hub.visibleRoleIds().filter(role => tab === "all" || hub.source.getRoleInfo(role).section === tab)
 					.length,
 			})),
 			tab: hub.roleTab,
-			columns: ROLE_PICKER_COLUMNS,
+			columns: rolePickerColumns(),
 			items: rolePickerItems(hub),
 			order: rolePickerOrder(hub),
 			selected: row && row.kind !== "separator" ? rolesRowKey(row, hub.roleIndex) : null,
@@ -593,7 +639,7 @@ function hubProps(hub: ModelHubState): TspPickerProps {
 	if (hub.lockedView())
 		return {
 			...base,
-			columns: MODEL_PICKER_COLUMNS,
+			columns: modelColumns(),
 			...catalogue,
 			order: [],
 			selected: null,
@@ -604,7 +650,7 @@ function hubProps(hub: ModelHubState): TspPickerProps {
 	const query = hub.browser.query.trim();
 	const grouping = {
 		providers: entry.kind === "all" && query.length === 0,
-		rest: entry.kind === "provider" ? entry.label : query ? "Matches" : "All models",
+		rest: entry.kind === "provider" ? entry.label : query ? t("ui.model-hub.matches") : t("ui.model-hub.allModels"),
 	};
 	const view = hub.browser.pickerOrder(grouping);
 	const refreshing = hub.catalogRefreshing || (entry.kind === "provider" && hub.isRefreshing(entry.providerId));
@@ -634,7 +680,9 @@ function hubProps(hub: ModelHubState): TspPickerProps {
 		...(state === "error" && hub.configError ? { message: hub.configError } : {}),
 		empty:
 			hub.emptyStateMessage()?.trim() ??
-			(entry.kind === "provider" ? `No models from ${entry.label} yet` : "No models available in this scope"),
+			(entry.kind === "provider"
+				? t("ui.model-hub.providerEmpty", { label: entry.label })
+				: t("ui.model-hub.empty")),
 	};
 }
 
@@ -670,7 +718,7 @@ function frontierPreview(hub: ModelHubState, selected: ModelBrowserItem | undefi
 			xLog
 			xUnit="$"
 			xLabel="$/M"
-			yLabel="Int"
+			yLabel={t("ui.model-hub.int")}
 			points={chart.points}
 			selected={selected ? chart.pointIds.get(selected.selector) : undefined}
 			onSelect={id => hub.selectFrontierPoint(id)}

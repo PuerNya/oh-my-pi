@@ -1,0 +1,8 @@
+{
+	"slash.mode.effort.unsupported": ["{model} has no adjustable thinking level.", "{model} 不支持调整思考级别。"],
+	"slash.mode.effort.noModel": ["The current model has no adjustable thinking level.", "当前模型不支持调整思考级别。"],
+	"slash.mode.effort.unknown": [
+		"Unknown thinking level: {selector}. Available: {choices}",
+		"未知的思考级别：{selector}。可选值：{choices}"
+	]
+}

@@ -48,6 +48,10 @@ import { keyTitle } from "../../styles/panels/common";
 import { defaultShellVizPreferences } from "../../../tools/shell-viz";
 import { presentShellScript } from "../../tools/shell-viz";
 import { ActionButton } from "./common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./interactive-dialogs.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** A scope a grant choice approves (this session, or always once remembered). */
 export interface ApprovalGrant {
@@ -101,9 +105,44 @@ export interface ApprovalDialogProps {
 }
 
 /** Prompt lines as shown: escapes stripped, tabs expanded, trailing blank lines dropped. */
-function promptLines(text: string): string[] {
+function promptLines(text: string, notes?: string[]): string[] {
 	const lines = replaceTabs(stripEscapes(text)).split("\n");
 	while (lines.length > 0 && lines.at(-1)!.trim() === "") lines.pop();
+	let index = 1;
+	while (index < lines.length && HEADER_NOTE.test(lines[index]!)) {
+		const line = lines[index]!;
+		const value = line.slice(8);
+		const note = line.startsWith("Origin: ")
+			? t("approval.dialog.origin", { value: value === "MCP server tool" ? t("approval.dialog.mcp") : value })
+			: t("approval.dialog.reason", { value });
+		lines[index++] = note;
+		notes?.push(note);
+	}
+	const first = lines[index];
+	if (first === "Arguments:" || first?.startsWith("Arguments: "))
+		lines[index] = t("approval.dialog.arguments") + first.slice(10);
+	if (first === "Command:" || first?.startsWith("Command: "))
+		lines[index] = t("approval.dialog.command") + first.slice(8);
+	if (first === "Command:") {
+		for (let i = index + 1; i < lines.length; i++) {
+			const line = lines[i]!;
+			const folded = /^(  (?:✓ )?… )\((\d+) (allowed|more) segments?\)$/.exec(line);
+			if (folded) {
+				const count = folded[2]!;
+				const text =
+					folded[3] === "allowed"
+						? t(count === "1" ? "approval.dialog.allowedOne" : "approval.dialog.allowedMany", { count })
+						: t(count === "1" ? "approval.dialog.moreOne" : "approval.dialog.moreMany", { count });
+				lines[i] = `${folded[1]}(${text})`;
+				continue;
+			}
+			if (!SEGMENT.test(line)) break;
+			const suffix = /^(.*) \((requires approval|allowed: (.*))\)$/.exec(line);
+			if (suffix)
+				lines[i] =
+					`${suffix[1]} (${suffix[3] === undefined ? t("approval.dialog.requires") : t("approval.dialog.allowed", { rule: suffix[3] })})`;
+		}
+	}
 	return lines;
 }
 
@@ -150,8 +189,12 @@ export function ApprovalDialog(props: ApprovalDialogProps): JSXNode {
 	const options = props.options ?? {};
 	const now = options.now ?? Date.now;
 	const openedAt = now();
-	const summary = promptLines(props.prompt);
-	const title = summary[0] ?? "";
+	const notes: string[] = [];
+	const summary = promptLines(props.prompt, notes);
+	const rawTitle = summary[0] ?? "";
+	const title = rawTitle.startsWith(TOOL_TITLE)
+		? t("approval.dialog.title", { tool: rawTitle.slice(TOOL_TITLE.length) })
+		: rawTitle;
 	const full = options.fullPrompt === undefined ? undefined : promptLines(options.fullPrompt).slice(1);
 	const grants = options.grants ?? [];
 	const expanded = signal(false);
@@ -183,12 +226,12 @@ export function ApprovalDialog(props: ApprovalDialogProps): JSXNode {
 	const native = () => nativeSupports("button");
 	const extras = ids.filter(id => id !== "once" && id !== "deny");
 	const nativeOrder = [...extras, "once", "deny"];
-	const onceLabel = grants.length > 0 ? "Approve Once" : "Approve";
+	const onceLabel = grants.length > 0 ? t("approval.dialog.once") : t("approval.dialog.approve");
 	const expandKey = actionKeyId("app.tools.expand", "ctrl+o");
 	const labelOf = (id: string): string => {
 		if (id === "remember") {
 			const glyph = currentTheme().symbols.symbol(remember() ? "checkbox.checked" : "checkbox.unchecked");
-			return `${glyph} Remember across sessions`;
+			return `${glyph} ${t("approval.dialog.remember")}`;
 		}
 		if (id.startsWith("grant")) {
 			const grant = grants[Number(id.slice(5))]!;
@@ -196,7 +239,7 @@ export function ApprovalDialog(props: ApprovalDialogProps): JSXNode {
 		}
 		if (id === "once") return onceLabel;
 		if (id === "session") return options.session!.label;
-		return "Deny";
+		return t("approval.dialog.deny");
 	};
 	const armed = () => now() - openedAt >= APPROVE_ARM_MS;
 	const choose = (id: string) => {
@@ -229,15 +272,9 @@ export function ApprovalDialog(props: ApprovalDialogProps): JSXNode {
 		offset.set(0);
 	};
 	const details = (): string[] => (expanded() && full ? full : summary.slice(1));
-	/** The header notes natively shown under the title (the same in the summary and the full prompt). */
-	const notes: string[] = [];
-	for (const line of summary.slice(1)) {
-		if (!HEADER_NOTE.test(line)) break;
-		notes.push(line);
-	}
 	// Natively the call reads as a small terminal: the tool's icon and name in its title strip, a
 	// shell call's command as the transcript draws it, after a `$`.
-	const tool = title.startsWith(TOOL_TITLE) ? title.slice(TOOL_TITLE.length) : undefined;
+	const tool = rawTitle.startsWith(TOOL_TITLE) ? rawTitle.slice(TOOL_TITLE.length) : undefined;
 	const shellCommand = options.shellCommand;
 	// What the shell command stands in for of the prompt: the rule each compound segment met.
 	const segments = shellCommand === undefined ? [] : (full ?? summary).filter(line => SEGMENT.test(line));
@@ -248,7 +285,7 @@ export function ApprovalDialog(props: ApprovalDialogProps): JSXNode {
 		if (id !== "remember") return [{ t: labelOf(id) }];
 		const on = remember();
 		const glyph = currentTheme().symbols.symbol(on ? "checkbox.checked" : "checkbox.unchecked");
-		return [{ s: on ? "accent" : "dim", t: `${glyph} ` }, { t: "Remember across sessions" }];
+		return [{ s: on ? "accent" : "dim", t: `${glyph} ` }, { t: t("approval.dialog.remember") }];
 	};
 	// The countdown: restarted by every key, it denies when it runs out.
 	const timeout = options.timeout !== undefined && options.timeout > 0 ? options.timeout : undefined;
@@ -276,7 +313,7 @@ export function ApprovalDialog(props: ApprovalDialogProps): JSXNode {
 			role="omp.approval"
 			gap="md"
 			term={() => ({
-				title: `${title}${options.timeout !== undefined ? ` (${Math.round(options.timeout / 1000)}s)` : ""}`,
+				title: `${title}${options.timeout !== undefined ? ` (${t("approval.dialog.seconds", { seconds: Math.round(options.timeout / 1000) })})` : ""}`,
 				drafting: drafting(),
 				draftHost: options.draft !== undefined,
 				strict,
@@ -400,9 +437,9 @@ export function ApprovalDialog(props: ApprovalDialogProps): JSXNode {
 							{nativeExpandable && (
 								<ActionButton
 									id="expand"
-									label={() => (expanded() ? "Show less" : "Show all")}
+									label={() => (expanded() ? t("approval.dialog.less") : t("approval.dialog.all"))}
 									title={() =>
-										`${expanded() ? "Summarize" : "Show every detail of"} this call  ${keyTitle(expandKey)}`
+										`${expanded() ? t("approval.dialog.summary") : t("approval.dialog.expand")}  ${keyTitle(expandKey)}`
 									}
 									keys={kbdOf(expandKey)}
 								/>
@@ -482,20 +519,20 @@ export function ApprovalDialog(props: ApprovalDialogProps): JSXNode {
 					key="hint"
 					role="omp.approval.hint"
 					truncate="end"
-					text={() => (drafting() && !navigated() && !strict ? "Enter denies and sends your message" : "")}
+					text={() => (drafting() && !navigated() && !strict ? t("approval.dialog.send") : "")}
 				/>
 				<spacer grow={1} />
 				<ActionButton
 					id="deny"
-					label="Deny"
-					title={`Deny this call  ${keyTitle(actionKeyId("tui.select.cancel", "escape"))}`}
+					label={t("approval.dialog.deny")}
+					title={`${t("approval.dialog.denyCall")}  ${keyTitle(actionKeyId("tui.select.cancel", "escape"))}`}
 					tone={() => (current() === "deny" ? "error" : undefined)}
 					keys={cancelKbd()}
 				/>
 				<ActionButton
 					id="approve"
 					label={onceLabel}
-					title={`Approve this call  ${keyTitle(appApproveKeys()[0] ?? "ctrl+enter")}`}
+					title={`${t("approval.dialog.approveCall")}  ${keyTitle(appApproveKeys()[0] ?? "ctrl+enter")}`}
 					tone={() => (current() === "once" ? "accent" : undefined)}
 					keys={kbdOf(appApproveKeys()[0] ?? "ctrl+enter")}
 				/>
@@ -551,22 +588,24 @@ export function ApprovalDialog(props: ApprovalDialogProps): JSXNode {
 				{full && (
 					<ActionButton
 						id="expand"
-						label={() => (expanded() ? "Less" : "Details")}
-						title={() => `${expanded() ? "Summarize" : "Show every detail of"} this call  ${keyTitle(expandKey)}`}
+						label={() => (expanded() ? t("approval.dialog.collapse") : t("approval.dialog.details"))}
+						title={() =>
+							`${expanded() ? t("approval.dialog.summary") : t("approval.dialog.expand")}  ${keyTitle(expandKey)}`
+						}
 						keys={kbdOf(expandKey)}
 					/>
 				)}
 				<ActionButton
 					id="deny"
-					label="Deny"
-					title={`Deny this call  ${keyTitle(actionKeyId("tui.select.cancel", "escape"))}`}
+					label={t("approval.dialog.deny")}
+					title={`${t("approval.dialog.denyCall")}  ${keyTitle(actionKeyId("tui.select.cancel", "escape"))}`}
 					tone="error"
 					keys={cancelKbd()}
 				/>
 				<ActionButton
 					id="approve"
 					label={onceLabel}
-					title={`Approve this call  ${keyTitle(appApproveKeys()[0] ?? "ctrl+enter")}`}
+					title={`${t("approval.dialog.approveCall")}  ${keyTitle(appApproveKeys()[0] ?? "ctrl+enter")}`}
 					tone="accent"
 					keys={kbdOf(appApproveKeys()[0] ?? "ctrl+enter")}
 				/>

@@ -4,6 +4,8 @@
 
 ### Added
 
+- Settings controls and empty states can render in English or Simplified Chinese.
+
 - Ultra reasoning has its own status indicator, distinct from Ultrafast service.
 
 ## [19.9.0] - 2026-12-29

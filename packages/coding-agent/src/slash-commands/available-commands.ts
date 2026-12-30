@@ -1,4 +1,8 @@
 import type { AvailableCommand } from "@oh-my-pi/pi-utils/acp";
+import { defineMessages, translate } from "@oh-my-pi/pi-utils/i18n";
+import { chineseDescriptions, subcommandDescription } from "./slash-i18n";
+import availableCopy from "./available.messages.json" with { type: "json" };
+import { fileCommandText, extensionCommandText, customCommandText } from "./menu-description";
 import type { EffectiveExtensionRoots } from "../capability/types";
 import type { SkillsSettings } from "../extensibility/settings";
 import type { LoadedCustomCommand } from "../extensibility/custom-commands";
@@ -9,6 +13,19 @@ import { ACP_BUILTIN_RESERVED_NAMES, isAcpBuiltinShadowedName } from "./acp-buil
 import { compactInputHint } from "./builtin-lifecycle";
 import { BUILTIN_SLASH_COMMANDS_INTERNAL } from "./builtin-registry";
 import type { SlashCommandHostFeature } from "./types";
+
+const availableText = defineMessages(availableCopy);
+
+function descriptionFor(command: (typeof BUILTIN_SLASH_COMMANDS_INTERNAL)[number]): string {
+	if (command.acpDescription !== undefined) {
+		const key =
+			command.name === "text-tools" ? "security.availableCommand.text-tools" : `availableCommand.${command.name}`;
+		const translated = availableCopy[key as keyof typeof availableCopy]?.[1];
+		return translate(key, command.acpDescription, translated);
+	}
+	const key = `commands.${command.name}.description`;
+	return translate(key, command.description, chineseDescriptions[key]);
+}
 
 export type AvailableSlashCommandSource = "builtin" | "skill" | "extension" | "custom" | "mcp_prompt" | "file";
 
@@ -68,9 +85,13 @@ export async function buildAvailableSlashCommands(
 		appendCommand({
 			name: command.name,
 			aliases: command.aliases,
-			description: command.acpDescription ?? command.description,
+			description: descriptionFor(command),
 			input: hint ? { hint } : undefined,
-			subcommands: subcommands?.map(({ name, description, usage }) => ({ name, description, usage })),
+			subcommands: subcommands?.map(({ name, description, usage }) => ({
+				name,
+				description: description === undefined ? undefined : subcommandDescription(command.name, name, description),
+				usage,
+			})),
 			source: "builtin",
 		});
 		// ACP dispatch resolves builtin aliases before `session.prompt()` sees the
@@ -84,8 +105,8 @@ export async function buildAvailableSlashCommands(
 		for (const skill of session.skills) {
 			appendCommand({
 				name: getSkillSlashCommandName(skill),
-				description: skill.description || `Run ${skill.name} skill`,
-				input: { hint: "arguments" },
+				description: skill.description || availableText("availableCommand.skill", { name: skill.name }),
+				input: { hint: availableText("availableCommand.arguments") },
 				source: "skill",
 			});
 		}
@@ -97,8 +118,8 @@ export async function buildAvailableSlashCommands(
 			if (isAcpBuiltinShadowedName(command.name)) continue;
 			appendCommand({
 				name: command.name,
-				description: command.description ?? "(extension command)",
-				input: { hint: "arguments" },
+				description: extensionCommandText(command) ?? availableText("availableCommand.extension"),
+				input: { hint: availableText("availableCommand.arguments") },
 				source: "extension",
 			});
 		}
@@ -108,8 +129,8 @@ export async function buildAvailableSlashCommands(
 		const source: AvailableSlashCommandSource = command.path?.startsWith("mcp:") ? "mcp_prompt" : "custom";
 		appendCommand({
 			name: command.command.name,
-			description: command.command.description,
-			input: { hint: "arguments" },
+			description: customCommandText(command),
+			input: { hint: availableText("availableCommand.arguments") },
 			source,
 		});
 	}
@@ -119,7 +140,7 @@ export async function buildAvailableSlashCommands(
 	for (const command of fileCommands) {
 		appendCommand({
 			name: command.name,
-			description: command.description,
+			description: fileCommandText(command),
 			input: command.argumentHint ? { hint: command.argumentHint } : undefined,
 			source: "file",
 		});

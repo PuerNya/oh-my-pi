@@ -5,6 +5,10 @@ import { truncate } from "@oh-my-pi/pi-tui/text/width";
 import { keyLabel } from "../../keys/hints";
 import { type DeferredCommandModel, queuedOutputs } from "../../dock/deferred";
 import { termOf } from "../messages/fill";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "../../dock/queue.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 function paintDeferred(node: UiNode, cx: PaintContext): Block {
 	const model = termOf<{ deferred: DeferredCommandModel }>(node).deferred;
@@ -14,16 +18,16 @@ function paintDeferred(node: UiNode, cx: PaintContext): Block {
 	for (const child of panels.children()) rows.push(...cx.paint(child, cx.width).rows);
 	const queued = queuedOutputs(model.commands());
 	const maxRows = model.maxRows();
-	const hide = `${keyLabel(cx.theme, model.dismissKey())} to hide`;
+	const key = keyLabel(cx.theme, model.dismissKey());
 	const dim = (text: string): string => truncate(cx.theme.fg("dim", text), cx.width);
 	if (rows.length <= maxRows)
 		return {
-			rows: ["", ...rows, dim(`${queued} — repeated in the transcript when the agent pauses · ${hide}`)],
+			rows: ["", ...rows, dim(t("dock.deferred.repeat", { queued, key }))],
 		};
 	const shown = rows.slice(0, Math.max(1, maxRows - 1));
 	const hidden = rows.length - shown.length;
 	return {
-		rows: ["", ...shown, dim(`… ${hidden} more rows — ${queued} shown in full when the agent pauses · ${hide}`)],
+		rows: ["", ...shown, dim(t("dock.deferred.more", { hidden, queued, key }))],
 	};
 }
 

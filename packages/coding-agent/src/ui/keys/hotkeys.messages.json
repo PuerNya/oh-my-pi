@@ -1,0 +1,88 @@
+{
+	"ui.hotkeys.disabled": ["Disabled", "已禁用"],
+	"ui.hotkeys.deleteExit": [
+		"Delete char forward (with draft) / exit (empty prompt)",
+		"有草稿时向前删除字符，输入为空时退出"
+	],
+	"ui.hotkeys.exit": ["Exit", "退出"],
+	"ui.hotkeys.navigation": ["Navigation", "导航"],
+	"ui.hotkeys.word": ["Move by word", "按词移动"],
+	"ui.hotkeys.start": ["Start of line", "移到行首"],
+	"ui.hotkeys.end": ["End of line", "移到行尾"],
+	"ui.hotkeys.editing": ["Editing", "编辑"],
+	"ui.hotkeys.send": ["Send message", "发送消息"],
+	"ui.hotkeys.newline": ["New line", "换行"],
+	"ui.hotkeys.deleteWord": ["Delete word backwards", "删除前一个词"],
+	"ui.hotkeys.deleteStart": ["Delete to start of line", "删除至行首"],
+	"ui.hotkeys.deleteEnd": ["Delete to end of line", "删除至行尾"],
+	"ui.hotkeys.copyLine": ["Copy current line", "复制当前行"],
+	"ui.hotkeys.copyPrompt": ["Copy whole prompt", "复制整段提示词"],
+	"ui.hotkeys.other": ["Other", "其他"],
+	"ui.hotkeys.complete": ["Path completion / accept autocomplete", "补全路径或接受自动补全"],
+	"ui.hotkeys.interrupt": ["Cancel autocomplete / interrupt active work", "取消自动补全或中断当前工作"],
+	"ui.hotkeys.clear": ["Clear editor (first) / exit (second)", "按一次清空编辑器，再按一次退出"],
+	"ui.hotkeys.suspend": ["Suspend to background", "挂起到后台"],
+	"ui.hotkeys.reset": ["Reset terminal display", "重置终端显示"],
+	"ui.hotkeys.page": ["Scroll the transcript a page (fullscreen screen)", "全屏模式下翻页查看对话记录"],
+	"ui.hotkeys.edges": [
+		"Transcript start / end and follow (fullscreen screen)",
+		"全屏模式下跳到对话开头或末尾并跟随更新"
+	],
+	"ui.hotkeys.find": ["Find text in the fullscreen transcript", "在全屏对话记录中查找文本"],
+	"ui.hotkeys.copySelection": ["Copy selected fullscreen transcript text", "复制全屏对话记录中的选中文本"],
+	"ui.hotkeys.effort": ["Cycle thinking level", "切换推理级别"],
+	"ui.hotkeys.cycle": ["Cycle role models (slow/default/smol)", "循环切换角色模型（slow/default/smol）"],
+	"ui.hotkeys.reverse": ["Cycle role models (backward)", "反向循环切换角色模型"],
+	"ui.hotkeys.temporary": ["Select model (temporary)", "临时选择模型"],
+	"ui.hotkeys.roles": ["Select model (set roles)", "选择模型并设置角色"],
+	"ui.hotkeys.plan": ["Toggle plan mode", "切换计划模式"],
+	"ui.hotkeys.history": ["Search prompt history", "搜索提示词历史"],
+	"ui.hotkeys.expand": ["Toggle tool output expansion", "展开或折叠工具输出"],
+	"ui.hotkeys.aside": ["Fold / expand the latest aside or /btw note", "折叠或展开最新的旁注或 /btw 笔记"],
+	"ui.hotkeys.fold": [
+		"Fold the newest open aside (empty prompt, Steering Target: aside)",
+		"折叠最近展开的旁注（输入为空且引导目标为旁注时）"
+	],
+	"ui.hotkeys.tools": ["Cycle tool activity (detailed, concise, hidden)", "切换工具活动显示方式（详细、简洁、隐藏）"],
+	"ui.hotkeys.links": [
+		"Pick an extension link on screen by its tag; press again to browse the whole transcript",
+		"按标签选择屏幕上的扩展链接，再按一次浏览完整对话记录"
+	],
+	"ui.hotkeys.ask": ["Hide/show a pending ask question", "隐藏或显示待回答的问题"],
+	"ui.hotkeys.note": ["Add or edit a note on an ask option", "添加或编辑选项备注"],
+	"ui.hotkeys.approve": ["Approve a pending tool call", "批准待处理的工具调用"],
+	"ui.hotkeys.thinking": ["Toggle thinking block visibility", "显示或隐藏推理过程"],
+	"ui.hotkeys.edit": ["Edit message in external editor", "在外部编辑器中编辑消息"],
+	"ui.hotkeys.open": ["Open a local:// file in external editor", "在外部编辑器中打开 local:// 文件"],
+	"ui.hotkeys.retry": [
+		"Retry last failed turn, or abort and retry the request in flight",
+		"重试上次失败的轮次，或中止并重试当前请求"
+	],
+	"ui.hotkeys.paste": ["Paste image or text from clipboard", "从剪贴板粘贴图片或文本"],
+	"ui.hotkeys.hold": ["Hold ", "按住 "],
+	"ui.hotkeys.speech": [
+		"Speech-to-text (push-to-talk): hold to record, release to transcribe",
+		"语音转文字：按住录音，松开转写"
+	],
+	"ui.hotkeys.noSpeech": ["Speech-to-text (push-to-talk) (disabled)", "语音转文字（按住说话，已禁用）"],
+	"ui.hotkeys.live": ["Start/stop live voice mode (/live)", "启动或停止实时语音模式（/live）"],
+	"ui.hotkeys.double": [" / double-tap ", " / 连按两次 "],
+	"ui.hotkeys.empty": [" (empty editor)", "（编辑器为空时）"],
+	"ui.hotkeys.hub": ["Open the agent hub", "打开智能体中心"],
+	"ui.hotkeys.reference": [
+		"GitHub issue/PR reference (e.g. `#3164` → `pr://`/`issue://`)",
+		"引用 GitHub Issue 或 PR（如 `#3164` → `pr://`/`issue://`）"
+	],
+	"ui.hotkeys.prompt": ["Prompt actions (copy / undo / move cursor)", "提示词操作（复制、撤销、移动光标）"],
+	"ui.hotkeys.slash": ["Slash commands", "斜杠命令"],
+	"ui.hotkeys.bash": ["Run bash command", "运行 bash 命令"],
+	"ui.hotkeys.bashExcluded": ["Run bash command (excluded from context)", "运行 bash 命令（不加入上下文）"],
+	"ui.hotkeys.python": ["Run Python in shared kernel", "在共享内核中运行 Python"],
+	"ui.hotkeys.pythonExcluded": ["Run Python (excluded from context)", "运行 Python（不加入上下文）"],
+	"ui.hotkeys.browse": [
+		"Move cursor / browse history ({key} when empty)",
+		"移动光标或浏览历史记录（输入为空时按 {key}）"
+	],
+	"ui.hotkeys.key": ["Key", "按键"],
+	"ui.hotkeys.action": ["Action", "操作"]
+}

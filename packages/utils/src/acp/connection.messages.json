@@ -1,0 +1,4 @@
+{
+	"acp.connection.agentNotReady": ["Agent is not initialized", "智能体尚未初始化"],
+	"acp.connection.clientNotReady": ["Client is not initialized", "客户端尚未初始化"]
+}

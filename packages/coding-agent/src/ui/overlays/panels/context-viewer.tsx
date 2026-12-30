@@ -26,6 +26,10 @@ import "../../styles/panels/context-viewer";
 import { listKeyId } from "../../../config/keybindings/matchers";
 import { actionKey } from "../../keys/hints";
 import { ActionButton } from "./common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./context-viewer.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 // ─── Presentation ───────────────────────────────────────────────────────────
 
@@ -47,8 +51,31 @@ export const CONTEXT_PRESENTATION = {
 
 export type ContextPresentationId = ContextCategoryId | "buffer" | "free";
 
-/** Overview labels where the Overview weight differs from the category's content. */
-const OVERVIEW_LABELS: Partial<Record<ContextCategoryId, string>> = {};
+function categoryLabel(category: ContextViewCategory): string {
+	if (category.key) return category.label;
+	switch (category.id) {
+		case "system-prompt":
+			return t("ui.context-viewer.category.system-prompt");
+		case "instruction-files":
+			return t("ui.context-viewer.category.instruction-files");
+		case "skills":
+			return t("ui.context-viewer.category.skills");
+		case "built-in-tools":
+			return t("ui.context-viewer.category.built-in-tools");
+		case "custom-tools":
+			return t("ui.context-viewer.category.custom-tools");
+		case "user-messages":
+			return t("ui.context-viewer.category.user-messages");
+		case "assistant-messages":
+			return t("ui.context-viewer.category.assistant-messages");
+		case "assistant-thinking":
+			return t("ui.context-viewer.category.assistant-thinking");
+		case "tool-calls":
+			return t("ui.context-viewer.category.tool-calls");
+		case "tool-output":
+			return t("ui.context-viewer.category.tool-output");
+	}
+}
 
 // ─── Text ───────────────────────────────────────────────────────────────────
 
@@ -105,8 +132,42 @@ export function runSpans(runs: readonly Run[]): TspSpan[] {
 /** `—` for a grouped entry, `N/A · Interrupted`, else `N tokens`. */
 export function tokenEstimate(item: ContextViewEntry | ContextThinkingGroup): string {
 	if ("thinkingGroup" in item && item.thinkingGroup) return "—";
-	if (item.interrupted) return "N/A · Interrupted";
-	return `${item.tokens.toLocaleString("en-US")} ${item.tokens === 1 ? "token" : "tokens"}`;
+	if (item.interrupted) return t("ui.context-viewer.interrupted");
+	return item.tokens === 1
+		? t("ui.context-viewer.single", { count: item.tokens })
+		: t("ui.context-viewer.plural", { count: item.tokens.toLocaleString("en-US") });
+}
+
+function contextEntryLabel(entry: ContextViewEntry | ContextThinkingGroup): string {
+	const { id, label } = entry;
+	if (id.startsWith("system-prompt/")) {
+		const block = /^System Block (\d+)$/.exec(label);
+		if (block) return t("ui.context-viewer.block", { index: block[1]! });
+	}
+	if (id.startsWith("assistant-thinking/")) {
+		const group = /^Message (\d+)$/.exec(label);
+		if (group) return t("ui.context-viewer.group", { index: group[1]! });
+		const part = /^Thinking (\d+\/\d+) · message (\d+)$/.exec(label);
+		if (part) return t("ui.context-viewer.thought", { part: part[1]!, index: part[2]! });
+	}
+	if (id.startsWith("user-messages/") || id.startsWith("assistant-messages/")) {
+		const message = /^(\w+) · message (\d+)$/.exec(label);
+		if (message) {
+			const kind = message[1]!;
+			const type =
+				kind === "user"
+					? t("ui.context-viewer.user")
+					: kind === "developer"
+						? t("ui.context-viewer.developer")
+						: kind === "text"
+							? t("ui.context-viewer.text")
+							: kind === "image"
+								? t("ui.context-viewer.image")
+								: kind;
+			return t("ui.context-viewer.message", { type, index: message[2]! });
+		}
+	}
+	return label;
 }
 
 /** `[label] N tokens` spans. */
@@ -114,7 +175,7 @@ export function entryHeaderSpans(entry: ContextViewEntry, category: ContextCateg
 	const color = CONTEXT_PRESENTATION[category].color;
 	return [
 		{ s: "dim", t: "[" },
-		{ s: `${color} strong`, t: safeLine(entry.label) },
+		{ s: `${color} strong`, t: safeLine(contextEntryLabel(entry)) },
 		{ s: "dim", t: `] ${tokenEstimate(entry)}` },
 	];
 }
@@ -123,7 +184,7 @@ export function entryHeaderSpans(entry: ContextViewEntry, category: ContextCateg
 export function groupHeaderSpans(group: ContextThinkingGroup, category: ContextCategoryId): TspSpan[] {
 	const color = CONTEXT_PRESENTATION[category].color;
 	return [
-		{ s: `${color} strong`, t: safeLine(group.label) },
+		{ s: `${color} strong`, t: safeLine(contextEntryLabel(group)) },
 		{ s: "dim", t: ` · ${tokenEstimate(group)}` },
 	];
 }
@@ -132,10 +193,10 @@ export function groupHeaderSpans(group: ContextThinkingGroup, category: ContextC
 export function previewHintSpans(confirm?: string): TspSpan[] {
 	return confirm
 		? [
-				{ s: "dim", t: "  … more · " },
-				{ s: "accent", t: `${confirm} View Content` },
+				{ s: "dim", t: t("ui.context-viewer.moreHint") },
+				{ s: "accent", t: t("ui.context-viewer.view", { confirm }) },
 			]
-		: [{ s: "dim", t: "  … more" }];
+		: [{ s: "dim", t: t("ui.context-viewer.more") }];
 }
 
 const TIMESTAMP_FORMAT = {
@@ -153,7 +214,7 @@ const TIMESTAMP_FORMAT = {
 export function entryMetadata(entry: ContextViewEntry, withGroup: boolean, hour12?: boolean): string[] {
 	const lines: string[] = [];
 	const group = entry.thinkingGroup;
-	if (group && withGroup) lines.push(`${safeLine(group.label)} · ${tokenEstimate(group)}`);
+	if (group && withGroup) lines.push(`${safeLine(contextEntryLabel(group))} · ${tokenEstimate(group)}`);
 	const info = safeText([entry.info, entry.path ? shortenPath(entry.path) : undefined].filter(Boolean).join(" · "));
 	if (info) lines.push(info);
 	const callId = entry.callId !== undefined ? safeText(entry.callId) : "";
@@ -250,7 +311,7 @@ function buildOverviewRows(
 		rows.push({
 			key: category.id,
 			id: category.id,
-			label: OVERVIEW_LABELS[category.id] ?? category.label,
+			label: categoryLabel(category),
 			tokens: allocation?.get(category),
 			category: category.entries.length > 0 ? category : undefined,
 		});
@@ -266,8 +327,13 @@ function buildOverviewRows(
 		}
 	}
 	rows.push(
-		{ key: "buffer", id: "buffer", label: "Auto-Compact Buffer", tokens: data.breakdown.autoCompactBufferTokens },
-		{ key: "free", id: "free", label: "Free Space", tokens: data.breakdown.freeTokens },
+		{
+			key: "buffer",
+			id: "buffer",
+			label: t("ui.context-viewer.buffer"),
+			tokens: data.breakdown.autoCompactBufferTokens,
+		},
+		{ key: "free", id: "free", label: t("ui.context-viewer.free"), tokens: data.breakdown.freeTokens },
 	);
 	const window = data.breakdown.contextWindow;
 	const tokenWidth = Math.max(...rows.map(row => (row.tokens === undefined ? 1 : formatNumber(row.tokens).length)));
@@ -286,37 +352,53 @@ function snapcompactLines(data: ContextViewData): string[] {
 	const breakdown = data.breakdown;
 	const snap = breakdown.snapcompact;
 	if (!snap) return [];
-	if (!snap.visionCapable) return ["Snapcompact: inactive (model has no image input)"];
-	const lines = ["Snapcompact (estimated wire savings)"];
+	if (!snap.visionCapable) return [t("ui.context-viewer.inactive")];
+	const lines = [t("ui.context-viewer.savings")];
 	const sp = snap.systemPrompt;
 	if (sp) {
-		const scope = sp.scope === "agents-md" ? "AGENTS.md" : "all";
+		const scope = sp.scope === "agents-md" ? "AGENTS.md" : t("ui.context-viewer.all");
 		if (sp.applied) {
-			const frames = `${sp.frames} frame${sp.frames === 1 ? "" : "s"}`;
+			const frames =
+				sp.frames === 1
+					? t("ui.context-viewer.frame", { count: sp.frames })
+					: t("ui.context-viewer.frames", { count: sp.frames });
 			lines.push(
-				`  System prompt (${scope}): saves ~${formatNumber(sp.savedTokens)} (${formatNumber(sp.textTokens)} text → ${frames} ≈ ${formatNumber(sp.imageTokens)})`,
+				t("ui.context-viewer.systemSavings", {
+					scope,
+					saved: formatNumber(sp.savedTokens),
+					text: formatNumber(sp.textTokens),
+					frames,
+					images: formatNumber(sp.imageTokens),
+				}),
 			);
 		} else {
 			const reason =
 				sp.reason === "budget"
-					? "image budget exhausted"
+					? t("ui.context-viewer.exhausted")
 					: sp.reason === "empty"
-						? "nothing to image"
-						: "frames would not save tokens";
-			lines.push(`  System prompt (${scope}): stays text (${reason})`);
+						? t("ui.context-viewer.nothing")
+						: t("ui.context-viewer.noSavings");
+			lines.push(t("ui.context-viewer.systemText", { scope, reason }));
 		}
 	}
 	const tr = snap.toolResults;
 	if (tr) {
 		lines.push(
 			tr.swapped > 0
-				? `  Tool results: saves ~${formatNumber(tr.savedTokens)} (${tr.swapped}/${tr.total} imaged, ${formatNumber(tr.textTokens)} text → ${tr.frames} frames ≈ ${formatNumber(tr.imageTokens)})`
-				: `  Tool results: none imaged (${tr.total} in history)`,
+				? t("ui.context-viewer.toolSavings", {
+						saved: formatNumber(tr.savedTokens),
+						swapped: tr.swapped,
+						total: tr.total,
+						text: formatNumber(tr.textTokens),
+						frames: tr.frames,
+						images: formatNumber(tr.imageTokens),
+					})
+				: t("ui.context-viewer.toolNone", { total: tr.total }),
 		);
 	}
 	if (snap.savedTokens > 0) {
 		lines.push(
-			`  Next request: ~${formatNumber(Math.max(0, breakdown.usedTokens - snap.savedTokens))} tokens on the wire`,
+			t("ui.context-viewer.next", { count: formatNumber(Math.max(0, breakdown.usedTokens - snap.savedTokens)) }),
 		);
 	}
 	return lines;
@@ -327,13 +409,19 @@ export function contextUsageSummary(data: ContextViewData): { used: string; deta
 	const { contextWindow: window, usedTokens, freeTokens, thresholdTokens } = data.breakdown;
 	const room =
 		thresholdTokens === undefined
-			? `${formatNumber(freeTokens)} free`
+			? t("ui.context-viewer.available", { count: formatNumber(freeTokens) })
 			: usedTokens >= thresholdTokens
-				? `Past auto-compaction at ${percentString(thresholdTokens, window, 0)}`
-				: `${formatNumber(thresholdTokens - usedTokens)} left before auto-compaction at ${percentString(thresholdTokens, window, 0)}`;
+				? t("ui.context-viewer.passed", { percent: percentString(thresholdTokens, window, 0) })
+				: t("ui.context-viewer.remaining", {
+						count: formatNumber(thresholdTokens - usedTokens),
+						percent: percentString(thresholdTokens, window, 0),
+					});
 	return {
 		used: formatNumber(usedTokens),
-		detail: ` of ${formatNumber(window)} tokens · ${percentString(usedTokens, window, 0)}`,
+		detail: t("ui.context-viewer.detail", {
+			total: formatNumber(window),
+			percent: percentString(usedTokens, window, 0),
+		}),
 		room,
 	};
 }
@@ -382,13 +470,20 @@ export class ContextViewerModel {
 		readonly terminal: ContextViewerTerminal = {},
 	) {
 		const { breakdown } = data;
-		this.modelLabel = safeText(breakdown.model?.name ?? breakdown.model?.id ?? "no model");
+		this.modelLabel = safeText(breakdown.model?.name ?? breakdown.model?.id ?? t("ui.context-viewer.noModel"));
 		const budget = data.codexBudget;
 		if (budget) {
 			const items = budget.maxMessages ? `${budget.inputItems}/${budget.maxMessages}` : String(budget.inputItems);
-			const parts = [`Input items: ${items}`];
-			if (budget.maxRequests) parts.push(`Requests: ${budget.requests}/${budget.maxRequests}`);
-			if (budget.nextAction !== "none") parts.push(`Due: ${budget.nextAction}`);
+			const parts = [t("ui.context-viewer.input", { items })];
+			if (budget.maxRequests)
+				parts.push(t("ui.context-viewer.requests", { count: String(budget.requests), max: budget.maxRequests }));
+			if (budget.nextAction !== "none")
+				parts.push(
+					t("ui.context-viewer.due", {
+						action:
+							budget.nextAction === "compact" ? t("ui.context-viewer.compact") : t("ui.context-viewer.rotate"),
+					}),
+				);
 			this.budgetLine = parts.join(" · ");
 		}
 		const window = breakdown.contextWindow;
@@ -396,9 +491,7 @@ export class ContextViewerModel {
 		this.drawable = window > 0 && Number.isFinite(window) ? this.allocation : undefined;
 		this.notes = [
 			...(data.notices ?? []),
-			...(this.allocation
-				? ["Category totals split Used by estimated share; the entries inside may not add up to them."]
-				: []),
+			...(this.allocation ? [t("ui.context-viewer.allocation")] : []),
 			...snapcompactLines(data),
 		];
 		this.rows = buildOverviewRows(data, this.allocation);
@@ -422,7 +515,7 @@ export class ContextViewerModel {
 	summary(): string[] {
 		if (this.state !== "overview") return [];
 		const labels = contextUsageSummary(this.data);
-		const rows = [`Used ${labels.used}${labels.detail}`, labels.room];
+		const rows = [t("ui.context-viewer.used", { used: labels.used, detail: labels.detail }), labels.room];
 		if (this.budgetLine) rows.push(this.budgetLine);
 		return rows.slice(0, Math.max(0, this.terminalRows() - 5));
 	}
@@ -555,24 +648,34 @@ function Overview(props: { readonly model: ContextViewerModel }): JSXNode {
 		for (const category of model.data.categories) {
 			const tokens = drawable.get(category)!;
 			if (tokens <= 0) continue;
-			const label = safeText(OVERVIEW_LABELS[category.id] ?? category.label);
+			const label = safeText(categoryLabel(category));
 			parts.push({
 				value: tokens / window,
 				token: CONTEXT_PRESENTATION[category.id].color,
-				label: `${label} · ${formatNumber(tokens)} tokens (${percentString(tokens, window)})`,
+				label: t("ui.context-viewer.part", {
+					label,
+					count: formatNumber(tokens),
+					percent: percentString(tokens, window),
+				}),
 			});
 		}
 		parts.push({
 			value: breakdown.freeTokens / window,
 			token: "track",
-			label: `Free space · ${formatNumber(breakdown.freeTokens)} tokens (${percentString(breakdown.freeTokens, window)})`,
+			label: t("ui.context-viewer.freePart", {
+				count: formatNumber(breakdown.freeTokens),
+				percent: percentString(breakdown.freeTokens, window),
+			}),
 		});
 		if (breakdown.autoCompactBufferTokens > 0) {
 			parts.push({
 				value: breakdown.autoCompactBufferTokens / window,
 				token: "warning",
 				hatch: true,
-				label: `Autocompact buffer · ${formatNumber(breakdown.autoCompactBufferTokens)} tokens (${percentString(breakdown.autoCompactBufferTokens, window)})`,
+				label: t("ui.context-viewer.bufferPart", {
+					count: formatNumber(breakdown.autoCompactBufferTokens),
+					percent: percentString(breakdown.autoCompactBufferTokens, window),
+				}),
 			});
 		}
 		const threshold = breakdown.thresholdTokens;
@@ -601,12 +704,15 @@ function Overview(props: { readonly model: ContextViewerModel }): JSXNode {
 								{
 									at: threshold / window,
 									tone: "warning",
-									title: `Auto-compaction at ${percentString(threshold, window, 0)} · ${formatNumber(threshold)} tokens`,
+									title: t("ui.context-viewer.threshold", {
+										percent: percentString(threshold, window, 0),
+										count: formatNumber(threshold),
+									}),
 								},
 							]
 						: undefined
 				}
-				aria="Context usage by category"
+				aria={t("ui.context-viewer.aria")}
 			/>,
 		);
 		if (model.budgetLine && model.terminalRows() >= 8) {
@@ -769,8 +875,8 @@ function Entry(props: { readonly model: ContextViewerModel }): JSXNode {
 export function contextHead(model: ContextViewerModel): TspSpan[] {
 	const category = model.state === "overview" ? undefined : model.category;
 	return [
-		{ t: "Context", s: "strong" },
-		{ t: ` · ${category ? safeText(category.label) : model.modelLabel}`, s: "muted" },
+		{ t: t("ui.context-viewer.title"), s: "strong" },
+		{ t: ` · ${category ? safeText(categoryLabel(category)) : model.modelLabel}`, s: "muted" },
 	];
 }
 
@@ -823,8 +929,10 @@ export function ContextViewer(props: ContextViewerProps): JSXNode {
 					{children}
 					<row key="actions" role="omp.actions" align="center" gap="sm">
 						<spacer grow={1} />
-						{state !== "overview" && <ActionButton id="back" label="Back" title="Back" />}
-						<ActionButton id="close" label="Close" title="Close" />
+						{state !== "overview" && (
+							<ActionButton id="back" label={t("ui.context-viewer.back")} title={t("ui.context-viewer.back")} />
+						)}
+						<ActionButton id="close" label={t("ui.context-viewer.close")} title={t("ui.context-viewer.close")} />
 					</row>
 				</col>
 			);

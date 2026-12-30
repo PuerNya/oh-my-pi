@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { type LucideIcon, Monitor, Moon, Sun } from "lucide-react";
 import type { ButtonHTMLAttributes } from "react";
 import type { ThemePreference, ThemeStore } from "../theme-store";
@@ -15,9 +16,9 @@ const PREFERENCE_ICON: Record<ThemePreference, LucideIcon> = {
 };
 
 const PREFERENCE_LABEL: Record<ThemePreference, string> = {
-	system: "System theme",
-	light: "Light theme",
-	dark: "Dark theme",
+	system: statsText("stats.ThemeToggle.SystemTheme"),
+	light: statsText("stats.ThemeToggle.LightTheme"),
+	dark: statsText("stats.ThemeToggle.DarkTheme"),
 };
 
 /** Props for {@link ThemeToggle}; remaining button attributes style the host app's button. */
@@ -39,8 +40,8 @@ export function ThemeToggle({ store, iconSize, ...buttonProps }: ThemeToggleProp
 			{...buttonProps}
 			type="button"
 			onClick={() => setPreference(NEXT_PREFERENCE[preference])}
-			aria-label={`${PREFERENCE_LABEL[preference]} (click to switch)`}
-			title={`${PREFERENCE_LABEL[preference]} — click to switch`}
+			aria-label={statsText("stats.ThemeToggle.ClickToSwitch", { v0: PREFERENCE_LABEL[preference] })}
+			title={statsText("stats.ThemeToggle.ClickToSwitchLabel", { v0: PREFERENCE_LABEL[preference] })}
 		>
 			<Icon size={iconSize} />
 		</button>

@@ -1,4 +1,5 @@
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
+import { activityText } from "../../i18n/activity";
 import type {
 	AssistantMessage,
 	AudioContent,
@@ -250,9 +251,9 @@ export function resolveAbortLabel(
 		return message.errorMessage!;
 	}
 	if (retryAttempt > 0) {
-		return `Aborted after ${retryAttempt} retry attempt${retryAttempt > 1 ? "s" : ""}`;
+		return activityText(retryAttempt > 1 ? "activity.abortMany" : "activity.abortOne", { count: retryAttempt });
 	}
-	return "Operation aborted";
+	return activityText("activity.aborted");
 }
 
 /** True when a persisted or extension-supplied value can be sent as custom-message content. */

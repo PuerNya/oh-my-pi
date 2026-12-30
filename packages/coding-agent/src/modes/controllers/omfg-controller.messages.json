@@ -1,0 +1,13 @@
+{
+	"status.omfg.usage": ["Usage: /omfg <complaint>", "用法：/omfg <问题描述>"],
+	"status.omfg.noModel": ["No active model available for /omfg.", "没有可用于 /omfg 的活动模型。"],
+	"status.omfg.invalid": ["The model did not return a valid TTSR rule.", "模型未返回有效的 TTSR 规则。"],
+	"status.omfg.unmatched": ["Couldn't confirm a conversation match.", "无法确认规则是否匹配当前对话。"],
+	"status.omfg.generating": ["Attempt {attempt}/{max} · generating…", "第 {attempt}/{max} 次尝试 · 正在生成…"],
+	"status.omfg.rejected": ["Attempt {attempt}/{max} · {error}", "第 {attempt}/{max} 次尝试 · {error}"],
+	"status.omfg.validating": ["Attempt {attempt}/{max} · validating…", "第 {attempt}/{max} 次尝试 · 正在验证…"],
+	"status.omfg.choose": ["Choose where to save or amend the TTSR rule…", "请选择 TTSR 规则的保存位置，或修改规则…"],
+	"status.omfg.amend": ["Describe how to amend the rule…", "请说明如何修改规则…"],
+	"status.omfg.saving": ["Saving {name}…", "正在保存 {name}…"],
+	"status.omfg.saved": ["Saved TTSR rule to {path}", "TTSR 规则已保存到 {path}"]
+}

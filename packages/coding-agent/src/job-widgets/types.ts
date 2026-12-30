@@ -45,6 +45,8 @@ export interface JobWidgetBrief {
 	kind: "bash" | "task";
 	/** bash: the full command line. */
 	command?: string;
+	/** Language of the originating request, captured before a delayed caption can see a newer turn. */
+	captionLocale?: string;
 	/** bash: seconds until the command is killed; absent when it has no timeout. */
 	timeoutSec?: number;
 	/** task: the assignment the subagent was given. */

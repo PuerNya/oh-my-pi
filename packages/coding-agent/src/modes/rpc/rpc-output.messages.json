@@ -1,0 +1,11 @@
+{
+	"rpc.output.stalled": ["RPC output delivery made no progress for {time}ms", "RPC 输出传输已停滞 {time} 毫秒"],
+	"rpc.output.limit": [
+		"RPC output spool limit of {limit} undelivered bytes exceeded",
+		"RPC 输出缓冲区中未传输的数据超过 {limit} 字节上限"
+	],
+	"rpc.output.write": ["RPC output spool write made no progress", "RPC 输出缓冲区写入停滞"],
+	"rpc.output.closed": ["RPC output closed before delivery completed", "传输完成前 RPC 输出已关闭"],
+	"rpc.output.ended": ["RPC output spool ended before delivery completed", "传输完成前 RPC 输出缓冲区已耗尽"],
+	"rpc.output.cleanup": ["RPC output failed and spool cleanup failed", "RPC 输出失败，缓冲区清理也失败了"]
+}

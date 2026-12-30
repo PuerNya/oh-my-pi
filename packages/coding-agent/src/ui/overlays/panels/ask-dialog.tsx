@@ -32,12 +32,16 @@ import "../../styles/panels/ask-dialog";
 import { matchesSelectCancel, selectKeyId } from "../../../config/keybindings/matchers";
 import { getKeybindings } from "../../../config/keybindings/keybindings";
 import { ActionButton } from "./common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./interactive-dialogs.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** Label of the free-text row in the terminal. */
 export const OTHER_OPTION = "Other (type your own)";
-const RECOMMENDED_SUFFIX = " (Recommended)";
+const recommendedSuffix = () => t("ask.dialog.suffix");
 /** Native label of the free-text row. */
-const OTHER_LABEL = "Other…";
+const otherLabel = () => t("ask.dialog.shortOther");
 /** Widest a folded question's text grows, in cells, before it is cut. */
 const MAX_FOLD_QUESTION_WIDTH = 200;
 /** Rows a guest participant appends; options sanitizing to them disambiguate the same way on both sides. */
@@ -151,17 +155,22 @@ function linkSpans(text: string): TspSpan[] {
 export function displayLabels(question: ExtensionAskDialogQuestion): string[] {
 	const badged = question.options.map((option, index) => {
 		const base = sanitizeCarriageReturns(option.label);
-		return question.recommended === index && !base.endsWith(RECOMMENDED_SUFFIX)
-			? `${base}${RECOMMENDED_SUFFIX}`
+		return question.recommended === index && !base.endsWith(recommendedSuffix())
+			? `${base}${recommendedSuffix()}`
 			: base;
 	});
-	return disambiguateDisplayLabels(badged, [OTHER_OPTION, ...GUEST_ACTION_LABELS]);
+	return disambiguateDisplayLabels(badged, [
+		OTHER_OPTION,
+		t("ask.dialog.other"),
+		otherLabel(),
+		...GUEST_ACTION_LABELS,
+	]);
 }
 
 /** The native label of option `index`: without its badge, inline code mono. */
 function optionLabelSpans(question: ExtensionAskDialogQuestion, index: number, label: string): TspSpan[] {
-	const badged = question.recommended === index && label.endsWith(RECOMMENDED_SUFFIX);
-	return inlineCodeSpans(badged ? label.slice(0, -RECOMMENDED_SUFFIX.length) : label);
+	const badged = question.recommended === index && label.endsWith(recommendedSuffix());
+	return inlineCodeSpans(badged ? label.slice(0, -recommendedSuffix().length) : label);
 }
 
 /** The pills a fold shows (the chosen ones always among them) and how many hide behind `+N`. */
@@ -283,7 +292,7 @@ export class AskDialogModel {
 			label: labels[index] ?? sanitizeCarriageReturns(option.label),
 			optionIndex: index,
 		}));
-		rows.push({ kind: "other", key: "other", label: OTHER_OPTION, optionIndex: undefined });
+		rows.push({ kind: "other", key: "other", label: t("ask.dialog.other"), optionIndex: undefined });
 		return rows;
 	}
 
@@ -541,7 +550,7 @@ export class AskDialogModel {
 					? undefined
 					: { text: state.customInput, images: state.customInputImages });
 			const outcome = promptOutcome(
-				await this.#prompt({ title: "Custom answer", question: question.question }, prefill),
+				await this.#prompt({ title: t("ask.dialog.custom"), question: question.question }, prefill),
 			);
 			if (this.closed) return;
 			if (!outcome.submitted) {
@@ -584,7 +593,10 @@ export class AskDialogModel {
 					? { text: state.note, images: state.noteImages }
 					: undefined;
 			const outcome = promptOutcome(
-				await this.#prompt({ title: `Note for ${row.label}`, question: question.question }, prefill),
+				await this.#prompt(
+					{ title: t("ask.dialog.noteFor", { label: row.label }), question: question.question },
+					prefill,
+				),
 			);
 			if (this.closed || !outcome.submitted) return;
 			state.note = outcome.text;
@@ -716,7 +728,7 @@ export function FoldSummaryNode(props: {
 					text={`+${hidden}`}
 					size="sm"
 					actions={{ click: props.more }}
-					title="Show every option"
+					title={t("ask.dialog.options")}
 				/>
 			)}
 			{shown.some(pill => pill.chosen) && note}
@@ -733,7 +745,7 @@ function FoldedQuestion(props: { readonly model: AskDialogModel; readonly index:
 			motionKey={`q${index}`}
 			role="omp.ask.fold"
 			gap="xs"
-			title="Answer this question"
+			title={t("ask.dialog.answer")}
 			actions={{ click: `open:${index}` }}
 		>
 			<row role="omp.ask.fold.head" gap="sm" align="baseline">
@@ -783,7 +795,7 @@ function OpenQuestion(props: { readonly model: AskDialogModel; readonly index: n
 							{ s: "em", t: inlineText(state.note) },
 						);
 					}
-					if (detail.length === 0 && row.kind === "other") detail.push({ t: "Type your own answer" });
+					if (detail.length === 0 && row.kind === "other") detail.push({ t: t("ask.dialog.type") });
 					const role =
 						row.kind === "other"
 							? question.multi
@@ -798,13 +810,13 @@ function OpenQuestion(props: { readonly model: AskDialogModel; readonly index: n
 							role={role}
 							label={
 								row.kind === "other"
-									? [{ t: OTHER_LABEL }]
+									? [{ t: otherLabel() }]
 									: optionLabelSpans(question, row.optionIndex!, row.label)
 							}
 							detail={detail.length > 0 ? detail : undefined}
 							value={
 								row.kind === "option" && question.recommended === row.optionIndex
-									? [{ t: "Recommended" }]
+									? [{ t: t("ask.dialog.recommended") }]
 									: undefined
 							}
 							tone={checked ? "accent" : undefined}
@@ -883,7 +895,7 @@ export function AskDialog(props: AskDialogProps): JSXNode {
 						total > 1 && (
 							<text
 								role="omp.ask.card.progress"
-								spans={[{ s: "muted", t: `${answered} of ${total} answered` }]}
+								spans={[{ s: "muted", t: t("ask.dialog.progress", { answered, total }) }]}
 							/>
 						)
 					);
@@ -892,9 +904,9 @@ export function AskDialog(props: AskDialogProps): JSXNode {
 					<elapsed format="short" age={-model.options.timeout} />
 				)}
 				<spacer grow={1} />
-				<ActionButton id="note" label="Note" title="Add a note to the highlighted answer  n" keys={["n"]} />
-				<ActionButton id="cancel" label="Cancel" title="Cancel without answering" />
-				<ActionButton id="submit" label="Submit" title="Submit the answers" tone="accent" />
+				<ActionButton id="note" label={t("ask.dialog.note")} title={t("ask.dialog.addNote")} keys={["n"]} />
+				<ActionButton id="cancel" label={t("approval.hook.cancel")} title={t("ask.dialog.cancel")} />
+				<ActionButton id="submit" label={t("approval.hook.submit")} title={t("ask.dialog.submit")} tone="accent" />
 			</row>
 		</col>
 	);

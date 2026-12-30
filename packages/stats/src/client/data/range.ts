@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * Time-range metadata shared by every page: labels, the server's bucket size
  * for the range (mirrors `getTimeRangeConfig` in `aggregator.ts`), tick
@@ -23,14 +24,19 @@ export interface RangeMeta {
 }
 
 const RANGE_META: Record<TimeRange, RangeMeta> = {
-	"1h": { label: "1h", windowLabel: "the last hour", spanMs: HOUR_MS, bucketMs: 5 * MINUTE_MS },
-	"24h": { label: "24h", windowLabel: "the last 24 hours", spanMs: DAY_MS, bucketMs: HOUR_MS },
-	"2d": { label: "2d", windowLabel: "the last 2 days", spanMs: 2 * DAY_MS, bucketMs: HOUR_MS },
-	"3d": { label: "3d", windowLabel: "the last 3 days", spanMs: 3 * DAY_MS, bucketMs: HOUR_MS },
-	"7d": { label: "7d", windowLabel: "the last 7 days", spanMs: 7 * DAY_MS, bucketMs: DAY_MS },
-	"30d": { label: "30d", windowLabel: "the last 30 days", spanMs: 30 * DAY_MS, bucketMs: DAY_MS },
-	"90d": { label: "90d", windowLabel: "the last 90 days", spanMs: 90 * DAY_MS, bucketMs: DAY_MS },
-	all: { label: "All", windowLabel: "all time", spanMs: null, bucketMs: DAY_MS },
+	"1h": { label: "1h", windowLabel: statsText("stats.range.TheLastHour"), spanMs: HOUR_MS, bucketMs: 5 * MINUTE_MS },
+	"24h": { label: "24h", windowLabel: statsText("stats.range.TheLast24Hours"), spanMs: DAY_MS, bucketMs: HOUR_MS },
+	"2d": { label: "2d", windowLabel: statsText("stats.range.TheLast2Days"), spanMs: 2 * DAY_MS, bucketMs: HOUR_MS },
+	"3d": { label: "3d", windowLabel: statsText("stats.range.TheLast3Days"), spanMs: 3 * DAY_MS, bucketMs: HOUR_MS },
+	"7d": { label: "7d", windowLabel: statsText("stats.range.TheLast7Days"), spanMs: 7 * DAY_MS, bucketMs: DAY_MS },
+	"30d": { label: "30d", windowLabel: statsText("stats.range.TheLast30Days"), spanMs: 30 * DAY_MS, bucketMs: DAY_MS },
+	"90d": { label: "90d", windowLabel: statsText("stats.range.TheLast90Days"), spanMs: 90 * DAY_MS, bucketMs: DAY_MS },
+	all: {
+		label: statsText("stats.range.All"),
+		windowLabel: statsText("stats.range.AllTime"),
+		spanMs: null,
+		bucketMs: DAY_MS,
+	},
 };
 
 const MAX_BUCKETS = 1500;
@@ -44,14 +50,15 @@ export function rangeMeta(range: TimeRange): RangeMeta {
 
 /** Tick/tooltip label for a bucket start, precise enough for the bucket size. */
 export function formatBucket(timestamp: number, bucketMs: number): string {
-	if (bucketMs < DAY_MS) return format(new Date(timestamp), bucketMs < HOUR_MS ? "HH:mm" : "MMM d HH:mm");
-	return format(new Date(timestamp), "MMM d");
+	if (bucketMs < DAY_MS)
+		return format(new Date(timestamp), bucketMs < HOUR_MS ? "HH:mm" : statsText("stats.range.MMMDHHMm"));
+	return format(new Date(timestamp), statsText("stats.range.MMMD"));
 }
 
 /** Compact axis tick for a bucket start. */
 export function formatTick(timestamp: number, bucketMs: number): string {
 	if (bucketMs < DAY_MS) return format(new Date(timestamp), "HH:mm");
-	return format(new Date(timestamp), "MMM d");
+	return format(new Date(timestamp), statsText("stats.range.MMMD"));
 }
 
 /**

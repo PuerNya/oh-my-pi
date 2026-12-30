@@ -120,12 +120,14 @@ interface RpcServer {
  * @param sessionArgs CLI flags choosing the session; defaults to no persisted session.
  * @returns The server handle.
  */
-async function startRpcServer(sessionArgs: string[] = ["--no-session"]): Promise<RpcServer> {
+async function startRpcServer(sessionArgs: string[] = ["--no-session"], language = "en-US"): Promise<RpcServer> {
 	const temp = await TempDir.create("rpc-compatible-primitives-");
 	const child = Bun.spawn(
 		[
 			process.execPath,
 			path.join(import.meta.dir, "..", "src", "cli.ts"),
+			"--lang",
+			language,
 			"--mode",
 			"rpc",
 			"--no-extensions",
@@ -179,6 +181,39 @@ async function startRpcServer(sessionArgs: string[] = ["--no-session"]): Promise
 		},
 	};
 }
+
+test("RPC switch selects translated errors and command descriptions without changing response fields", async () => {
+	const server = await startRpcServer(["--no-session"], "zh-Hans");
+	try {
+		server.send({ type: "set_cache_warming", id: "bad-warming", mode: "always" });
+		expect(await server.next()).toEqual({
+			type: "response",
+			command: "set_cache_warming",
+			id: "bad-warming",
+			success: false,
+			error: "无效的缓存预热模式：always",
+		});
+		server.send({ type: "get_available_commands", id: "list" });
+		expect(await server.next()).toMatchObject({
+			type: "response",
+			command: "get_available_commands",
+			id: "list",
+			success: true,
+			data: {
+				commands: expect.arrayContaining([
+					expect.objectContaining({
+						name: "reload",
+						source: "builtin",
+						description: expect.stringContaining("重新加载"),
+						input: { hint: "[tree] [keep]" },
+					}),
+				]),
+			},
+		});
+	} finally {
+		await server.close();
+	}
+}, 30000);
 
 describe("RPC local handoff (live server)", () => {
 	test("saves the brief of a persisted session and returns its path without changing the session", async () => {

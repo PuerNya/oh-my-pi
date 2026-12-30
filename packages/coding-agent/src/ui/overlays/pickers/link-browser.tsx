@@ -11,6 +11,10 @@ import { isDirective, lexMarkdown, type Token, type Tokens } from "@oh-my-pi/pi-
 import "../../styles/pickers/link-browser";
 import { type LinkBrowserTerm, linkBrowserMeasure } from "../../styles/pickers/link-browser";
 import { matchesSelectCancel, selectKeyId } from "../../../config/keybindings/matchers";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./link-browser.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** One reply's prose (its text blocks, as the transcript draws them). */
 export interface LinkReply {
@@ -137,7 +141,7 @@ export function LinkBrowser(props: LinkBrowserProps): JSXNode {
 	return (
 		<card
 			role="omp.overlay.linkBrowser"
-			head="Extension links"
+			head={t("linkBrowser.Extension_links")}
 			term={term}
 			ref={node => {
 				sheet = node;
@@ -152,10 +156,14 @@ export function LinkBrowser(props: LinkBrowserProps): JSXNode {
 		>
 			<text
 				key="note"
-				spans={[{ s: "muted", t: "Pick an extension link anywhere in the transcript" }]}
+				spans={[{ s: "muted", t: t("linkBrowser.Pick_an_extension_link_anywhere_in") }]}
 				wrap="word"
 			/>
-			<list key="links" actions={{ click: "activate" }} empty={[{ s: "muted", t: "No extension links" }]}>
+			<list
+				key="links"
+				actions={{ click: "activate" }}
+				empty={[{ s: "muted", t: t("linkBrowser.No_extension_links") }]}
+			>
 				{() =>
 					links().map((link, index) => (
 						<item key={String(index)} label={link.label} detail={[{ s: "dim", t: link.url }]} />

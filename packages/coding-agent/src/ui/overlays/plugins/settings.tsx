@@ -38,16 +38,26 @@ import { listKeyId } from "../../../config/keybindings/matchers";
 import { getKeybindings } from "../../../config/keybindings/keybindings";
 import { formatKeyHint } from "../../keys/hints";
 import { bindingGlyph } from "../../styles/panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./settings.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 const ROLE = "omp.overlay.plugin-settings";
 const FIELD_ROLE = `${ROLE}.field`;
-const CONFIGURE: TspPrefsControl = { k: "action", label: "Configure", act: "open" };
+const CONFIGURE: TspPrefsControl = {
+	k: "action",
+	get label() {
+		return t("pluginPrefs.Configure");
+	},
+	act: "open",
+};
 /** The confirm and cancel keys as hints show them (`⏎`, `⎋`). */
 const confirmGlyph = (): string => bindingGlyph("tui.select.confirm", "enter");
 const cancelGlyph = (): string => bindingGlyph("tui.select.cancel", "escape");
-const detailHint = (): string => `${confirmGlyph()} to edit · ${cancelGlyph()} to go back`;
+const detailHint = (): string => t("pluginPrefs.edit", { cancel: cancelGlyph(), key: confirmGlyph() });
 const settingsHint = (): string =>
-	`${confirmGlyph()}/${formatKeyHint("space")} to change · Type to search · ${cancelGlyph()} to cancel`;
+	t("pluginPrefs.change", { key: confirmGlyph(), space: formatKeyHint("space"), cancel: cancelGlyph() });
 
 /** What the plugin settings report to their host. */
 export interface PluginSettingsCallbacks {
@@ -76,6 +86,7 @@ interface DetailItem {
 	readonly label: string;
 	readonly description: string;
 	readonly value: string;
+	readonly unset?: boolean;
 	/** A true/false row. */
 	readonly toggle: boolean;
 	/** The manifest setting behind a config row. */
@@ -122,8 +133,31 @@ function marketplaceEnabled(summary: InstalledPluginSummary): boolean {
 	return summary.entries[0]?.enabled !== false;
 }
 
+function scopeLabel(status: string): string {
+	switch (status) {
+		case "user":
+			return t("pluginPrefs.status_user");
+		case "project":
+			return t("pluginPrefs.status_project");
+		case "local":
+			return t("pluginPrefs.status_local");
+		case "global":
+			return t("pluginPrefs.status_global");
+		default:
+			return status;
+	}
+}
+function displayValue(item: DetailItem): string {
+	return item.toggle
+		? item.value === "true"
+			? t("pluginPrefs.true")
+			: t("pluginPrefs.false")
+		: item.unset
+			? t("pluginPrefs.unset")
+			: item.value;
+}
 function filterText(item: DetailItem): string {
-	let text = `${item.label} ${item.id} ${item.value}`;
+	let text = `${item.label} ${item.id} ${item.value} ${displayValue(item)}`;
 	if (item.description) text += ` ${item.description}`;
 	if (item.toggle) text += " true false";
 	return text
@@ -149,7 +183,9 @@ function entryLook(entry: PluginListEntry): {
 		const p = entry.plugin;
 		const features = p.manifest.features ? Object.keys(p.manifest.features).length : 0;
 		let details = ` · v${p.version}`;
-		if (features > 0) details += ` · ${p.enabledFeatures?.length ?? features}/${features} features`;
+		if (features > 0)
+			details +=
+				" · " + t("pluginPrefs.features", { enabled: p.enabledFeatures?.length ?? features, total: features });
 		return {
 			label: [status, { t: ` ${p.name}` }],
 			detail: [{ s: "dim", t: "[npm]" }, { t: details }],
@@ -160,14 +196,19 @@ function entryLook(entry: PluginListEntry): {
 	const s = entry.plugin;
 	const shadowed = s.shadowedBy ? symbols.symbol("status.shadowed") : "";
 	let details = ` · v${s.entries[0]?.version ?? "?"}`;
-	if (s.shadowedBy) details += ` · shadowed by ${s.shadowedBy}`;
+	if (s.shadowedBy) details += t("pluginPrefs.shadow", { name: scopeLabel(s.shadowedBy) });
 	const label: TspSpan[] = [status, { t: ` ${s.id}` }];
 	if (shadowed) label.push({ t: " " }, { s: "warning", t: shadowed });
 	return {
 		label,
-		detail: [{ s: "dim", t: "[marketplace]" }, { t: " " }, { s: "dim", t: `[${s.scope}]` }, { t: details }],
+		detail: [
+			{ s: "dim", t: t("pluginPrefs.marketplaceTag") },
+			{ t: " " },
+			{ s: "dim", t: `[${scopeLabel(s.scope)}]` },
+			{ t: details },
+		],
 		plainLabel: `${status.t} ${s.id}${shadowed ? ` ${shadowed}` : ""}`,
-		plainDetail: `[marketplace] [${s.scope}]${details}`,
+		plainDetail: `${t("pluginPrefs.marketplaceTag")} [${scopeLabel(s.scope)}]${details}`,
 	};
 }
 
@@ -182,7 +223,7 @@ async function configItems(plugin: InstalledPlugin, host: PluginSettingsHost): P
 		const base = {
 			id: `config:${key}`,
 			label: `  ${key}`,
-			description: schema.description || `Configure ${key}`,
+			description: schema.description || t("pluginPrefs.configKey", { key }),
 			schema,
 			key,
 		};
@@ -193,6 +234,7 @@ async function configItems(plugin: InstalledPlugin, host: PluginSettingsHost): P
 			items.push({
 				...base,
 				value: schema.secret && current ? "••••••••" : String(current ?? "(not set)"),
+				unset: current == null,
 				toggle: false,
 			});
 	}
@@ -213,7 +255,11 @@ function DetailList(props: { detail: Detail; visible: readonly DetailItem[] }): 
 		<col role="omp.settings" gap="sm">
 			<list
 				key="list"
-				empty={detail.items.length === 0 ? "No settings available" : "No matching settings"}
+				empty={
+					detail.items.length === 0
+						? t("pluginPrefs.No_settings_available")
+						: t("pluginPrefs.No_matching_settings")
+				}
 				max={{ lines: detail.maxVisible }}
 				selected={visible.some(item => item.id === detail.selected) ? detail.selected : (visible[0]?.id ?? null)}
 				filter={detail.query.trim() || undefined}
@@ -222,7 +268,7 @@ function DetailList(props: { detail: Detail; visible: readonly DetailItem[] }): 
 					<item
 						key={item.id}
 						label={[{ t: item.label.trim() }]}
-						value={[{ s: "muted", t: item.value }]}
+						value={[{ s: "muted", t: displayValue(item) }]}
 						detail={item.description ? [{ s: "muted", t: item.description }] : undefined}
 					/>
 				))}
@@ -238,7 +284,7 @@ function EditorPanel(props: { editor: ConfigEditor }): JSXNode {
 	const schema = editor.item.schema!;
 	const key = editor.item.key!;
 	if (editor.kind === "enum") {
-		const description = schema.description || `Select value for ${key}`;
+		const description = schema.description || t("pluginPrefs.selectKey", { key });
 		const blocks: PanelBlock[] = [
 			{ k: "gap" },
 			{ k: "text", spans: [{ s: "muted", t: description }] },
@@ -250,7 +296,10 @@ function EditorPanel(props: { editor: ConfigEditor }): JSXNode {
 				max: Math.min(editor.values.length || 1, 8),
 			},
 			{ k: "gap" },
-			{ k: "text", spans: [{ s: "dim", t: `${confirmGlyph()} to select · ${cancelGlyph()} to cancel` }] },
+			{
+				k: "text",
+				spans: [{ s: "dim", t: t("pluginPrefs.select", { cancel: cancelGlyph(), key: confirmGlyph() }) }],
+			},
 		];
 		return (
 			<card head={key} role={FIELD_ROLE} term={{ blocks }}>
@@ -259,7 +308,7 @@ function EditorPanel(props: { editor: ConfigEditor }): JSXNode {
 					<col role="omp.select">
 						<list
 							key="list"
-							empty="No items"
+							empty={t("pluginPrefs.No_items")}
 							max={{ lines: Math.min(editor.values.length || 1, 8) }}
 							selected={editor.values[editor.selected] ?? null}
 						>
@@ -269,12 +318,14 @@ function EditorPanel(props: { editor: ConfigEditor }): JSXNode {
 						</list>
 					</col>
 					<text text="" hidden />
-					<text spans={[{ s: "muted", t: `${confirmGlyph()} to select · ${cancelGlyph()} to cancel` }]} />
+					<text
+						spans={[{ s: "muted", t: t("pluginPrefs.select", { cancel: cancelGlyph(), key: confirmGlyph() }) }]}
+					/>
 				</col>
 			</card>
 		);
 	}
-	let typeHint = `Type: ${schema.type}`;
+	let typeHint = t("pluginPrefs.type", { type: schema.type });
 	if (schema.type === "number" && (schema.min !== undefined || schema.max !== undefined))
 		typeHint += ` (${schema.min ?? ""}..${schema.max ?? ""})`;
 	const blocks: PanelBlock[] = [{ k: "gap" }];
@@ -288,7 +339,12 @@ function EditorPanel(props: { editor: ConfigEditor }): JSXNode {
 	if (editor.error) blocks.push({ k: "text", spans: [{ s: "error", t: editor.error }] });
 	blocks.push({
 		k: "text",
-		spans: [{ s: "dim", t: `${bindingGlyph("tui.input.submit", "enter")} to save · ${cancelGlyph()} to cancel` }],
+		spans: [
+			{
+				s: "dim",
+				t: t("pluginPrefs.save", { cancel: cancelGlyph(), key: bindingGlyph("tui.input.submit", "enter") }),
+			},
+		],
 	});
 	return (
 		<card head={key} role={FIELD_ROLE} term={{ blocks }}>
@@ -307,7 +363,10 @@ function EditorPanel(props: { editor: ConfigEditor }): JSXNode {
 					spans={[
 						{
 							s: "muted",
-							t: `${bindingGlyph("tui.input.submit", "enter")} to save · ${cancelGlyph()} to cancel`,
+							t: t("pluginPrefs.save", {
+								cancel: cancelGlyph(),
+								key: bindingGlyph("tui.input.submit", "enter"),
+							}),
 						},
 					]}
 				/>
@@ -321,28 +380,28 @@ function ListPanel(props: { entries: readonly PluginListEntry[]; selected: numbe
 	if (entries.length === 0) {
 		const blocks: PanelBlock[] = [
 			{ k: "gap" },
-			{ k: "text", spans: [{ s: "muted", t: "No plugins installed" }] },
+			{ k: "text", spans: [{ s: "muted", t: t("pluginPrefs.No_plugins_installed") }] },
 			{ k: "gap" },
-			{ k: "text", spans: [{ s: "dim", t: "Install npm plugins:        omp plugin install <package>" }] },
+			{ k: "text", spans: [{ s: "dim", t: t("pluginPrefs.npmInstall") }] },
 			{
 				k: "text",
-				spans: [{ s: "dim", t: "Install marketplace plugins: omp plugin install <name>@<marketplace>" }],
+				spans: [{ s: "dim", t: t("pluginPrefs.marketInstall") }],
 			},
 			{ k: "gap" },
 		];
 		return (
-			<card head="Plugins" role={ROLE} term={{ blocks }}>
-				<text spans={[{ s: "muted", t: "No plugins installed" }]} />
+			<card head={t("pluginPrefs.Plugins")} role={ROLE} term={{ blocks }}>
+				<text spans={[{ s: "muted", t: t("pluginPrefs.No_plugins_installed") }]} />
 				<kv
 					items={[
-						{ k: "Install npm plugins", v: [{ s: "code", t: "omp plugin install <package>" }] },
+						{ k: t("pluginPrefs.Install_npm_plugins"), v: [{ s: "code", t: "omp plugin install <package>" }] },
 						{
-							k: "Install marketplace plugins",
+							k: t("pluginPrefs.Install_marketplace_plugins"),
 							v: [{ s: "code", t: "omp plugin install <name>@<marketplace>" }],
 						},
 					]}
 				/>
-				<Hints hints={[["escape", "go back"]]} />
+				<Hints hints={[["escape", t("pluginPrefs.go_back")]]} />
 			</card>
 		);
 	}
@@ -358,12 +417,20 @@ function ListPanel(props: { entries: readonly PluginListEntry[]; selected: numbe
 			column: { min: 24, max: 64 },
 		},
 		{ k: "gap" },
-		{ k: "text", spans: [{ s: "dim", t: `${confirmGlyph()} to configure · ${cancelGlyph()} to go back` }] },
+		{
+			k: "text",
+			spans: [{ s: "dim", t: t("pluginPrefs.configureKeys", { cancel: cancelGlyph(), key: confirmGlyph() }) }],
+		},
 	];
 	return (
-		<card head="Plugins" role={ROLE} term={{ blocks }}>
+		<card head={t("pluginPrefs.Plugins")} role={ROLE} term={{ blocks }}>
 			<col role="omp.select">
-				<list key="list" empty="No items" max={{ lines: max }} selected={entryValue(entries[selected]!)}>
+				<list
+					key="list"
+					empty={t("pluginPrefs.No_items")}
+					max={{ lines: max }}
+					selected={entryValue(entries[selected]!)}
+				>
 					{entries.map((entry, index) => (
 						<item
 							key={entryValue(entry)}
@@ -375,8 +442,8 @@ function ListPanel(props: { entries: readonly PluginListEntry[]; selected: numbe
 			</col>
 			<Hints
 				hints={[
-					["enter", "configure"],
-					["escape", "go back"],
+					["enter", t("pluginPrefs.configure")],
+					["escape", t("pluginPrefs.go_back")],
 				]}
 			/>
 		</card>
@@ -410,7 +477,7 @@ function DetailPanel(props: { detail: Detail; visible: readonly DetailItem[] }):
 			rows: visible.map((item): PanelSetting => ({
 				id: item.id,
 				label: item.label,
-				value: item.value,
+				value: displayValue(item),
 				description: item.description,
 			})),
 			total: detail.items.length,
@@ -496,8 +563,8 @@ export function createPluginSettings(
 		const items: DetailItem[] = [
 			{
 				id: "__enabled__",
-				label: "Enabled",
-				description: "Enable or disable this plugin; running sessions keep it until restart",
+				label: t("pluginPrefs.Enabled"),
+				description: t("pluginPrefs.Enable_or_disable_this_plugin_running"),
 				value: plugin.enabled ? "true" : "false",
 				toggle: true,
 			},
@@ -510,7 +577,7 @@ export function createPluginSettings(
 				items.push({
 					id: `feature:${name}`,
 					label: `  ${name}`,
-					description: features[name]?.description || `Enable ${name} feature`,
+					description: features[name]?.description || t("pluginPrefs.feature", { name }),
 					value: enabled.has(name) ? "true" : "false",
 					toggle: true,
 				});
@@ -520,7 +587,7 @@ export function createPluginSettings(
 			kind: "npm",
 			title: plugin.name,
 			description: manifest.description || undefined,
-			lead: manifest.description || "Turn the plugin and its features on and off, and change its settings.",
+			lead: manifest.description || t("pluginPrefs.Turn_the_plugin_and_its_features"),
 			items: [],
 			selected: "__enabled__",
 			query: "",
@@ -537,7 +604,7 @@ export function createPluginSettings(
 			kind: "npm",
 			title: plugin.name,
 			description: manifest.description || undefined,
-			lead: manifest.description || "Turn the plugin and its features on and off, and change its settings.",
+			lead: manifest.description || t("pluginPrefs.Turn_the_plugin_and_its_features"),
 			items: all,
 			selected: "__enabled__",
 			query: "",
@@ -555,26 +622,33 @@ export function createPluginSettings(
 		config: readonly DetailItem[],
 	): Detail & { view: "detail" } => {
 		const entry = summary.entries[0];
-		const subtitle = [`[${summary.scope}]`];
+		const subtitle = [`[${scopeLabel(summary.scope)}]`];
 		if (summary.shadowedBy) {
-			subtitle.push(`${currentTheme().symbols.symbol("status.shadowed")} shadowed by ${summary.shadowedBy}`);
+			subtitle.push(
+				t("pluginPrefs.shadowStatus", {
+					icon: currentTheme().symbols.symbol("status.shadowed"),
+					name: scopeLabel(summary.shadowedBy),
+				}),
+			);
 		}
 		const facts = [
-			`version       ${entry?.version ?? "(unknown)"}`,
-			`scope         ${summary.scope}`,
-			`install path  ${entry?.installPath ? shortenPath(entry.installPath) : "(unknown)"}`,
-			`installed at  ${entry?.installedAt ?? "(unknown)"}`,
-			`last updated  ${entry?.lastUpdated ?? "(unknown)"}`,
+			t("pluginPrefs.version", { value: entry?.version ?? t("pluginPrefs.unknown") }),
+			t("pluginPrefs.scope", { value: scopeLabel(summary.scope) }),
+			t("pluginPrefs.path", {
+				value: entry?.installPath ? shortenPath(entry.installPath) : t("pluginPrefs.unknown"),
+			}),
+			t("pluginPrefs.installed", { value: entry?.installedAt ?? t("pluginPrefs.unknown") }),
+			t("pluginPrefs.updated", { value: entry?.lastUpdated ?? t("pluginPrefs.unknown") }),
 		];
-		if (entry?.gitCommitSha) facts.push(`git sha       ${entry.gitCommitSha}`);
-		const lead = [`${summary.scope} install`, `v${entry?.version ?? "?"}`];
+		if (entry?.gitCommitSha) facts.push(t("pluginPrefs.sha", { value: entry.gitCommitSha }));
+		const lead = [t("pluginPrefs.install", { scope: scopeLabel(summary.scope) }), `v${entry?.version ?? "?"}`];
 		if (entry?.installPath) lead.push(shortenPath(entry.installPath));
-		if (summary.shadowedBy) lead.push(`shadowed by the ${summary.shadowedBy} install`);
+		if (summary.shadowedBy) lead.push(t("pluginPrefs.shadowHint", { name: scopeLabel(summary.shadowedBy) }));
 		const items: DetailItem[] = [
 			{
 				id: "__enabled__",
-				label: "Enabled",
-				description: "Enable or disable this marketplace plugin; running sessions keep it until restart",
+				label: t("pluginPrefs.Enabled"),
+				description: t("pluginPrefs.Enable_or_disable_this_marketplace_plugin"),
 				value: marketplaceEnabled(summary) ? "true" : "false",
 				toggle: true,
 			},
@@ -687,7 +761,7 @@ export function createPluginSettings(
 			});
 			return;
 		}
-		const text = schema.secret ? "" : item.value === "(not set)" ? "" : item.value;
+		const text = schema.secret ? "" : item.unset ? "" : item.value;
 		setDetail({ selected: item.id, editor: { kind: "input", item, line: { text, cursor: text.length } } });
 	};
 
@@ -869,38 +943,41 @@ export function createPluginSettings(
 		const shown = view();
 		const current = shown.kind === "loading" && shown.stale ? shown.stale : shown;
 		if (current.kind === "loading")
-			return { lead: "Loading installed plugins…", sections: [], focus: null, editing: null };
+			return { lead: t("pluginPrefs.Loading_installed_plugins"), sections: [], focus: null, editing: null };
 		if (current.kind === "list") {
 			const rows = current.entries.map(entry => {
 				const id = entryValue(entry);
 				if (entry.kind === "npm") {
 					const p = entry.plugin;
 					const features = p.manifest.features ? Object.keys(p.manifest.features).length : 0;
-					const parts = [p.enabled ? "Enabled" : "Disabled", "npm", `v${p.version}`];
-					if (features > 0) parts.push(`${p.enabledFeatures?.length ?? features}/${features} features`);
+					const parts = [p.enabled ? t("pluginPrefs.Enabled") : t("pluginPrefs.Disabled"), "npm", `v${p.version}`];
+					if (features > 0)
+						parts.push(
+							t("pluginPrefs.features", { enabled: p.enabledFeatures?.length ?? features, total: features }),
+						);
 					return { id, label: p.name, hint: parts.join(" · "), control: CONFIGURE };
 				}
 				const s = entry.plugin;
 				const parts = [
-					marketplaceEnabled(s) ? "Enabled" : "Disabled",
-					"marketplace",
-					s.scope,
+					marketplaceEnabled(s) ? t("pluginPrefs.Enabled") : t("pluginPrefs.Disabled"),
+					t("pluginPrefs.marketplace"),
+					scopeLabel(s.scope),
 					`v${s.entries[0]?.version ?? "?"}`,
 				];
 				return {
 					id,
 					label: s.id,
 					hint: parts.join(" · "),
-					warning: s.shadowedBy ? `Shadowed by the ${s.shadowedBy} install` : undefined,
+					warning: s.shadowedBy ? t("pluginPrefs.shadowWarning", { name: scopeLabel(s.shadowedBy) }) : undefined,
 					control: CONFIGURE,
 				};
 			});
 			return {
 				lead:
 					rows.length > 0
-						? "Plugins installed for you and this project. Configure one to turn it or its features on and off."
-						: "No plugins installed. Install one with omp plugin install <package>, or <name>@<marketplace>.",
-				sections: rows.length > 0 ? [{ id: "installed", title: "Installed", rows }] : [],
+						? t("pluginPrefs.Plugins_installed_for_you_and_this")
+						: t("pluginPrefs.No_plugins_installed_Install_one_with"),
+				sections: rows.length > 0 ? [{ id: "installed", title: t("pluginPrefs.Installed"), rows }] : [],
 				focus: current.entries[current.selected] ? entryValue(current.entries[current.selected]!) : null,
 				editing: null,
 			};
@@ -912,7 +989,7 @@ export function createPluginSettings(
 			hint: item.description || undefined,
 			control: item.toggle
 				? ({ k: "switch", on: item.value === "true" } as const)
-				: ({ k: "action", label: item.value.trim() || "Edit…", act: "edit" } as const),
+				: ({ k: "action", label: displayValue(item).trim() || t("pluginPrefs.Edit"), act: "edit" } as const),
 		}));
 		const sections: TspPrefsSection[] = rows.length > 0 ? [{ id: "plugin", title: current.title, rows }] : [];
 		return {

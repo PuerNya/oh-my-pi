@@ -10,6 +10,7 @@ import {
 	RpcConnection,
 	schema,
 } from "../src/acp";
+import { withLocale } from "../src/i18n";
 
 function transportPair() {
 	const leftToRight = new TransformStream<Uint8Array, Uint8Array>();
@@ -42,6 +43,35 @@ function agent(prompt: Agent["prompt"]): Agent {
 const permission = { sessionId: "session-1", toolCall: { toolCallId: "tool-1" }, options: [] };
 
 describe("ACP JSON-RPC transport", () => {
+	it("localizes the error envelope without replacing request ids, method names or handler details", async () => {
+		const { stream, reader, writer } = rpcPair();
+		const connection = withLocale(
+			"zh-Hans",
+			() =>
+				new RpcConnection(stream, method => {
+					if (method === "session/new") throw new Error("External {reason}");
+					throw RequestError.methodNotFound(method);
+				}),
+		);
+		try {
+			await writer.write({ jsonrpc: "2.0", id: "locale-1", method: "session/new" });
+			expect((await reader.read()).value).toEqual({
+				jsonrpc: "2.0",
+				id: "locale-1",
+				error: { code: -32603, message: "内部错误", data: { details: "External {reason}" } },
+			});
+			await writer.write({ jsonrpc: "2.0", id: 2, method: "other/{raw}" });
+			expect((await reader.read()).value).toEqual({
+				jsonrpc: "2.0",
+				id: 2,
+				error: { code: -32601, message: "找不到方法：other/{raw}", data: { method: "other/{raw}" } },
+			});
+		} finally {
+			await writer.close();
+			await connection.closed;
+			reader.releaseLock();
+		}
+	});
 	it("round-trips requests, notifications, and errors", async () => {
 		const pair = transportPair();
 		const updates: unknown[] = [];

@@ -1,46 +1,31 @@
 /** @jsxImportSource @oh-my-pi/pi-tui */
 import { computed, For, type JSXNode, nativeRendering, type Reactive, read, signal } from "@oh-my-pi/pi-tui";
 import { formatDuration } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import type { SecretObfuscator } from "../../../secrets/obfuscator";
 import { retrySummaryText, switchText } from "../../../session/retry-display";
 import type { RetryDetails, RetryErrorEntry, RetryErrorGroup } from "../../../session/retry-state";
 import { cardExpansion } from "../expansion";
 import { describeFallbackApplied } from "../../../session/retry-fallback-reason";
 import { providerDisplayText } from "../provider-text";
+import messages from "./retry-details.messages.json" with { type: "json" };
 
-const labels = {
-	concurrency: "Concurrent request limit",
-	quota: "Usage limit reached",
-	capacity: "Model at capacity",
-	rate: "Rate limit reached",
-	timeout: "Connection timed out",
-	connection: "Connection interrupted",
-	http: "HTTP error",
-	unavailable: "Service unavailable",
-	other: "Other error",
-};
-const waits = {
-	backoff: "Backoff",
-	provider: "Provider requested",
-	concurrency: "Wait",
-	capacity: "Wait",
-	quota: "Wait",
-	credentials: "Wait",
-	round: "Next round in",
-};
+const t = defineMessages(messages);
 const PAGE_SIZE = 10;
 
 function groupTitle(group: RetryErrorGroup): string {
 	const status = group.status === undefined ? "" : `${group.status}  `;
 	const kind = group.kind === "http" && group.status === 503 ? "unavailable" : group.kind;
-	return `${status}${labels[kind]}  ×${group.entries.length}`;
+	return `${status}${t(`retry.detail.${kind}`)}  ×${group.entries.length}`;
 }
 
 function entryTitle(entry: RetryErrorEntry): string {
-	const attempt = entry.ordinal === 0 ? "Initial request" : `Retry ${entry.ordinal}`;
+	const attempt = entry.ordinal === 0 ? t("retry.detail.initial") : t("retry.detail.attempt", { n: entry.ordinal });
 	const at = new Date(entry.timestamp).toTimeString().slice(0, 8);
 	if (entry.waitMs === undefined) return `${attempt}  ${at}`;
-	const wait = (entry.source ? waits[entry.source] : "Wait") + " " + formatDuration(entry.waitMs);
+	const wait = t(entry.source ? `retry.detail.wait.${entry.source}` : "retry.detail.wait", {
+		time: formatDuration(entry.waitMs),
+	});
 	return `${attempt}  ${at}  ${wait}`;
 }
 
@@ -63,7 +48,7 @@ function Pages<T>(props: {
 			actions={{ click: direction }}
 			onAction={() => start.set(start.peek() + step)}
 		>
-			<text text={() => (direction === "next" ? "Next page" : "Previous page")} />
+			<text text={() => t(`retry.detail.${direction}`)} />
 		</row>
 	);
 	return (

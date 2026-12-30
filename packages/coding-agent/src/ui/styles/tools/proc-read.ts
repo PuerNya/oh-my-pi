@@ -6,6 +6,7 @@
  * processes`). Pending: `⏳ Proc <id>`; failed: `✘ …` over the error.
  * Every row is cut to the width. Reads {@link ProcReadTerm}.
  */
+import { cardText, cardState } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { truncate } from "@oh-my-pi/pi-tui/text/width";
@@ -65,7 +66,7 @@ function quoted(theme: Theme, body: string, expanded: boolean, tone: string): st
 		return `${prefix}${theme.fg(tone, clipped)}`;
 	});
 	if (hidden > 0 || cut) {
-		const marker = hidden > 0 ? `… +${hidden} more lines` : "…";
+		const marker = hidden > 0 ? cardText("toolCard.morePlus", { count: hidden }) : "…";
 		rows.push(`${prefix}${theme.fg("dim", marker)}${expanded ? "" : ` ${expandHint(theme)}`}`);
 	}
 	return rows;
@@ -78,7 +79,9 @@ function header(
 	meta: readonly string[] = [],
 ): string {
 	const theme = cx.theme;
-	const title = term.id ? `Proc ${safeText(term.id)}` : "Proc jobs & services";
+	const title = term.id
+		? cardText("toolCard.processId", { id: safeText(term.id) })
+		: cardText("toolCard.backgroundJobs");
 	let out = `${statusIcon(cx, glyph)} ${theme.fg("accent", title)}`;
 	if (meta.length > 0) out += ` ${meta.join(theme.fg("dim", theme.symbols.symbol("sep.dot")))}`;
 	return out;
@@ -92,12 +95,12 @@ function paintProcRead(node: UiNode, cx: PaintContext): Block {
 	let rows: string[];
 	if (term.phase === "call") rows = [header(cx, term, "pending")];
 	else if (term.phase === "error")
-		rows = [header(cx, term, "error"), errorDetail(theme, term.error ?? "Process read failed.")];
+		rows = [header(cx, term, "error"), errorDetail(theme, term.error ?? cardText("toolCard.procReadFailed"))];
 	else if (term.job)
 		rows = [header(cx, term, "info"), jobRow(cx, term.job), ...quoted(theme, term.log ?? "", expanded, "toolOutput")];
 	else if (term.service) {
 		const meta = [
-			theme.fg(stateColor(term.service.state), term.service.state),
+			theme.fg(stateColor(term.service.state), cardState(term.service.state)),
 			...term.service.facts.map(fact => theme.fg("dim", fact)),
 		];
 		const output = term.rows ?? [];
@@ -105,17 +108,21 @@ function paintProcRead(node: UiNode, cx: PaintContext): Block {
 		const visible = output
 			.slice(-limit)
 			.map(line => `  ${styleReplayedRow(truncate(safeText(line), LINE_WIDTH), "")}`);
-		if (output.length > limit) visible.unshift(theme.fg("dim", `  … ${output.length - limit} earlier lines`));
+		if (output.length > limit)
+			visible.unshift(theme.fg("dim", cardText("toolCard.earlierLines", { count: output.length - limit })));
 		rows = [header(cx, term, "info", meta), ...visible];
 	} else if (term.table) {
 		const { jobs, services, agents } = term.table;
-		const counts = [`${jobs.length} jobs`, `${services.length} services`];
-		if (agents.length) counts.push(`${agents.length} agents`);
+		const counts = [
+			cardText("toolCard.jobs", { count: jobs.length }),
+			cardText("toolCard.services", { count: services.length }),
+		];
+		if (agents.length) counts.push(cardText("toolCard.agents", { count: agents.length }));
 		const items = [
 			...jobs.map(job => jobRow(cx, job)),
 			...services.map(
 				service =>
-					`${badge(theme, "service", "accent")} ${theme.fg("toolOutput", safeText(service.name))} ${badge(theme, service.state, stateColor(service.state))} ${service.facts.join(theme.symbols.symbol("sep.dot"))}`,
+					`${badge(theme, "service", "accent")} ${theme.fg("toolOutput", safeText(service.name))} ${badge(theme, cardState(service.state), stateColor(service.state))} ${service.facts.join(theme.symbols.symbol("sep.dot"))}`,
 			),
 			...agents.map(
 				agent =>
@@ -125,7 +132,7 @@ function paintProcRead(node: UiNode, cx: PaintContext): Block {
 		const shown = expanded ? items : items.slice(0, COLLAPSED_ITEMS);
 		const tree = shown.map(item => [item]);
 		if (shown.length < items.length)
-			tree.push([theme.fg("muted", `… ${items.length - shown.length} more processes`)]);
+			tree.push([theme.fg("muted", cardText("toolCard.moreProcesses", { count: items.length - shown.length }))]);
 		rows = [
 			header(
 				cx,
@@ -134,7 +141,7 @@ function paintProcRead(node: UiNode, cx: PaintContext): Block {
 				counts.map(count => theme.fg("dim", count)),
 			),
 			...treeRows(theme, tree, Number.POSITIVE_INFINITY),
-			...(items.length ? [] : [theme.fg("dim", "No background jobs or services.")]),
+			...(items.length ? [] : [theme.fg("dim", cardText("toolCard.noJobs"))]),
 		];
 	} else rows = [header(cx, term, "info"), ...quoted(theme, term.text ?? "", expanded, "toolOutput")];
 	return {

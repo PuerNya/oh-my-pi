@@ -11,6 +11,7 @@
  *
  * Reads the run box (`code#input`, `ansi#output`) and {@link BashTerm}.
  */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { ansiLines } from "@oh-my-pi/pi-tui/term/painters/ansi";
@@ -124,7 +125,7 @@ function paintBash(node: UiNode, cx: PaintContext): Block {
 		const foot =
 			elapsed === undefined || elapsed < 1000
 				? undefined
-				: theme.fg("dim", `elapsed ${clockText(Math.floor(elapsed / 1000) * 1000)}`);
+				: theme.fg("dim", cardText("toolCard.elapsed", { time: clockText(Math.floor(elapsed / 1000) * 1000) }));
 		return named(
 			frameRows(
 				theme,
@@ -170,7 +171,13 @@ function paintBash(node: UiNode, cx: PaintContext): Block {
 					command,
 					...((term.sole || printed.trim().length > 0) && shown.length === 0
 						? []
-						: [{ label: theme.fg("toolTitle", term.source ?? "Output"), lines: shown, tags: ["nested"] }]),
+						: [
+								{
+									label: theme.fg("toolTitle", term.source ?? cardText("toolCard.output")),
+									lines: shown,
+									tags: ["nested"],
+								},
+							]),
 				],
 				foot: stats.length > 0 ? stats.join(theme.fg("dim", theme.symbols.symbol("sep.dot"))) : undefined,
 				border,

@@ -7,6 +7,7 @@
  * separate follow-ups it queues stay visible while composing.
  */
 import { nativeRendering } from "@oh-my-pi/pi-tui";
+import { nativeText } from "./native";
 import { isBareQueuePrefix, queueShorthandMarks } from "../../modes/view-model/prompt/queue-input";
 import type { Composer, ComposerDecoration } from "./composer";
 
@@ -17,7 +18,7 @@ export function attachQueueShorthand(composer: Composer, icon: () => string): ()
 			const marks = queueShorthandMarks(text);
 			if (!marks) return [];
 			return [
-				{ ...marks.prefix, s: "dim", label: `Queueing ${icon()}` },
+				{ ...marks.prefix, s: "dim", label: nativeText("nativeComposer.queue", { icon: icon() }) },
 				...marks.markers.map((marker): ComposerDecoration => ({ ...marker, s: "accent" })),
 			];
 		}),

@@ -22,6 +22,7 @@ import { shimmerText } from "@oh-my-pi/pi-tui/text/shimmer";
 import { truncate, wrap } from "@oh-my-pi/pi-tui/text/width";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
 import { formatDuration, isRecord } from "@oh-my-pi/pi-utils";
+import { toolDisplayName } from "../../../i18n/tool-names";
 import type { TspElapsedProps, TspSpan } from "@oh-my-pi/pi-wire";
 import { oneLine } from "../../tools/agent-common";
 import { nodePlain, nodeStyle, plainText, spansOf } from "./agent-common";
@@ -103,7 +104,7 @@ function paintComposer(node: UiNode, props: ToolProps, term: VibeTerm, cx: Paint
 	if (term.line !== undefined) head = theme.fg("muted", term.line);
 	else {
 		const spans = spansOf(props.title);
-		const parts = [theme.fg("muted", `vibe ${spans[2]?.t ?? ""}`)];
+		const parts = [theme.fg("muted", `${toolDisplayName("vibe")} ${spans[2]?.t ?? ""}`)];
 		for (const span of spans.slice(3)) {
 			if (span.t === " ") continue;
 			parts.push(

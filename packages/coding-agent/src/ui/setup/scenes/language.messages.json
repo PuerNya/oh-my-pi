@@ -1,0 +1,6 @@
+{
+	"onboarding.language.title": ["Choose the interface language", "选择界面语言"],
+	"onboarding.language.subtitle": ["Change this later in /settings.", "稍后可在 /settings 中更改。"],
+	"onboarding.language.step": ["Language", "语言"],
+	"onboarding.language.auto": ["1 Follow system", "1 跟随系统"]
+}

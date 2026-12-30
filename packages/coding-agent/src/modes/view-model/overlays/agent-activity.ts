@@ -1,7 +1,27 @@
 import { isRecord } from "@oh-my-pi/pi-utils";
 import type { AgentProgress } from "../../../task/task-details";
 import { shortenPath } from "../../../utils/render-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./agent-activity.messages.json" with { type: "json" };
 
+const t = defineMessages(copy);
+
+function statusLabel(status: string): string {
+	switch (status) {
+		case "running":
+			return t("agentActivity.status_running");
+		case "pending":
+			return t("agentActivity.status_pending");
+		case "completed":
+			return t("agentActivity.status_completed");
+		case "failed":
+			return t("agentActivity.status_failed");
+		case "aborted":
+			return t("agentActivity.status_aborted");
+		default:
+			return status;
+	}
+}
 export type AgentActivityKind = "response" | "tool" | "irc" | "lifecycle";
 
 export type AgentActivityStatus = "pending" | "success" | "error" | "aborted";
@@ -60,34 +80,34 @@ function argumentsSummary(toolName: string, args: Record<string, unknown>): stri
 	if (intent) return intent;
 	switch (toolName) {
 		case "read":
-			return pathSummary(args) ?? "Read resource";
+			return pathSummary(args) ?? t("agentActivity.Read_resource");
 		case "grep": {
 			const pattern = firstString(args, "pattern");
-			return [pattern, pathSummary(args)].filter(Boolean).join(" · ") || "Search text";
+			return [pattern, pathSummary(args)].filter(Boolean).join(" · ") || t("agentActivity.Search_text");
 		}
 		case "glob":
-			return pathSummary(args) ?? "Map files";
+			return pathSummary(args) ?? t("agentActivity.Map_files");
 		case "bash":
-			return firstString(args, "command") ?? "Run command";
+			return firstString(args, "command") ?? t("agentActivity.Run_command");
 		case "write":
 		case "edit":
-			return pathSummary(args) ?? `${toolName === "write" ? "Write" : "Edit"} files`;
+			return pathSummary(args) ?? (toolName === "write" ? t("agentActivity.write") : t("agentActivity.edit"));
 		case "changes": {
 			const count = Array.isArray(args.changes) ? args.changes.length : 0;
-			const files = `${count} file${count === 1 ? "" : "s"}`;
+			const files = count === 1 ? t("agentActivity.fileOne") : t("agentActivity.fileMany", { count: count });
 			const dir = pathSummary(args);
-			return dir ? `${files} in ${dir}` : files;
+			return dir ? t("agentActivity.inDirectory", { files, dir }) : files;
 		}
 		case "wait":
-			return "Waiting for background work or a peer";
+			return t("agentActivity.Waiting_for_background_work_or_a");
 		default: {
 			const common = pathSummary(args) ?? firstString(args, "query", "name", "task", "title");
 			if (common) return common;
 			try {
 				const encoded = activityOneLine(JSON.stringify(args));
-				return encoded === "{}" ? toolName : encoded;
+				return encoded === "{}" ? "" : encoded;
 			} catch {
-				return toolName;
+				return "";
 			}
 		}
 	}
@@ -119,7 +139,7 @@ export function activityRowsFromProgress(progress: AgentProgress, lastUpdate = D
 			timestamp: tool.endMs,
 			kind: "tool",
 			title: tool.tool,
-			summary: tool.args || tool.tool,
+			summary: tool.args ?? "",
 			status: "success",
 			toolName: tool.tool,
 			source: "live",
@@ -132,7 +152,7 @@ export function activityRowsFromProgress(progress: AgentProgress, lastUpdate = D
 			timestamp: progress.currentToolStartMs ?? lastUpdate,
 			kind: "tool",
 			title: progress.currentTool,
-			summary: progress.lastIntent ?? progress.currentToolArgs ?? progress.currentTool,
+			summary: progress.lastIntent ?? progress.currentToolArgs ?? "",
 			summaryIsToolIntent: progress.lastIntent !== undefined,
 			status: "pending",
 			toolName: progress.currentTool,
@@ -144,8 +164,8 @@ export function activityRowsFromProgress(progress: AgentProgress, lastUpdate = D
 		agentId: progress.id,
 		timestamp: lastUpdate,
 		kind: "lifecycle",
-		title: progress.status ?? "running",
-		summary: progress.assignment ?? progress.task ?? progress.description ?? "Agent activity",
+		title: statusLabel(progress.status ?? "running"),
+		summary: progress.assignment ?? progress.task ?? progress.description ?? t("agentActivity.Agent_activity"),
 		status:
 			progress.status === "completed"
 				? "success"
@@ -163,7 +183,7 @@ export function activityRowsFromProgress(progress: AgentProgress, lastUpdate = D
 			agentId: progress.id,
 			timestamp: lastUpdate,
 			kind: "response",
-			title: "Response",
+			title: t("agentActivity.Response"),
 			summary: response,
 			status: progress.status === "failed" ? "error" : progress.status === "aborted" ? "aborted" : "pending",
 			source: "live",

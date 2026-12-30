@@ -8,6 +8,10 @@
 import { type JSXNode, nativeFeature, nativeSupports } from "@oh-my-pi/pi-tui";
 import type { ConversationRow } from "../../../modes/view-model/overlays/conversation-rows";
 import { SessionGraph, type SessionGraphRow } from "./session-graph";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./conversation-graph.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface ConversationGraphProps {
 	readonly rows: () => readonly ConversationRow[];
@@ -28,7 +32,10 @@ export function conversationGraphShown(): boolean {
 function graphRow(row: ConversationRow, index: number, currentLeaf: string | undefined): SessionGraphRow {
 	const id = row.at ?? `root-${index}`;
 	// A split whose other branches are left off still shows they leave: a stub off its ring and their count.
-	const parting = row.parting !== undefined && row.parting > 1 ? `${row.parting} branches` : undefined;
+	const parting =
+		row.parting !== undefined && row.parting > 1
+			? t("ui.conversation-graph.branches", { count: row.parting })
+			: undefined;
 	// Row text is already one sanitized line (`conversationRows`).
 	const detail = [row.detail, parting].filter(Boolean).join(" · ");
 	return {

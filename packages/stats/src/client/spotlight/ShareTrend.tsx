@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { useMemo } from "react";
 import { type ChartSeries, Legend, type SlotMarker, TimeChart } from "../charts";
 import { formatPercent } from "../data/formatters";
@@ -13,8 +14,8 @@ const ROLLING_WINDOW = 7;
 type ShareGroup = SpotlightSharePoint["group"];
 
 const GROUPS: readonly { group: ShareGroup; label: string; color: string }[] = [
-	{ group: "shaped", label: "Shaped sessions", color: "var(--spot-shaped)" },
-	{ group: "outside", label: "Outside the experiment", color: "var(--spot-outside)" },
+	{ group: "shaped", label: statsText("stats.ShareTrend.ShapedSessions"), color: "var(--spot-shaped)" },
+	{ group: "outside", label: statsText("stats.ShareTrend.OutsideTheExperiment"), color: "var(--spot-outside)" },
 ];
 
 export interface ShareTrendProps {
@@ -55,12 +56,18 @@ export function ShareTrend({ stats, range, stale }: ShareTrendProps) {
 			series.push(
 				{
 					key: `${group}:raw`,
-					label: `${label} · bucket`,
+					label: statsText("stats.ShareTrend.Bucket", { v0: label }),
 					color,
 					kind: "dots",
 					values: buckets.map((_, i) => (ctx[i] > 0 ? tool[i] / ctx[i] : null)),
 				},
-				{ key: `${group}:avg`, label: `${label} · rolling`, color, kind: "line", values: rolling },
+				{
+					key: `${group}:avg`,
+					label: statsText("stats.ShareTrend.Rolling", { v0: label }),
+					color,
+					kind: "line",
+					values: rolling,
+				},
 			);
 			legend.push({ key: group, label, color, value: formatShare(toolSum / ctxSum) });
 		}
@@ -68,7 +75,7 @@ export function ShareTrend({ stats, range, stale }: ShareTrendProps) {
 		if (stats.experimentStart !== null) {
 			const start = Math.floor(stats.experimentStart / meta.bucketMs) * meta.bucketMs;
 			const index = buckets.indexOf(start);
-			if (index >= 0) markers.push({ index, label: "experiment starts" });
+			if (index >= 0) markers.push({ index, label: statsText("stats.ShareTrend.ExperimentStarts") });
 		}
 		return { buckets, series, legend, markers };
 	}, [stats.share, stats.experimentStart, range, meta.bucketMs]);
@@ -76,15 +83,20 @@ export function ShareTrend({ stats, range, stale }: ShareTrendProps) {
 	return (
 		<Card
 			index={4}
-			title="Tool-output share of context"
+			title={statsText("stats.ShareTrend.ToolOutputShareOfContext")}
 			description={
 				stats.experimentStart !== null && chart.markers.length === 0
-					? `Since ${formatBucket(stats.experimentStart, 86_400_000)}, shaped sessions should carry less tool output`
-					: "Shaped sessions should carry less tool output than the rest of your history"
+					? statsText("stats.ShareTrend.SinceShapedSessionsShouldCarryLessTool", {
+							v0: formatBucket(stats.experimentStart, 86_400_000),
+						})
+					: statsText("stats.ShareTrend.ShapedSessionsShouldCarryLessToolOutput")
 			}
 			actions={<Legend items={chart.legend} />}
 			stale={stale}
-			footer={`Tool tokens are result chars ÷ 4; context adds assistant output, your prompts (chars ÷ 4) and each session's first prompt. Dots are single buckets (one ${bucketNoun(meta.bucketMs)}); lines are the trailing ${ROLLING_WINDOW}-bucket ratio of sums.`}
+			footer={statsText("stats.ShareTrend.ToolTokensAreResultChars4Context", {
+				v0: bucketNoun(meta.bucketMs),
+				v1: ROLLING_WINDOW,
+			})}
 		>
 			<TimeChart
 				buckets={chart.buckets}
@@ -96,7 +108,7 @@ export function ShareTrend({ stats, range, stale }: ShareTrendProps) {
 				format={v => formatPercent(v, 0)}
 				formatTooltip={v => formatPercent(v)}
 				showTotal={false}
-				emptyLabel="No tool calls in this range"
+				emptyLabel={statsText("stats.Tools.NoToolCallsInThisRange")}
 			/>
 		</Card>
 	);

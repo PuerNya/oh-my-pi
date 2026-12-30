@@ -23,6 +23,10 @@ import type { SetupScene } from "../types";
 import { keyLabel } from "./choice";
 import { pickerAction } from "../../overlays/pickers/select-sheet";
 import { actionKeyId, cancelKbd, confirmKbd } from "../../keys/hints";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./model.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Rows of the browser around its list: search, blank, blank, two detail rows. */
 const BROWSER_CHROME_ROWS = 5;
@@ -36,9 +40,15 @@ type Discovery =
 
 export const modelScene: SetupScene = {
 	id: "model",
-	title: "Choose your default model",
-	subtitle: "Search configured models and save the model used for new sessions.",
-	step: "Model",
+	get title() {
+		return t("onboarding.model.title");
+	},
+	get subtitle() {
+		return t("onboarding.model.subtitle");
+	},
+	get step() {
+		return t("onboarding.model.step");
+	},
 	minVersion: 1,
 	mount(context) {
 		const host = context.host;
@@ -129,29 +139,29 @@ export const modelScene: SetupScene = {
 		const retrying = (): boolean => items().length === 0 && discovery().kind === "failed";
 		const head = (): string => {
 			const target = saving();
-			if (target !== undefined) return `Saving ${target} as the default model…`;
+			if (target !== undefined) return t("onboarding.model.progress", { target });
 			const state = discovery();
-			if (state.kind === "running") return "Discovering available models…";
+			if (state.kind === "running") return t("onboarding.model.discover");
 			if (state.kind === "failed") return state.message;
 			return (
-				saveError() ??
-				`Type to search. ${keyLabel(actionKeyId("tui.select.confirm", "enter"))} saves the highlighted model as your default.`
+				saveError() ?? t("onboarding.model.hint", { key: keyLabel(actionKeyId("tui.select.confirm", "enter")) })
 			);
 		};
 		const actions = (): TspPickerAction[] => {
-			const skipAction = pickerAction("skip", "Skip", cancelKbd(), { end: true });
-			if (retrying()) return [skipAction, pickerAction("retry", "Retry", confirmKbd(), { primary: true })];
-			const save = pickerAction("save", "Set as default", confirmKbd(), { primary: true });
+			const skipAction = pickerAction("skip", t("onboarding.model.skip"), cancelKbd(), { end: true });
+			if (retrying())
+				return [skipAction, pickerAction("retry", t("onboarding.model.retry"), confirmKbd(), { primary: true })];
+			const save = pickerAction("save", t("onboarding.model.save"), confirmKbd(), { primary: true });
 			if (saving() !== undefined)
-				return [skipAction, { ...save, label: "Saving…", disabled: "Saving the default model" }];
-			return [skipAction, browser.selected() ? save : { ...save, disabled: "No model highlighted" }];
+				return [skipAction, { ...save, label: t("onboarding.model.saving"), disabled: t("onboarding.model.busy") }];
+			return [skipAction, browser.selected() ? save : { ...save, disabled: t("onboarding.model.none") }];
 		};
 		// Provider groups while browsing; one ranked "Matches" block while searching.
 		const rows = computed(() => {
 			const filtering = browser.query.trim().length > 0;
 			return browser.pickerRows(
 				browser.pickerItems(items()),
-				{ providers: !filtering, rest: filtering ? "Matches" : "All models" },
+				{ providers: !filtering, rest: filtering ? t("onboarding.model.matches") : t("onboarding.model.all") },
 				current(),
 			);
 		});
@@ -174,13 +184,13 @@ export const modelScene: SetupScene = {
 		const subtitle = (): TspText => {
 			const target = saving();
 			if (target !== undefined)
-				return [{ t: "Saving " }, { s: "mono", t: target }, { t: " as your default model…" }];
+				return [{ t: t("onboarding.model.before") }, { s: "mono", t: target }, { t: t("onboarding.model.after") }];
 			const error = saveError();
-			if (error !== undefined) return [{ s: "error", t: `Couldn't save the default model: ${error}` }];
+			if (error !== undefined) return [{ s: "error", t: t("onboarding.model.failed", { error }) }];
 			const state = discovery();
-			if (items().length > 0 && state.kind === "running") return "Looking for more models…";
+			if (items().length > 0 && state.kind === "running") return t("onboarding.model.more");
 			if (items().length > 0 && state.kind === "failed") return [{ s: "error", t: state.message }];
-			return "Used by new sessions. Change it with /model.";
+			return t("onboarding.model.change");
 		};
 		return {
 			body: (
@@ -188,15 +198,15 @@ export const modelScene: SetupScene = {
 					<picker
 						key="picker"
 						role="omp.setup.sheet"
-						title="Choose your default model"
+						title={t("onboarding.model.title")}
 						subtitle={subtitle}
 						icon="cpu"
 						noun="models"
 						size="lg"
 						layout="rows"
 						preview="side"
-						placeholder="Search models…"
-						empty="No models yet. Skip this step and run /login to sign in to a provider."
+						placeholder={t("onboarding.model.search")}
+						empty={t("onboarding.model.empty")}
 						state={pickerState}
 						message={() => {
 							const state = discovery();

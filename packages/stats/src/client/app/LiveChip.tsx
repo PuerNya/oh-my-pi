@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { RefreshCw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { formatInteger } from "../data/formatters";
@@ -15,15 +16,15 @@ export function LiveChip() {
 		body = (
 			<>
 				<Dot tone="warn" />
-				<span>Reconnecting</span>
+				<span>{statsText("stats.LiveChip.Reconnecting")}</span>
 			</>
 		);
-		title = "Lost the live connection to the stats server; retrying";
+		title = statsText("stats.LiveChip.LostTheLiveConnectionToTheStats");
 	} else if (sync.phase === "syncing") {
 		body = (
 			<>
 				<RefreshCw size={13} className="spin" />
-				<span>Syncing</span>
+				<span>{statsText("stats.LiveChip.Syncing")}</span>
 				{sync.total > 0 && (
 					<span className="live-chip-count">
 						{formatInteger(sync.current)}/{formatInteger(sync.total)}
@@ -31,33 +32,36 @@ export function LiveChip() {
 				)}
 			</>
 		);
-		title = "Ingesting session files";
+		title = statsText("stats.LiveChip.IngestingSessionFiles");
 	} else if (sync.phase === "error") {
 		body = (
 			<>
 				<Dot tone="bad" />
-				<span>Sync failed</span>
+				<span>{statsText("stats.LiveChip.SyncFailed")}</span>
 			</>
 		);
-		title = `${sync.error ?? "Sync failed"} — click to retry`;
+		title = statsText("stats.LiveChip.ClickToRetry", { v0: sync.error ?? statsText("stats.LiveChip.SyncFailed") });
 	} else if (indexingHours > INDEXING_VISIBLE_HOURS) {
 		body = (
 			<>
 				<RefreshCw size={13} className="spin" />
-				<span>Indexing</span>
-				<span className="live-chip-count">{formatInteger(indexingHours)}h left</span>
+				<span>{statsText("stats.LiveChip.Indexing")}</span>
+				<span className="live-chip-count">
+					{formatInteger(indexingHours)}
+					{statsText("stats.LiveChip.HLeft")}
+				</span>
 			</>
 		);
-		title = "Building hourly rollups; older ranges fill in as it goes";
+		title = statsText("stats.LiveChip.BuildingHourlyRollupsOlderRangesFillIn");
 	} else {
 		body = (
 			<>
 				<Dot tone="live" pulse />
-				<span>Live</span>
+				<span>{statsText("stats.LiveChip.Live")}</span>
 				{sync.lastSyncedAt !== null && <span className="live-chip-count">{ago(now - sync.lastSyncedAt)}</span>}
 			</>
 		);
-		title = "Click to sync session files now";
+		title = statsText("stats.LiveChip.ClickToSyncSessionFilesNow");
 	}
 
 	return (
@@ -89,9 +93,11 @@ function useNow(intervalMs: number | null): number {
 
 function ago(ms: number): string {
 	const s = Math.max(0, Math.round(ms / 1000));
-	if (s < 45) return "just now";
+	if (s < 45) return statsText("stats.LiveChip.JustNow");
 	const m = Math.round(s / 60);
-	if (m < 60) return `${m}m ago`;
+	if (m < 60) return statsText("stats.LiveChip.MAgo", { v0: m });
 	const h = Math.round(m / 60);
-	return h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
+	return h < 24
+		? statsText("stats.LiveChip.HAgo", { v0: h })
+		: statsText("stats.LiveChip.DAgo", { v0: Math.round(h / 24) });
 }

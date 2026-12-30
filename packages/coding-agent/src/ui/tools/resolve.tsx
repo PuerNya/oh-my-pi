@@ -9,6 +9,7 @@
  *
  * Terminal look: `resolve` (`src/ui/styles/tools/resolve.ts`).
  */
+import { cardText } from "./card-text";
 import type { TspSpan, TspTone } from "@oh-my-pi/pi-wire";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import type { ToolPresenter, ToolView } from "./contract";
@@ -40,13 +41,13 @@ function resolvePresenter(defaultAction: "apply" | "discard"): ToolPresenter<Res
 			const apply = action === "apply";
 			return {
 				label: [
-					{ s: "toolTitle strong", t: "Resolve" },
+					{ s: "toolTitle strong", t: cardText("toolCard.resolve") },
 					{ t: " " },
 					{ s: "muted", t: action },
 					{ t: " " },
 					{
 						s: apply ? "success" : "warning",
-						t: apply ? "proposed → resolved" : "proposed → rejected",
+						t: apply ? cardText("toolCard.resolved") : cardText("toolCard.rejected"),
 					},
 				],
 				body: reason ? <text spans={[{ s: "muted", t: reason }]} wrap="word" lines={1} /> : undefined,
@@ -57,15 +58,20 @@ function resolvePresenter(defaultAction: "apply" | "discard"): ToolPresenter<Res
 			const details = result.details;
 			const action = details?.action ?? "apply";
 			// A failed discard still reads as a discard; only a failed apply is "Failed".
-			const verb = action === "apply" ? (result.isError ? "Failed:" : "Accept:") : "Discard:";
+			const verb =
+				action === "apply"
+					? result.isError
+						? cardText("toolCard.failedPrefix")
+						: cardText("toolCard.accept")
+					: cardText("toolCard.discard");
 			const tone: TspTone = result.isError ? "error" : action === "apply" ? "success" : "warning";
-			const raw = details?.label ?? "pending action";
+			const raw = details?.label ?? cardText("toolCard.pendingAction");
 			const cut = raw.indexOf(": ");
 			const tool = cut > 0 ? raw.slice(0, cut) : undefined;
 			const summary = (cut > 0 ? raw.slice(cut + 2) : raw).trim();
 			const label: TspSpan[] = [{ s: `strong ${tone}`, t: verb }, { t: " " }, { t: summary }];
 			if (tool) label.push({ t: " " }, { s: "strong muted", t: `[${tool}]` });
-			const reason = cleanReason(details?.reason) || "No reason provided";
+			const reason = cleanReason(details?.reason) || cardText("toolCard.noReason");
 			return {
 				label,
 				tone,

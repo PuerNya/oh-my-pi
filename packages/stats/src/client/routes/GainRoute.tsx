@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { useMemo, useState } from "react";
 import { getGainDashboardStats } from "../api";
 import { Chart, type ChartSeries, Legend } from "../charts";
@@ -27,8 +28,8 @@ export interface GainRouteProps {
 const DAY_MS = 86_400_000;
 
 const SOURCE_LABEL: Record<GainSource, string> = {
-	snapcompact: "Snapcompact imaged tool results",
-	compaction: "Snapcompact compaction (context freed)",
+	snapcompact: statsText("stats.Gain.SnapcompactImagedToolResults"),
+	compaction: statsText("stats.Gain.SnapcompactCompactionContextFreed"),
 };
 
 /** The server buckets gain by local calendar day (`YYYY-MM-DD`). */
@@ -75,13 +76,13 @@ export function GainRoute({ active, range }: GainRouteProps) {
 	const projects = data?.projects ?? [];
 	// Keep the chosen project selectable even when the current range never saw it.
 	const projectOptions = project !== null && !projects.includes(project) ? [project, ...projects] : projects;
-	const scope = project ? ` for ${project}` : "";
+	const scope = project ? statsText("stats.Gain.For", { v0: project }) : "";
 
 	const chartSeries: ChartSeries[] = [
-		{ key: "daily", label: "Saved per day", color: "var(--chart-primary)", values: series.daily },
+		{ key: "daily", label: statsText("stats.Gain.SavedPerDay"), color: "var(--chart-primary)", values: series.daily },
 		{
 			key: "cumulative",
-			label: "Cumulative",
+			label: statsText("stats.Gain.Cumulative"),
 			color: "var(--chart-secondary)",
 			values: series.cumulative,
 			kind: "line",
@@ -92,18 +93,21 @@ export function GainRoute({ active, range }: GainRouteProps) {
 	return (
 		<div className="page">
 			<PageHeader
-				title="Gain"
-				description={`Context snapcompact freed by compacting, and tokens it saved by imaging tool results${scope}, in ${meta.windowLabel}.`}
+				title={statsText("stats.nav.Gain")}
+				description={statsText("stats.Gain.ContextSnapcompactFreedByCompactingAndTokens", {
+					v0: scope,
+					v1: meta.windowLabel,
+				})}
 				actions={
 					projectOptions.length > 0 && (
 						<select
 							className="input"
-							aria-label="Project"
+							aria-label={statsText("stats.Errors.Project")}
 							value={project ?? ""}
 							onChange={e => setProject(e.target.value || null)}
 							style={{ maxWidth: 320 }}
 						>
-							<option value="">All projects</option>
+							<option value="">{statsText("stats.Gain.AllProjects")}</option>
 							{projectOptions.map(p => (
 								<option key={p} value={p}>
 									{p}
@@ -121,11 +125,11 @@ export function GainRoute({ active, range }: GainRouteProps) {
 				empty={
 					<Card>
 						<EmptyState
-							title={`No savings recorded${scope} in ${meta.windowLabel}`}
+							title={statsText("stats.Gain.NoSavingsRecordedIn", { v0: scope, v1: meta.windowLabel })}
 							hint={
 								range === "all"
-									? "Savings appear here once snapcompact compacts the context or images tool output."
-									: "Try a longer range."
+									? statsText("stats.Gain.SavingsAppearHereOnceSnapcompactCompactsThe")
+									: statsText("stats.Frustration.TryALongerRange")
 							}
 						/>
 					</Card>
@@ -136,21 +140,25 @@ export function GainRoute({ active, range }: GainRouteProps) {
 						<div data-stale={gain.stale}>
 							<StatGrid min={180}>
 								<Stat
-									label="Saved tokens"
+									label={statsText("stats.Gain.SavedTokens")}
 									value={formatCompact(overall.savedTokens)}
 									hint={formatInteger(overall.savedTokens)}
 									spark={series.daily}
 								/>
-								<Stat label="Saved bytes" value={formatBytes(overall.savedBytes)} />
+								<Stat label={statsText("stats.Gain.SavedBytes")} value={formatBytes(overall.savedBytes)} />
 								<Stat
-									label="Reduction"
-									title="Saved bytes ÷ original bytes, when the original size is known"
+									label={statsText("stats.Gain.Reduction")}
+									title={statsText("stats.Gain.SavedBytesOriginalBytesWhenTheOriginal")}
 									value={overall.reductionPercent !== null ? formatPercent(overall.reductionPercent) : "–"}
-									hint={overall.reductionPercent === null ? "original size not recorded" : undefined}
+									hint={
+										overall.reductionPercent === null
+											? statsText("stats.Gain.OriginalSizeNotRecorded")
+											: undefined
+									}
 								/>
-								<Stat label="Hits" value={formatInteger(overall.hits)} />
+								<Stat label={statsText("stats.Gain.Hits")} value={formatInteger(overall.hits)} />
 								<Stat
-									label="Saved per hit"
+									label={statsText("stats.Gain.SavedPerHit")}
 									value={overall.hits > 0 ? formatCompact(overall.savedTokens / overall.hits) : "–"}
 									hint="tokens"
 								/>
@@ -159,8 +167,8 @@ export function GainRoute({ active, range }: GainRouteProps) {
 
 						<Card
 							index={1}
-							title="Savings over time"
-							description="Tokens saved per day, with the running total"
+							title={statsText("stats.Gain.SavingsOverTime")}
+							description={statsText("stats.Gain.TokensSavedPerDayWithTheRunning")}
 							actions={<Legend items={chartSeries.map(s => ({ key: s.key, label: s.label, color: s.color }))} />}
 							stale={gain.stale}
 						>
@@ -174,7 +182,13 @@ export function GainRoute({ active, range }: GainRouteProps) {
 							/>
 						</Card>
 
-						<Card index={2} title="By source" description="Savings per subsystem" flush stale={gain.stale}>
+						<Card
+							index={2}
+							title={statsText("stats.Gain.BySource")}
+							description={statsText("stats.Gain.SavingsPerSubsystem")}
+							flush
+							stale={gain.stale}
+						>
 							<Table rows={sourceRows} rowKey={row => row.source} columns={SOURCE_COLUMNS} />
 						</Card>
 					</>
@@ -187,13 +201,13 @@ export function GainRoute({ active, range }: GainRouteProps) {
 const SOURCE_COLUMNS: Column<SourceRow>[] = [
 	{
 		key: "source",
-		header: "Source",
+		header: statsText("stats.Gain.Source"),
 		sort: row => row.source,
 		render: row => <span className="cell-primary">{SOURCE_LABEL[row.source]}</span>,
 	},
 	{
 		key: "tokens",
-		header: "Saved tokens",
+		header: statsText("stats.Gain.SavedTokens"),
 		align: "right",
 		sort: row => row.savedTokens,
 		render: row => (
@@ -204,28 +218,28 @@ const SOURCE_COLUMNS: Column<SourceRow>[] = [
 	},
 	{
 		key: "share",
-		header: "Share",
+		header: statsText("stats.Costs.Share"),
 		align: "right",
 		sort: row => row.share,
 		render: row => <span className="num muted">{formatPercent(row.share)}</span>,
 	},
 	{
 		key: "bytes",
-		header: "Saved bytes",
+		header: statsText("stats.Gain.SavedBytes"),
 		align: "right",
 		sort: row => row.savedBytes,
 		render: row => <span className="num">{formatBytes(row.savedBytes)}</span>,
 	},
 	{
 		key: "hits",
-		header: "Hits",
+		header: statsText("stats.Gain.Hits"),
 		align: "right",
 		sort: row => row.hits,
 		render: row => <span className="num">{formatInteger(row.hits)}</span>,
 	},
 	{
 		key: "reduction",
-		header: "Reduction",
+		header: statsText("stats.Gain.Reduction"),
 		align: "right",
 		sort: row => row.reductionPercent ?? -1,
 		render: row => (

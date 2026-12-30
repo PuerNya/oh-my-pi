@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * The trace flamegraph: a DPR-scaled scene canvas with DOM hover/selection
  * boxes on top, a DOM gutter (track/lane labels, collapse chevrons) and a
@@ -51,11 +52,11 @@ const SPAN_RADIUS = 3;
 const DIM_ALPHA = 0.3;
 
 const LANE_ORDER: Array<{ kind: TraceSpanKind; label: string }> = [
-	{ kind: "turn", label: "Input" },
-	{ kind: "model", label: "Model" },
-	{ kind: "tool", label: "Tools" },
-	{ kind: "subagent", label: "Agents" },
-	{ kind: "background", label: "Bg" },
+	{ kind: "turn", label: statsText("stats.Costs.Input") },
+	{ kind: "model", label: statsText("stats.Costs.Model") },
+	{ kind: "tool", label: statsText("stats.nav.Tools") },
+	{ kind: "subagent", label: statsText("stats.Traces.Agents") },
+	{ kind: "background", label: statsText("stats.TimelineCanvas.Bg") },
 ];
 
 interface LaneRow {
@@ -523,8 +524,8 @@ export function TimelineCanvas({
 									onClick={() => onToggleCollapse(block.track.id)}
 									aria-label={
 										collapsed.has(block.track.id)
-											? `Expand ${block.track.label}`
-											: `Collapse ${block.track.label}`
+											? statsText("stats.TimelineCanvas.Expand", { v0: block.track.label })
+											: statsText("stats.TimelineCanvas.Collapse", { v0: block.track.label })
 									}
 									className="traces-chevron"
 								>
@@ -564,7 +565,7 @@ export function TimelineCanvas({
 					style={cssSize}
 					tabIndex={0}
 					role="application"
-					aria-label="Trace timeline. W and S zoom, A and D pan, 0 fits all, F focuses the selection."
+					aria-label={statsText("stats.TimelineCanvas.TraceTimelineWAndSZoomA")}
 					onPointerDown={handlePointerDown}
 					onPointerMove={handlePointerMove}
 					onPointerUp={handlePointerUp}
@@ -862,14 +863,24 @@ function renderTooltip(hover: Hit, traceStart: number, ref: React.RefObject<HTML
 			<div className="traces-tooltip-title truncate">{span.label}</div>
 			<div className="muted num">
 				{formatDurationMs(span.end - span.start)} · {new Date(span.start).toLocaleTimeString()} (
-				{formatOffset(span.start - traceStart)}){span.unterminated ? " · unterminated" : ""}
+				{formatOffset(span.start - traceStart)})
+				{span.unterminated ? statsText("stats.TimelineCanvas.Unterminated") : ""}
 			</div>
 			{span.kind === "model" && (
 				<div className="muted num">
-					{span.tokens !== undefined && <>{formatInteger(span.tokens)} tok</>}
+					{span.tokens !== undefined && (
+						<>
+							{formatInteger(span.tokens)} {statsText("stats.TimelineCanvas.Tok")}
+						</>
+					)}
 					{span.cost !== undefined && <> · ${span.cost.toFixed(4)}</>}
-					{span.ttft !== undefined && <> · TTFT {formatDurationMs(span.ttft)}</>}
-					{span.isError && <> · error</>}
+					{span.ttft !== undefined && (
+						<>
+							{" "}
+							{statsText("stats.TimelineCanvas.TTFT")} {formatDurationMs(span.ttft)}
+						</>
+					)}
+					{span.isError && <> {statsText("stats.TimelineCanvas.Error")}</>}
 				</div>
 			)}
 			{span.kind === "subagent" && span.model && <div className="muted num">{span.model}</div>}

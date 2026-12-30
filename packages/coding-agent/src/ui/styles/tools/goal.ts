@@ -1,4 +1,5 @@
 /** The `goal` look: a pending one-liner, or a card with the objective, usage and completion report. */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { truncate, wrap } from "@oh-my-pi/pi-tui/text/width";
@@ -15,7 +16,7 @@ function paintGoal(node: UiNode, cx: PaintContext): Block {
 	const term = props.term as GoalTerm | undefined;
 	if (!term) return { rows: [] };
 	const theme = cx.theme;
-	const title = `${theme.fg("accent", "Goal")}: ${theme.fg("muted", term.op)}`;
+	const title = `${theme.fg("accent", cardText("toolCard.goal"))}: ${theme.fg("muted", term.op)}`;
 	const quote = (text: string, max: number) => theme.style("em", theme.fg("muted", `"${truncate(text, max)}"`));
 	if (!term.result) {
 		const facts: string[] = [];
@@ -52,7 +53,7 @@ function paintGoal(node: UiNode, cx: PaintContext): Block {
 		sections.push({ lines });
 		if (term.report)
 			sections.push({
-				label: "Report",
+				label: cardText("toolCard.report"),
 				lines: term.report.split("\n").map(line => theme.fg("muted", line)),
 			});
 	}

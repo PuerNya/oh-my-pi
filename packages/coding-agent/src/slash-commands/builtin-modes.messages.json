@@ -1,0 +1,164 @@
+{
+	"slash.mode.noSelection": ["No model is currently selected.", "当前未选择模型。"],
+	"slash.mode.selected": ["Current model: {model}{standIn}", "当前模型：{model}{standIn}"],
+	"slash.mode.standIn": ["\n{detail}.", "\n{detail}。"],
+	"slash.mode.setFailed": ["Failed to set model: {error}", "设置模型失败：{error}"],
+	"slash.mode.switchFailed": ["Failed to switch model: {error}", "切换模型失败：{error}"],
+	"slash.mode.modelSet": ["Model set to {model}.", "已将模型设置为 {model}。"],
+	"slash.mode.modelTemporary": ["Session-only model: {model}.", "仅当前会话使用的模型：{model}。"],
+	"slash.mode.acpUnknown": [
+		"Unknown model: {selector}. Use ACP `session/setModel` for picker-driven selection or list available models with /model.",
+		"未知模型：{selector}。请通过 ACP `session/setModel` 使用选择器，或用 /model 列出可用模型。"
+	],
+	"approval.plan.yoloConflict": [
+		"Plan mode is unavailable in a --plan-yolo session.",
+		"使用 --plan-yolo 的会话无法进入计划模式。"
+	],
+	"slash.mode.planDisabled": [
+		"Plan mode is disabled. Enable it in settings (plan.enabled).",
+		"计划模式已停用。请在设置中启用（plan.enabled）。"
+	],
+	"slash.mode.planNoTools": [
+		"Plan mode is unavailable in a --no-tools session.",
+		"使用 --no-tools 的会话无法进入计划模式。"
+	],
+	"slash.mode.exitGoal": ["Exit goal mode first.", "请先退出目标模式。"],
+	"slash.mode.planUnavailable": ["Plan mode is not available in this mode.", "当前模式下无法使用计划模式。"],
+	"slash.mode.planOn": ["Plan mode on.", "计划模式已开启。"],
+	"slash.mode.planOff": ["Plan mode off.", "计划模式已关闭。"],
+	"slash.mode.goalUnavailable": ["Goal mode is not available in this mode.", "当前模式下无法使用目标模式。"],
+	"slash.mode.loopUnavailable": ["Loop mode is not available in this mode.", "当前模式下无法使用循环模式。"],
+	"slash.mode.skillsDetailOn": [
+		"Skill listing: on (session override; default from the skillful setting).",
+		"技能列表：已开启（会话级覆盖；默认值来自 skillful 设置）。"
+	],
+	"slash.mode.skillsDetailOff": [
+		"Skill listing: off (session override; default from the skillful setting).",
+		"技能列表：已关闭（会话级覆盖；默认值来自 skillful 设置）。"
+	],
+	"slash.mode.thinkingStatus": ["Thinking: {level}\nAvailable: {levels}", "思考强度：{level}\n可用选项：{levels}"],
+	"slash.mode.thinkingDefault": ["model default", "模型默认值"],
+	"slash.mode.thinkingSet": ["Thinking set to {level}.", "思考强度已设置为 {level}。"],
+	"slash.mode.modelUnknown": ["Unknown model: {selector}", "未知模型：{selector}"],
+	"slash.mode.modelMissing": ["Model \"{selector}\" not found", "未找到模型“{selector}”"],
+	"slash.mode.modelAuth": ["No API key for {model}", "未配置 {model} 的 API 密钥"],
+	"slash.mode.speedUsage": [
+		"Usage: /{name} [on|off]\nCheck status with /session info.",
+		"用法：/{name} [on|off]\n使用 /session info 查看状态。"
+	],
+	"slash.mode.speedUnavailable": ["{tier} is unavailable for {model}.", "{model} 不支持 {tier}。"],
+	"slash.mode.currentModel": ["the current model", "当前模型"],
+	"slash.mode.fastAlready": [" Fast is already on.", "Fast 已开启。"],
+	"slash.mode.fastHint": [" Use /fast on.", "请使用 /fast on。"],
+	"slash.mode.fastFallback": [
+		"Ultrafast is unavailable on {model}; fell back to Fast.",
+		"{model} 不支持 Ultrafast，已改用 Fast。"
+	],
+	"slash.mode.speedOn": ["{tier} mode enabled.", "已启用 {tier} 模式。"],
+	"slash.mode.speedOff": ["{tier} mode disabled.", "已停用 {tier} 模式。"],
+	"slash.mode.ratchetTools": ["/ratchet needs the {tools} tool active.", "/ratchet 需要启用 {tools} 工具。"],
+	"slash.mode.toolJoin": [" and ", " 和 "],
+	"slash.mode.ratchetUnavailable": [
+		"The ratchet eval prelude is unavailable in this session.",
+		"当前会话无法使用 ratchet 的 eval 预加载脚本。"
+	],
+	"slash.mode.setupUsage": ["Usage: /{name} [providers]", "用法：/{name} [providers]"],
+	"slash.mode.slow.unsupported": [
+		"The current model has no slow mode: /slow uses the flex tier on OpenAI/Google models and low priority on Anthropic subscriptions.",
+		"当前模型不支持慢速模式：/slow 在 OpenAI 和 Google 模型上使用 flex 层级，在 Anthropic 订阅中使用低优先级。"
+	],
+	"slash.mode.slow.claudeOff": [
+		"Slow mode off: at your Claude usage limit, requests may get a short wrap-up allowance, then wait for the limit to reset.",
+		"慢速模式已关闭：达到 Claude 用量上限后，请求可能会获得少量收尾额度，用完后须等待额度重置。"
+	],
+	"slash.mode.slow.off": ["Slow mode off.", "慢速模式已关闭。"],
+	"slash.mode.slow.flex": [
+		"Slow mode on: requests use the flex tier (lower cost, higher latency).",
+		"慢速模式已开启：请求使用 flex 层级（费用更低，延迟更高）。"
+	],
+	"slash.mode.slow.until": [
+		"Slow mode on: continuing at low priority until your limit resets at {clock}. Your weekly limit still applies, and responses may pause while waiting for spare capacity.",
+		"慢速模式已开启：在 {clock} 额度重置前继续以低优先级运行。每周用量上限仍然有效，等待空闲容量时响应可能会暂停。"
+	],
+	"slash.mode.slow.claudeOn": [
+		"Slow mode on: when your Claude subscription hits its session limit and Anthropic offers low priority, requests switch to it after any wrap-up allowance.",
+		"慢速模式已开启：Claude 订阅达到会话用量上限且 Anthropic 提供低优先级服务时，请求会在收尾额度用尽后切换到低优先级。"
+	],
+	"slash.mode.skillsOn": ["Skill listing: on.", "技能列表：已开启。"],
+	"slash.mode.skillsOff": ["Skill listing: off.", "技能列表：已关闭。"],
+	"slash.mode.skillsEnabled": ["Skill listing enabled for this session.", "已为当前会话启用技能列表。"],
+	"slash.mode.skillsDisabled": ["Skill listing disabled for this session.", "已为当前会话停用技能列表。"],
+	"security.textTools.noModel": ["No model selected.", "尚未选择模型。"],
+	"slash.mode.extendedOn": ["Extended context is on.", "扩展上下文已开启。"],
+	"slash.mode.extendedOff": ["Extended context is off.", "扩展上下文已关闭。"],
+	"slash.mode.extendedEnabled": ["Extended context enabled for this session.", "已为当前会话启用扩展上下文。"],
+	"slash.mode.extendedDisabled": ["Extended context disabled for this session.", "已为当前会话停用扩展上下文。"],
+	"security.computer.unavailable": [
+		"Computer use is unavailable in this session.",
+		"当前会话无法使用计算机操作功能。"
+	],
+	"security.computer.enabled": ["Computer use enabled for this session.", "已为当前会话启用计算机操作功能。"],
+	"security.computer.disabled": ["Computer use disabled for this session.", "已为当前会话停用计算机操作功能。"],
+	"slash.mode.prewalk.off": [
+		"Prewalk off: canceled this session's pending handoff; keeping the active model.",
+		"Prewalk 已关闭：已取消当前会话的待执行交接，继续使用当前模型。"
+	],
+	"slash.mode.prewalk.alreadyOff": [
+		"Prewalk already off for this session; keeping the active model.",
+		"当前会话的 Prewalk 已处于关闭状态，继续使用当前模型。"
+	],
+	"slash.mode.prewalk.on": [
+		"Prewalk on: switching to {model} at the next edit/write (todo-gated).",
+		"Prewalk 已开启：待办事项满足条件后，将在下一次编辑或写入时切换到 {model}。"
+	],
+	"slash.mode.prewalk.restarted": [
+		"Prewalk restarted: using {sourceLabel} for planning, then switching to {targetLabel} at the next edit/write (todo-gated).",
+		"Prewalk 已重启：使用 {sourceLabel} 进行规划，待办事项满足条件后，将在下一次编辑或写入时切换到 {targetLabel}。"
+	],
+	"slash.mode.prewalk.reset": [
+		"Prewalk reset: using {sourceLabel}; {into} resolves to the same model and thinking level, so no handoff was armed.",
+		"Prewalk 已重置：使用 {sourceLabel}；{into} 对应相同的模型和思考级别，因此未安排交接。"
+	],
+	"slash.mode.preset.none": [
+		"No model presets saved. Use /modelpreset save <name> to create one.",
+		"尚未保存模型预设。使用 /modelpreset save <名称> 创建预设。"
+	],
+	"slash.mode.preset.clear": ["(no preset: configured role models)", "（无预设：使用配置中的角色模型）"],
+	"slash.mode.preset.pick": ["Switch to model preset", "切换模型预设"],
+	"slash.mode.preset.list": ["Model presets: {names}", "模型预设：{names}"],
+	"slash.mode.preset.usageClear": ["Usage: /modelpreset clear", "用法：/modelpreset clear"],
+	"slash.mode.preset.usage": [
+		"Usage: /modelpreset [list | save <name> | switch <name> | clear | delete <name>]",
+		"用法：/modelpreset [list | save <名称> | switch <名称> | clear | delete <名称>]"
+	],
+	"slash.mode.preset.usageNamed": ["Usage: /modelpreset {sub} <name>", "用法：/modelpreset {sub} <名称>"],
+	"slash.mode.preset.invalid": [
+		"Invalid preset name \"{name}\": use a letter, then letters, digits, - or _",
+		"预设名“{name}”无效：须以字母开头，后面只能使用字母、数字、- 或 _"
+	],
+	"slash.mode.preset.deleted": ["Deleted model preset \"{name}\"", "已删除模型预设“{name}”"],
+	"slash.mode.preset.project": [
+		"Preset \"{name}\" is defined by a project or --config file; remove it there",
+		"预设“{name}”在项目配置或 --config 文件中定义，请从相应文件中删除"
+	],
+	"slash.mode.preset.missing": ["Preset not found: {name}", "未找到预设：{name}"],
+	"slash.mode.sampling.temperature": [
+		"temperature expects a finite non-negative number, or default.",
+		"temperature 必须是有限的非负数或 default。"
+	],
+	"slash.mode.sampling.topP": [
+		"top_p expects a number from 0 to 1, or default.",
+		"top_p 必须是 0 到 1 之间的数或 default。"
+	],
+	"slash.mode.sampling.topK": [
+		"top_k expects a non-negative integer, or default.",
+		"top_k 必须是非负整数或 default。"
+	],
+	"slash.mode.sampling.default": ["provider default", "提供商默认值"],
+	"slash.mode.dose.off": ["Neuron doses off.", "已关闭神经元剂量调节。"],
+	"slash.mode.dose.unsupported": ["{model} does not take neuron doses.", "{model} 不支持调节神经元剂量。"],
+	"slash.mode.dose.noModel": ["The current model does not take neuron doses.", "当前模型不支持调节神经元剂量。"],
+	"slash.mode.dose.active": ["Dosing {doses}. /dose off stops.", "当前剂量：{doses}。使用 /dose off 停止。"],
+	"slash.mode.dose.none": ["No neurons dosed. Presets: {presets}.", "未调节任何神经元。可用预设：{presets}。"],
+	"slash.mode.effort.set": ["Thinking set to {level}.", "思考级别已设为 {level}。"]
+}

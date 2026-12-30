@@ -10,7 +10,7 @@
  */
 import { computed, type JSXNode, untrack } from "@oh-my-pi/pi-tui";
 import { truncate } from "@oh-my-pi/pi-tui/text/width";
-import { INSPECTOR_ROLE, NO_PRESENTATION } from "../../styles/apps/shell-visualizer/look";
+import { INSPECTOR_ROLE, noPresentation } from "../../styles/apps/shell-visualizer/look";
 import type { Shell } from "../../shell/shell";
 import "../../styles/apps/screen/look";
 import { type ShellInspectorSource, ShellVisualizerModel } from "./model";
@@ -48,7 +48,7 @@ export function ShellVisualizer(props: { readonly model: ShellVisualizerModel })
 		if (!presented()) {
 			return (
 				<canvas
-					paint={(width: number) => NO_PRESENTATION.map(line => truncate(line, width))}
+					paint={(width: number) => noPresentation().map(line => truncate(line, width))}
 					term={{ role: INSPECTOR_ROLE, inspector: model }}
 					{...handlers}
 				/>

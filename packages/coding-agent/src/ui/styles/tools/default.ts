@@ -11,6 +11,7 @@
  * its result images as placeholders but for those the tool block draws as
  * pictures under the card.
  */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { jsonRows } from "@oh-my-pi/pi-tui/term/painters/json";
@@ -86,7 +87,7 @@ function bodyRows(card: DefaultCard, theme: Theme, content: number): string[] {
 		rows.push(` ${theme.fg("dim", branch)} ${theme.fg("dim", argsSummaryCells(args, budget))}`);
 	}
 	if (card.expanded && card.args !== undefined) {
-		rows.push("", theme.fg("dim", "Args"));
+		rows.push("", theme.fg("dim", cardText("toolCard.args")));
 		const tree = jsonRows(theme, card.args, { ...EXPANDED_JSON, hidden: ["i", "__partialJson"] });
 		for (const row of tree.rows) rows.push(truncate(row, content));
 		if (tree.cut) rows.push(theme.fg("dim", "…"));
@@ -123,7 +124,7 @@ function bodyRows(card: DefaultCard, theme: Theme, content: number): string[] {
 			// Without an image protocol the output names the image instead.
 			const size =
 				childProps.w !== undefined && childProps.h !== undefined ? ` ${childProps.w}x${childProps.h}` : "";
-			(output ??= []).push(`[Image: [${childProps.alt ?? "image"}]${size}]`);
+			(output ??= []).push(`[${cardText("toolCard.image")}: [${childProps.alt ?? "image"}]${size}]`);
 			continue;
 		}
 		flush();

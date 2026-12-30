@@ -31,6 +31,7 @@ import { providerDisplayName } from "@oh-my-pi/pi-catalog/compat/auth";
 import { PREFS_MENU_FOOTER_ROLE, PREFS_SEARCH_ROLE } from "@oh-my-pi/pi-tui/term/painters/prefs";
 import type { PrefsTerm } from "@oh-my-pi/pi-tui/term/painters/prefs-model";
 import { slugify } from "@oh-my-pi/pi-utils";
+import { enumOptionLabel } from "../../../i18n/settings";
 import type { TspPrefsControl, TspPrefsProps, TspPrefsRow, TspPrefsSection, TspSpan } from "@oh-my-pi/pi-wire";
 import {
 	editedValues,
@@ -56,6 +57,25 @@ import { getKeybindings } from "../../../config/keybindings/keybindings";
 import type { ShapeTarget } from "@oh-my-pi/snapcompact";
 import { ComposerShapePreview, type PreviewStatusSource, previewStatusChrome } from "../composer-shape-preview";
 import { SnapcompactSamples, SnapcompactShapePreview } from "../panels/snapcompact-shape-preview";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./settings-panel.messages.json" with { type: "json" };
+const t = defineMessages(copy);
+function hasMessage(key: string): key is keyof typeof copy {
+	return Object.hasOwn(copy, key);
+}
+function groupLabel(group: string): string {
+	const key = "panel.group." + group.replace(/[^\w]+/g, "");
+	return hasMessage(key) && copy[key][0] === group ? t(key) : group;
+}
+function enumLabel(value: string): string {
+	const key = "panel.enum." + value;
+	return hasMessage(key) ? t(key) : value;
+}
+
+function shapeText(id: string, field: "label" | "description", english: string): string {
+	const key = "panel.shape." + id + "." + field;
+	return hasMessage(key) && copy[key][0] === english ? t(key) : english;
+}
 
 /** The plugins page id. */
 const PLUGINS_PAGE = "plugins";
@@ -214,11 +234,7 @@ function numericOption(value: string): number | undefined {
 function matchChoices(choices: MenuChoice[], query: string): MenuChoice[] {
 	const text = query.trim();
 	if (text === "") return choices;
-	return fuzzyFilter(
-		choices,
-		text,
-		choice => `${choice.label} ${choice.value}${choice.detail ? ` ${choice.detail}` : ""}`,
-	);
+	return fuzzyFilter(choices, text, choice => (choice.detail ? `${choice.label} ${choice.detail}` : choice.label));
 }
 
 /** Text as a page row carries it: no styles, one line, trimmed. */
@@ -226,24 +242,12 @@ function prefsLine(text: string): string {
 	return Bun.stripANSI(text).replace(/\s+/g, " ").trim();
 }
 
-function searchText(item: Item): string {
-	let text = `${item.label} ${item.id} ${item.shown}`;
-	if (item.description) text += ` ${item.description}`;
-	if (item.warning) text += ` ${item.warning}`;
-	if (item.cycle) text += ` ${item.cycle.join(" ")}`;
-	return text
-		.replaceAll("\t", "   ")
-		.replace(/[\r\n]+/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-}
-
 /** Width of the split layout's section sidebar, stable across pages. */
 function sidebarWidth(settings: SettingsHost): number {
 	let widest = 0;
 	for (const tab of SETTING_TABS)
 		for (const def of getSettingsForTab(settings.entries, tab))
-			if (def.group) widest = Math.max(widest, Bun.stringWidth(def.group));
+			if (def.group) widest = Math.max(widest, Bun.stringWidth(groupLabel(def.group)));
 	return Math.min(22, widest) + 4;
 }
 
@@ -258,8 +262,7 @@ export function SettingsWindow(props: {
 }): JSXNode {
 	const { context, callbacks } = props;
 	const settings = context.settings;
-	const entries = settings.entries;
-	const sidebar = sidebarWidth(settings);
+	const sidebar = computed(() => sidebarWidth(settings));
 
 	/** Bumped when the rows rebuild (values, conditions and changed counts re-read). */
 	const version = signal(0);
@@ -301,7 +304,7 @@ export function SettingsWindow(props: {
 	const submenuOptions = (def: SettingDef & { type: "submenu" }): readonly SubmenuOption[] => {
 		if (def.path === "defaultThinkingLevel")
 			return [AUTO_THINKING, ...context.availableThinkingLevels].map(
-				level => def.options.find(option => option.value === level) ?? { value: level, label: level },
+				level => def.options.find(option => option.value === level) ?? { value: level, label: enumLabel(level) },
 			);
 		if (def.path === "theme.dark" || def.path === "theme.light")
 			return context.availableThemes.map(name => ({ value: name, label: name }));
@@ -311,8 +314,10 @@ export function SettingsWindow(props: {
 				const shape = composerShape(id);
 				return {
 					value: id,
-					label: sanitizeDisplaySingleLine(shape.label ?? id),
-					description: sanitizeDisplayLineField(shape.description),
+					label: sanitizeDisplaySingleLine(shapeText(id, "label", shape.label ?? id)),
+					description: sanitizeDisplayLineField(
+						shape.description ? shapeText(id, "description", shape.description) : undefined,
+					),
 				};
 			});
 		const runtime = context.runtimeOptions?.get(def.path);
@@ -326,7 +331,8 @@ export function SettingsWindow(props: {
 
 	/** Every choice a plain menu row lists: an enum's values, a non-numeric submenu's options; none for other rows. */
 	const menuChoices = (def: SettingDef): MenuChoice[] => {
-		if (def.type === "enum") return def.values.map(value => ({ value, label: value }));
+		if (def.type === "enum")
+			return def.values.map(value => ({ value, label: enumOptionLabel(def, value, enumLabel(value)) }));
 		if (def.type !== "submenu" || numberSteps(def)) return [];
 		return submenuOptions(def).map(option => ({
 			value: option.value,
@@ -342,9 +348,9 @@ export function SettingsWindow(props: {
 	});
 
 	/** The choices row `path` lists now: narrowed by the filter while its menu is the open one. */
-	const shownChoices = (path: string, choices: MenuChoice[]): MenuChoice[] => {
+	const shownChoices = (def: SettingDef, choices: MenuChoice[]): MenuChoice[] => {
 		const text = menuFilter();
-		return text === "" || untrack(editing)?.row !== path ? choices : matchChoices(choices, text);
+		return text === "" || untrack(editing)?.row !== def.path ? choices : matchChoices(choices, text);
 	};
 
 	const submenuValue = (path: string, value: unknown): string => {
@@ -372,14 +378,14 @@ export function SettingsWindow(props: {
 					return option ? [option.label] : [];
 				})
 			: [];
-		if (labels.length === 0) return def.ordered ? "default" : "none";
+		if (labels.length === 0) return def.ordered ? t("panel.enum.default") : t("panel.enum.none");
 		return labels.join(def.ordered ? " → " : ", ");
 	};
 
 	const limitsValue = (value: unknown): string => {
 		const limits = settings.normalizeProviderLimits(value);
 		const pairs = Object.entries(limits).sort(([a], [b]) => a.localeCompare(b));
-		if (pairs.length === 0) return "Unlimited";
+		if (pairs.length === 0) return t("panel.limits.unlimited");
 		return pairs.map(([provider, limit]) => `${providerDisplayName(provider)}: ${limit}`).join(", ");
 	};
 
@@ -387,7 +393,13 @@ export function SettingsWindow(props: {
 		const value: unknown = def.defaultValue;
 		switch (def.type) {
 			case "boolean":
-				return value ? "On" : "Off";
+				return value ? t("panel.on") : t("panel.off");
+			case "enum": {
+				const raw = String(value ?? "");
+				return enumOptionLabel(def, raw, enumLabel(raw));
+			}
+			case "providerLimits":
+				return limitsValue(value);
 			case "submenu": {
 				const raw = submenuValue(def.path, value);
 				return submenuOptions(def).find(option => option.value === raw)?.label ?? raw;
@@ -396,8 +408,6 @@ export function SettingsWindow(props: {
 				return multiValue(def, value);
 			case "text":
 				return def.secret ? "" : textValue(value);
-			default:
-				return value === undefined || value === null ? "" : String(value);
 		}
 	};
 
@@ -433,7 +443,7 @@ export function SettingsWindow(props: {
 	const tabItems = (id: SettingTab): Item[] => {
 		const items: Item[] = [];
 		let group: string | undefined;
-		for (const def of getSettingsForTab(entries, id)) {
+		for (const def of getSettingsForTab(settings.entries, id)) {
 			const item = toItem(def);
 			if (!item) continue;
 			if (def.group && def.group !== group) {
@@ -445,13 +455,24 @@ export function SettingsWindow(props: {
 		return items;
 	};
 
-	/** Search results grouped by page, best page first. */
+	const displayValue = (item: Item): string => {
+		const def = item.def;
+		if (def?.type === "boolean") return item.shown === "true" ? t("panel.true") : t("panel.false");
+		if (def?.type === "enum") return enumOptionLabel(def, item.shown, enumLabel(item.shown));
+		if (def?.type === "submenu")
+			return submenuOptions(def).find(option => option.value === item.shown)?.label ?? item.shown;
+		return item.shown;
+	};
+
+	const searchText = (item: Item): string =>
+		prefsLine(`${item.label} ${displayValue(item)} ${item.description ?? ""} ${item.warning ?? ""}`);
+
 	const searchItems = (text: string): { items: Item[]; counts: Map<SettingTab, number> } => {
 		const results: { tab: SettingTab; items: Item[]; best: number; order: number }[] = [];
 		const counts = new Map<SettingTab, number>();
 		SETTING_TABS.forEach((id, order) => {
 			const candidates: Item[] = [];
-			for (const def of getSettingsForTab(entries, id)) {
+			for (const def of getSettingsForTab(settings.entries, id)) {
 				const item = toItem(def);
 				if (item) candidates.push({ ...item, page: id });
 			}
@@ -581,7 +602,7 @@ export function SettingsWindow(props: {
 
 	const setValue = (path: string, value: string): void => {
 		const current = settings.get(path);
-		const def = getSettingDef(entries, path);
+		const def = getSettingDef(settings.entries, path);
 		if ((path === "compaction.thresholdPercent" || path === "compaction.thresholdTokens") && value === "default") {
 			settings.set(path, -1);
 		} else if (def?.schemaType === "array") {
@@ -589,19 +610,19 @@ export function SettingsWindow(props: {
 			try {
 				parsed = JSON.parse(value);
 			} catch {
-				throw new Error(`Invalid array JSON for ${path}`);
+				throw new Error(t("panel.array", { path }));
 			}
-			if (!Array.isArray(parsed)) throw new Error(`Invalid array JSON for ${path}`);
+			if (!Array.isArray(parsed)) throw new Error(t("panel.array", { path }));
 			settings.set(path, parsed);
 		} else if (def?.schemaType === "record") {
 			let parsed: unknown;
 			try {
 				parsed = JSON.parse(value || "{}");
 			} catch {
-				throw new Error(`Invalid record JSON for ${path}`);
+				throw new Error(t("panel.record", { path }));
 			}
 			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-				throw new Error(`Invalid record JSON for ${path}`);
+				throw new Error(t("panel.record", { path }));
 			settings.set(
 				path,
 				path === "providers.maxInFlightRequests" ? settings.validateProviderLimits(parsed) : parsed,
@@ -722,7 +743,7 @@ export function SettingsWindow(props: {
 
 	/** A pick from an open menu: store it and close. */
 	const pickMenu = (open: MenuEditing, value: string): void => {
-		const def = getSettingDef(entries, open.row);
+		const def = getSettingDef(settings.entries, open.row);
 		if (!def) return;
 		setValue(def.path, value);
 		callbacks.onChange(def.path, value);
@@ -731,7 +752,7 @@ export function SettingsWindow(props: {
 
 	/** A new filter for the open menu: the highlight stays on its option while it matches, else takes the best match. */
 	const setMenuFilter = (open: MenuEditing, filter: LineState): void => {
-		const def = getSettingDef(entries, open.row);
+		const def = getSettingDef(settings.entries, open.row);
 		if (!def) return;
 		const matches = matchChoices(menuChoices(def), filter.text);
 		const option = matches.some(choice => choice.value === open.option)
@@ -744,7 +765,7 @@ export function SettingsWindow(props: {
 	/** Typed text and line edits filter an open choice menu; false leaves the key to the widget (list keys, ⎋). */
 	const menuFilterKey = (open: MenuEditing, key: KeyEvent, nav: string): boolean => {
 		if (nav === "escape" || (!key.text && (LIST_KEYS.has(nav) || key.id === "ctrl+j"))) return false;
-		const def = getSettingDef(entries, open.row);
+		const def = getSettingDef(settings.entries, open.row);
 		if (!def || menuChoices(def).length === 0) return false;
 		const line = editSearchLine(open.filter, key);
 		if (!line || (line.text === open.filter.text && line.cursor === open.filter.cursor)) return false;
@@ -753,7 +774,7 @@ export function SettingsWindow(props: {
 	};
 
 	const submitText = (open: Extract<Editing, { kind: "text" }>): void => {
-		const def = getSettingDef(entries, open.row);
+		const def = getSettingDef(settings.entries, open.row);
 		if (!def) return;
 		const value = open.line.text;
 		try {
@@ -768,7 +789,7 @@ export function SettingsWindow(props: {
 	};
 
 	const applyMulti = (id: string, values: readonly string[]): void => {
-		const def = getSettingDef(entries, id);
+		const def = getSettingDef(settings.entries, id);
 		if (def?.type !== "multiselect") return;
 		const next = editedValues(def, settings.get(def.path), values);
 		settings.set(def.path, next);
@@ -852,7 +873,7 @@ export function SettingsWindow(props: {
 	/** Leave search: on the selected result's page with it selected, or back where search started. */
 	const endSearch = (jump: boolean): void => {
 		const id = jump ? untrack(selectedId) : undefined;
-		const def = id === undefined ? undefined : getSettingDef(entries, id);
+		const def = id === undefined ? undefined : getSettingDef(settings.entries, id);
 		batch(() => {
 			query.set({ text: "", cursor: 0 });
 			showTab(def?.tab ?? preSearchTab());
@@ -1020,7 +1041,7 @@ export function SettingsWindow(props: {
 					let option = event.item.slice(eq + 1);
 					if (open?.row !== row) return;
 					if (open.kind === "menu") {
-						const def = getSettingDef(entries, row);
+						const def = getSettingDef(settings.entries, row);
 						if (def && numberSteps(def)) {
 							const n = Number(option);
 							option =
@@ -1054,7 +1075,7 @@ export function SettingsWindow(props: {
 
 	/** A value change on row `id` (a click, a Tern control, a widget key): `null` resets to the default. */
 	const applyChange = (id: string, value: boolean | number | string | readonly string[] | null): void => {
-		const def = getSettingDef(entries, id);
+		const def = getSettingDef(settings.entries, id);
 		if (!def) return;
 		const item = findItem(id);
 		if (value === null) {
@@ -1125,7 +1146,7 @@ export function SettingsWindow(props: {
 	const changedCount = (id: SettingTab): number => {
 		version();
 		let count = 0;
-		for (const def of getSettingsForTab(entries, id)) {
+		for (const def of getSettingsForTab(settings.entries, id)) {
 			if (def.condition && !def.condition()) continue;
 			if (isChanged(def, settings.get(def.path))) count++;
 		}
@@ -1137,7 +1158,7 @@ export function SettingsWindow(props: {
 			const changed = changedCount(id);
 			return { id, label: SETTINGS_PAGES[id].label, icon: id, changed: changed > 0 ? changed : undefined };
 		});
-		out.push({ id: PLUGINS_PAGE, label: "Installed", icon: "plugins", group: "Plugins" });
+		out.push({ id: PLUGINS_PAGE, label: t("panel.installed"), icon: "plugins", group: t("panel.plugins") });
 		return out;
 	});
 
@@ -1148,7 +1169,7 @@ export function SettingsWindow(props: {
 			case "boolean":
 				return { k: "switch", on: value === true };
 			case "enum":
-				return { k: "choice", value: item.shown, options: shownChoices(def.path, menuChoices(def)) };
+				return { k: "choice", value: item.shown, options: shownChoices(def, menuChoices(def)) };
 			case "submenu": {
 				const labels = numberSteps(def);
 				if (labels) {
@@ -1156,12 +1177,15 @@ export function SettingsWindow(props: {
 					return { k: "number", value: Number.isFinite(n) ? n : -1, labels };
 				}
 				const options = menuChoices(def);
+				const source = def.sourceUi?.options;
+				const identifiers =
+					source && source !== "runtime" ? source : (context.runtimeOptions?.get(def.path) ?? def.options);
 				return {
 					k: "choice",
 					value: item.shown,
-					options: shownChoices(def.path, options),
+					options: shownChoices(def, options),
 					style: PREVIEWED_SETTINGS[def.path] || options.some(option => option.detail) ? "menu" : "auto",
-					mono: options.every(option => option.label === option.value),
+					mono: identifiers.every(option => option.label === option.value),
 				};
 			}
 			case "text":
@@ -1172,7 +1196,7 @@ export function SettingsWindow(props: {
 					mono: !def.secret && MONO_TEXT_SETTING.test(def.path) ? true : undefined,
 				};
 			case "providerLimits":
-				return { k: "action", label: "Edit…", act: "edit" };
+				return { k: "action", label: t("panel.edit"), act: "edit" };
 			case "multiselect": {
 				const offered = offeredOptions(def);
 				return {
@@ -1217,9 +1241,8 @@ export function SettingsWindow(props: {
 			if (!row) continue;
 			const group = item.def!.group ?? "General";
 			const slug = slugify(group);
-			const ref = item.page
-				? { id: `${item.page}/${slug}`, title: group, page: item.page }
-				: { id: slug, title: group };
+			const title = groupLabel(group);
+			const ref = item.page ? { id: `${item.page}/${slug}`, title, page: item.page } : { id: slug, title };
 			const section = out.find(candidate => candidate.id === ref.id);
 			if (section) section.rows.push(row);
 			else out.push({ ...ref, rows: [row] });
@@ -1246,7 +1269,7 @@ export function SettingsWindow(props: {
 			case "multi":
 				return { row: open.row, option: open.option };
 			case "text": {
-				const def = getSettingDef(entries, open.row);
+				const def = getSettingDef(settings.entries, open.row);
 				const secret = def?.type === "text" && def.secret;
 				return {
 					row: open.row,
@@ -1263,7 +1286,7 @@ export function SettingsWindow(props: {
 		const values: Record<string, string> = {};
 		const hints: Record<string, string> = {};
 		for (const item of rows()) {
-			values[item.id] = item.shown;
+			values[item.id] = displayValue(item);
 			if (item.description && item.description !== prefsLine(item.description)) hints[item.id] = item.description;
 		}
 		const headless: string[] = [];
@@ -1279,10 +1302,10 @@ export function SettingsWindow(props: {
 		const open = editing();
 		const page = pluginsPage();
 		return {
-			title: "Settings",
+			title: t("panel.windowTitle"),
 			values,
 			headless,
-			sidebar,
+			sidebar: sidebar(),
 			order: searching() ? rows().map(item => item.id) : undefined,
 			page: searching() ? searchPage() : undefined,
 			sectionFocus: sectionFocus() || undefined,
@@ -1296,7 +1319,7 @@ export function SettingsWindow(props: {
 
 	const previewLine = (): readonly TspSpan[] => {
 		version();
-		return callbacks.getStatusLinePreview?.() ?? [{ s: "dim", t: "(preview not available)" }];
+		return callbacks.getStatusLinePreview?.() ?? [{ s: "dim", t: t("panel.preview") }];
 	};
 
 	const plugins = (): SettingsPluginsPrefs | undefined =>
@@ -1356,7 +1379,7 @@ export function SettingsWindow(props: {
 				role={PREFS_SEARCH_ROLE}
 				text={() => query().text}
 				cursor={() => query().cursor}
-				placeholder="Search settings"
+				placeholder={t("panel.search")}
 				onEdit={onSearchEdit}
 				// A click into the field asks for the focus; the keys stay the window's (`onKey`), whose
 				// first field this is: a click elsewhere in the window takes them back from the composer.
@@ -1368,13 +1391,13 @@ export function SettingsWindow(props: {
 
 	return (
 		<prefs
-			title="omp settings"
+			title={t("panel.title")}
 			pages={pages}
 			page={() => (searching() ? preSearchTab() : tab())}
 			lead={() => {
 				if (searching()) return undefined;
 				const id = tab();
-				if (id === PLUGINS_PAGE) return plugins()?.lead ?? "Loading installed plugins…";
+				if (id === PLUGINS_PAGE) return plugins()?.lead ?? t("panel.loading");
 				return SETTINGS_PAGES[id].lead;
 			}}
 			query={() => (searching() ? query().text : undefined)}

@@ -27,6 +27,10 @@ import { padTo, replaceTabs, truncate, visibleWidth, wrap } from "@oh-my-pi/pi-t
 import type { AskDialogModel, AskFoldSummary, AskPill, AskRow } from "../../overlays/panels/ask-dialog";
 import { foldPills, inlineCodeSpans, inlineText } from "../../overlays/panels/ask-dialog";
 import { bindingGlyph, boxRows, keyGlyph, termOf } from "./common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "../../overlays/panels/interactive-dialogs.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 const DIALOG_HEIGHT_RATIO = 0.7;
 const MIN_DIALOG_ROWS = 10;
@@ -188,7 +192,9 @@ function openLines(theme: Theme, model: AskDialogModel, width: number): { lines:
 	title.forEach((line, i) => lines.push(`${i === 0 ? `${mark} ` : OPEN_INDENT}${line}`));
 	// The cut text is only readable through Ctrl+O, so say so right under it.
 	if (model.revealable)
-		lines.push(`${OPEN_INDENT}${theme.fg("dim", `${keyGlyph("ctrl+o")} ${model.expanded ? "collapse" : "expand"}`)}`);
+		lines.push(
+			`${OPEN_INDENT}${theme.fg("dim", `${keyGlyph("ctrl+o")} ${model.expanded ? t("ask.dialog.collapse") : t("ask.dialog.expand")}`)}`,
+		);
 	const starts: number[] = [];
 	model.rows(question).forEach((row, i) => {
 		starts.push(lines.length);
@@ -241,11 +247,12 @@ function dialogHeight(theme: Theme, model: AskDialogModel, width: number, termin
 }
 
 function title(model: AskDialogModel): string {
-	const head = model.remaining === undefined ? "Ask" : `Ask (${model.remaining}s)`;
+	const head =
+		model.remaining === undefined ? t("ask.dialog.title") : t("ask.dialog.timed", { seconds: model.remaining });
 	const total = model.questions.length;
 	if (total < 2) return head;
 	const answered = model.questions.filter((_, index) => model.answered(index)).length;
-	return `${head} · ${answered} of ${total} answered`;
+	return `${head} · ${t("ask.dialog.progress", { answered, total })}`;
 }
 
 const looks = new Map<string, Painter>();
@@ -289,11 +296,20 @@ function paintAskCard(node: UiNode, cx: PaintContext): Block {
 	if (model.hidden) {
 		const label = theme.fg(
 			"accent",
-			`${model.remaining === undefined ? "Ask" : `Ask (${model.remaining}s)`} hidden:`,
+			t("ask.dialog.hidden", {
+				title:
+					model.remaining === undefined
+						? t("ask.dialog.title")
+						: t("ask.dialog.timed", { seconds: model.remaining }),
+			}),
 		);
-		const more = model.questions.length > 1 ? theme.fg("dim", ` (+${model.questions.length - 1} more)`) : "";
+		const more =
+			model.questions.length > 1 ? theme.fg("dim", t("ask.dialog.more", { count: model.questions.length - 1 })) : "";
 		const show = `${bindingGlyph("app.ask.hide", "alt+h")}/${bindingGlyph("tui.select.confirm", "enter")}`;
-		const hint = theme.fg("dim", ` · ${show} show · ${bindingGlyph("tui.select.cancel", "escape")} composer`);
+		const hint = theme.fg(
+			"dim",
+			` · ${show} ${t("ask.dialog.show")} · ${bindingGlyph("tui.select.cancel", "escape")} ${t("ask.dialog.composer")}`,
+		);
 		const room = Math.max(1, cx.width - visibleWidth(label) - visibleWidth(more) - visibleWidth(hint) - 1);
 		const summary = truncate(inlineText(model.questions[model.current]?.question ?? ""), room, "…");
 		return { rows: [truncate(`${label} ${theme.fg("muted", summary)}${more}${hint}`, cx.width, "…")] };

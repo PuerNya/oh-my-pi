@@ -8,6 +8,7 @@
  *
  * Terminal look: `ast_grep` (`src/ui/styles/tools/ast-grep.ts`), fed by {@link AstGrepTerm}.
  */
+import { cardText } from "./card-text";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import type { OutputMeta } from "../../tools/output-meta-format";
 import { ErrorText, NoteText } from "./agent-common";
@@ -84,7 +85,7 @@ const NOTE_GROUPS = ["Result limit reached", "Parse issues:"];
 
 /** `AST Grep` then each fact after a space (plain facts muted). */
 function headSpans(...facts: readonly (TspSpan | string | undefined)[]): TspSpan[] {
-	const spans: TspSpan[] = [{ s: "toolTitle strong", t: "AST Grep" }];
+	const spans: TspSpan[] = [{ s: "toolTitle strong", t: cardText("toolCard.astGrep") }];
 	for (const fact of facts) {
 		if (fact === undefined) continue;
 		const span = typeof fact === "string" ? { s: "muted", t: fact } : fact;
@@ -105,9 +106,7 @@ function argScope(args: AstGrepArgs | undefined): string {
 
 /** The truncation hint; results recorded before `nextSkip` existed get the generic form. */
 export function astGrepLimitAdvice(nextSkip: number | undefined): string {
-	return nextSkip === undefined
-		? "limit reached; narrow path or use skip"
-		: `limit reached; narrow path or use skip=${nextSkip} for the next page`;
+	return nextSkip === undefined ? cardText("toolCard.skipLimit") : cardText("toolCard.nextPage", { nextSkip });
 }
 
 export const astGrepPresenter: ToolPresenter<AstGrepArgs, AstGrepDetails> = {
@@ -118,7 +117,7 @@ export const astGrepPresenter: ToolPresenter<AstGrepArgs, AstGrepDetails> = {
 		return {
 			label: headSpans(
 				{ s: "code", t: args.pat ?? "?" },
-				scope ? `in ${scope}` : undefined,
+				scope ? cardText("toolCard.inScope", { path: scope }) : undefined,
 				skip ? `skip:${skip}` : undefined,
 			),
 			term: {
@@ -141,9 +140,9 @@ export const astGrepPresenter: ToolPresenter<AstGrepArgs, AstGrepDetails> = {
 			...(args?.lang ? { lang: args.lang } : {}),
 		};
 		if (result.isError) {
-			const message = resultText(result) || "Unknown error";
+			const message = resultText(result) || cardText("toolCard.unknownError");
 			return {
-				label: headSpans(pattern, scope ? `in ${scope}` : undefined),
+				label: headSpans(pattern, scope ? cardText("toolCard.inScope", { path: scope }) : undefined),
 				tone: "error",
 				body: <ErrorText message={message} />,
 				term: { ...base, phase: "error", error: message } satisfies AstGrepTerm,
@@ -168,24 +167,19 @@ export const astGrepPresenter: ToolPresenter<AstGrepArgs, AstGrepDetails> = {
 			output,
 			...linksOf(details),
 		};
-		const scopeFact = details?.scopePath ? `in ${details.scopePath}` : undefined;
+		const scopeFact = details?.scopePath ? cardText("toolCard.inScope", { path: details.scopePath }) : undefined;
 		const issues = <ParseIssues errors={parseErrors} total={details?.parseErrorsTotal} />;
 		if (matchCount === 0) {
 			return {
 				label: headSpans(
 					pattern,
 					scopeFact,
-					"0 matches",
-					filesSearched > 0 ? `searched ${filesSearched}` : undefined,
+					cardText("toolCard.zeroMatches"),
+					filesSearched > 0 ? cardText("toolCard.searched", { count: filesSearched }) : undefined,
 				),
 				tone: "warning",
 				body: [
-					parseErrors.length > 0 && (
-						<NoteText
-							message="Query may be mis-scoped; narrow `path` before concluding absence"
-							token="warning"
-						/>
-					),
+					parseErrors.length > 0 && <NoteText message={cardText("toolCard.checkScope")} token="warning" />,
 					issues,
 				],
 				term,
@@ -196,7 +190,7 @@ export const astGrepPresenter: ToolPresenter<AstGrepArgs, AstGrepDetails> = {
 			scopeFact,
 			countText(matchCount, "match"),
 			countText(fileCount, "file"),
-			`searched ${filesSearched}`,
+			cardText("toolCard.searched", { count: filesSearched }),
 		);
 		if (limitReached) label.push({ s: "warning", t: " limit reached" });
 		return {

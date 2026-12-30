@@ -7,6 +7,7 @@
  * Terminal look: `default` (`src/ui/styles/tools/default.ts`), which lists the
  * args (`term.args`, set by the tool block) when expanded.
  */
+import { cardText } from "./card-text";
 import type { TspTone } from "@oh-my-pi/pi-wire";
 import { argsSummaryChars } from "./args";
 import type { ToolPresenter, ToolResult, ToolView, ToolViewState } from "./contract";
@@ -61,7 +62,11 @@ export const defaultPresenter: ToolPresenter = {
 		const output = resultText(result).trimEnd();
 		return {
 			...defaultResultChrome(result, state, args),
-			body: output ? <ansi text={output} /> : <text spans={[{ t: "(no output)", s: "muted" }]} wrap="word" />,
+			body: output ? (
+				<ansi text={output} />
+			) : (
+				<text spans={[{ t: cardText("toolCard.noOutput"), s: "muted" }]} wrap="word" />
+			),
 		};
 	},
 };

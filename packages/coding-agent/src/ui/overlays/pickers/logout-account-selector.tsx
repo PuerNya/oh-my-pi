@@ -9,6 +9,10 @@ import type { LogoutAccount, LogoutAccountAction } from "../../../modes/view-mod
 import { closeAction, pickerAction, SelectSheet } from "./select-sheet";
 import { confirmKbd } from "../../keys/hints";
 import { bindingGlyph, selectNavGlyphs } from "../../styles/panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./logout-account-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface LogoutAccountSelectorProps {
 	readonly provider: string;
@@ -17,9 +21,6 @@ export interface LogoutAccountSelectorProps {
 	onOpenConnection(url: string): void;
 	onCancel(): void;
 }
-
-const LOCAL_LABEL = "Sign out on this device";
-const EMPTY = "No stored accounts to log out";
 
 /** The terminal row of an account: label, `(active)`, then its detail. */
 function accountRow(account: LogoutAccount): TspSpan[] {
@@ -38,7 +39,10 @@ export function LogoutAccountSelector(props: LogoutAccountSelectorProps): JSXNod
 	const actions = (): TspPickerAction[] => {
 		const connection = selectedAccount()?.connection;
 		const result = [
-			pickerAction("confirm", connection ? LOCAL_LABEL : "Sign out", confirmKbd(), { primary: true, danger: true }),
+			pickerAction("confirm", connection ? t("onboarding.logout.local") : t("onboarding.logout.out"), confirmKbd(), {
+				primary: true,
+				danger: true,
+			}),
 		];
 		if (connection) result.push(pickerAction("disconnect", connection.disconnectLabel, "f5", { danger: true }));
 		if (connection?.manage) result.push(pickerAction("manage", connection.manage.label, "f6"));
@@ -48,11 +52,11 @@ export function LogoutAccountSelector(props: LogoutAccountSelectorProps): JSXNod
 	const rows = Object.fromEntries(accounts.map(account => [String(account.credentialId), accountRow(account)]));
 	return (
 		<SelectSheet
-			title={`${props.provider} accounts`}
+			title={t("onboarding.logout.accounts", { provider: props.provider })}
 			subtitle={
 				accounts.some(account => account.connection)
-					? "Sign out here or disconnect on all devices"
-					: "Pick the account to sign out"
+					? t("onboarding.logout.disconnect")
+					: t("onboarding.logout.pick")
 			}
 			icon="key-round"
 			noun="accounts"
@@ -61,11 +65,17 @@ export function LogoutAccountSelector(props: LogoutAccountSelectorProps): JSXNod
 				id: String(account.credentialId),
 				label: account.label,
 				...(account.detail ? { detail: account.detail } : {}),
-				...(account.connection ? {} : { badges: [{ text: account.type === "oauth" ? "login" : "api key" }] }),
+				...(account.connection
+					? {}
+					: {
+							badges: [
+								{ text: account.type === "oauth" ? t("onboarding.logout.login") : t("onboarding.logout.key") },
+							],
+						}),
 			}))}
 			current={current}
 			selected={selected}
-			empty={EMPTY}
+			empty={t("onboarding.logout.empty")}
 			actions={actions}
 			term={() => {
 				const connection = selectedAccount()?.connection;
@@ -73,12 +83,19 @@ export function LogoutAccountSelector(props: LogoutAccountSelectorProps): JSXNod
 				const confirmKey = bindingGlyph("tui.select.confirm", "enter");
 				const cancelKey = bindingGlyph("tui.select.cancel", "escape");
 				return {
-					title: `Select ${props.provider} account to log out`.replace(/\s+/g, " "),
+					title: t("onboarding.logout.pickAccount", { provider: props.provider }).replace(/\s+/g, " "),
 					rows,
-					empty: [{ t: EMPTY, s: "muted" }],
+					empty: [{ t: t("onboarding.logout.empty"), s: "muted" }],
 					hint: connection
-						? `${selectNavGlyphs()} select · ${confirmKey} ${LOCAL_LABEL} · F5 ${connection.disconnectLabel}${manage ? ` · F6 ${manage.label}` : ""} · ${cancelKey} cancel`
-						: `${selectNavGlyphs()} select · ${confirmKey} log out account · ${cancelKey} cancel`,
+						? t("onboarding.logout.connection", {
+								move: selectNavGlyphs(),
+								confirm: confirmKey,
+								local: t("onboarding.logout.local"),
+								disconnect: connection.disconnectLabel,
+								manage: manage ? ` · F6 ${manage.label}` : "",
+								cancel: cancelKey,
+							})
+						: t("onboarding.logout.hint", { move: selectNavGlyphs(), confirm: confirmKey, cancel: cancelKey }),
 					...(connection ? { hintWrap: true } : {}),
 					...(manage ? { notes: [[{ t: manage.url, s: "link" }]] } : {}),
 					wrap: true,

@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { Fragment, type ReactNode, useState } from "react";
 import { formatCompact, formatInteger } from "../data/formatters";
 import type { SpotlightDashboardStats, SpotlightSizeBin, SpotlightStepCell, SpotlightTool } from "../types";
@@ -60,7 +61,7 @@ function KeptCell({
 	if (kept === null) {
 		return (
 			<div className="spot-econ-cell" data-empty="true" title={title}>
-				<span className="dim">No saving</span>
+				<span className="dim">{statsText("stats.Steps.NoSaving")}</span>
 			</div>
 		);
 	}
@@ -76,7 +77,7 @@ function KeptCell({
 		>
 			<span className="spot-econ-net num">
 				{formatShare(kept)}
-				<span className="spot-steps-unit"> kept</span>
+				<span className="spot-steps-unit"> {statsText("stats.Steps.Kept")}</span>
 			</span>
 			<dl className="spot-econ-facts">{children}</dl>
 		</div>
@@ -96,33 +97,33 @@ export function Steps({ stats, stale }: { stats: SpotlightDashboardStats; stale:
 	return (
 		<Card
 			index={5}
-			title="Which cuts pay"
-			description="Share of each kind of cut's saving that stays saved after fetch-backs beyond the holdout baseline, by size"
+			title={statsText("stats.Steps.WhichCutsPay")}
+			description={statsText("stats.Steps.ShareOfEachKindOfCutS")}
 			actions={
 				<span className="spot-econ-scale" aria-hidden="true">
 					<span className="num">0%</span>
 					<span className="spot-econ-ramp" />
-					<span className="num">100% kept</span>
+					<span className="num">{statsText("stats.Steps.100Kept")}</span>
 				</span>
 			}
 			stale={stale}
-			footer={`Scored and score-free cuts. Kept = (saved − fetch-back beyond the tool's holdout baseline, apart for results plain capped and shown whole) ÷ saved; fetched back is the share of cuts the agent came back for within 12 calls. Sizes are the tokens a cut saved against plain; step combinations under 10 cuts fold into "other". Cells under ${THIN_CUTS} cuts are dimmed.`}
+			footer={statsText("stats.Steps.ScoredAndScoreFreeCutsKeptSaved", { v0: THIN_CUTS })}
 		>
 			{tools.length === 0 ? (
-				<div className="empty">No shortened results in this range.</div>
+				<div className="empty">{statsText("stats.Economics.NoShortenedResultsInThisRange")}</div>
 			) : (
 				<>
 					<div className="spot-steps-scroll">
 						<table className="spot-econ spot-steps">
 							<thead>
 								<tr>
-									<th scope="col">Steps</th>
+									<th scope="col">{statsText("stats.ResultsFeed.Steps")}</th>
 									{SIZE_BINS.map(size => (
 										<th key={size} scope="col" className="num">
-											{size} <span className="dim">saved</span>
+											{size} <span className="dim">{statsText("stats.Economics.Saved")}</span>
 										</th>
 									))}
-									<th scope="col">All sizes</th>
+									<th scope="col">{statsText("stats.Steps.AllSizes")}</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -167,17 +168,29 @@ export function Steps({ stats, stale }: { stats: SpotlightDashboardStats; stale:
 																		kept={cell.keptShare}
 																		cuts={cell.cuts}
 																		title={[
-																			`${tool} · ${row.steps} · ${size} saved: ${formatInteger(cell.cuts)} cuts`,
-																			`Saved ${formatCompact(cell.savedTokens)}, fetched back ${formatCompact(cell.recoveredTokens)}, ${formatCompact(cell.excessTokens)} beyond the baseline`,
-																			`Fetched back after ${formatShare(cell.fetchBackRate.value)} of cuts${interval === "" ? "" : ` (${interval})`}`,
+																			statsText("stats.Steps.SavedCuts", {
+																				v0: tool,
+																				v1: row.steps,
+																				v2: size,
+																				v3: formatInteger(cell.cuts),
+																			}),
+																			statsText("stats.Steps.SavedFetchedBackBeyondTheBaseline", {
+																				v0: formatCompact(cell.savedTokens),
+																				v1: formatCompact(cell.recoveredTokens),
+																				v2: formatCompact(cell.excessTokens),
+																			}),
+																			statsText("stats.Steps.FetchedBackAfterOfCuts", {
+																				v0: formatShare(cell.fetchBackRate.value),
+																				v1: interval === "" ? "" : ` (${interval})`,
+																			}),
 																		].join("\n")}
 																	>
 																		<div>
-																			<dt>cuts</dt>
+																			<dt>{statsText("stats.Economics.CutsLabel")}</dt>
 																			<dd className="num">{formatInteger(cell.cuts)}</dd>
 																		</div>
 																		<div>
-																			<dt>fetched back</dt>
+																			<dt>{statsText("stats.Hero.FetchedBack")}</dt>
 																			<dd className="num">
 																				{formatShare(cell.fetchBackRate.value)}
 																			</dd>
@@ -190,14 +203,20 @@ export function Steps({ stats, stale }: { stats: SpotlightDashboardStats; stale:
 															<KeptCell
 																kept={totalKept}
 																cuts={total.cuts}
-																title={`${tool} · ${row.steps}: ${formatInteger(total.cuts)} cuts saved ${formatCompact(total.savedTokens)}, ${formatCompact(total.excessTokens)} fetched back beyond the baseline`}
+																title={statsText("stats.Steps.CutsSavedFetchedBackBeyondTheBaseline", {
+																	v0: tool,
+																	v1: row.steps,
+																	v2: formatInteger(total.cuts),
+																	v3: formatCompact(total.savedTokens),
+																	v4: formatCompact(total.excessTokens),
+																})}
 															>
 																<div>
-																	<dt>cuts</dt>
+																	<dt>{statsText("stats.Economics.CutsLabel")}</dt>
 																	<dd className="num">{formatInteger(total.cuts)}</dd>
 																</div>
 																<div>
-																	<dt>saved</dt>
+																	<dt>{statsText("stats.Economics.Saved")}</dt>
 																	<dd className="num">{formatCompact(total.savedTokens)}</dd>
 																</div>
 															</KeptCell>

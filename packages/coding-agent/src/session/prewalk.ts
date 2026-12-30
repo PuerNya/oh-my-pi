@@ -6,6 +6,7 @@ import {
 	ThinkingLevel,
 } from "@oh-my-pi/pi-agent-core";
 import { invalidateMessageCache } from "@oh-my-pi/pi-agent-core/compaction";
+import { emitLocalizedNotice, emitSessionNotice, renderNotice, type NoticePresentation } from "../i18n/session-notices";
 import type { Model, ToolResultMessage } from "@oh-my-pi/pi-ai";
 import { getUpstreamPin, modelsAreEqual, routedModelsAreEqual } from "@oh-my-pi/pi-catalog/models";
 import { logger, prompt } from "@oh-my-pi/pi-utils";
@@ -109,7 +110,12 @@ export interface PrewalkCoordinatorHost extends PlanToolHost {
 		signal: AbortSignal,
 		timeoutMs?: number,
 	): Promise<AutoPrewalkDecision | undefined>;
-	emitNotice(level: "info" | "warning" | "error", message: string, source?: string): void;
+	emitNotice(
+		level: "info" | "warning" | "error",
+		message: string,
+		source?: string,
+		presentation?: NoticePresentation,
+	): void;
 	setModelTemporary(
 		model: Model,
 		thinkingLevel?: ConfiguredThinkingLevel,
@@ -298,9 +304,15 @@ export class PrewalkCoordinator {
 			// the original selector, including auto or an explicitly inherited effort.
 			if (restored) this.#host.restoreThinkingLevel(thinkingLevel);
 		} catch (error) {
-			this.#host.emitNotice(
+			emitLocalizedNotice(
+				this.#host,
 				"warning",
-				`Prewalk: could not restore ${model.provider}/${model.id}: ${error instanceof Error ? error.message : String(error)}`,
+				"sessionNotice.prewalk.restore",
+				{
+					provider: String(model.provider),
+					model: String(model.id),
+					error: String(error instanceof Error ? error.message : String(error)),
+				},
 				"prewalk",
 			);
 		}
@@ -357,7 +369,7 @@ export class PrewalkCoordinator {
 		if (mode === "escalate") {
 			const resolved = this.#host.resolveAutoPrewalkPlanner();
 			if (typeof resolved === "string") {
-				this.#warnOnce(`Auto-prewalk: ${resolved}; staying on the active model.`);
+				this.#warnOnce({ key: "sessionNotice.prewalk.stay", values: { reason: resolved } });
 			} else if (!this.#isNoop(resolved)) {
 				planner = resolved;
 			}
@@ -389,7 +401,7 @@ export class PrewalkCoordinator {
 		if (!baseline || !decision?.arm) return decision;
 		const model = await prepared;
 		if (typeof model === "string") {
-			this.#warnOnce(`Auto-prewalk: ${model}; staying on the active model.`);
+			this.#warnOnce({ key: "sessionNotice.prewalk.stay", values: { reason: model } });
 			return decision;
 		}
 		// The one check before the switch: the prompt still wants routing, and no selection took the session while the
@@ -401,9 +413,10 @@ export class PrewalkCoordinator {
 			moved = await this.#switch(model, planner.thinkingLevel, () => this.#selectionEpoch === epoch, true, true);
 		} catch (error) {
 			const reason = error instanceof Error ? error.message : String(error);
-			this.#warnOnce(
-				`Auto-prewalk: could not switch to ${model.provider}/${model.id}: ${reason}; staying on the active model.`,
-			);
+			this.#warnOnce({
+				key: "sessionNotice.prewalk.moveFailed",
+				values: { provider: model.provider, model: model.id, reason },
+			});
 		}
 		if (moved) {
 			this.#handoff = {
@@ -440,16 +453,22 @@ export class PrewalkCoordinator {
 		if (!decision || mode === "off" || this.#prewalk !== undefined) return false;
 		if (mode === "suggest" || !decision.arm) {
 			const chance = decision.probabilities.prewalk.toFixed(2);
-			const summary =
+			const summary: NoticePresentation =
 				decision.route !== "prewalk"
-					? `${decision.route} (prewalk ${chance})`
-					: decision.arm
-						? `prewalk ${chance}`
-						: `prewalk ${chance} (below threshold)`;
+					? { key: "sessionNotice.prewalk.route", values: { route: decision.route, chance } }
+					: {
+							key: decision.arm ? "sessionNotice.prewalk.probability" : "sessionNotice.prewalk.below",
+							values: { chance },
+						};
 			if (mode === "suggest") {
-				const preview = decision.arm ? this.#escalatePreview() : "";
-				this.#host.emitNotice("info", `Auto-prewalk: ${summary}${preview}`, "prewalk");
-			} else logger.debug("auto-prewalk: not armed", { decision: summary });
+				const preview = decision.arm ? this.#escalatePreview() : undefined;
+				emitSessionNotice(
+					this.#host,
+					"info",
+					{ key: "sessionNotice.prewalk.auto", parts: { summary: [summary], preview: preview ? [preview] : [] } },
+					"prewalk",
+				);
+			} else logger.debug("auto-prewalk: not armed", { decision: renderNotice(summary) });
 			return false;
 		}
 		const target = this.#autoTarget(mode);
@@ -461,11 +480,13 @@ export class PrewalkCoordinator {
 	}
 
 	/** Under `suggest`, the planner `escalate` would move this task to; empty when it would plan on the active model. */
-	#escalatePreview(): string {
+	#escalatePreview(): NoticePresentation | undefined {
 		const planner = this.#host.resolveAutoPrewalkPlanner();
-		return typeof planner === "string" || this.#isNoop(planner)
-			? ""
-			: `; escalate would plan on ${planner.target.provider}/${planner.target.id}`;
+		if (typeof planner === "string" || this.#isNoop(planner)) return undefined;
+		return {
+			key: "sessionNotice.prewalk.escalate",
+			values: { provider: planner.target.provider, model: planner.target.id },
+		};
 	}
 
 	/**
@@ -481,23 +502,27 @@ export class PrewalkCoordinator {
 			return { target: handoff.restoreTo.model, thinkingLevel: handoff.restoreTo.thinkingLevel };
 		if (mode === "escalate") return undefined;
 		const fallback = cfgPrewalkAutoTarget.default;
-		this.#warnOnce(
-			`Auto-prewalk: target ${PREWALK_INITIAL_TARGET} needs prewalk.auto: escalate; handing off to ${fallback} instead.`,
-		);
+		this.#warnOnce({
+			key: "sessionNotice.prewalk.alternative",
+			values: { target: PREWALK_INITIAL_TARGET, fallback },
+		});
 		return this.#host.resolveAutoPrewalkTarget(fallback);
 	}
 
-	#warnOnce(message: string): void {
+	#warnOnce(presentation: NoticePresentation): void {
+		const message = renderNotice(presentation);
 		if (this.#warned.has(message)) return;
 		this.#warned.add(message);
-		this.#host.emitNotice("warning", message, "prewalk");
+		this.#host.emitNotice("warning", message, "prewalk", presentation);
 	}
 
 	#disarmNoop(prewalk: Prewalk): void {
 		this.#clearPrewalkState();
-		this.#host.emitNotice(
+		emitLocalizedNotice(
+			this.#host,
 			"info",
-			`Prewalk: target ${prewalk.target.provider}/${prewalk.target.id} already matches the active model and thinking level; nothing to switch.`,
+			"sessionNotice.prewalk.same",
+			{ provider: String(prewalk.target.provider), model: String(prewalk.target.id) },
 			"prewalk",
 		);
 	}
@@ -509,11 +534,7 @@ export class PrewalkCoordinator {
 		if (cfgOffline.get(this.#host.settings) && prewalk.target.provider !== this.#host.model()?.provider) {
 			this.#scrubPlanNudge(liveMessages);
 			this.#clearPrewalkState();
-			this.#host.emitNotice(
-				"warning",
-				"Prewalk disarmed: offline mode restricts handoffs to the active provider.",
-				"prewalk",
-			);
+			emitLocalizedNotice(this.#host, "warning", "sessionNotice.prewalk.offline", undefined, "prewalk");
 			return;
 		}
 		if (this.#isNoop(prewalk)) {
@@ -576,7 +597,7 @@ export class PrewalkCoordinator {
 					attribution: "agent",
 					timestamp: Date.now(),
 				});
-				this.#host.emitNotice("info", "Prewalk: injected deep-plan nudge.", "prewalk");
+				emitLocalizedNotice(this.#host, "info", "sessionNotice.prewalk.nudge", undefined, "prewalk");
 			}
 			return;
 		}
@@ -617,17 +638,21 @@ export class PrewalkCoordinator {
 			if (disarmed || replaced) return;
 			const current = this.#host.model();
 			if (!routedModelsAreEqual(current, target)) {
-				this.#host.emitNotice(
+				emitLocalizedNotice(
+					this.#host,
 					"info",
-					`Prewalk: cancelled the switch to ${target.provider}/${target.id}; the model or thinking level changed while it was switching.`,
+					"sessionNotice.prewalk.cancelled",
+					{ provider: String(target.provider), model: String(target.id) },
 					"prewalk",
 				);
 				return;
 			}
 			// The target landed, but a selection during the switch took ownership: implement here, never restore.
-			this.#host.emitNotice(
+			emitLocalizedNotice(
+				this.#host,
 				"info",
-				`Prewalk: switched to ${target.provider}/${target.id} after first ${actionTool} call; your selection during the switch keeps the session here.`,
+				"sessionNotice.prewalk.selected",
+				{ provider: String(target.provider), model: String(target.id), tool: String(actionTool) },
 				"prewalk",
 			);
 			this.#steerChecklist();
@@ -642,9 +667,11 @@ export class PrewalkCoordinator {
 				escalation: escalated?.escalation,
 			};
 		}
-		this.#host.emitNotice(
+		emitLocalizedNotice(
+			this.#host,
 			"info",
-			`Prewalk: switched to ${target.provider}/${target.id} after first ${actionTool} call.`,
+			"sessionNotice.prewalk.switched",
+			{ provider: String(target.provider), model: String(target.id), tool: String(actionTool) },
 			"prewalk",
 		);
 		this.#steerChecklist();
@@ -692,9 +719,11 @@ export class PrewalkCoordinator {
 			this.#switching = undefined;
 			this.#selectionEpoch++;
 		}
-		this.#host.emitNotice(
+		emitLocalizedNotice(
+			this.#host,
 			"info",
-			`Prewalk: disarmed; staying on the active model instead of switching to ${active.target.provider}/${active.target.id}.`,
+			"sessionNotice.prewalk.disarmed",
+			{ provider: String(active.target.provider), model: String(active.target.id) },
 			"prewalk",
 		);
 	}
@@ -703,9 +732,11 @@ export class PrewalkCoordinator {
 	arm(target: Model, thinkingLevel?: ConfiguredThinkingLevel): boolean {
 		const active = this.#prewalk;
 		if (active) {
-			this.#host.emitNotice(
+			emitLocalizedNotice(
+				this.#host,
 				"info",
-				`Prewalk: already armed for ${formatModelStringWithRouting(active.target)}, waiting for the first edit/write.`,
+				"sessionNotice.prewalk.waiting",
+				{ model: String(formatModelStringWithRouting(active.target)) },
 				"prewalk",
 			);
 			const matches = routedModelsAreEqual(active.target, target) && active.thinkingLevel === thinkingLevel;
@@ -726,9 +757,11 @@ export class PrewalkCoordinator {
 			return false;
 		}
 		this.#prewalk = candidate;
-		this.#host.emitNotice(
+		emitLocalizedNotice(
+			this.#host,
 			"info",
-			`Prewalk: armed for ${target.provider}/${target.id} — will switch at the first edit/write once the todo list exists.`,
+			"sessionNotice.prewalk.armed",
+			{ provider: String(target.provider), model: String(target.id) },
 			"prewalk",
 		);
 		return true;
@@ -833,7 +866,13 @@ export class PrewalkCoordinator {
 			});
 			if (autosavedPlan) {
 				const displayPath = truncateToWidth(replaceTabs(shortenPath(autosavedPlan)), TRUNCATE_LENGTHS.CONTENT);
-				this.#host.emitNotice("info", `Plan autosaved to ${displayPath}.`, "plan-yolo");
+				emitLocalizedNotice(
+					this.#host,
+					"info",
+					"sessionNotice.prewalk.planSaved",
+					{ path: String(displayPath) },
+					"plan-yolo",
+				);
 			}
 		} catch (error) {
 			logger.warn("Failed to autosave approved plan", { error });
@@ -845,9 +884,11 @@ export class PrewalkCoordinator {
 				),
 				TRUNCATE_LENGTHS.CONTENT,
 			);
-			this.#host.emitNotice(
+			emitLocalizedNotice(
+				this.#host,
 				"warning",
-				`Plan autosave failed: ${detail} Continuing with implementation.`,
+				"sessionNotice.prewalk.planFailed",
+				{ error: String(detail) },
 				"plan-yolo",
 			);
 		}
@@ -858,9 +899,15 @@ export class PrewalkCoordinator {
 		this.#planYolo = undefined;
 		this.#planYoloPreviousNonMCPPresentation = undefined;
 		await this.#host.setModelTemporary(planYolo.target, planYolo.thinkingLevel);
-		this.#host.emitNotice(
+		emitLocalizedNotice(
+			this.#host,
 			"info",
-			`Plan-yolo: plan approved, switched to ${planYolo.target.provider}/${planYolo.target.id} to implement "${resolvedTitle}".`,
+			"sessionNotice.prewalk.approved",
+			{
+				provider: String(planYolo.target.provider),
+				model: String(planYolo.target.id),
+				title: String(resolvedTitle),
+			},
 			"plan-yolo",
 		);
 		this.#host.agent.steer({

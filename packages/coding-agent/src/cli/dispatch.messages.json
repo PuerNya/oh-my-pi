@@ -1,0 +1,42 @@
+{
+	"security.cli.untrustedUnsupported": [
+		"--untrusted-project is not supported by `omp {sub}`",
+		"`omp {sub}` 不支持 --untrusted-project"
+	],
+	"cli.dispatch.extensions": [
+		"`omp extensions` is not a management command. Use `omp plugin list` / `omp plugin install`, or run `omp launch extensions` if you meant to send \"extensions\" as a prompt.",
+		"`omp extensions` 不是顶级管理命令。请使用 `omp plugin list` 或 `omp plugin install`；如需将“extensions”作为提示发送，请运行 `omp launch extensions`。"
+	],
+	"cli.dispatch.list": [
+		"`omp list` is not a top-level command. Use `omp plugin list` to list installed plugins, or run `omp launch list` if you meant to send \"list\" as a prompt.",
+		"`omp list` 不是顶级管理命令。请用 `omp plugin list` 列出已安装插件；如需将“list”作为提示发送，请运行 `omp launch list`。"
+	],
+	"cli.dispatch.remove": [
+		"`omp remove` is not a top-level command. Use `omp plugin uninstall <name>` to remove a plugin, or run `omp launch remove` if you meant to send \"remove\" as a prompt.",
+		"`omp remove` 不是顶级管理命令。请用 `omp plugin uninstall <name>` 删除插件；如需将“remove”作为提示发送，请运行 `omp launch remove`。"
+	],
+	"cli.dispatch.uninstall": [
+		"`omp uninstall` is not a top-level command. Use `omp plugin uninstall <name@marketplace>` to remove a plugin, or run `omp launch uninstall` if you meant to send \"uninstall\" as a prompt.",
+		"`omp uninstall` 不是顶级管理命令。请用 `omp plugin uninstall <name@marketplace>` 删除插件；如需将“uninstall”作为提示发送，请运行 `omp launch uninstall`。"
+	],
+	"cli.dispatch.marketplace": [
+		"`omp marketplace` is not a top-level command. Use `omp plugin marketplace <add|remove|update|list>` to manage marketplaces, or run `omp launch marketplace` if you meant to send \"marketplace\" as a prompt.",
+		"`omp marketplace` 不是顶级管理命令。请用 `omp plugin marketplace <add|remove|update|list>` 管理市场；如需将“marketplace”作为提示发送，请运行 `omp launch marketplace`。"
+	],
+	"cli.dispatch.discover": [
+		"`omp discover` is not a top-level command. Use `omp plugin discover [marketplace]` to browse available plugins, or run `omp launch discover` if you meant to send \"discover\" as a prompt.",
+		"`omp discover` 不是顶级管理命令。请用 `omp plugin discover [marketplace]` 浏览可用插件；如需将“discover”作为提示发送，请运行 `omp launch discover`。"
+	],
+	"cli.dispatch.upgrade": [
+		"`omp upgrade` is not a top-level command. Use `omp plugin upgrade [name]` to upgrade plugins, or run `omp launch upgrade` if you meant to send \"upgrade\" as a prompt.",
+		"`omp upgrade` 不是顶级管理命令。请用 `omp plugin upgrade [name]` 升级插件；如需将“upgrade”作为提示发送，请运行 `omp launch upgrade`。"
+	],
+	"cli.dispatch.enable": [
+		"`omp enable` is not a top-level command. Use `omp plugin enable <name@marketplace>` to enable a plugin, or run `omp launch enable` if you meant to send \"enable\" as a prompt.",
+		"`omp enable` 不是顶级管理命令。请用 `omp plugin enable <name@marketplace>` 启用插件；如需将“enable”作为提示发送，请运行 `omp launch enable`。"
+	],
+	"cli.dispatch.disable": [
+		"`omp disable` is not a top-level command. Use `omp plugin disable <name@marketplace>` to disable a plugin, or run `omp launch disable` if you meant to send \"disable\" as a prompt.",
+		"`omp disable` 不是顶级管理命令。请用 `omp plugin disable <name@marketplace>` 禁用插件；如需将“disable”作为提示发送，请运行 `omp launch disable`。"
+	]
+}

@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /**
  * `resolve` / `reject` / `propose` — finalize a staged preview (apply/discard)
  * or submit a plan for approval.
@@ -19,11 +20,15 @@ import { detailsRecord, isRecord, normalizeWs, str, truncate } from "../util";
 type ResolveKind = "apply" | "discard" | "propose";
 
 /** Short badge word (summary) and full transition badge (body) per card kind. */
-const KIND_WORD: Record<ResolveKind, string> = { apply: "apply", discard: "discard", propose: "propose" };
-const KIND_TRANSITION: Record<ResolveKind, string> = {
-	apply: "proposed → resolved",
-	discard: "proposed → rejected",
-	propose: "plan proposed",
+const KIND_WORD: Record<ResolveKind, () => string> = {
+	apply: () => webText("collab.card.resolve.apply"),
+	discard: () => webText("collab.card.resolve.discard"),
+	propose: () => webText("collab.card.resolve.propose"),
+};
+const KIND_TRANSITION: Record<ResolveKind, () => string> = {
+	apply: () => webText("collab.card.resolve.proposedResolved"),
+	discard: () => webText("collab.card.resolve.proposedRejected"),
+	propose: () => webText("collab.card.resolve.planProposed"),
 };
 const KIND_TONE: Record<ResolveKind, Tone> = { apply: "ok", discard: "warn", propose: "accent" };
 
@@ -74,7 +79,7 @@ function Summary(props: ToolRenderProps): ReactNode {
 	const trailing = card.kind === "propose" ? card.title : card.reason;
 	return (
 		<>
-			<Badge tone={card.tone}>{KIND_WORD[card.kind]}</Badge>{" "}
+			<Badge tone={card.tone}>{KIND_WORD[card.kind]()}</Badge>{" "}
 			{trailing && <span>{truncate(normalizeWs(trailing), 100)}</span>}
 		</>
 	);
@@ -108,7 +113,7 @@ function Body(props: ToolRenderProps): ReactNode {
 			<Badges
 				items={[
 					<Badge key="action" tone={card.tone}>
-						{KIND_TRANSITION[card.kind]}
+						{KIND_TRANSITION[card.kind]()}
 					</Badge>,
 					card.sourceToolName && <Badge key="source">{card.sourceToolName}</Badge>,
 					card.label && <span key="label">{truncate(normalizeWs(card.label), 120)}</span>,
@@ -120,7 +125,7 @@ function Body(props: ToolRenderProps): ReactNode {
 			{card.kind !== "propose" && card.reason && <Note>{card.reason}</Note>}
 			{card.kind === "propose" && card.planFilePath && (
 				<KvGrid>
-					<Kv k="plan">{card.planFilePath}</Kv>
+					<Kv k={webText("collab.card.plan")}>{card.planFilePath}</Kv>
 				</KvGrid>
 			)}
 			{extraRows.length > 0 && <KvGrid>{extraRows}</KvGrid>}

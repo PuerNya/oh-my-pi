@@ -1,0 +1,10 @@
+{
+	"dock.todo.heading": ["TODO", "待办"],
+	"dock.todo.done": ["done", "已完成"],
+	"dock.todo.stage": ["… 1 more stage", "… 另有 1 个阶段"],
+	"dock.todo.stages": ["… {count} more stages", "… 另有 {count} 个阶段"],
+	"dock.subagents.heading": ["Subagents", "子智能体"],
+	"dock.subagents.running": ["{count} running", "{count} 个运行中"],
+	"dock.subagents.expand": ["… {count} more — expand", "… 另有 {count} 个 — 展开"],
+	"dock.subagents.collapse": ["… show less", "… 收起"]
+}

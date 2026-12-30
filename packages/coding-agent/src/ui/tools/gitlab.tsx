@@ -4,6 +4,7 @@
  * (MR/issue/pipeline/path/repo/query) after it. Pipeline watch renders stage-
  * grouped jobs and failed job log tails using the shared `github` terminal look.
  */
+import { cardText } from "./card-text";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
 import type {
@@ -35,27 +36,69 @@ export interface GitlabArgs {
 const PREVIEW_LINES = 10;
 
 const OP_TITLES: Readonly<Record<string, string>> = {
-	repo_view: "Project",
-	file_read: "File",
-	issue_view: "Issue",
-	mr_create: "MR Create",
-	mr_update: "MR Update",
-	mr_checkout: "MR Checkout",
-	mr_push: "MR Push",
-	mr_discussions: "MR Discussions",
-	mr_note: "MR Note",
-	mr_discussion_resolve: "MR Resolve",
-	search_mrs: "MR Search",
-	search_issues: "Issue Search",
-	search_code: "Code Search",
-	search_commits: "Commit Search",
-	search_projects: "Project Search",
-	pipeline_list: "Pipelines",
-	pipeline_view: "Pipeline",
-	pipeline_watch: "Pipeline Watch",
-	job_log: "Job Log",
-	job_retry: "Job Retry",
-	ci_lint: "CI Lint",
+	get repo_view() {
+		return cardText("toolCard.gitlab.repo_view");
+	},
+	get file_read() {
+		return cardText("toolCard.gitlab.file_read");
+	},
+	get issue_view() {
+		return cardText("toolCard.gitlab.issue_view");
+	},
+	get mr_create() {
+		return cardText("toolCard.gitlab.mr_create");
+	},
+	get mr_update() {
+		return cardText("toolCard.gitlab.mr_update");
+	},
+	get mr_checkout() {
+		return cardText("toolCard.gitlab.mr_checkout");
+	},
+	get mr_push() {
+		return cardText("toolCard.gitlab.mr_push");
+	},
+	get mr_discussions() {
+		return cardText("toolCard.gitlab.mr_discussions");
+	},
+	get mr_note() {
+		return cardText("toolCard.gitlab.mr_note");
+	},
+	get mr_discussion_resolve() {
+		return cardText("toolCard.gitlab.mr_discussion_resolve");
+	},
+	get search_mrs() {
+		return cardText("toolCard.gitlab.search_mrs");
+	},
+	get search_issues() {
+		return cardText("toolCard.gitlab.search_issues");
+	},
+	get search_code() {
+		return cardText("toolCard.gitlab.search_code");
+	},
+	get search_commits() {
+		return cardText("toolCard.gitlab.search_commits");
+	},
+	get search_projects() {
+		return cardText("toolCard.gitlab.search_projects");
+	},
+	get pipeline_list() {
+		return cardText("toolCard.gitlab.pipeline_list");
+	},
+	get pipeline_view() {
+		return cardText("toolCard.gitlab.pipeline_view");
+	},
+	get pipeline_watch() {
+		return cardText("toolCard.gitlab.pipeline_watch");
+	},
+	get job_log() {
+		return cardText("toolCard.gitlab.job_log");
+	},
+	get job_retry() {
+		return cardText("toolCard.gitlab.job_retry");
+	},
+	get ci_lint() {
+		return cardText("toolCard.gitlab.ci_lint");
+	},
 };
 
 const WORD_TITLES: Readonly<Record<string, string>> = { mr: "MR", mrs: "MRs", ci: "CI" };
@@ -84,7 +127,7 @@ function callSubject(args: GitlabArgs | undefined): string[] {
 		if (typeof args.mr === "string" && args.mr) {
 			return [formatWatchTarget(args.mr, "!", /\/merge_requests\/(\d+)/)];
 		}
-		return [args.ref || "current branch"];
+		return [args.ref || cardText("toolCard.currentBranch")];
 	}
 	const parts: string[] = [];
 	if (args?.query) parts.push(args.query);
@@ -104,7 +147,9 @@ function jobStateOf(job: GlPipelineWatchJobDetails): GithubState {
 
 function formatFailedLog(log: GlPipelineWatchFailedLogDetails): GithubTermFailedLog {
 	const jobName = sanitizeText(log.jobName);
-	const context = log.stage ? `${sanitizeText(log.stage)} #${log.jobId}` : `job #${log.jobId}`;
+	const context = log.stage
+		? `${sanitizeText(log.stage)} #${log.jobId}`
+		: cardText("toolCard.jobId", { id: log.jobId });
 	if (!log.available || !log.tail) {
 		const reason = log.unavailableReason ? sanitizeDisplayWarning(log.unavailableReason) : "";
 		return { jobName, context, unavailable: `log tail unavailable${reason ? `: ${reason}` : ""}` };
@@ -120,11 +165,16 @@ function watchView(
 	rawText: string,
 ): ToolView {
 	const shortSha = watch.headSha?.slice(0, 12);
-	const subject = `${watch.pipelineId !== undefined ? `pipeline #${watch.pipelineId}` : "pipeline"} on ${watch.repo}${shortSha ? ` (${shortSha})` : ""}`;
+	const pipeline =
+		watch.pipelineId === undefined
+			? cardText("toolCard.pipelineOn", { repo: watch.repo })
+			: cardText("toolCard.pipelineNumber", { id: watch.pipelineId, repo: watch.repo });
+	const subject = shortSha ? `${pipeline} (${shortSha})` : pipeline;
 	const isWatching = watch.state === "watching" && state.isPartial && !state.cancelled;
 
 	if (!isWatching && watch.jobs.length === 0 && watch.pipelineId === undefined) {
-		const summary = sanitizeDisplayLines(shortenEmbeddedPaths(rawText)).join("\n").trim() || "No pipelines found.";
+		const summary =
+			sanitizeDisplayLines(shortenEmbeddedPaths(rawText)).join("\n").trim() || cardText("toolCard.noPipelines");
 		return {
 			label: label(title, [subject]),
 			tone: failed ? "error" : "warning",
@@ -144,7 +194,9 @@ function watchView(
 
 	const termJobs: GithubTermJob[] = watch.jobs.map(job => ({
 		id: job.id,
-		name: job.allowFailure ? `${sanitizeText(job.name)} (allowed to fail)` : sanitizeText(job.name),
+		name: job.allowFailure
+			? cardText("toolCard.allowedFailure", { name: sanitizeText(job.name) })
+			: sanitizeText(job.name),
 		state: jobStateOf(job),
 		duration: seconds(job.durationSeconds),
 		steps: [],
@@ -159,10 +211,10 @@ function watchView(
 	const failedLogs = (watch.failedLogs ?? []).map(formatFailedLog);
 	const note = watch.note ? sanitizeText(watch.note) : undefined;
 	const emptyJobsText = isWatching
-		? "waiting for pipeline jobs..."
+		? cardText("toolCard.waitingJobs")
 		: state.cancelled
-			? "cancelled."
-			: "no jobs reported.";
+			? cardText("toolCard.cancelledPeriod")
+			: cardText("toolCard.noReportedJobs");
 
 	return {
 		label: label(title, [subject]),
@@ -187,7 +239,7 @@ function watchView(
 				)}
 			</section>,
 			failedLogs.length > 0 ? (
-				<section head={[{ s: "error strong", t: "failed logs" }]} tone="error">
+				<section head={[{ s: "error strong", t: cardText("toolCard.failedLogs") }]} tone="error">
 					{failedLogs.map((entry, idx) => (
 						<col key={`log:${idx}`}>
 							<text

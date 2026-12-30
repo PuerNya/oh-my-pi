@@ -7,6 +7,7 @@
  *
  * Terminal look: `yield` (`src/ui/styles/tools/yield.ts`).
  */
+import { cardText } from "./card-text";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { isRecord } from "@oh-my-pi/pi-utils";
 import type { ToolPresenter, ToolResult, ToolView } from "./contract";
@@ -14,7 +15,6 @@ import { countText, ErrorText, NoteText } from "./agent-common";
 import { resultText } from "./default";
 import { registerToolPresenter } from "./registry";
 
-const TITLE = "Submit Result";
 /** Levels of the data tree open natively. */
 const OPEN_DEPTH = 5;
 
@@ -43,7 +43,7 @@ function sizeMeta(data: unknown): string | undefined {
 function dataNode(data: unknown): JSXNode {
 	if (data === undefined) return undefined;
 	if (typeof data === "string")
-		return data.trim() ? <md text={data} stream={false} /> : <NoteText message="(empty)" />;
+		return data.trim() ? <md text={data} stream={false} /> : <NoteText message={cardText("toolCard.empty")} />;
 	return <json open={OPEN_DEPTH} value={data} />;
 }
 
@@ -53,25 +53,32 @@ function present(args: YieldArgs | undefined, result: ToolResult<YieldDetails> |
 	const incremental = Array.isArray(type) && type.length > 0;
 	const data = details?.data !== undefined ? details.data : (args?.data ?? undefined);
 	let error = args?.error || undefined;
-	if (result?.isError) error = resultText(result) || `${TITLE} failed`;
-	else if (result && details?.status === "aborted") error = details.error || resultText(result) || "Aborted";
+	if (result?.isError) error = resultText(result) || cardText("toolCard.submitFailed");
+	else if (result && details?.status === "aborted")
+		error = details.error || resultText(result) || cardText("toolCard.aborted");
 	const settled = result !== undefined;
 	const target =
-		typeof args?.key === "number" ? `item ${args.key}` : incremental ? (type as string[]).join(", ") : undefined;
+		typeof args?.key === "number"
+			? cardText("toolCard.item", { id: args.key })
+			: incremental
+				? (type as string[]).join(", ")
+				: undefined;
 	const size = sizeMeta(data);
 	const note =
 		settled && error === undefined && data === undefined
 			? incremental
-				? "Takes the last message as this section"
-				: "Ends with the sections submitted earlier, or the last message"
+				? cardText("toolCard.section")
+				: cardText("toolCard.finish")
 			: undefined;
 	return {
 		head: {
-			title: TITLE,
+			title: cardText("toolCard.submit"),
 			target,
 			targetKind: target ? "text" : undefined,
 			meta: size ? [size] : undefined,
-			badges: details?.schemaOverridden ? [{ text: "schema overridden", tone: "warning" }] : undefined,
+			badges: details?.schemaOverridden
+				? [{ text: cardText("toolCard.schemaOverride"), tone: "warning" }]
+				: undefined,
 		},
 		tone: settled && error !== undefined ? "error" : undefined,
 		body: [

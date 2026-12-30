@@ -1,0 +1,6 @@
+{
+	"slash.mode.dose.invalid": [
+		"\"{word}\" is neither a dose like L43N1087+0.2 nor a preset ({presets}).",
+		"“{word}”既不是 L43N1087+0.2 这样的剂量，也不是预设（{presets}）。"
+	]
+}

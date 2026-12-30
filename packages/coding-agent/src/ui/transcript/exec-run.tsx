@@ -14,14 +14,18 @@ import { type Accessor, computed, type JSXNode, type KeyEvent, type Signal, sign
 import { registerBlob } from "@oh-my-pi/pi-tui/native/blobs";
 import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import type { TspCardStatus, TspTone } from "@oh-my-pi/pi-wire";
 import type { MinimizedMeta, TruncationMeta } from "../../tools/output-meta-format";
-import { formatArtifactErrorNotice, formatTruncationMetaNotice } from "../../tools/output-meta-format";
+import { cardText, formatArtifactErrorNotice, formatTruncationMetaNotice } from "../tools/card-text";
 import { formatMinimized, RunBox, RunFoot, RunInput, RunOutput, type RunState } from "../tools/run";
 import { imageBlob, inlineImageTerm } from "./messages/image";
 import { imagePlaceholder, imageSize } from "./tool-block";
 import { ptyKeyBytes } from "../overlays/panels/pty-console";
 import { PtyReplay, styleReplayedRow } from "./pty-replay";
+import messages from "./exec-run.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Which runner produced the run. */
 export type ExecKind = "bash" | "eval";
@@ -233,7 +237,10 @@ function runNotices(run: ExecRun): ExecRunTerm["notices"] {
 	if (completion?.artifactError !== undefined)
 		notices.push({ text: formatArtifactErrorNotice(String(completion.artifactError) as never), color: "warning" });
 	if (completion?.minimized)
-		notices.push({ text: `Minimized: ${formatMinimized(completion.minimized)}`, color: "dim" });
+		notices.push({
+			text: t("execCard.minimizedNotice", { detail: formatMinimized(completion.minimized) }),
+			color: "dim",
+		});
 	return notices;
 }
 
@@ -242,10 +249,13 @@ export function ExecRunBlock(props: { readonly run: ExecRun }): JSXNode {
 	const { run } = props;
 	const shell = run.kind === "bash";
 	const lang = shell ? "bash" : run.language === "js" ? "javascript" : "python";
-	const title = shell ? "Bash" : run.language === "js" ? "JavaScript" : "Python";
+	const title = () => (shell ? cardText("toolCard.bash") : run.language === "js" ? "JavaScript" : "Python");
 	const color = run.excluded ? "dim" : shell ? "bashMode" : "pythonMode";
-	const badges: { text: string; tone?: TspTone; title?: string }[] = [{ text: "you", tone: "user" }];
-	if (run.excluded) badges.push({ text: "not sent", title: "Not sent to the model", tone: "muted" });
+	const badges = computed(() => {
+		const items: { text: string; tone?: TspTone; title?: string }[] = [{ text: t("execCard.user"), tone: "user" }];
+		if (run.excluded) items.push({ text: t("execCard.excluded"), title: t("execCard.excludedTitle"), tone: "muted" });
+		return items;
+	});
 	const facts = computed(() => {
 		const status = run.status();
 		const ms = run.elapsedMs();
@@ -288,7 +298,7 @@ export function ExecRunBlock(props: { readonly run: ExecRun }): JSXNode {
 			age={() => (facts().running ? facts().ms : undefined)}
 			took={() => (facts().running ? undefined : facts().ms)}
 			exit={() => (facts().status === "error" ? run.exitCode() : undefined)}
-			note={() => (facts().status === "cancelled" ? "cancelled" : undefined)}
+			note={() => (facts().status === "cancelled" ? t("execCard.cancelled") : undefined)}
 			frame="card"
 			collapsible
 			collapsed={() => !run.expanded()}
@@ -319,7 +329,11 @@ export function ExecRunBlock(props: { readonly run: ExecRun }): JSXNode {
 							state={state}
 							exitCode={run.exitCode()}
 							elapsedMs={facts().ms}
-							facts={completion?.minimized ? [`Minimized ${formatMinimized(completion.minimized)}`] : undefined}
+							facts={
+								completion?.minimized
+									? [t("execCard.minimized", { detail: formatMinimized(completion.minimized) })]
+									: undefined
+							}
 							meta={
 								completion
 									? { truncation: completion.truncation, artifactError: completion.artifactError as never }

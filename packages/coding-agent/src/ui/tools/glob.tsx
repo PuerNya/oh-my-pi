@@ -7,6 +7,7 @@
  * Terminal look: `glob` (`src/ui/styles/tools/glob.ts`): a head line and a
  * branch tree of paths with file-type icons.
  */
+import { cardText } from "./card-text";
 import type { TspSpan, TspText } from "@oh-my-pi/pi-wire";
 import { splitUrlScheme } from "@oh-my-pi/pi-utils";
 import type { ToolHead, ToolPresenter, ToolView } from "./contract";
@@ -52,6 +53,7 @@ export type GlobTerm = {
 	readonly look: "glob";
 	/** The view is a result (not the pending call). */
 	readonly result?: boolean;
+	readonly truncated?: boolean;
 	/** The call named a path or pattern: results show it after the title. */
 	readonly target?: boolean;
 	/** Listed paths. */
@@ -171,7 +173,7 @@ function scopeText(args: GlobArgs | undefined): TspText {
 
 function globHead(target: TspText, meta: readonly TspText[]): ToolHead {
 	return {
-		title: "Glob",
+		title: cardText("toolCard.glob"),
 		target: target || "*",
 		targetKind: "pattern",
 		meta,
@@ -180,11 +182,12 @@ function globHead(target: TspText, meta: readonly TspText[]): ToolHead {
 
 function truncationNote(details: GlobDetails | undefined): string | undefined {
 	const parts: string[] = [];
-	if (details?.resultLimitReached) parts.push(`limit ${details.resultLimitReached} results`);
-	if (details?.truncation?.truncatedBy === "lines") parts.push("line limit");
-	else if (details?.truncation?.truncatedBy) parts.push(`${details.truncation.truncatedBy} limit`);
-	if (details?.truncation?.artifactId) parts.push(`Read local://${details.truncation.artifactId}.log for full output`);
-	return parts.length > 0 ? `truncated: ${parts.join(", ")}` : undefined;
+	if (details?.resultLimitReached) parts.push(cardText("toolCard.resultLimit", { count: details.resultLimitReached }));
+	if (details?.truncation?.truncatedBy === "lines") parts.push(cardText("toolCard.lineLimit"));
+	else if (details?.truncation?.truncatedBy)
+		parts.push(cardText("toolCard.limit", { unit: details.truncation.truncatedBy }));
+	if (details?.truncation?.artifactId) parts.push(cardText("toolCard.fullLog", { id: details.truncation.artifactId }));
+	return parts.length > 0 ? cardText("toolCard.truncation", { reason: parts.join(", ") }) : undefined;
 }
 
 function fileList(files: readonly string[], cwd?: string) {
@@ -219,7 +222,7 @@ export const globPresenter: ToolPresenter<GlobArgs, GlobDetails> = {
 		const details = result.details;
 		const target = scopeText(args);
 		if (result.isError || details?.error) {
-			const message = details?.error || resultText(result) || "Unknown error";
+			const message = details?.error || resultText(result) || cardText("toolCard.unknownError");
 			return inlineErrorView(globHead(target, limitMeta(args)), message, {
 				term: { look: "glob", result: true, error: message } satisfies GlobTerm,
 			});
@@ -234,13 +237,13 @@ export const globPresenter: ToolPresenter<GlobArgs, GlobDetails> = {
 			const files = text.split("\n").filter(line => line.trim() !== "");
 			if (!text || text === "No files found" || files.length === 0) {
 				return {
-					head: head(["0 files"]),
+					head: head([cardText("toolCard.zeroFiles")]),
 					tone: "warning",
 					term: {
 						look: "glob",
 						result: true,
 						target: scoped,
-						empty: "No files found",
+						empty: cardText("toolCard.noFiles"),
 						headless: true,
 					} satisfies GlobTerm,
 				};
@@ -262,15 +265,15 @@ export const globPresenter: ToolPresenter<GlobArgs, GlobDetails> = {
 		const missing = details.missingPaths ?? [];
 		const notes = [
 			truncationNote(details),
-			missing.length > 0 ? `skipped missing: ${missing.join(", ")}` : undefined,
+			missing.length > 0 ? cardText("toolCard.skippedMissing", { paths: missing.join(", ") }) : undefined,
 		];
 		const rowNotes = notes.filter((note): note is string => note !== undefined);
 		const meta: TspText[] = [countText(details.fileCount, "file")];
-		if (details.scopePath) meta.push(`in ${details.scopePath}`);
+		if (details.scopePath) meta.push(cardText("toolCard.inScope", { path: details.scopePath }));
 		const truncated = Boolean(details.resultLimitReached || details.truncation);
 		const extra: Partial<ToolHead> = {
-			...(details.timedOut ? { note: "timed out" } : {}),
-			...(truncated ? { badges: [{ text: "truncated", tone: "warning" as const }] } : {}),
+			...(details.timedOut ? { note: cardText("toolCard.timeout") } : {}),
+			...(truncated ? { badges: [{ text: cardText("toolCard.truncated"), tone: "warning" as const }] } : {}),
 		};
 		if (details.fileCount === 0) {
 			return {
@@ -281,7 +284,8 @@ export const globPresenter: ToolPresenter<GlobArgs, GlobDetails> = {
 					look: "glob",
 					result: true,
 					target: scoped,
-					empty: details.timedOut ? "No matches before timeout (scan incomplete)" : "No files found",
+					truncated,
+					empty: details.timedOut ? cardText("toolCard.scanTimeout") : cardText("toolCard.noFiles"),
 					notes: rowNotes,
 				} satisfies GlobTerm,
 			};
@@ -294,6 +298,7 @@ export const globPresenter: ToolPresenter<GlobArgs, GlobDetails> = {
 				look: "glob",
 				result: true,
 				target: scoped,
+				truncated,
 				files,
 				notes: rowNotes,
 				...(details.cwd ? { cwd: details.cwd } : {}),

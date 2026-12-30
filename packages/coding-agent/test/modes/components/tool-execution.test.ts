@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { AgentTool } from "@oh-my-pi/pi-agent-core";
 import type { MCPToolDetails } from "@oh-my-pi/pi-coding-agent/tools/details/mcp";
 import { currentTheme, setCurrentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { Settings } from "../../../src/config/settings";
 import type { InteractiveModeContext } from "../../../src/modes/types";
 import { ToolCall } from "../../../src/ui/transcript/tool-block";
@@ -40,6 +41,24 @@ const throwingRows = {
 };
 
 describe("extension tool cards", () => {
+	it("keeps a replacement command's own name while running, even in concise mode", () => {
+		withLocale("zh-Hans", () => {
+			const ctx = extensionContext();
+			const tool = { name: "bash", label: "Custom Bash" } as AgentTool;
+			const call = ctx.presentToolCall({
+				name: tool.name,
+				tool,
+				args: { command: "bash build.sh" },
+				id: "ext",
+				cwd: process.cwd(),
+			});
+			call.setExecutionStarted("ext");
+			expect(renderTranscript(ctx, 80).join("\n")).toContain("Custom Bash");
+			ctx.toolActivity = "concise";
+			expect(renderTranscript(ctx, 80).join("\n")).toContain("Custom Bash bash build.sh");
+		});
+	});
+
 	it.each(["renderCall", "renderResult"])(
 		"keeps the card drawable when a %s rows object throws while painting",
 		hook => {

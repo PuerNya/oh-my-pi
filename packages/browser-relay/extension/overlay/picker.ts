@@ -2,6 +2,7 @@
  * The element and region pickers: a scrim over the page that turns the next click or drag into a
  * {@link PickResult}. A pick resolves only after its visuals are off screen, so the capture that follows is clean.
  */
+import { t } from "./locale";
 import type { PickResult, Rect, Size } from "../messages";
 import { afterFrames, el } from "./dom";
 import type { Point } from "./motion";
@@ -44,7 +45,7 @@ function place(node: HTMLElement, x: number, y: number): void {
 function hint(...parts: string[]): HTMLElement {
 	const node = el("div", "hint glass");
 	for (const part of parts) node.append(part, el("span", "sep", "·"));
-	node.append(el("kbd", "", "Esc"), " to cancel");
+	node.append(el("kbd", "", "Esc"), t("relay.toCancel"));
 	return node;
 }
 
@@ -132,7 +133,7 @@ export class Picker {
 	#pickElement(scrim: HTMLElement, signal: AbortSignal, finish: (result: PickResult | null) => void): void {
 		const outline = el("div", "outline");
 		const chip = el("div", "pick-chip glass");
-		const tip = hint("Click an element");
+		const tip = hint(t("relay.clickAnElement"));
 		outline.hidden = true;
 		chip.hidden = true;
 		scrim.append(outline, chip, tip);
@@ -191,10 +192,9 @@ export class Picker {
 		const shades = [el("div", "shade"), el("div", "shade"), el("div", "shade"), el("div", "shade")];
 		const selection = el("div", "sel");
 		const size = el("div", "size glass");
-		const tip = hint("Drag to capture an area", "click for the whole tab");
+		const tip = hint(t("relay.dragToCaptureAnArea"), t("relay.clickForTheWholeTab"));
 		tip.classList.add("mid");
 		scrim.append(...shades, selection, size, tip);
-
 		let anchor: Point | null = null;
 		let drawn: Rect | null = null;
 		const draw = (rect: Rect | null): void => {

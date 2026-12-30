@@ -27,7 +27,7 @@ import {
 	type RoleAssignment,
 	roleChipLabel,
 } from "../../../modes/view-model/overlays/model-browser";
-import { getConfiguredThinkingLevelMetadata } from "../../../thinking/levels";
+import { thinkingLabel, roleName, speedLabel } from "./model-labels";
 import "../../styles/pickers/model-browser";
 import type { ModelBrowserTerm } from "../../styles/pickers/model-browser";
 import { applyEdit } from "../panels/common";
@@ -43,11 +43,16 @@ import {
 	thinkingGlyph,
 	tokenCount,
 } from "./model-browser-state";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./model-browser.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Detail chips as spans: the current mark, then each held role (auto-selected ones hollow and dim). */
 export function roleChipSpans(current: boolean, roles: readonly RoleChip[]): TspSpan[] {
 	const spans: TspSpan[] = [];
-	if (current) spans.push({ s: "success", t: `${glyph("status.enabled")} current` });
+	if (current)
+		spans.push({ s: "success", t: t("ui.model-browser.currentIndicator", { glyph: glyph("status.enabled") }) });
 	for (const role of roles) {
 		if (spans.length > 0) spans.push({ s: "dim", t: " · " });
 		spans.push(
@@ -109,8 +114,8 @@ function detailChildren(browser: ModelBrowserState): JSXNode[] {
 	const children: JSXNode[] = [
 		<row gap="sm" align="center" wrap>
 			<text spans={[{ s: "strong", t: model.name }]} />
-			{model.isNew ? <badge text="new" tone="accent" /> : null}
-			{model.isBeta ? <badge text="beta" tone="warning" /> : null}
+			{model.isNew ? <badge text={t("ui.model-browser.new")} tone="accent" /> : null}
+			{model.isBeta ? <badge text={t("ui.model-browser.beta")} tone="warning" /> : null}
 			{model.isRecommended ? <badge text="recommended" tone="success" /> : null}
 		</row>,
 		<text
@@ -121,7 +126,11 @@ function detailChildren(browser: ModelBrowserState): JSXNode[] {
 	const description = flatDescription(model.description);
 	if (description) children.push(<text spans={[{ s: "dim", t: description }]} wrap="word" lines={2} />);
 	if (browser.isOverContext(selected)) {
-		const warning = `${glyph("status.disabled")} context ${tokenCount(browser.contextTokens)} exceeds ${tokenCount(model.contextWindow ?? 0)} limit · compacts with current model, then switches`;
+		const warning = t("ui.model-browser.warning", {
+			glyph: glyph("status.disabled"),
+			used: tokenCount(browser.contextTokens),
+			limit: tokenCount(model.contextWindow ?? 0),
+		});
 		children.push(<text spans={[{ s: "warning", t: warning }]} wrap="word" />);
 	} else {
 		const chips = roleChipSpans(selected.selector === browser.currentSelector, browser.roleChips(model));
@@ -158,7 +167,7 @@ export function ModelBrowser(props: { browser: ModelBrowserState }): JSXNode {
 					if (browser.visible.length > 0) return undefined;
 					const text =
 						browser.emptyNote?.trim() ||
-						(browser.query.trim() ? "No matching models" : "No models available in this scope");
+						(browser.query.trim() ? t("ui.model-browser.none") : t("ui.model-browser.empty"));
 					return [{ s: "muted", t: text }];
 				}}
 				virtual
@@ -182,7 +191,7 @@ function roleBadge(browser: ModelBrowserState, role: string, assignment: RoleAss
 	const info = browser.source.getRoleInfo(role);
 	const level =
 		assignment && assignment.thinkingLevel !== ThinkingLevel.Inherit
-			? getConfiguredThinkingLevelMetadata(assignment.thinkingLevel).label
+			? thinkingLabel(assignment.thinkingLevel)
 			: undefined;
 	return (
 		<badge
@@ -190,8 +199,8 @@ function roleBadge(browser: ModelBrowserState, role: string, assignment: RoleAss
 			tone={assignment ? (assignment.autoSelected ? "muted" : "accent") : undefined}
 			title={
 				assignment
-					? `${info.name}${assignment.autoSelected ? " (auto-selected)" : ""}${level ? ` · thinking ${level}` : ""}`
-					: `${info.name}: not assigned`
+					? `${roleName(role, info.name)}${assignment.autoSelected ? t("ui.model-browser.auto") : ""}${level ? t("ui.model-browser.level", { level }) : ""}`
+					: t("ui.model-browser.unassigned", { name: roleName(role, info.name) })
 			}
 		/>
 	);
@@ -217,7 +226,10 @@ export function modelPreview(
 			spans={[
 				{
 					s: "warning",
-					t: `Context ${tokenCount(browser.contextTokens)} exceeds the ${tokenCount(ctx)} limit · compacts with the current model, then switches`,
+					t: t("ui.model-browser.warningFull", {
+						used: tokenCount(browser.contextTokens),
+						limit: tokenCount(ctx),
+					}),
 				},
 			]}
 			wrap="word"
@@ -226,12 +238,18 @@ export function modelPreview(
 	const held = heldRoles(model, browser.roles, browser.source);
 	if (mode === "compact") {
 		const facts: { k: TspText; v: TspText }[] = [];
-		if (ctx > 0) facts.push({ k: "ctx", v: tokenCount(ctx) });
-		if (out > 0) facts.push({ k: "out", v: tokenCount(out) });
-		facts.push({ k: "price", v: isFreeModel(model) ? "free" : formatCostDetail(model) });
-		facts.push({ k: "reasoning", v: model.reasoning ? "yes" : "no" });
+		if (ctx > 0) facts.push({ k: t("ui.model-browser.ctx"), v: tokenCount(ctx) });
+		if (out > 0) facts.push({ k: t("ui.model-browser.out"), v: tokenCount(out) });
+		facts.push({
+			k: t("ui.model-browser.price"),
+			v: isFreeModel(model) ? t("ui.model-browser.free") : formatCostDetail(model),
+		});
+		facts.push({
+			k: t("ui.model-browser.reasoning"),
+			v: model.reasoning ? t("ui.model-browser.yes") : t("ui.model-browser.no"),
+		});
 		const chips: JSXNode[] = [];
-		if (item.selector === current) chips.push(<badge text="current" tone="success" />);
+		if (item.selector === current) chips.push(<badge text={t("ui.model-browser.current")} tone="success" />);
 		for (const { role, assignment } of held) chips.push(roleBadge(browser, role, assignment));
 		return [
 			<kv items={facts} layout="inline" />,
@@ -244,46 +262,62 @@ export function modelPreview(
 		].filter((node): node is JSXNode => node !== null);
 	}
 	const badges: JSXNode[] = [];
-	if (item.selector === current) badges.push(<badge text="current" tone="success" />);
-	if (model.isNew) badges.push(<badge text="new" tone="accent" />);
-	if (model.isBeta) badges.push(<badge text="beta" tone="warning" />);
-	if (model.isRecommended) badges.push(<badge text="recommended" tone="success" />);
-	if (model.reasoning) badges.push(<badge text="reasoning" />);
-	if (model.input.includes("image")) badges.push(<badge text="vision" />);
+	if (item.selector === current) badges.push(<badge text={t("ui.model-browser.current")} tone="success" />);
+	if (model.isNew) badges.push(<badge text={t("ui.model-browser.new")} tone="accent" />);
+	if (model.isBeta) badges.push(<badge text={t("ui.model-browser.beta")} tone="warning" />);
+	if (model.isRecommended) badges.push(<badge text={t("ui.model-browser.recommended")} tone="success" />);
+	if (model.reasoning) badges.push(<badge text={t("ui.model-browser.reasoning")} />);
+	if (model.input.includes("image")) badges.push(<badge text={t("ui.model-browser.vision")} />);
 	const measured = browser.measured(item);
 	const speed: string[] = [];
 	if (measured) {
-		speed.push(`${formatTps(measured.perf.tps).replace("t/s", " t/s")}${measured.tier ? ` ${measured.tier}` : ""}`);
+		speed.push(
+			`${formatTps(measured.perf.tps).replace("t/s", " t/s")}${measured.tier ? ` ${speedLabel(measured.tier)}` : ""}`,
+		);
 		if (measured.perf.ttftMs !== null) speed.push(`${formatTtft(measured.perf.ttftMs).replace("s", " s")} TTFT`);
-		speed.push(`${measured.perf.samples} ${measured.perf.samples === 1 ? "sample" : "samples"}`);
+		speed.push(
+			measured.perf.samples === 1
+				? t("ui.model-browser.sample", { count: measured.perf.samples })
+				: t("ui.model-browser.samples", { count: measured.perf.samples }),
+		);
 	} else if (model.tps != null && Number.isFinite(model.tps) && model.tps > 0) {
-		speed.push(`~${formatTps(model.tps).replace("t/s", " t/s")} (catalog)`);
+		speed.push(t("ui.model-browser.catalog", { speed: formatTps(model.tps).replace("t/s", " t/s") }));
 	}
 	const facts: { k: TspText; v: TspText }[] = [];
 	const fact = (k: string, v: TspText | undefined): void => {
 		if (v) facts.push({ k: [{ s: "muted", t: k }], v: joinText([v], "", "mono") });
 	};
-	fact("Context", ctx > 0 ? ctx.toLocaleString("en-US") : undefined);
+	fact(t("ui.model-browser.context"), ctx > 0 ? ctx.toLocaleString("en-US") : undefined);
 	const compaction = browser.source.compactionPointFor?.(model);
 	if (compaction) {
 		const value =
 			compaction.tokens === undefined
-				? "off"
+				? t("ui.model-browser.off")
 				: `${compaction.tokens.toLocaleString("en-US")}${compaction.basis !== undefined ? ` · ${compaction.basis}` : ""}`;
 		facts.push({
-			k: [{ s: "muted", t: "Compacts at" }],
+			k: [{ s: "muted", t: t("ui.model-browser.compacts") }],
 			v: [
 				{ s: "mono", t: value },
 				{ s: "dim", t: ` · ${compaction.source}` },
 			],
 		});
 	}
-	fact("Max output", out > 0 ? out.toLocaleString("en-US") : undefined);
-	fact("Price", previewPrice(model));
-	fact("Speed", speed.length > 0 ? speed.join(" · ") : undefined);
-	fact("Intelligence", intelligenceOf(model) === undefined ? undefined : String(intelligenceOf(model)));
-	fact("Input", model.input.join(" · "));
-	fact("Reasoning", model.reasoning ? "yes" : "no");
+	fact(t("ui.model-browser.max"), out > 0 ? out.toLocaleString("en-US") : undefined);
+	fact(t("ui.model-browser.priceFull"), previewPrice(model));
+	fact(t("ui.model-browser.speed"), speed.length > 0 ? speed.join(" · ") : undefined);
+	fact(
+		t("ui.model-browser.intelligence"),
+		intelligenceOf(model) === undefined ? undefined : String(intelligenceOf(model)),
+	);
+	fact(
+		t("ui.model-browser.input"),
+		model.input
+			.map(input =>
+				input === "text" ? t("ui.model-browser.text") : input === "image" ? t("ui.model-browser.image") : input,
+			)
+			.join(" · "),
+	);
+	fact(t("ui.model-browser.reasoningFull"), model.reasoning ? t("ui.model-browser.yes") : t("ui.model-browser.no"));
 	const heldBy = new Map(held.map(entry => [entry.role, entry.assignment]));
 	const roles: JSXNode[] = [];
 	for (const role of browser.source.knownRoleIds) {
@@ -297,7 +331,7 @@ export function modelPreview(
 		<text
 			spans={[{ s: "mono", t: item.selector }]}
 			actions={{ click: "copy" }}
-			title="Copy model id"
+			title={t("ui.model-browser.copyId")}
 			truncate="middle"
 		/>,
 		badges.length > 0 ? (
@@ -308,7 +342,7 @@ export function modelPreview(
 		<kv items={facts} />,
 		warning,
 		roles.length > 0 ? (
-			<section head="Roles">
+			<section head={t("ui.model-browser.roles")}>
 				<row gap="xs" wrap>
 					{roles}
 				</row>

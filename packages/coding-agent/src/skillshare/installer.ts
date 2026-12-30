@@ -39,6 +39,12 @@ import {
 	writeSkillsManifest,
 } from "./manifest";
 import { readTar } from "./tar";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages } from "@oh-my-pi/pi-utils/locale";
+import resultCopy from "./installer.messages.json" with { type: "json" };
+
+const tr = defineMessages(resultCopy);
+const english = englishMessages(resultCopy);
 
 /** `1.2.3`, `v1.2.3`, `1.2.3-beta.1+build` — an exact version rather than a range or tag. */
 const EXACT_VERSION_RE = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/;
@@ -233,9 +239,11 @@ interface InstallState {
 }
 
 /** Human-readable listing of the files a script-bearing version ships. */
-export function formatScriptApproval(request: ScriptApprovalRequest): string {
-	const lines = [`${request.id}@${request.version} ships scripts:`];
-	for (const file of request.files) lines.push(`  ${file.path}${file.executable ? " (executable)" : ""}`);
+export function formatScriptApproval(request: ScriptApprovalRequest, tui = false): string {
+	const say = tui ? tr : english;
+	const lines = [say("security.slashResult.skills.scriptFiles", { id: request.id, version: request.version })];
+	for (const file of request.files)
+		lines.push(`  ${file.path}${file.executable ? say("security.slashResult.skills.executable") : ""}`);
 	return lines.join("\n");
 }
 
@@ -517,23 +525,30 @@ function ago(timestampMs: number): string {
 	return formatAge(Math.max(1, Math.floor((Date.now() - timestampMs) / 1000)));
 }
 
-export function formatSkillSearch(response: SkillSearchResponse, paint: SkillOutputPaint = PLAIN_PAINT): string {
-	if (response.hits.length === 0) return "No skills found.";
+export function formatSkillSearch(
+	response: SkillSearchResponse,
+	paint: SkillOutputPaint = PLAIN_PAINT,
+	tui = false,
+): string {
+	const say = tui ? tr : english;
+	if (response.hits.length === 0) return say("slashResult.skills.noHits");
 	const lines: string[] = [];
 	for (const hit of response.hits) {
 		lines.push(`${paint.name(formatSkillId(hit.scope, hit.name))} ${hit.version}`);
 		if (hit.description) lines.push(`  ${hit.description}`);
 		const meta = [
-			`${formatNumber(hit.weeklyDownloads)} weekly downloads`,
-			`updated ${ago(hit.updatedAt)}`,
-			`by ${hit.publisher.username}`,
+			say("slashResult.skills.downloads", { count: formatNumber(hit.weeklyDownloads) }),
+			say("slashResult.skills.lastUpdated", { age: ago(hit.updatedAt) }),
+			say("slashResult.skills.publisher", { name: hit.publisher.username }),
 		];
 		if (hit.keywords.length > 0) meta.push(hit.keywords.join(", "));
 		lines.push(`  ${paint.dim(meta.join(" · "))}`);
-		if (hit.deprecated) lines.push(`  ${paint.warn(`deprecated: ${hit.deprecated}`)}`);
+		if (hit.deprecated)
+			lines.push(`  ${paint.warn(say("slashResult.skills.deprecated", { reason: hit.deprecated }))}`);
 	}
 	const shown = (response.page - 1) * response.perPage + response.hits.length;
-	if (response.total > shown) lines.push(paint.dim(`… ${response.total - shown} more (page ${response.page})`));
+	if (response.total > shown)
+		lines.push(paint.dim(say("slashResult.skills.more", { count: response.total - shown, page: response.page })));
 	return lines.join("\n");
 }
 
@@ -586,26 +601,35 @@ export function formatSkillInfo(
 }
 
 /** One line per change: `+ @a/b@1.0.0`, `@a/b 1.0.0 → 1.1.0`, restores, and range-only edits. */
-export function formatSkillChanges(changes: SkillChange[], paint: SkillOutputPaint = PLAIN_PAINT): string {
+export function formatSkillChanges(changes: SkillChange[], paint: SkillOutputPaint = PLAIN_PAINT, tui = false): string {
+	const say = tui ? tr : english;
 	return changes
 		.map(change => {
 			const label = paint.name(`${change.id}@${change.to}`);
 			if (change.from === undefined) return `+ ${label}`;
 			if (change.from !== change.to) return `${paint.name(change.id)} ${change.from} → ${change.to}`;
 			return change.restored
-				? `✓ ${label} ${paint.dim("(restored)")}`
+				? `✓ ${label} ${paint.dim(say("slashResult.skills.restored"))}`
 				: `✓ ${label} ${paint.dim(`(${change.range})`)}`;
 		})
 		.join("\n");
 }
 
-export function formatInstalledSkills(skills: InstalledSkillInfo[], paint: SkillOutputPaint = PLAIN_PAINT): string {
-	if (skills.length === 0) return "No registry skills installed.";
+export function formatInstalledSkills(
+	skills: InstalledSkillInfo[],
+	paint: SkillOutputPaint = PLAIN_PAINT,
+	tui = false,
+): string {
+	const say = tui ? tr : english;
+	if (skills.length === 0) return say("slashResult.skills.noInstalls");
 	return skills
 		.map(skill => {
-			const version = skill.version ?? paint.warn("not installed");
-			const notes = [skill.scope, skill.range ? `range ${skill.range}` : "not in manifest"];
-			if (skill.version && !skill.stored) notes.push(paint.warn("missing from store; run update"));
+			const version = skill.version ?? paint.warn(say("slashResult.skills.notInstalled"));
+			const notes = [
+				skill.scope,
+				skill.range ? say("slashResult.skills.range", { range: skill.range }) : say("slashResult.skills.unlisted"),
+			];
+			if (skill.version && !skill.stored) notes.push(paint.warn(say("slashResult.skills.missing")));
 			return `${paint.name(skill.id)} ${version} ${paint.dim(`(${notes.join(", ")})`)}`;
 		})
 		.join("\n");

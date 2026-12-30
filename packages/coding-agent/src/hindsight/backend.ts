@@ -9,6 +9,7 @@
 
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import { logger, prompt } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import type { Settings } from "../config/settings";
 import type { MemoryBackend, MemoryBackendStartOptions, MemoryPromptPreparation } from "../memory-backend/types";
 import hindsightInstructions from "../prompts/system/hindsight-instructions.md" with { type: "text" };
@@ -21,6 +22,9 @@ import { type HindsightMessage, hasSubstantiveContent } from "./content";
 import { HindsightSessionState } from "./state";
 
 import { cfgMemoryBackend } from "../memory-backend/settings";
+import copy from "./backend.messages.json" with { type: "json" };
+
+const text = defineMessages(copy);
 
 /** Reload the active session's mental-model cache and prompt; an explicit reload applies now (forced fold). */
 export async function reloadMentalModelsForSession(session: AgentSession): Promise<boolean> {
@@ -286,9 +290,9 @@ export async function rebindMemoryBackendForCwd(
 
 	if (cfgMemoryBackend.get(session.settings) !== "mnemopi" || session.getMnemopiSessionState()) return undefined;
 	// Startup is best-effort, but a forward move must not take away memory that ran.
-	if (before?.memoryRan) throw new Error("Mnemopi backend failed to initialise for the destination cwd.");
+	if (before?.memoryRan) throw new Error(text("memory.cwd.mnemopiFailed"));
 	// Memory was already off, or this returns to where the session was: the move makes nothing worse.
-	return `Memory is off: Mnemopi did not start in ${shortenPath(session.sessionManager.getCwd())}. The omp log has the cause.`;
+	return text("memory.cwd.mnemopiOff", { cwd: shortenPath(session.sessionManager.getCwd()) });
 }
 
 /**

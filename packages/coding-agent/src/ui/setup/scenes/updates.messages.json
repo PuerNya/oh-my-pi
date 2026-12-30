@@ -1,0 +1,16 @@
+{
+	"onboarding.updates.title": ["Keep omp up to date", "保持 omp 为最新版本"],
+	"onboarding.updates.subtitle": ["Choose how new releases reach you.", "选择新版本的更新方式。"],
+	"onboarding.updates.step": ["Updates", "更新"],
+	"onboarding.updates.auto": ["1 Update automatically", "1 自动更新"],
+	"onboarding.updates.install": ["Installs in the background; the next launch runs it", "在后台安装，下次启动时生效"],
+	"onboarding.updates.notify": ["2 Notify me", "2 仅通知"],
+	"onboarding.updates.manual": [
+		"Show a notice on startup; run omp update yourself",
+		"启动时提示，由你手动运行 omp update"
+	],
+	"onboarding.updates.later": [
+		"Updates install through whatever installed omp: the standalone binary, Homebrew, mise, bun, or npm. Change this later in /settings.",
+		"更新沿用安装 omp 时的方式：独立二进制文件、Homebrew、mise、bun 或 npm。可稍后在 /settings 中更改。"
+	]
+}

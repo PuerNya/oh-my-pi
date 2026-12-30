@@ -30,6 +30,7 @@ import type {
 	Model,
 } from "@oh-my-pi/pi-ai";
 import { logger } from "@oh-my-pi/pi-utils";
+import { sessionText } from "../i18n/session-feedback";
 import type { AuthStorage } from "./auth-storage";
 import type { UsageLimitState } from "./usage-limit";
 
@@ -125,36 +126,46 @@ export function usageLimitStateExpiresAtMs(state: UsageLimitState | undefined): 
 /** TUI status-line label for a usage-limit state. */
 export function formatUsageLimitLabel(status: UsageLimitState | undefined, now = Date.now()): string | undefined {
 	if (status?.stage === "low_priority") {
-		return `low priority until ${formatSlowModeResetClock(status.resetsAtSec, now)}${
-			status.allowanceLeftPercent === undefined ? "" : ` · ${status.allowanceLeftPercent}% left`
-		}`;
+		return sessionText("sessionUI.slow.label", {
+			time: formatSlowModeResetClock(status.resetsAtSec, now),
+			left:
+				status.allowanceLeftPercent === undefined
+					? ""
+					: sessionText("sessionUI.slow.left", { percent: status.allowanceLeftPercent }),
+		});
 	}
 	if (!status) return undefined;
-	if (status.extraUsage) return "limit reached · wrap-up, then extra usage";
-	return `limit reached · wrapping up${
-		status.resetsAtSec === undefined ? "" : ` · resets ${formatSlowModeResetClock(status.resetsAtSec, now)}`
-	}`;
+	if (status.extraUsage) return sessionText("sessionUI.slow.extra");
+	return sessionText("sessionUI.slow.wrap", {
+		reset:
+			status.resetsAtSec === undefined
+				? ""
+				: sessionText("sessionUI.slow.reset", { time: formatSlowModeResetClock(status.resetsAtSec, now) }),
+	});
 }
 
-const END_NOTICES: Record<AnthropicSlowModeEndReason, { level: NoticeLevel; message: string } | undefined> = {
-	reset: { level: "info", message: "Claude session limit reset — low priority ended." },
+const END_NOTICES: Record<
+	AnthropicSlowModeEndReason,
+	{ level: NoticeLevel; key: Parameters<typeof sessionText>[0] } | undefined
+> = {
+	reset: { level: "info", key: "sessionUI.slow.end.reset" },
 	user: undefined,
 	weekly: {
 		level: "warning",
-		message: "Low priority ended: the weekly Claude limit is reached.",
+		key: "sessionUI.slow.end.weekly",
 	},
 	budget: {
 		level: "warning",
-		message: "Low priority ended: this week's low-priority allowance is used up.",
+		key: "sessionUI.slow.end.budget",
 	},
-	off: { level: "warning", message: "Low priority ended: Anthropic turned it off for this account." },
-	ineligible: { level: "warning", message: "Low priority ended: this account is no longer eligible." },
-	wall: { level: "warning", message: "Low priority ended: Anthropic stopped serving the slow lane." },
+	off: { level: "warning", key: "sessionUI.slow.end.off" },
+	ineligible: { level: "warning", key: "sessionUI.slow.end.ineligible" },
+	wall: { level: "warning", key: "sessionUI.slow.end.wall" },
 	max_wait: {
 		level: "warning",
-		message: "Low priority paused for 10 minutes after waiting too long for spare capacity.",
+		key: "sessionUI.slow.end.max_wait",
 	},
-	extra_usage: { level: "info", message: "Low priority ended: extra usage is now serving requests." },
+	extra_usage: { level: "info", key: "sessionUI.slow.end.extra_usage" },
 };
 
 /**
@@ -297,21 +308,23 @@ export class AnthropicSlowModeController implements AnthropicSlowModeLane {
 
 	/** Whether the slow lane can be entered now, and on which window. */
 	availability(now = Date.now()): AnthropicSlowModeAvailability {
-		if (this.isActive(now)) return { kind: "unavailable", reason: "Low priority is already on." };
+		if (this.isActive(now)) return { kind: "unavailable", reason: sessionText("sessionUI.slow.already") };
 		const blocked = this.#blocked;
 		if (blocked !== undefined && now < blocked.untilSec * 1000) {
 			return {
 				kind: "unavailable",
 				reason:
 					blocked.reason === "budget"
-						? "This week's low-priority allowance is used up. It is offered again after your weekly limit resets."
-						: `Your weekly Claude limit is reached; low priority is unavailable until it resets at ${formatSlowModeResetClock(blocked.untilSec, now)}.`,
+						? sessionText("sessionUI.slow.used")
+						: sessionText("sessionUI.slow.until", { time: formatSlowModeResetClock(blocked.untilSec, now) }),
 			};
 		}
 		if (this.#coolingOffUntilMs !== undefined && now < this.#coolingOffUntilMs) {
 			return {
 				kind: "unavailable",
-				reason: `Low priority is taking a break until ${formatSlowModeResetClock(Math.ceil(this.#coolingOffUntilMs / 1000), now)} after waiting too long for spare capacity.`,
+				reason: sessionText("sessionUI.slow.cool", {
+					time: formatSlowModeResetClock(Math.ceil(this.#coolingOffUntilMs / 1000), now),
+				}),
 			};
 		}
 		const stopped = this.#stoppedResetsAtSec;
@@ -321,8 +334,7 @@ export class AnthropicSlowModeController implements AnthropicSlowModeLane {
 		if (offer !== undefined && offer * 1000 > now) return { kind: "available", resetsAtSec: offer, resume: false };
 		return {
 			kind: "unavailable",
-			reason:
-				"Low priority isn't available right now. Anthropic offers it after a Claude subscription reaches its session limit.",
+			reason: sessionText("sessionUI.slow.unavailable"),
 		};
 	}
 
@@ -374,7 +386,7 @@ export class AnthropicSlowModeController implements AnthropicSlowModeLane {
 	#end(reason: AnthropicSlowModeEndReason, options: AnthropicSlowModeHookOptions): void {
 		if (!this.stop(reason)) return;
 		const notice = END_NOTICES[reason];
-		if (notice) options.notify?.(notice.level, notice.message);
+		if (notice) options.notify?.(notice.level, sessionText(notice.key));
 	}
 
 	/** Adopt server-stated retry pacing and allowance usage. */
@@ -437,15 +449,19 @@ export class AnthropicSlowModeController implements AnthropicSlowModeLane {
 			this.#statusChanged();
 		if (previous) return;
 		const resets =
-			wrapUp.resetsAtSec === undefined ? "" : ` (resets ${formatSlowModeResetClock(wrapUp.resetsAtSec, now)})`;
+			wrapUp.resetsAtSec === undefined
+				? ""
+				: sessionText("sessionUI.slow.resetParenthesis", {
+						time: formatSlowModeResetClock(wrapUp.resetsAtSec, now),
+					});
 		const lowPriority = options.lowPriority?.() ?? true;
 		options.notify?.(
 			"info",
 			wrapUp.extraUsage
-				? `Claude usage limit reached${resets} — a short wrap-up allowance runs first, then extra usage.`
+				? sessionText("sessionUI.slow.beforeExtra", { resets })
 				: lowPriority && this.#laneCanFollow(wrapUp, now)
-					? `Claude usage limit reached${resets} — finishing on a short wrap-up allowance from your weekly limit; low priority takes over if Anthropic offers it.`
-					: `Claude usage limit reached${resets} — finishing on a short wrap-up allowance from your weekly limit; the agent will wrap up its current step.`,
+					? sessionText("sessionUI.slow.offer", { resets })
+					: sessionText("sessionUI.slow.wrapUp", { resets }),
 		);
 	}
 
@@ -523,7 +539,10 @@ export class AnthropicSlowModeController implements AnthropicSlowModeLane {
 			const until = formatSlowModeResetClock(signal.unifiedResetAtSec, now);
 			options.notify?.(
 				"info",
-				`${afterWrapUp ? "Wrap-up allowance used" : "Claude session limit reached"} — continuing at low priority until ${until}. Your weekly limit still applies and responses may pause while waiting for spare capacity. Run /slow off to stop.`,
+				sessionText("sessionUI.slow.begin", {
+					reason: sessionText(afterWrapUp ? "sessionUI.slow.spent" : "sessionUI.slow.reached"),
+					time: until,
+				}),
 			);
 			return { delayMs: 0, capacityWait: false };
 		}
@@ -566,7 +585,7 @@ export class AnthropicSlowModeController implements AnthropicSlowModeLane {
 		if (failure.attempts === 0) {
 			options.notify?.(
 				"info",
-				`Working at low priority — waiting for spare capacity (next try in ${Math.max(1, Math.round(delayMs / 1000))}s).`,
+				sessionText("sessionUI.slow.wait", { seconds: Math.max(1, Math.round(delayMs / 1000)) }),
 			);
 		}
 		return { delayMs, capacityWait: true };

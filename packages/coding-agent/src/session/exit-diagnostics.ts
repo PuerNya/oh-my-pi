@@ -1,4 +1,5 @@
 import { createSyntheticToolResultMessage, type AgentMessage } from "@oh-my-pi/pi-agent-core";
+import { uiText, originalUiText } from "../i18n/interactive-feedback";
 import type { AssistantMessage, ToolResultMessage } from "@oh-my-pi/pi-ai";
 import { type AsyncJobManagerApi, formatAsyncJobLabel } from "../async/job-manager";
 import { EVAL_STATE_CONTEXT_TYPE, isEvalStateContext } from "../eval/state";
@@ -588,12 +589,15 @@ function formatPendingToolCall(call: PendingToolCallDiagnostic): string {
 }
 
 /** Builds the resume warning shown when a prior branch ended mid-tool-call. */
-export function describePendingToolCalls(entries: readonly SessionEntry[]): string | undefined {
+export function describePendingToolCalls(entries: readonly SessionEntry[], tui = false): string | undefined {
 	const pending = collectPendingToolCalls(entries);
 	if (pending.length === 0) return undefined;
 	const formatted = pending.map(formatPendingToolCall).join(", ");
-	const noun = pending.length === 1 ? "tool call" : "tool calls";
-	return `Previous session ended while ${pending.length} ${noun} remained pending: ${formatted}. The prior OMP process exited before recording tool result(s).`;
+	const text = tui ? uiText : originalUiText;
+	return text(pending.length === 1 ? "feedbackUI.pending.one" : "feedbackUI.pending.many", {
+		count: pending.length,
+		formatted,
+	});
 }
 
 function isSettledJobStatus(status: unknown): boolean {

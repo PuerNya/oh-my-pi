@@ -1,5 +1,10 @@
 import { readShellWord } from "../tools/shell-tokenize";
+import { t } from "../slash-commands/slash-i18n";
 import type { LoopConditionConfig, LoopLimitRuntime } from "./view-model/status-line/loop";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./loop-limit.messages.json" with { type: "json" };
+
+const tr = defineMessages(messages);
 
 export type LoopLimitConfig =
 	| {
@@ -28,9 +33,6 @@ const TIME_UNITS_MS = new Map<string, number>([
 	["hour", 3_600_000],
 	["hours", 3_600_000],
 ]);
-
-const LOOP_USAGE =
-	"Usage: /loop [count|duration] [--while|--until '<command>'] [prompt]. Examples: /loop 10, /loop 10m, /loop 20 --until 'bun test' fix the failing tests.";
 
 /**
  * Flag → `until` polarity. `--while` continues while the command succeeds;
@@ -111,7 +113,7 @@ function takeLoopLimit(input: string): { limit?: LoopLimitConfig; rest: string }
 	}
 
 	// Limit-shaped but unparseable ("-1", "1.5h", "10x10").
-	return LOOP_USAGE;
+	return tr("loop.args.usage");
 }
 
 /** Split an optional leading `--while` / `--until` flag off the argument string. */
@@ -123,16 +125,16 @@ function takeLoopCondition(input: string): { condition?: LoopConditionConfig; re
 		const name = /^(--[a-z][a-z-]*)(?=[\s=]|$)/.exec(rest)?.[1];
 		const until = name === undefined ? undefined : CONDITION_FLAGS[name];
 		if (name === undefined || until === undefined) {
-			return `Unknown /loop flag ${name ?? rest.split(/\s+/, 1)[0]}. ${LOOP_USAGE}`;
+			return tr("loop.args.unknown", { flag: name ?? rest.split(/\s+/, 1)[0], usage: tr("loop.args.usage") });
 		}
-		if (condition) return "Use only one of --while or --until.";
+		if (condition) return tr("loop.args.exclusive");
 
 		const afterName = rest.slice(name.length);
 		const valueText = afterName.startsWith("=") ? afterName.slice(1) : afterName;
 		const value = readShellWord(valueText);
-		if (value === "unterminated") return `${name} has an unterminated quote.`;
+		if (value === "unterminated") return tr("loop.args.quote", { name });
 		if (value === undefined || !value.value.trim() || valueText.trim().startsWith("-")) {
-			return `${name} needs a shell command. Quote it when it contains spaces: /loop ${name} 'bun test'.`;
+			return tr("loop.args.command", { name });
 		}
 		condition = { command: value.value.trim(), until };
 		rest = value.rest;
@@ -144,7 +146,7 @@ function takeLoopCondition(input: string): { condition?: LoopConditionConfig; re
 function makeIterations(amountText: string): LoopLimitConfig | string {
 	const amount = Number(amountText);
 	if (!Number.isSafeInteger(amount) || amount <= 0) {
-		return "Loop count must be a positive integer.";
+		return tr("loop.args.count");
 	}
 	return { kind: "iterations", iterations: amount };
 }
@@ -152,7 +154,7 @@ function makeIterations(amountText: string): LoopLimitConfig | string {
 function makeDuration(amountText: string, unitMs: number): LoopLimitConfig | string {
 	const amount = Number(amountText);
 	if (!Number.isSafeInteger(amount) || amount <= 0) {
-		return "Loop duration must be positive.";
+		return tr("loop.args.duration");
 	}
 	return { kind: "duration", durationMs: amount * unitMs };
 }
@@ -170,18 +172,18 @@ function parseCompoundDuration(token: string): LoopLimitConfig | string | undefi
 	let totalMs = 0;
 	for (const segment of segments) {
 		const match = /^(\d+)([a-z]+)$/.exec(segment);
-		if (!match) return LOOP_USAGE;
+		if (!match) return tr("loop.args.usage");
 		const unitMs = TIME_UNITS_MS.get(match[2]);
 		if (unitMs === undefined) {
-			return "Loop duration unit must be seconds, minutes, or hours.";
+			return tr("loop.args.unit");
 		}
 		const amount = Number(match[1]);
 		if (!Number.isSafeInteger(amount) || amount <= 0) {
-			return "Loop duration must be positive.";
+			return tr("loop.args.duration");
 		}
 		totalMs += amount * unitMs;
 	}
-	if (totalMs <= 0) return "Loop duration must be positive.";
+	if (totalMs <= 0) return tr("loop.args.duration");
 	return { kind: "duration", durationMs: totalMs };
 }
 
@@ -225,21 +227,24 @@ export function isLoopLimitExhausted(limit: LoopLimitRuntime | undefined, nowMs 
 
 export function describeLoopLimitRuntime(limit: LoopLimitRuntime): string {
 	if (limit.kind === "iterations") {
-		return `${limit.remaining} of ${limit.initial} ${limit.initial === 1 ? "iteration" : "iterations"} remaining`;
+		return t(limit.initial === 1 ? "slash.loop.iteration" : "slash.loop.iterations", {
+			remaining: limit.remaining,
+			initial: limit.initial,
+		});
 	}
-	return `${formatLoopBudget(limit.durationMs)} limit`;
+	return formatLoopBudget(limit.durationMs);
 }
 
 // Budget descriptions retain full precision in one spelled-out unit, unlike compact elapsed times.
 function formatLoopBudget(durationMs: number): string {
 	if (durationMs % 3_600_000 === 0) {
 		const hours = durationMs / 3_600_000;
-		return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+		return t(hours === 1 ? "slash.loop.hour" : "slash.loop.hours", { count: hours });
 	}
 	if (durationMs % 60_000 === 0) {
 		const minutes = durationMs / 60_000;
-		return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+		return t(minutes === 1 ? "slash.loop.minute" : "slash.loop.minutes", { count: minutes });
 	}
 	const seconds = durationMs / 1_000;
-	return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+	return t(seconds === 1 ? "slash.loop.second" : "slash.loop.seconds", { count: seconds });
 }

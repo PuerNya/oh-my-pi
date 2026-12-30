@@ -1,0 +1,20 @@
+{
+	"status.composer.switch": [" (model switch)", "（切换模型）"],
+	"status.composer.cold": [" (cold resume)", "（冷启动恢复）"],
+	"status.composer.unknown": ["Context usage unknown", "上下文用量未知"],
+	"status.composer.noWindow": ["No context window", "无上下文窗口"],
+	"status.composer.summaryRunning": ["Compaction summary in progress", "正在生成压缩摘要"],
+	"status.composer.summaryReady": ["Compaction summary ready", "压缩摘要已就绪"],
+	"status.composer.target": [" to {budget} tokens", "至 {budget} 个词元"],
+	"status.composer.pending": [
+		"{method}{target} on send{trigger} · ⌫ at start or click to cancel",
+		"发送时执行{method}{target}{trigger} · 在开头按 ⌫ 或点击取消"
+	],
+	"status.composer.percent": ["Context {percent}% used", "上下文已用 {percent}%"],
+	"status.composer.window": ["{used} of {window} tokens", "已用 {used} / {window} 个词元"],
+	"status.composer.auto": ["Auto-compact at {percent}%", "用量达 {percent}% 时自动压缩"],
+	"status.composer.threshold": ["Compaction summary starts at {percent}%", "用量达 {percent}% 时开始生成压缩摘要"],
+	"status.composer.cost": ["Session cost {cost}", "会话费用 {cost}"],
+	"status.composer.once": ["Compacted once", "已压缩 1 次"],
+	"status.composer.times": ["Compacted {count} times", "已压缩 {count} 次"]
+}

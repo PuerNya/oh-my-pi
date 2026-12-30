@@ -18,6 +18,7 @@ import { renderMarkdown } from "@oh-my-pi/pi-tui/text/markdown/index";
 import { truncate, visibleWidth, wrap } from "@oh-my-pi/pi-tui/text/width";
 import { styledText } from "@oh-my-pi/pi-tui/term/painters/layout";
 import { terminalPaddingX } from "../terminal-padding";
+import { cardCount, cardText } from "../../tools/card-text";
 import {
 	READ_PREVIEW_LINES,
 	type ReadGroupTerm,
@@ -60,19 +61,20 @@ function readPath(cx: PaintContext, row: ReadTermRow): string {
 function notes(cx: PaintContext, row: ReadTermRow): string {
 	const theme = cx.theme;
 	let out = "";
-	if (row.correctedFrom) out += theme.fg("dim", ` (corrected from ${row.correctedFrom})`);
+	if (row.correctedFrom) out += theme.fg("dim", ` ${cardText("toolCard.correction", { path: row.correctedFrom })}`);
 	if (row.conflicts)
-		out += ` ${theme.fg("warning", `(${theme.symbols.symbol("status.warning")} ${row.conflicts} conflict${row.conflicts === 1 ? "" : "s"})`)}`;
+		out += ` ${theme.fg("warning", `(${theme.symbols.symbol("status.warning")} ${cardCount(row.conflicts, "conflict")})`)}`;
 	return out;
 }
 
 function title(cx: PaintContext): string {
-	return cx.theme.fg("toolTitle", bold("Read"));
+	return cx.theme.fg("toolTitle", bold(cardText("toolCard.read")));
 }
 
 function previewRows(cx: PaintContext, preview: ReadTermPreview, width: number): string[] {
 	const theme = cx.theme;
-	const head = preview.head.path ? `Read ${readPath(cx, preview.head)}` : "Read";
+	const verb = cardText("toolCard.read");
+	const head = preview.head.path ? `${verb} ${readPath(cx, preview.head)}` : verb;
 	const status = preview.status === "success" ? "complete" : preview.status;
 	const rows = preview.markdown
 		? markdownCellRows(

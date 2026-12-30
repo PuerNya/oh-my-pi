@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { format } from "@oh-my-pi/pi-utils/dates";
 import { useMemo, useState } from "react";
 import { getSpotlightSessionContext } from "../api";
@@ -24,7 +25,7 @@ function sessionLabel(session: SpotlightSessionSummary): string {
 	const base = (session.sessionFile.split("/").pop() ?? "").replace(/\.jsonl$/, "");
 	const name = session.title?.trim() || (main ? formatFolder(session.folder) : base);
 	const head = main ? name : `↳ ${name} (${session.agentType})`;
-	return `${head} · ${formatCompact(session.savedTokens)} saved`;
+	return statsText("stats.Compounding.Saved", { v0: head, v1: formatCompact(session.savedTokens) });
 }
 
 /** A cut keeps paying: every later request would have re-read it. One session's context with and without shaping. */
@@ -60,13 +61,13 @@ export function Compounding({ stats, active, stale }: CompoundingProps) {
 	return (
 		<Card
 			index={3}
-			title="Compounding"
-			description="A cut is never re-read: each later request of the session carries a smaller context"
+			title={statsText("stats.Compounding.Compounding")}
+			description={statsText("stats.Compounding.ACutIsNeverReReadEach")}
 			actions={
 				sessions.length > 0 && (
 					<select
 						className="input spot-session-select"
-						aria-label="Session"
+						aria-label={statsText("stats.Traces.Session")}
 						value={file ?? ""}
 						onChange={e => setPicked(e.target.value)}
 					>
@@ -79,12 +80,12 @@ export function Compounding({ stats, active, stale }: CompoundingProps) {
 				)
 			}
 			stale={stale}
-			footer="Context = input + cache read + cache write of each request. A compaction is a request whose context is under 60% of the previous one's; it ends the carry."
+			footer={statsText("stats.Compounding.ContextInputCacheReadCacheWriteOf")}
 		>
 			<div className="spot-compounding">
 				<div className="spot-compounding-chart">
 					{file === undefined ? (
-						<EmptyState title="No experiment sessions in this range" />
+						<EmptyState title={statsText("stats.Compounding.NoExperimentSessionsInThisRange")} />
 					) : context.data === null ? (
 						context.error ? (
 							<ErrorState error={context.error} onRetry={context.refetch} />
@@ -96,20 +97,29 @@ export function Compounding({ stats, active, stale }: CompoundingProps) {
 					)}
 				</div>
 				<aside className="spot-compounding-side">
-					<div className="spot-eyebrow">Context avoided in this session</div>
+					<div className="spot-eyebrow">{statsText("stats.Compounding.ContextAvoidedInThisSession")}</div>
 					<div className="spot-side-value">{formatShare(sessionShare?.share ?? null)}</div>
 					{points !== undefined && (
 						<p className="spot-side-copy">
 							{sessionShare === null
-								? "This session has no recorded requests."
-								: `of what its requests would have carried without Spotlight: ${formatSignedCompact(sessionShare.tokens)} prompt tokens, net of recoveries.`}
+								? statsText("stats.Compounding.ThisSessionHasNoRecordedRequests")
+								: statsText("stats.Compounding.OfWhatItsRequestsWouldHaveCarried", {
+										v0: formatSignedCompact(sessionShare.tokens),
+									})}
 						</p>
 					)}
 					{context.data && <SessionFacts session={context.data.session} />}
 					<p className="spot-side-range">
-						<span className="spot-side-range-value">{formatShare(compounding.avoidedShare)}</span> across all the
-						sessions shown: cuts kept {formatCompact(Math.max(0, avoided))} tokens out of later requests
-						{carry !== null && <>, each saved token re-sent {carry.toFixed(1)} times on average</>}.
+						<span className="spot-side-range-value">{formatShare(compounding.avoidedShare)}</span>{" "}
+						{statsText("stats.Compounding.AcrossAllTheSessionsShownCutsKept")}{" "}
+						{formatCompact(Math.max(0, avoided))} {statsText("stats.Compounding.TokensOutOfLaterRequests")}
+						{carry !== null && (
+							<>
+								{statsText("stats.Compounding.EachSavedTokenReSent")} {carry.toFixed(1)}{" "}
+								{statsText("stats.Compounding.TimesOnAverage")}
+							</>
+						)}
+						.
 					</p>
 				</aside>
 			</div>
@@ -121,21 +131,21 @@ function SessionFacts({ session }: { session: SpotlightSessionSummary }) {
 	return (
 		<dl className="spot-facts">
 			<div>
-				<dt>Agent</dt>
+				<dt>{statsText("stats.Compounding.Agent")}</dt>
 				<dd className="row">
 					<Badge>{session.agentType}</Badge>
 				</dd>
 			</div>
 			<div>
-				<dt>Requests</dt>
+				<dt>{statsText("stats.nav.Requests")}</dt>
 				<dd className="num">{formatInteger(session.requests)}</dd>
 			</div>
 			<div>
-				<dt>Saved</dt>
+				<dt>{statsText("stats.Compounding.SavedLabel")}</dt>
 				<dd className="num">{formatSignedCompact(session.savedTokens)}</dd>
 			</div>
 			<div>
-				<dt>Net $</dt>
+				<dt>{statsText("stats.Compounding.Net")}</dt>
 				<dd className="num">{formatSignedCost(session.netUsd)}</dd>
 			</div>
 		</dl>
@@ -143,9 +153,9 @@ function SessionFacts({ session }: { session: SpotlightSessionSummary }) {
 }
 
 const CONTEXT_LEGEND = [
-	{ key: "actual", label: "Context", color: "var(--spot-gross)" },
-	{ key: "ghost", label: "Without Spotlight", color: "var(--spot-ghost)" },
-	{ key: "compaction", label: "Compaction", color: "var(--line-4)" },
+	{ key: "actual", label: statsText("stats.Compounding.Context"), color: "var(--spot-gross)" },
+	{ key: "ghost", label: statsText("stats.Compounding.WithoutSpotlight"), color: "var(--spot-ghost)" },
+	{ key: "compaction", label: statsText("stats.Compounding.Compaction"), color: "var(--line-4)" },
 ];
 
 /** One session's context per request. The x axis is the request number (several can share a minute); the tooltip carries the time. */
@@ -155,14 +165,14 @@ function ContextChart({ context, stale }: { context: SpotlightSessionContext; st
 		const series: ChartSeries[] = [
 			{
 				key: "actual",
-				label: "Context",
+				label: statsText("stats.Compounding.Context"),
 				color: "var(--spot-gross)",
 				kind: "area",
 				values: points.map(p => p.contextTokens),
 			},
 			{
 				key: "ghost",
-				label: "Avoided",
+				label: statsText("stats.Compounding.Avoided"),
 				color: "var(--spot-ghost)",
 				kind: "area",
 				pattern: "hatch",
@@ -178,7 +188,7 @@ function ContextChart({ context, stale }: { context: SpotlightSessionContext; st
 	}, [points]);
 
 	if (points.length === 0) {
-		return <EmptyState title="No requests recorded for this session" />;
+		return <EmptyState title={statsText("stats.Compounding.NoRequestsRecordedForThisSession")} />;
 	}
 	return (
 		<div className="spot-context" data-stale={stale}>
@@ -189,7 +199,12 @@ function ContextChart({ context, stale }: { context: SpotlightSessionContext; st
 				markers={chart.markers}
 				height={280}
 				tickLabel={i => `#${i + 1}`}
-				tooltipTitle={i => `Request ${i + 1} · ${format(new Date(points[i].timestamp), "MMM d HH:mm:ss")}`}
+				tooltipTitle={i =>
+					statsText("stats.Compounding.Request", {
+						v0: i + 1,
+						v1: format(new Date(points[i].timestamp), statsText("stats.Compounding.MMMDHHMmSs")),
+					})
+				}
 				formatTooltip={formatInteger}
 				showTotal={false}
 				tooltipExtra={i => {
@@ -197,22 +212,28 @@ function ContextChart({ context, stale }: { context: SpotlightSessionContext; st
 					return (
 						<div className="spot-tooltip-extra">
 							<div className="chart-tooltip-row chart-tooltip-total">
-								<span className="chart-tooltip-label">Without Spotlight</span>
+								<span className="chart-tooltip-label">{statsText("stats.Compounding.WithoutSpotlight")}</span>
 								<span className="chart-tooltip-value">{formatInteger(p.withoutTokens)}</span>
 							</div>
 							{p.saved > 0 && (
 								<div className="chart-tooltip-row">
-									<span className="chart-tooltip-label">Cut since last request</span>
+									<span className="chart-tooltip-label">
+										{statsText("stats.Compounding.CutSinceLastRequest")}
+									</span>
 									<span className="chart-tooltip-value">{formatInteger(p.saved)}</span>
 								</div>
 							)}
 							{p.recovered > 0 && (
 								<div className="chart-tooltip-row">
-									<span className="chart-tooltip-label">Fetched back</span>
+									<span className="chart-tooltip-label">{statsText("stats.Compounding.FetchedBack")}</span>
 									<span className="chart-tooltip-value">{formatInteger(p.recovered)}</span>
 								</div>
 							)}
-							{p.compacted && <div className="chart-tooltip-row dim">Compaction before this request</div>}
+							{p.compacted && (
+								<div className="chart-tooltip-row dim">
+									{statsText("stats.Compounding.CompactionBeforeThisRequest")}
+								</div>
+							)}
 						</div>
 					);
 				}}

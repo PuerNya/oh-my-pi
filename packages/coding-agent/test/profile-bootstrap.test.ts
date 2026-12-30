@@ -4,6 +4,31 @@ import { PROFILE_BOOTSTRAP_BOUNDARY_ARG } from "../src/cli/flag-tables";
 import { extractProfileFlags } from "../src/cli/profile-bootstrap";
 
 describe("extractProfileFlags", () => {
+	it("applies --lang before dispatch without consuming a tool's argv or a prompt", () => {
+		expect(extractProfileFlags(["--lang=zh_CN", "grep", "--lang", "fr"])).toMatchObject({
+			language: "zh-Hans",
+			argv: ["grep", "--lang", "fr"],
+		});
+		const result = extractProfileFlags([
+			"--resume",
+			"--lang",
+			"en",
+			"hello",
+			"--system-prompt",
+			"--lang",
+			"--",
+			"--lang",
+			"fr",
+		]);
+		expect(result.language).toBe("en-US");
+		expect(parseArgs(result.argv)).toMatchObject({
+			resume: true,
+			systemPrompt: "--lang",
+			messages: ["hello", "--lang", "fr"],
+		});
+		expect(() => extractProfileFlags(["--lang", "--help"])).toThrow("--lang");
+		expect(() => extractProfileFlags(["--lang=../bad"])).toThrow();
+	});
 	const profile = ["--profile", "work"];
 	const alias = ["--alias", "omp-work"];
 	const end = ["--", ...profile, ...alias];

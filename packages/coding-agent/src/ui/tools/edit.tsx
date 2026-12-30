@@ -14,6 +14,7 @@
  * one framed card (or inline row for a delete or a plain move) per file,
  * with the raw diff text the old renderer drew.
  */
+import { cardText, cardCount } from "./card-text";
 import { parseCompactDiff } from "@oh-my-pi/pi-tui/text/diff";
 import { isRecord, sanitizeText } from "@oh-my-pi/pi-utils";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
@@ -332,7 +333,11 @@ function callFacts(args: EditArgs, state: ToolViewState, liveMode: EditMode | un
 }
 
 function operationTitle(op: Operation | undefined): string {
-	return op === "create" ? "Create" : op === "delete" ? "Delete" : "Edit";
+	return op === "create"
+		? cardText("toolCard.create")
+		: op === "delete"
+			? cardText("toolCard.delete")
+			: cardText("toolCard.edit");
 }
 
 function shownPath(raw: string): string {
@@ -369,7 +374,7 @@ function editHead(facts: HeadFacts): ToolHead {
 	].filter((part): part is string => part !== undefined);
 	const badge = facts.diagnostics && diagnosticsBadge(facts.diagnostics);
 	return {
-		title: multi ? "Edit" : facts.moved ? "Move" : operationTitle(facts.op),
+		title: multi ? cardText("toolCard.edit") : facts.moved ? cardText("toolCard.move") : operationTitle(facts.op),
 		target: files
 			? fileNames(files.map(shownPath))
 			: facts.path
@@ -479,7 +484,7 @@ function callView(args: EditArgs, state: ToolViewState, defaultMode: EditMode | 
 	) {
 		card = {
 			kind: "inline",
-			title: facts.op === "delete" ? "Delete" : "Move",
+			title: facts.op === "delete" ? cardText("toolCard.delete") : cardText("toolCard.move"),
 			path: facts.rawPath,
 			rename: facts.rename,
 			link: callLink(facts),
@@ -664,9 +669,7 @@ function fileParts(
 	const body: JSXNode[] = [];
 	const checkoutNotice = details?.checkoutNotice && sanitizeText(details.checkoutNotice);
 	const diffNotice =
-		details && "diffOmitted" in details && details.diffOmitted
-			? "Diff preview omitted: change exceeds the preview limit."
-			: undefined;
+		details && "diffOmitted" in details && details.diffOmitted ? cardText("toolCard.diffOmitted") : undefined;
 	if (checkoutNotice) body.push(<NoteText message={checkoutNotice} />);
 	let errorText = "";
 	if (failed) {
@@ -679,7 +682,11 @@ function fileParts(
 	else if (diffNotice) body.push(<NoteText message={diffNotice} />);
 	else if (previewError) body.push(<ErrorText message={previewError} />);
 	else if (details && op !== "delete" && op !== "create" && !rename)
-		body.push(<NoteText message={`No changes were made${shown ? ` to ${shown}` : ""}.`} />);
+		body.push(
+			<NoteText
+				message={shown ? cardText("toolCard.noFileChanges", { path: shown }) : cardText("toolCard.noChanges")}
+			/>,
+		);
 	if (rejected) body.push(<ErrorText message={rejected} />);
 	if (diagnostics) body.push(<DiagnosticsSection diagnostics={diagnostics} />);
 	const stats = diffText ? diffStats(diffText) : { added: 0, removed: 0 };
@@ -695,7 +702,7 @@ function fileParts(
 	if (inline) {
 		card = {
 			kind: "inline",
-			title: op === "delete" ? "Delete" : "Move",
+			title: op === "delete" ? cardText("toolCard.delete") : cardText("toolCard.move"),
 			path: rawPath,
 			rename,
 			link: paths,
@@ -714,7 +721,10 @@ function fileParts(
 		else if (details) {
 			if (op !== "delete" && op !== "create" && !rename) {
 				const noChange = detailPath ? displayPath(detailPath) : rawPath ? displayPath(sanitizeText(rawPath)) : "";
-				parts.push({ k: "note", text: `No changes were made${noChange ? ` to ${noChange}` : ""}.` });
+				parts.push({
+					k: "note",
+					text: noChange ? cardText("toolCard.noFileChanges", { path: noChange }) : cardText("toolCard.noChanges"),
+				});
 			}
 		} else if (preview) {
 			if (previewError) parts.push({ k: "error", text: previewError });
@@ -787,7 +797,11 @@ function resultView(
 			);
 		});
 		if (pending > 0)
-			body.push(<spinner label={[{ s: "muted", t: `${pending} more file${pending > 1 ? "s" : ""} pending…` }]} />);
+			body.push(
+				<spinner
+					label={[{ s: "muted", t: cardCount(pending, "more file") + cardText("toolCard.pendingSuffix") }]}
+				/>,
+			);
 		return {
 			head: editHead({
 				files: done.length >= argPaths.length ? done : argPaths,
@@ -821,7 +835,7 @@ function editPresenter(defaultMode: EditMode | undefined): ToolPresenter<EditArg
 			if (!facts.rawPath) return { label };
 			let detail = shownPath(facts.rawPath);
 			if (facts.rename) detail += ` → ${shownPath(facts.rename)}`;
-			if (facts.paths.length > 1) detail += ` (+${facts.paths.length - 1} more)`;
+			if (facts.paths.length > 1) detail += cardText("toolCard.moreSuffix", { count: facts.paths.length - 1 });
 			return { label, detail };
 		},
 		call: (args, state) => callView(args ?? {}, state, defaultMode),

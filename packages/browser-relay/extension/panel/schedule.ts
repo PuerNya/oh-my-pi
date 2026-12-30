@@ -1,12 +1,13 @@
 /** Schedule wording and time-entry helpers for the shortcut editor; run times come from the worker's own calendar. */
+import { t } from "./locale";
 import type { Schedule } from "../messages";
 import { nextRunAt } from "../worker/schedules";
 
 /** Short weekday names, Sunday first (matches `Date#getDay` and `Schedule.weekday`). */
-export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+export const WEEKDAYS = [t("relay.sun"), t("relay.mon"), t("relay.tue"), t("relay.wed"), t("relay.thu"), t("relay.fri"), t("relay.sat")] as const;
 
 /** Short month names, January first. */
-export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+export const MONTHS = [t("relay.jan"), t("relay.feb"), t("relay.mar"), t("relay.apr"), t("relay.may"), t("relay.jun"), t("relay.jul"), t("relay.aug"), t("relay.sep"), t("relay.oct"), t("relay.nov"), t("relay.dec")] as const;
 
 /** Every quarter hour of the day as `HH:MM`: the 96 entries of the time list. */
 export const QUARTER_HOURS: readonly string[] = Array.from(
@@ -38,15 +39,15 @@ export function isoDate(date: Date): string {
 export function scheduleCaption(schedule: Schedule): string {
 	switch (schedule.kind) {
 		case "once":
-			return `Once ${schedule.date} ${schedule.time}`;
+			return t("relay.onceDateTime", { date: schedule.date, time: schedule.time });
 		case "daily":
-			return `Daily ${schedule.time}`;
+			return t("relay.dailyTime", { time: schedule.time });
 		case "weekly":
 			return `${WEEKDAYS[schedule.weekday]} ${schedule.time}`;
 		case "monthly":
-			return `Monthly on ${schedule.day} · ${schedule.time}`;
+			return t("relay.monthlyOnDayTime", { day: schedule.day, time: schedule.time });
 		case "yearly":
-			return `${MONTHS[schedule.month - 1] ?? "?"} ${schedule.day} ${schedule.time}`;
+			return t("relay.monthDayTime", { month: MONTHS[schedule.month - 1] ?? "?", day: schedule.day, time: schedule.time });
 	}
 }
 
@@ -57,7 +58,7 @@ export function nextRunLabel(schedule: Schedule, now: number): string | null {
 	const date = new Date(at);
 	const time = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 	const days = Math.floor((at - now) / 86_400_000);
-	if (days < 6) return `Next: ${WEEKDAYS[date.getDay()]} ${time}`;
+	if (days < 6) return t("relay.nextWeekdayTime", { weekday: WEEKDAYS[date.getDay()], time });
 	const year = date.getFullYear() === new Date(now).getFullYear() ? "" : ` ${date.getFullYear()}`;
-	return `Next: ${WEEKDAYS[date.getDay()]} ${MONTHS[date.getMonth()]} ${date.getDate()}${year}, ${time}`;
+	return t("relay.nextWeekdayMonthDayYearTime", { weekday: WEEKDAYS[date.getDay()], month: MONTHS[date.getMonth()], day: date.getDate(), year, time });
 }

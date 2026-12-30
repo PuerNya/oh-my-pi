@@ -1,0 +1,402 @@
+{
+	"status.command.unknown": ["Unknown error", "未知错误"],
+	"status.command.useDump": ["Use /dump to copy the session to clipboard.", "使用 /dump 将会话复制到剪贴板。"],
+	"status.command.noFile": ["No session file yet — send a message first.", "尚无会话文件，请先发送消息。"],
+	"status.command.empty": ["No messages to dump yet.", "暂无可导出的消息。"],
+	"status.command.copied": ["Session copied to clipboard", "会话已复制到剪贴板"],
+	"status.command.archive": ["Archive path copied to clipboard", "归档路径已复制到剪贴板"],
+	"status.command.advisorInactive": ["Advisor is not active for this session.", "本会话未启用顾问。"],
+	"status.command.advisorEmpty": ["Advisor has no history yet.", "顾问暂无历史记录。"],
+	"status.command.advisorCopied": ["Advisor history copied to clipboard", "顾问历史已复制到剪贴板"],
+	"status.command.sharing": ["Sharing session...", "正在分享会话…"],
+	"status.command.shared": ["Session shared", "会话已分享"],
+	"status.command.trimmed": [
+		"Note: large content was trimmed to fit the share size limit.",
+		"注意：内容过大，已按分享大小限制截短。"
+	],
+	"status.command.file": ["File:", "文件："],
+	"status.command.inMemory": ["In-memory", "仅内存"],
+	"status.command.id": ["ID:", "标识："],
+	"status.command.local": ["Local:", "本地目录："],
+	"status.command.sessionInfo": ["Session info", "会话信息"],
+	"status.command.sessionBox": ["Session Info", "会话信息"],
+	"status.command.copySessionId": ["Copy session ID", "复制会话 ID"],
+	"status.command.copyLocation": ["Copy {path}", "复制 {path}"],
+	"status.command.contextWindow": ["Context window", "上下文窗口"],
+	"status.command.meter": ["{used} of {capacity} tokens", "已用 {used} / {capacity} 词元"],
+	"status.command.close": ["Close", "关闭"],
+	"status.command.scrollHint": ["{scroll} scroll · {close} close", "{scroll} 滚动 · {close} 关闭"],
+	"status.command.build": ["Build:", "构建版本："],
+	"status.command.runningBuild": ["Running:", "当前版本："],
+	"status.command.modes": ["Modes", "模式"],
+	"status.command.provider": ["Provider", "提供商"],
+	"status.command.noModel": ["No model selected", "未选择模型"],
+	"status.command.served": ["Served:", "实际响应模型："],
+	"status.command.messages": ["Messages", "消息"],
+	"status.command.user": ["User:", "用户："],
+	"status.command.assistant": ["Assistant:", "助手："],
+	"status.command.calls": ["Tool Calls:", "工具调用："],
+	"status.command.results": ["Tool Results:", "工具结果："],
+	"status.command.rejections": ["Edit Rejections:", "拒绝编辑："],
+	"status.command.total": ["Total:", "合计："],
+	"status.command.tokens": ["Tokens", "词元"],
+	"status.command.input": ["Input:", "输入："],
+	"status.command.output": ["Output:", "输出："],
+	"status.command.cacheRead": ["Cache Read:", "缓存读取："],
+	"status.command.cacheWrite": ["Cache Write:", "缓存写入："],
+	"status.command.uncounted": ["Calls without token counts:", "未统计词元的调用："],
+	"status.command.cache": ["Prompt Cache", "提示缓存"],
+	"status.command.cost": ["Cost", "费用"],
+	"status.command.reported": ["AI Credits (reported):", "AI 点数（已上报）："],
+	"status.command.unbilled": ["Calls without billing frame:", "缺少计费数据的调用："],
+	"status.command.premium": ["Premium Requests:", "高级请求："],
+	"status.command.credits": ["Credits:", "点数："],
+	"status.command.committed": ["Committed Credits:", "已承诺点数："],
+	"status.command.acu": ["Committed ACU:", "已承诺 ACU："],
+	"status.command.lsp": ["LSP Servers", "LSP 服务器"],
+	"status.command.mcp": ["MCP Servers", "MCP 服务器"],
+	"status.command.none": ["None connected", "尚未连接"],
+	"status.command.connected": ["connected", "已连接"],
+	"status.command.advisor": ["Advisor Status", "顾问状态"],
+	"status.command.disabled": ["Advisor is disabled.", "顾问已禁用。"],
+	"status.command.model": ["Model:", "模型："],
+	"status.command.noAdvisorModel": ["No model is assigned to the 'advisor' role.", "尚未为 advisor 角色指定模型。"],
+	"status.command.contextLabel": ["Context:", "上下文："],
+	"status.command.messageCount": ["Messages:", "消息："],
+	"status.command.spendLabel": ["Spend:", "消耗："],
+	"status.command.totals": ["Totals", "合计"],
+	"status.command.tokenCount": ["Tokens:", "词元："],
+	"status.command.costLabel": ["Cost:", "费用："],
+	"status.command.quota": ["Quota", "额度"],
+	"status.command.context": ["Context", "上下文"],
+	"status.command.spend": ["Spend", "消耗"],
+	"status.command.jobsUnavailable": [
+		"Async background jobs are unavailable in this session.",
+		"本会话无法使用异步后台任务。"
+	],
+	"status.command.runningJobs": ["Running:", "运行中："],
+	"status.command.noJobs": ["No async jobs yet.", "暂无异步任务。"],
+	"status.command.jobs": ["Background Jobs", "后台任务"],
+	"status.command.noUsage": ["Usage reporting is not configured for this session.", "本会话未配置用量报告。"],
+	"status.command.noChanges": ["No changelog entries found.", "未找到更新记录。"],
+	"status.command.changes": ["Full Changelog", "完整更新日志"],
+	"status.command.release": ["Last Release", "最新版本"],
+	"status.command.recent": ["Recent Changes", "近期变更"],
+	"status.command.use": ["Use", "使用"],
+	"status.command.viewChanges": ["to view the complete changelog.", "查看完整更新日志。"],
+	"status.command.hotkeys": ["Keyboard Shortcuts", "键盘快捷键"],
+	"status.command.shortcuts": ["Keyboard shortcuts", "键盘快捷键"],
+	"status.command.tools": ["Available Tools", "可用工具"],
+	"status.command.missingModel": [
+		"Context usage is unavailable: no model is selected for this session.",
+		"无法查看上下文用量：本会话未选择模型。"
+	],
+	"status.command.invalidWindow": [
+		"Context usage is unavailable: the model's context window is unknown or invalid.",
+		"无法查看上下文用量：模型的上下文窗口未知或无效。"
+	],
+	"status.command.memoryEmpty": [
+		"Memory payload is empty (memory backend off, disabled, or no memory available).",
+		"记忆内容为空（记忆后端已关闭、已禁用或暂无可用记忆）。"
+	],
+	"status.command.memoryContent": ["Memory Injection Payload", "注入的记忆内容"],
+	"status.command.memoryCleared": [
+		"Memory data cleared and system prompt refreshed.",
+		"已清除记忆数据并刷新系统提示。"
+	],
+	"status.command.memoryQueued": ["Memory consolidation enqueued.", "记忆整合已加入队列。"],
+	"status.command.memoryQueue": ["Memory Queue", "记忆队列"],
+	"status.command.memoryDone": ["Memory consolidation ran.", "已执行记忆整合。"],
+	"status.command.noHindsight": ["Hindsight backend is not active for this session.", "本会话未启用 Hindsight 后端。"],
+	"status.command.mmDisabled": [
+		"Mental models are disabled (hindsight.mentalModelsEnabled = false).",
+		"心智模型已禁用（hindsight.mentalModelsEnabled = false）。"
+	],
+	"status.command.mmEmpty": [
+		"_(empty — background reflect may still be running)_",
+		"_（暂无内容，后台反思可能仍在运行）_"
+	],
+	"status.command.mmReload": ["Mental-model cache reloaded.", "已重新载入心智模型缓存。"],
+	"status.command.mmReloadFailed": [
+		"Reload failed (Hindsight backend not active or mental models disabled).",
+		"重新载入失败（未启用 Hindsight 后端或心智模型已禁用）。"
+	],
+	"status.command.waitRefresh": [
+		"Wait for the current response to finish or abort it before refreshing provider state.",
+		"请先等待当前回复完成或中止回复，再刷新提供商状态。"
+	],
+	"status.command.waitReset": [
+		"Wait for the current response to finish or abort it before resetting the context.",
+		"请先等待当前回复完成或中止回复，再重置上下文。"
+	],
+	"status.command.noDelete": ["Nothing to delete (in-memory session)", "没有可删除的内容（会话仅在内存中）"],
+	"status.command.deleted": ["Session deleted", "已删除会话"],
+	"status.command.forkFailed": [
+		"Fork failed (session not persisted or cancelled)",
+		"创建分支失败（会话未保存或操作已取消）"
+	],
+	"status.command.syntax": ["Usage: {command}", "用法：{command}"],
+	"status.command.forkBusy": ["Fork while a response is running?", "在回复过程中创建分支？"],
+	"status.command.forkWarning": [
+		"The child may not include the partial response. Continue opening a fork? The current session will keep running here.",
+		"分支可能不含尚未完成的回复。继续创建分支吗？当前会话仍在此处运行。"
+	],
+	"status.command.notSaved": [
+		"Cannot open a fork in another terminal: the current session has not been persisted yet.",
+		"无法在其他终端打开分支：当前会话尚未保存。"
+	],
+	"security.fork.apiKey": [
+		"Cannot open a fork in another terminal when --api-key was supplied at startup; the key cannot be forwarded without exposing it in the multiplexer command. Configure provider credentials in the auth store and retry.",
+		"启动时指定了 --api-key，无法在其他终端打开分支。转发密钥会将其暴露在终端复用器命令中。请先在凭据存储中配置提供商凭据，再重试。"
+	],
+	"security.fork.shell": ["Confirm destination shell compatibility", "确认目标 Shell 兼容性"],
+	"security.fork.posix": [
+		"This fork command uses POSIX shell syntax. Continue only if the destination's configured interactive shell accepts POSIX syntax; this cannot be inferred from the current terminal.",
+		"创建分支的命令使用 POSIX Shell 语法。当前终端无法判断目标交互式 Shell 是否支持该语法，请确认支持后再继续。"
+	],
+	"security.fork.cancel": [
+		"Fork cancelled: POSIX shell compatibility was not confirmed for the destination.",
+		"已取消创建分支：未确认目标 Shell 兼容 POSIX 语法。"
+	],
+	"status.command.saveFailed": [
+		"Cannot open a fork in another terminal: failed to save the current session.",
+		"无法在其他终端打开分支：保存当前会话失败。"
+	],
+	"status.command.lostSession": [
+		"Cannot open a fork in another terminal: the current session is no longer persisted.",
+		"无法在其他终端打开分支：当前会话已不再保存到磁盘。"
+	],
+	"status.command.missingTranscript": [
+		"Cannot open a fork in another terminal: the persisted session transcript is unavailable.",
+		"无法在其他终端打开分支：无法读取已保存的会话记录。"
+	],
+	"status.command.updateTern": [
+		"this Tern build cannot open forks; update Tern",
+		"当前版本的 Tern 无法打开分支，请更新 Tern"
+	],
+	"status.command.unpersisted": ["the current session is not persisted", "当前会话未保存"],
+	"status.command.panesOnly": ["this Tern opens forks only in panes", "此版本的 Tern 只能在窗格中打开分支"],
+	"status.command.continues": [
+		"the running response continues here, not in the fork",
+		"当前回复将在此处继续，不会转移到分支中"
+	],
+	"status.command.pane": ["pane", "窗格"],
+	"status.command.tab": ["tab", "标签页"],
+	"status.command.create": ["Create directory?", "创建目录？"],
+	"status.command.hook": ["Running post-checkout hook…", "正在运行 post-checkout 钩子…"],
+	"status.command.emptyName": ["Session name cannot be empty.", "会话名称不能为空。"],
+	"status.command.waitMove": [
+		"Wait for the current response to finish or abort it before changing directories.",
+		"请先等待当前回复完成或中止回复，再切换目录。"
+	],
+	"status.command.nothing": ["Nothing to compact (no messages yet)", "没有可压缩的内容（暂无消息）"],
+	"status.command.compacting": ["Context compaction is already in progress", "正在压缩上下文"],
+	"status.command.running": ["running", "运行中"],
+	"status.command.completed": ["completed", "已完成"],
+	"status.command.cancelled": ["cancelled", "已取消"],
+	"status.command.failed": ["failed", "失败"],
+	"status.command.name": ["Name:", "名称："],
+	"status.command.activeAccount": ["in use by this session:", "本会话使用的账户："],
+	"status.command.usageModels": ["Models with usage data", "有用量数据的模型"],
+	"status.command.unavailable": ["usage unavailable", "用量不可用"],
+	"status.command.active": [" (active)", "（使用中）"],
+	"status.command.purchased": ["Purchased credits", "已购点数"],
+	"status.command.saved": ["Saved rate-limit resets", "已保存的限额重置次数"],
+	"status.command.spendReset": ["(/usage reset to spend)", "（用 /usage reset 消耗）"],
+	"status.command.noLimits": ["-- no limits", "无限额"],
+	"status.command.workspace": ["Failed to switch workspace: {error}", "切换工作区失败：{error}"],
+	"status.command.rollbackFailure": [
+		"Failed to roll back move: {error} (failed to re-align workspace to {path})",
+		"回滚移动失败：{error}（无法重新切换到工作区 {path}）"
+	],
+	"status.command.rollback": [
+		"Failed to roll back move: {error} (workspace remains at {path})",
+		"回滚移动失败：{error}（工作区仍位于 {path}）"
+	],
+	"status.command.restore": [
+		"Failed to restore source workspace after rollback: workspace remains at {path}",
+		"回滚后无法恢复原工作区：工作区仍位于 {path}"
+	],
+	"status.command.exported": ["Session exported to: {path}", "会话已导出到：{path}"],
+	"status.command.exportError": ["Failed to export session: {error}", "导出会话失败：{error}"],
+	"status.command.trace": ["Trace: {url}", "跟踪记录：{url}"],
+	"status.command.traceError": ["Failed to open trace: {error}", "打开跟踪记录失败：{error}"],
+	"status.command.json": ["LLM request JSON: {path}", "模型请求 JSON：{path}"],
+	"status.command.jsonError": ["LLM request JSON unavailable: {error}", "模型请求 JSON 不可用：{error}"],
+	"status.command.copyError": ["Failed to copy session: {error}", "复制会话失败：{error}"],
+	"status.command.dumpError": ["Failed to write session dump: {error}", "写入会话转储失败：{error}"],
+	"status.command.copyAdvisor": ["Failed to copy advisor history: {error}", "复制顾问历史失败：{error}"],
+	"status.command.debug": ["Debug transcript written to:\n{path}", "调试记录已写入：\n{path}"],
+	"status.command.debugError": ["Failed to write debug transcript: {error}", "写入调试记录失败：{error}"],
+	"status.command.url": ["Share URL: {url}", "分享链接：{url}"],
+	"status.command.customShare": ["Custom share failed: {error}", "自定义分享失败：{error}"],
+	"status.command.shareError": ["Failed to share session: {error}", "分享会话失败：{error}"],
+	"status.command.buildNumber": ["Build {index}:", "构建版本 {index}："],
+	"status.command.advisorCount": ["Advisor Status ({count} advisors)", "顾问状态（{count} 位顾问）"],
+	"status.command.fetch": ["Failed to fetch usage data: {error}", "获取用量失败：{error}"],
+	"status.command.lastReleases": ["Last {count} Releases", "最近 {count} 个版本"],
+	"status.command.clearError": ["Memory clear failed: {error}", "清除记忆失败：{error}"],
+	"status.command.enqueueError": ["Memory enqueue failed: {error}", "记忆入队失败：{error}"],
+	"status.command.unsupported": [
+		"Memory queue is not available for the {backend} backend.",
+		"{backend} 后端不支持记忆队列。"
+	],
+	"status.command.queueError": ["Memory queue failed: {error}", "读取记忆队列失败：{error}"],
+	"status.command.syncError": ["Memory sync failed: {error}", "同步记忆失败：{error}"],
+	"status.command.memoryError": ["Memory {action} failed: {error}", "记忆操作 {action} 失败：{error}"],
+	"status.command.noModels": ["No mental models on bank {bank}.", "记忆库 {bank} 中没有心智模型。"],
+	"status.command.models": ["Mental Models — {bank}", "心智模型 · {bank}"],
+	"status.command.listError": ["mm list failed: {error}", "mm list 失败：{error}"],
+	"status.command.notFound": ["Mental model not found: {id}", "未找到心智模型：{id}"],
+	"status.command.tags": ["\n_tags: {tags}_", "\n_标签：{tags}_"],
+	"status.command.sourceQuery": ["\n\n**Source query:** {query}", "\n\n**来源查询：** {query}"],
+	"status.command.refreshed": ["\n_last refreshed: {date}_", "\n_上次刷新：{date}_"],
+	"status.command.showError": ["mm show failed: {error}", "mm show 失败：{error}"],
+	"status.command.refreshQueued": ["Refresh queued for mental model {id}.", "心智模型 {id} 的刷新已加入队列。"],
+	"status.command.noneEnabled": [
+		"No mental models opted into auto-refresh; {count} curated model(s) left untouched. Pass an explicit id to refresh one of them.",
+		"没有启用自动刷新的心智模型，已保留 {count} 个精选模型。指定模型 ID 可单独刷新。"
+	],
+	"status.command.refreshFailed": ["Refresh failed for {id}: {error}", "刷新 {id} 失败：{error}"],
+	"status.command.skipped": ["; skipped {count} curated model(s)", "，已跳过 {count} 个精选模型"],
+	"status.command.queued": [
+		"Refresh queued for {queued}/{total} auto-refresh model(s){suffix}.",
+		"已将 {queued}/{total} 个自动刷新模型加入刷新队列{suffix}。"
+	],
+	"status.command.refreshError": ["mm refresh failed: {error}", "mm refresh 失败：{error}"],
+	"status.command.noHistory": ["No history recorded for {id}.", "{id} 暂无历史记录。"],
+	"status.command.history": ["History — {name}", "历史记录 · {name}"],
+	"status.command.historyError": ["mm history failed: {error}", "mm history 失败：{error}"],
+	"status.command.noSeeds": ["No built-in seeds apply to scoping={scope}.", "没有适用于 scoping={scope} 的内置种子。"],
+	"status.command.seedFailure": ["Seed failed for {id}: {error}", "初始化 {id} 失败：{error}"],
+	"status.command.seeded": [
+		"Seeded {created} new mental model(s); {skipped} already present.",
+		"已初始化 {created} 个新心智模型，另有 {skipped} 个已存在。"
+	],
+	"status.command.seedError": ["mm seed failed: {error}", "mm seed 失败：{error}"],
+	"status.command.removed": ["Deleted mental model {id} from bank {bank}.", "已从记忆库 {bank} 删除心智模型 {id}。"],
+	"status.command.deleteError": ["mm delete failed: {error}", "mm delete 失败：{error}"],
+	"status.command.return": [
+		"Session forked · return to original: {command} or /resume {id}",
+		"已创建会话分支 · 返回原会话：{command} 或 /resume {id}"
+	],
+	"status.command.forked": ["Session forked", "已创建会话分支"],
+	"status.command.ternError": ["Tern could not open the fork: {error}", "Tern 无法打开分支：{error}"],
+	"status.command.openedWarning": [
+		"Opened a fork in {name}, but {warning} This session continues here.",
+		"已在 {name} 打开分支，但有以下警告：{warning} 当前会话将在此处继续。"
+	],
+	"status.command.opened": [
+		"Opened a fork in {name} ({where}); this session continues here.",
+		"已在 {name}（{where}）打开分支，当前会话将在此处继续。"
+	],
+	"status.command.openFailed": ["Could not open a fork in {name}: {error}", "无法在 {name} 打开分支：{error}"],
+	"status.command.openLogs": [
+		"Could not open a fork in {name}. See logs for details.",
+		"无法在 {name} 打开分支。详情请查看日志。"
+	],
+	"status.command.unconfirmed": ["Tern did not confirm the fork: {error}", "Tern 未确认创建分支：{error}"],
+	"status.command.newFork": ["Session forked into a new {where}", "已在新{where}打开会话分支"],
+	"status.command.noParent": [
+		"Cannot create \"{name}\": parent directory does not exist",
+		"无法创建“{name}”：父目录不存在"
+	],
+	"status.command.confirm": ["\"{name}\" does not exist. Create it?", "“{name}”不存在。是否创建？"],
+	"status.command.createError": ["Failed to create directory: {error}", "创建目录失败：{error}"],
+	"status.command.moved": ["Moved to {path}", "已移动到 {path}"],
+	"status.command.creating": ["Creating worktree on {branch}…", "正在为 {branch} 创建工作树…"],
+	"status.command.createWorktree": ["Worktree creation failed: {error}", "创建工作树失败：{error}"],
+	"status.command.cleanup": [
+		"Worktree created, but cleaning source checkout failed: {error}",
+		"工作树已创建，但清理源工作区失败：{error}"
+	],
+	"status.command.saveSettings": ["Failed to save pending settings: {error}", "保存待应用的设置失败：{error}"],
+	"status.command.moveFailed": ["Move failed: {error}", "移动失败：{error}"],
+	"status.command.renamed": ["Session renamed to \"{name}\".", "会话已重命名为“{name}”。"],
+	"status.command.renameFailed": ["Rename failed: {error}", "重命名失败：{error}"],
+	"status.command.bash": ["Bash command failed: {error}", "Bash 命令失败：{error}"],
+	"status.command.python": ["Python execution failed: {error}", "Python 执行失败：{error}"],
+	"status.command.skipCompact": ["{label} skipped: context is already compacting", "已跳过{label}：正在压缩上下文"],
+	"status.command.compactError": ["{label} failed: {error}", "{label}失败：{error}"],
+	"status.command.cancel": ["{label} cancelled", "已取消{label}"],
+	"status.command.cancelReason": ["{label} cancelled: {error}", "已取消{label}：{error}"],
+	"status.command.unavailableModel": [
+		"Configured model \"{selector}\" is unavailable.",
+		"已配置的模型“{selector}”不可用。"
+	],
+	"status.command.otherBuilds": ["Builds 2–{last}:", "构建版本 2–{last}："],
+	"status.command.more": ["{hidden} more", "另有 {hidden} 个版本"],
+	"status.command.toolCount": ["({count} tools)", "（{count} 个工具）"],
+	"status.command.io": ["{input} in / {output} out", "输入 {input} / 输出 {output}"],
+	"status.command.stats": ["Memory Stats", "记忆统计"],
+	"status.command.diagnostics": ["Memory Diagnostics", "记忆诊断"],
+	"status.command.refreshedOne": [
+		"Fresh provider session started ({count} provider state pruned).",
+		"已启动新的提供商会话（清理了 {count} 个提供商状态）。"
+	],
+	"status.command.refreshedMany": [
+		"Fresh provider session started ({count} provider states pruned).",
+		"已启动新的提供商会话（清理了 {count} 个提供商状态）。"
+	],
+	"status.command.resetOne": [
+		"Context reset — {count} message dropped; session continues.",
+		"已重置上下文，移除 {count} 条消息；会话继续。"
+	],
+	"status.command.resetMany": [
+		"Context reset — {count} messages dropped; session continues.",
+		"已重置上下文，移除 {count} 条消息；会话继续。"
+	],
+	"status.command.cwd": [
+		"Bash command completed, but OMP failed to update its working directory: {error}",
+		"Bash 命令已完成，但 OMP 无法更新工作目录：{error}"
+	],
+	"status.command.autoBackground": ["{verb} automatically in the background", "后台自动{verb}"],
+	"status.command.background": ["{verb} in the background", "后台{verb}"],
+	"status.command.auto": ["{verb} automatically", "自动{verb}"],
+	"status.command.off": ["off", "已关闭"],
+	"status.command.missing": ["no model", "无模型"],
+	"status.command.exhausted": ["quota exhausted", "额度已耗尽"],
+	"status.command.error": ["error", "错误"],
+	"status.command.ready": ["ready", "就绪"],
+	"status.command.available": ["available", "可用"],
+	"status.command.connecting": ["connecting", "连接中"],
+	"status.command.account": ["account {index}", "账户 {index}"],
+	"status.command.used": ["{percent}% used", "已用 {percent}%"],
+	"status.command.free": ["{percent}% free", "剩余 {percent}%"],
+	"status.command.accounts": ["{count} accts", "{count} 个账户"],
+	"status.command.resetRange": ["{verb} in {start}–{end}", "{start}–{end}后{verb}"],
+	"status.command.resetAt": ["{verb} in {time}", "{time}后{verb}"],
+	"status.command.amount": ["{used} used", "已用 {used}"],
+	"status.command.ago": [" ({time} ago)", "（{time}前）"],
+	"status.command.usage": ["Usage{headerSuffix}", "用量{headerSuffix}"],
+	"status.command.usable": [" · {count} usable now", " · 当前可用 {count} 次"],
+	"status.command.soonest": ["        soonest expires in {time} ({date})", "        最早于 {time}后到期（{date}）"],
+	"status.command.expired": ["        expired ({date})", "        已过期（{date}）"],
+	"status.command.unavailableReason": ["        unavailable: {reason}", "        不可用：{reason}"],
+	"status.command.oneAccount": ["{count} acct", "{count} 个账户"],
+	"status.command.savedOne": ["{count} saved reset", "已保存 {count} 次重置"],
+	"status.command.savedMany": ["{count} saved resets", "已保存 {count} 次重置"],
+	"status.command.resets": ["resets", "重置"],
+	"status.command.tick": ["tick", "增加额度"],
+	"status.command.regen": ["regen", "恢复额度"],
+	"status.command.modelName": ["Model", "模型"],
+	"status.command.auth": ["Auth", "身份验证"],
+	"status.command.endpoint": ["Endpoint", "端点"],
+	"status.command.source": ["Source", "来源"],
+	"status.command.transport": ["Transport", "传输协议"],
+	"status.command.reuse": ["Reuse", "复用"],
+	"status.command.enabled": ["enabled", "已启用"],
+	"security.status.api": ["api key", "API 密钥"],
+	"security.status.env": ["env api key", "环境变量中的 API 密钥"],
+	"security.status.runtime": ["runtime/fallback", "运行时或备用凭据"],
+	"status.command.autoAuth": ["auto", "自动"],
+	"status.command.unknownState": ["unknown", "未知"],
+	"status.command.fallback": ["sse (fallback)", "SSE（回退）"],
+	"status.command.preferred": ["websocket preferred", "优先 WebSocket"],
+	"status.command.disabledFallback": ["disabled after fallback", "回退后已禁用"],
+	"status.command.prewarmed": ["prewarmed", "已预热"],
+	"status.command.first": ["waiting for first request", "等待首次请求"],
+	"status.command.noKey": ["no session key", "无会话键"],
+	"status.command.append": ["append enabled", "允许追加"],
+	"status.command.full": ["full request", "完整请求"]
+}

@@ -4,7 +4,7 @@ You receive the step as a transcript: what the agent said, then each tool call (
 
 The reader already sees each call's tool name and its purpose (the `// …` line above the call). Your caption adds what came of the step: the result, finding, or change.
 
-Reply with exactly one line: at most 12 words, plain English, no subject, no markdown, no quotes, no trailing period.
+Reply with exactly one line: at most 12 words, no subject, no markdown, no quotes, no trailing period.
 
 - Lead with the outcome, named concretely: the file, test, command, error, or number.
 - Never restate a call's purpose ("Checked whether the repo was deleted") or name the tool ("Ran bash", "Read a file").
@@ -18,3 +18,5 @@ Examples:
 - Retry loop in session-manager.ts ignores abort signals
 - Added the stepSummaries setting and wired it into replay
 - Build started in the background; no output yet
+
+Write the final caption in {{ language }}.

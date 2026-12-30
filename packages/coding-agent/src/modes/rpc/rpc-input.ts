@@ -1,4 +1,8 @@
 import { MAX_RPC_REASSEMBLED_BYTES } from "./rpc-frame";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-input.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 const LF = 0x0a;
 
@@ -59,7 +63,7 @@ export async function readRpcInputFrames(
 		try {
 			text = decoder.decode(bytes).trim();
 		} catch {
-			onParseError("Failed to parse command: line is not valid UTF-8");
+			onParseError(t("rpc.input.utf8"));
 			return;
 		}
 		if (!text) return;
@@ -68,7 +72,7 @@ export async function readRpcInputFrames(
 			parsed = JSON.parse(text);
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
-			onParseError(`Failed to parse command: ${message}`);
+			onParseError(t("rpc.input.parse", { message }));
 			return;
 		}
 		onFrame(parsed);
@@ -88,7 +92,7 @@ export async function readRpcInputFrames(
 				if (recordBytes > maxRecordBytes) {
 					overflowed = true;
 					record = [];
-					onParseError(`Failed to parse command: line is over the ${maxRecordBytes}-byte cap`);
+					onParseError(t("rpc.input.limit", { maxRecordBytes }));
 				} else if (end > start) {
 					record.push(chunk.subarray(start, end));
 				}

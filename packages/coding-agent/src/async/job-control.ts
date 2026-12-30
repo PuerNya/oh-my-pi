@@ -32,6 +32,10 @@ import { isWaitingPollDetails } from "../tools/details/wait";
 import { shellStep } from "../tools/shell-commands";
 import { isAgentViewSession } from "../session/agent-session-handle";
 import { retryStatusText } from "../session/retry-display";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./job-control.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /**
  * Resolve a list of job ids to job records visible to the calling agent.
@@ -371,8 +375,8 @@ export function runningTaskProgressSuffix(job: JobSnapshot, options: { duration:
 		} else {
 			parts.push(
 				remainingMs > 0
-					? `retrying ${attempt}/${maxAttempts} in ${formatDuration(remainingMs)}`
-					: `retrying ${attempt}/${maxAttempts} now`,
+					? t("jobs.retryWait", { attempt, maxAttempts, duration: formatDuration(remainingMs) })
+					: t("jobs.retryDue", { attempt, maxAttempts }),
 			);
 		}
 	}

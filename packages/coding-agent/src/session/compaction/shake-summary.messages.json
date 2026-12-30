@@ -1,0 +1,39 @@
+{
+	"shakeSummary.noImages": ["No images in the model context.", "模型上下文中没有图片。"],
+	"shakeSummary.image": ["{count} image", "{count} 张图片"],
+	"shakeSummary.images": ["{count} images", "{count} 张图片"],
+	"shakeSummary.noThinking": ["No thinking blocks in the model context.", "模型上下文中没有思考块。"],
+	"shakeSummary.keptOne": [
+		"{count} thinking block was kept because removing it would not change what the model receives",
+		"保留了 {count} 个思考块，因为删除它不会改变模型收到的内容"
+	],
+	"shakeSummary.keptMany": [
+		"{count} thinking blocks were kept because removing them would not change what the model receives",
+		"保留了 {count} 个思考块，因为删除它们不会改变模型收到的内容"
+	],
+	"shakeSummary.thought": ["{count} thinking block", "{count} 个思考块"],
+	"shakeSummary.thoughts": ["{count} thinking blocks", "{count} 个思考块"],
+	"shakeSummary.note": ["{count} interrupted-thinking note", "{count} 条思考中断记录"],
+	"shakeSummary.notes": ["{count} interrupted-thinking notes", "{count} 条思考中断记录"],
+	"shakeSummary.and": [" and ", "和 "],
+	"shakeSummary.dropped": ["Dropped {items} from the model context{freed}", "已从模型上下文中移除 {items}{freed}"],
+	"shakeSummary.labelledDrop": [
+		"{label}: dropped {items} from the model context{freed}",
+		"{label}：已从模型上下文中移除 {items}{freed}"
+	],
+	"shakeSummary.freed": [" (~{tokens} tokens freed)", "（约释放 {tokens} 个词元）"],
+	"shakeSummary.finished": ["{detail}.", "{detail}。"],
+	"shakeSummary.partial": ["{detail}; {kept}.", "{detail}；{kept}。"],
+	"shakeSummary.tool": ["{count} tool result", "{count} 项工具结果"],
+	"shakeSummary.tools": ["{count} tool results", "{count} 项工具结果"],
+	"shakeSummary.block": ["{count} block", "{count} 个块"],
+	"shakeSummary.blocks": ["{count} blocks", "{count} 个块"],
+	"shakeSummary.prose": ["{count} prose block", "{count} 个正文块"],
+	"shakeSummary.proses": ["{count} prose blocks", "{count} 个正文块"],
+	"shakeSummary.empty": ["Nothing to shake.", "没有可精简的内容。"],
+	"shakeSummary.compacted": [" ({count} compacted)", "（已压缩 {count} 项）"],
+	"shakeSummary.heading": ["{label}:", "{label}："],
+	"shakeSummary.spotlight": ["Spotlight-compacted", "Spotlight 已压缩"],
+	"shakeSummary.shook": ["Shook", "已精简"],
+	"shakeSummary.result": ["{prefix} {items}{detail}{freed}.", "{prefix}{items}{detail}{freed}。"]
+}

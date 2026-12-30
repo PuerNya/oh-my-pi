@@ -3,6 +3,7 @@
  * the replica; this adapter only narrows it to {@link PanelSession}. Guests can prompt, continue, stop and answer, but not
  * switch models or compact, so those members are absent.
  */
+import { t } from "../locale";
 import { GuestClient } from "@oh-my-pi/collab-web/src/lib/client";
 import { parseCollabLink } from "@oh-my-pi/collab-web/src/lib/link";
 import type { CollabUiResponseValue, ImageContent } from "@oh-my-pi/pi-wire";
@@ -53,7 +54,7 @@ export class CollabPanelSession implements PanelSession {
 	}
 
 	abort(): Promise<readonly QueuedDraft[]> {
-		if (this.#client.getSnapshot().phase !== "live") return Promise.reject(new Error("not connected to the host"));
+		if (this.#client.getSnapshot().phase !== "live") return Promise.reject(new Error(t("relay.notConnectedToTheHost")));
 		this.#client.sendAbort();
 		if (!this.#client.getSnapshot().working) return Promise.resolve([]);
 		const { promise, resolve, reject } = Promise.withResolvers<readonly QueuedDraft[]>();
@@ -65,13 +66,12 @@ export class CollabPanelSession implements PanelSession {
 		};
 		const unsubscribe = this.#client.subscribe(() => {
 			const snapshot = this.#client.getSnapshot();
-			if (snapshot.phase === "ended") settle(new Error(snapshot.endedReason ?? "the session ended"));
+			if (snapshot.phase === "ended") settle(new Error(snapshot.endedReason ?? t("relay.hostSessionEnded")));
 			else if (!snapshot.working) settle();
 		});
-		const timer = setTimeout(() => settle(new Error("the host did not stop in time")), ABORT_TIMEOUT_MS);
+		const timer = setTimeout(() => settle(new Error(t("relay.theHostDidNotStopInTime"))), ABORT_TIMEOUT_MS);
 		return promise;
 	}
-
 	answer(reqId: number, value: CollabUiResponseValue): void {
 		this.#client.sendUiResponse(reqId, value);
 	}

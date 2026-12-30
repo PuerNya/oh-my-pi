@@ -1,0 +1,21 @@
+{
+	"cli.convert-aot.invalid": ["Invalid Bun module table or startup arguments", "Bun 模块表或启动参数无效"],
+	"cli.convert-aot.expected": [
+		"Expected a standalone omp bytecode executable built with Bun {AOT_BUN_SERIES} as input",
+		"输入必须是用 Bun {AOT_BUN_SERIES} 构建的独立 omp 字节码可执行文件"
+	],
+	"cli.convert-aot.compiler": ["Embedded Bun compiler exited with {status}", "内置 Bun 编译器退出：{status}"],
+	"cli.convert-aot.version": ["AOT version verification failed", "AOT 版本验证失败"],
+	"cli.convert-aot.already": [
+		"This omp is already AOT-compiled. Run convert-aot from the bytecode version of omp.",
+		"当前 omp 已编译为 AOT。请使用字节码版 omp 运行 convert-aot。"
+	],
+	"cli.convert-aot.single": [
+		"Expected one input executable; use --out for the destination",
+		"只能指定一个输入可执行文件，请用 --out 设置目标路径"
+	],
+	"cli.convert-aot.trusted": [
+		"Pass a trusted omp bytecode executable when running from source or npm",
+		"从源码或 npm 运行时，请传入可信的 omp 字节码可执行文件"
+	]
+}

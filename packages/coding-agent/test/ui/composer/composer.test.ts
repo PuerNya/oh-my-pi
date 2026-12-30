@@ -3,6 +3,7 @@
  * submit transform), extension hooks, the shape registry, undo and Vim.
  */
 import { describe, expect, test, vi } from "bun:test";
+import { withLocale, type LanguageScope } from "@oh-my-pi/pi-utils/i18n";
 import { createRoot, setNativeRenderingForTest, signal } from "@oh-my-pi/pi-tui";
 import { bubbleEvent, pathTo } from "@oh-my-pi/pi-tui/dispatch";
 import { corpusEnvironment } from "@oh-my-pi/pi-tui/testing/corpus";
@@ -40,6 +41,31 @@ const UP = "\x1b[A";
 const PASTE_LABEL = formatAtomChip({ type: "paste", n: 1, content: "" }).label;
 const IMAGE_LABEL = formatAtomChip({ type: "image", n: 1 }).label;
 const lines = (count: number, prefix = "l") => Array.from({ length: count }, (_, i) => `${prefix}${i}`).join("\n");
+
+test("Tern localizes the live empty field but never replaces a session title, typed text or prediction", () => {
+	const revision = signal(0);
+	const scope: LanguageScope = { current: { locale: "zh-Hans" }, track: revision };
+	withLocale(scope, () => {
+		const { composer } = make();
+		const placeholder = () => {
+			const props = composer.field.props();
+			return "placeholder" in props ? props.placeholder : undefined;
+		};
+		expect(placeholder()).toBe("想做点什么？");
+		const custom = [{ t: "User title {raw}", s: "em" }];
+		composer.setNativePlaceholder(custom);
+		expect(placeholder()).toEqual(custom);
+		composer.setNativePlaceholder(undefined);
+		composer.setText("unchanged input");
+		expect(placeholder()).toBeUndefined();
+		composer.setText("");
+		scope.current = { locale: "en-US" };
+		revision.set(1);
+		expect(placeholder()).toBe("What are we cooking?");
+		composer.setPredictions({ choices: () => ["testing now"], shown() {}, accepted() {} });
+		expect(placeholder()).toBeUndefined();
+	});
+});
 
 test("submission expands pastes and chips, applies the transform (undefined keeps the draft), keeps history", () => {
 	const { composer, type, sent } = make();

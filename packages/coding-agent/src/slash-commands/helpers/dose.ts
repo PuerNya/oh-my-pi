@@ -1,4 +1,10 @@
 import type { Model, NeuronDose } from "@oh-my-pi/pi-ai";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { browserMessages } from "@oh-my-pi/pi-utils/locale";
+import copy from "./dose.messages.json" with { type: "json" };
+
+const msg = defineMessages(copy);
+const english = browserMessages(copy, "en-US");
 
 const NUMBER = String.raw`(?:\d+(?:\.\d*)?|\.\d+)`;
 /** `L43N1087+0.2`: layer 43's neuron 1087, dose +0.2. Recipes are often posted with spaces between the parts. */
@@ -17,6 +23,7 @@ export function dosePresets(model: Model | undefined): Readonly<Record<string, s
 export function parseDoses(
 	text: string,
 	presets: Readonly<Record<string, string>>,
+	tui = false,
 ): { neurons: NeuronDose[] } | { error: string } {
 	const neurons: NeuronDose[] = [];
 	let at = 0;
@@ -39,7 +46,10 @@ export function parseDoses(
 		if (!recipe || "error" in recipe) {
 			const word = /[^\s,]+/.exec(text.slice(start))?.[0];
 			return {
-				error: `"${word}" is neither a dose like L43N1087+0.2 nor a preset (${Object.keys(presets).join(", ")}).`,
+				error: (tui ? msg : english)("slash.mode.dose.invalid", {
+					word: String(word),
+					presets: Object.keys(presets).join(", "),
+				}),
 			};
 		}
 		const scale = Number(preset?.[2] ?? 1);

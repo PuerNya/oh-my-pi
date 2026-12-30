@@ -39,6 +39,8 @@ export interface SetupHost {
 	/** Name of the theme in use when setup started. */
 	readonly themeName: string;
 	readonly autoUpdate: boolean;
+	readonly displayLanguage: string;
+	saveDisplayLanguage(language: string): Promise<void>;
 	readonly disabledProviders: readonly string[];
 	readonly authStorage: AuthStorage;
 	/** Agent directory (custom themes live under it). */

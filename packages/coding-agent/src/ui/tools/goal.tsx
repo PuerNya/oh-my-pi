@@ -6,6 +6,7 @@
  * Terminal look: `goal` (`src/ui/styles/tools/goal.ts`): one line while
  * pending, then a card on the status background.
  */
+import { cardText } from "./card-text";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import type { ToolPresenter, ToolView } from "./contract";
@@ -82,7 +83,11 @@ function duration(seconds: number): string {
 }
 
 function head(op: string, ...parts: (TspSpan | undefined)[]): TspSpan[] {
-	const spans: TspSpan[] = [{ s: "toolTitle strong", t: "Goal" }, { t: " " }, { s: "muted", t: op }];
+	const spans: TspSpan[] = [
+		{ s: "toolTitle strong", t: cardText("toolCard.goal") },
+		{ t: " " },
+		{ s: "muted", t: op },
+	];
 	for (const part of parts) if (part) spans.push({ t: " " }, part);
 	return spans;
 }
@@ -96,7 +101,10 @@ export const goalPresenter: ToolPresenter<GoalArgs, GoalDetails> = {
 	call(args) {
 		const op = opLabel(args?.op);
 		const objective = args?.objective ? replaceTabs(args.objective.trim()) : undefined;
-		const budget = args?.token_budget !== undefined ? `budget ${tokens(args.token_budget)}` : undefined;
+		const budget =
+			args?.token_budget !== undefined
+				? cardText("toolCard.budget", { count: tokens(args.token_budget) })
+				: undefined;
 		return {
 			label: head(
 				op,
@@ -109,7 +117,7 @@ export const goalPresenter: ToolPresenter<GoalArgs, GoalDetails> = {
 	result(result, _state, args): ToolView {
 		const op = opLabel(result.details?.op ?? args?.op);
 		if (result.isError) {
-			const message = resultText(result).trim() || "Goal tool failed";
+			const message = resultText(result).trim() || cardText("toolCard.goalFailed");
 			return {
 				label: head(op),
 				tone: "error",
@@ -125,13 +133,13 @@ export const goalPresenter: ToolPresenter<GoalArgs, GoalDetails> = {
 		const goal = result.details?.goal;
 		if (!goal) {
 			return {
-				label: head(op, { s: "muted", t: "no active goal" }),
+				label: head(op, { s: "muted", t: cardText("toolCard.noGoal") }),
 				tone: "warning",
 				term: {
 					look: "goal",
 					result: true,
 					op,
-					empty: "no active goal",
+					empty: cardText("toolCard.noGoal"),
 				} satisfies GoalTerm,
 			};
 		}
@@ -141,9 +149,13 @@ export const goalPresenter: ToolPresenter<GoalArgs, GoalDetails> = {
 		const used = tokens(goal.tokensUsed ?? 0);
 		let usage =
 			goal.tokenBudget !== undefined
-				? `${used} / ${tokens(goal.tokenBudget)} tokens (${tokens(Math.max(0, goal.tokenBudget - (goal.tokensUsed ?? 0)))} left)`
-				: `${used} tokens`;
-		if (goal.timeUsedSeconds) usage += ` · ${duration(goal.timeUsedSeconds)} elapsed`;
+				? cardText("toolCard.budgetUsage", {
+						used,
+						budget: tokens(goal.tokenBudget),
+						remaining: tokens(Math.max(0, goal.tokenBudget - (goal.tokensUsed ?? 0))),
+					})
+				: cardText("toolCard.tokens", { count: used });
+		if (goal.timeUsedSeconds) usage += cardText("toolCard.timeElapsed", { time: duration(goal.timeUsedSeconds) });
 		const report = result.details?.completionBudgetReport;
 		return {
 			label: head(op, { s: statusStyle, t: status }),
@@ -151,7 +163,7 @@ export const goalPresenter: ToolPresenter<GoalArgs, GoalDetails> = {
 				objective ? <text spans={[{ s: "muted", t: `"${objective}"` }]} wrap="word" /> : undefined,
 				<text spans={[{ s: "dim", t: usage }]} wrap="word" />,
 				report ? (
-					<section key="report" head={[{ s: "toolTitle", t: "Report" }]}>
+					<section key="report" head={[{ s: "toolTitle", t: cardText("toolCard.report") }]}>
 						<text spans={[{ s: "muted", t: report }]} wrap="word" />
 					</section>
 				) : undefined,

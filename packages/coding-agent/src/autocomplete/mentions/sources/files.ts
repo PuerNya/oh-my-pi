@@ -13,6 +13,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fuzzyFind } from "@oh-my-pi/pi-natives";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { mentionText as t } from "../labels";
 import { isOsJunkName } from "../../os-junk";
 import { subsequenceMatch } from "../../tokens";
 import {
@@ -103,9 +104,9 @@ function buildFileItem(
 	const label = `${baseName}${options.isDirectory ? "/" : ""}${!options.isDirectory && options.lineSuffix ? options.lineSuffix : ""}`;
 	const detail = parentDir === "." ? "" : parentDir;
 	const facts: Record<string, string> = {};
-	if (options.dirty) facts.right = "dirty";
-	else if (options.recent) facts.right = "recent";
-	else if (options.isDirectory) facts.right = "dir";
+	if (options.dirty) facts.right = t("mention.file.dirty");
+	else if (options.recent) facts.right = t("mention.file.recent");
+	else if (options.isDirectory) facts.right = t("mention.file.directory");
 
 	return {
 		category: "files",

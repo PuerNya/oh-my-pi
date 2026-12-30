@@ -1,0 +1,23 @@
+{
+	"localEditor.picker.title": ["Open local:// file in external editor", "在外部编辑器中打开 local:// 文件"],
+	"localEditor.error.notFound": ["Local file not found: {displayUrl}", "找不到本地文件：{displayUrl}"],
+	"localEditor.error.directory": [
+		"{displayUrl} is a directory; name a file inside it.",
+		"{displayUrl} 是目录；请指定其中的文件。"
+	],
+	"localEditor.error.notRegularFile": ["{displayUrl} is not a regular file.", "{displayUrl} 不是普通文件。"],
+	"localEditor.error.emptyTarget": ["Enter a local:// file name.", "请输入 local:// 文件名。"],
+	"localEditor.error.listFailed": ["Failed to list local:// files: {error}", "列出 local:// 文件失败：{error}"],
+	"localEditor.status.noFiles": ["No local:// files in this session yet.", "此会话中尚无 local:// 文件。"],
+	"localEditor.status.hostOnly": ["/local is host-only during a collab session", "协作会话期间仅主机可使用 /local"],
+	"localEditor.warning.noEditor": [
+		"No editor configured. Set $VISUAL or $EDITOR environment variable.",
+		"未配置编辑器。请设置 $VISUAL 或 $EDITOR 环境变量。"
+	],
+	"localEditor.warning.open": ["Failed to open external editor: {error}", "打开外部编辑器失败：{error}"],
+	"localEditor.warning.exit": [
+		"Editor exited with code {code}; {url} keeps whatever it saved.",
+		"编辑器已退出，退出码为 {code}；{url} 将保留已保存的内容。"
+	],
+	"localEditor.status.closed": ["Closed {url} in editor.", "已在编辑器中关闭 {url}。"]
+}

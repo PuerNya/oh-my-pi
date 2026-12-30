@@ -57,6 +57,10 @@ import {
 	type Usage,
 } from "@oh-my-pi/pi-utils/acp";
 import { disableProvider, enableProvider } from "../../capability";
+import { noticeDisplayText } from "../../i18n/session-notices";
+import { extensionLanguage } from "../../i18n/service";
+import { acpText as t } from "./acp-text";
+import { uiLocale } from "@oh-my-pi/pi-utils/i18n";
 import acpPlanNotApprovedPrompt from "../../prompts/system/acp-plan-not-approved.md" with { type: "text" };
 import { formatModelStringWithRouting, resolveExactModelIdentity } from "../../config/model-resolver";
 import { Settings } from "../../config/settings";
@@ -107,7 +111,6 @@ import {
 	type HtmlFormData,
 	type HtmlFormValue,
 	isArrayChoice,
-	OTHER_LABEL,
 	textValue,
 } from "../../tools/html-form/data";
 import { type ChoiceField, type HtmlForm, parseHtmlForm, spansText } from "../../tools/html-form/parse";
@@ -152,8 +155,6 @@ const ACP_HOST_FEATURES: Record<SlashCommandHostFeature, boolean> = { plan: true
 const DEFAULT_PLAN_FILE_URL = "local://PLAN.md";
 const APPROVE_OPTION = "Approve and execute";
 const REFINE_OPTION = "Refine plan";
-/** Title of the free-text property each `askDialog` question gets beside its options. */
-const OTHER_OPTION = "Other (type your own)";
 /**
  * Suffix of the free-text "Other" property beside a choice property, shared by
  * `askDialog` and HTML forms; clients such as Orca merge `<key>__other` into
@@ -283,15 +284,15 @@ function toSteeringPromptBlocks(prompt: unknown): PromptRequest["prompt"] {
 		return [{ type: "text", text: prompt }];
 	}
 	if (!Array.isArray(prompt)) {
-		throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, "prompt must be content blocks");
+		throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.blocks"));
 	}
 	for (const block of prompt) {
 		if (typeof block !== "object" || block === null || Array.isArray(block)) {
-			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, "prompt blocks must be objects");
+			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.objects"));
 		}
 		const record = block as Record<string, unknown>;
 		if (typeof record.type !== "string") {
-			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, "prompt block requires a string type");
+			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.type"));
 		}
 		// Own-key lookup: inherited names (`constructor`, `toString`, …) would
 		// index inherited prototype values, and the `for…of` below would then
@@ -299,7 +300,7 @@ function toSteeringPromptBlocks(prompt: unknown): PromptRequest["prompt"] {
 		if (!Object.hasOwn(STEERING_BLOCK_STRING_FIELDS, record.type)) {
 			throw RequestError.invalidParams(
 				{ method: SESSION_STEERING_METHOD },
-				`unsupported prompt block type: ${record.type}`,
+				t("acp.prompt.unsupported", { type: record.type }),
 			);
 		}
 		const required = STEERING_BLOCK_STRING_FIELDS[record.type];
@@ -307,7 +308,7 @@ function toSteeringPromptBlocks(prompt: unknown): PromptRequest["prompt"] {
 			if (typeof record[field] !== "string") {
 				throw RequestError.invalidParams(
 					{ method: SESSION_STEERING_METHOD },
-					`prompt block ${record.type} requires string ${field}`,
+					t("acp.prompt.field", { type: record.type, field }),
 				);
 			}
 		}
@@ -318,10 +319,7 @@ function toSteeringPromptBlocks(prompt: unknown): PromptRequest["prompt"] {
 				resource === null ||
 				typeof (resource as Record<string, unknown>).uri !== "string"
 			) {
-				throw RequestError.invalidParams(
-					{ method: SESSION_STEERING_METHOD },
-					"resource block requires a resource object with a string uri",
-				);
+				throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.uri"));
 			}
 			const resourceFields = resource as Record<string, unknown>;
 			// `#convertPromptBlocks` selects the text arm whenever the key
@@ -333,32 +331,20 @@ function toSteeringPromptBlocks(prompt: unknown): PromptRequest["prompt"] {
 			// rejection as before.
 			if (Object.hasOwn(resourceFields, "text")) {
 				if (typeof resourceFields.text !== "string") {
-					throw RequestError.invalidParams(
-						{ method: SESSION_STEERING_METHOD },
-						"resource block with a text arm requires string text",
-					);
+					throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.text"));
 				}
 			} else if (Object.hasOwn(resourceFields, "blob")) {
 				if (typeof resourceFields.blob !== "string") {
-					throw RequestError.invalidParams(
-						{ method: SESSION_STEERING_METHOD },
-						"resource block with a blob arm requires string blob",
-					);
+					throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.blob"));
 				}
 			} else {
-				throw RequestError.invalidParams(
-					{ method: SESSION_STEERING_METHOD },
-					"resource block requires string text or string blob",
-				);
+				throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.content"));
 			}
 			// The embedded-resource schema types `mimeType` as an optional
 			// string (never null): reject a present non-string value instead
 			// of letting it slip into the converter's image arm.
 			if (Object.hasOwn(resourceFields, "mimeType") && typeof resourceFields.mimeType !== "string") {
-				throw RequestError.invalidParams(
-					{ method: SESSION_STEERING_METHOD },
-					"resource block mimeType must be a string when present",
-				);
+				throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.mime"));
 			}
 		}
 		if (record.type === "resource_link") {
@@ -370,15 +356,12 @@ function toSteeringPromptBlocks(prompt: unknown): PromptRequest["prompt"] {
 				if (record[field] !== undefined && record[field] !== null && typeof record[field] !== "string") {
 					throw RequestError.invalidParams(
 						{ method: SESSION_STEERING_METHOD },
-						`resource_link ${field} must be a string or null when present`,
+						t("acp.prompt.linkField", { field }),
 					);
 				}
 			}
 			if (record.size !== undefined && record.size !== null && typeof record.size !== "number") {
-				throw RequestError.invalidParams(
-					{ method: SESSION_STEERING_METHOD },
-					"resource_link size must be a number or null when present",
-				);
+				throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.linkSize"));
 			}
 		}
 	}
@@ -410,10 +393,13 @@ function steeringQueueFromMeta(meta: unknown): "steering" | "followUp" {
 	return "steering";
 }
 
-type AcpLifetimeNotification = {
-	method: "_omp/compaction/start" | "_omp/compaction/end" | "_omp/retry/start" | "_omp/retry/end";
-	params: Record<string, unknown>;
-};
+type AcpLifetimeNotification =
+	| {
+			method: "_omp/compaction/start" | "_omp/compaction/end" | "_omp/retry/start" | "_omp/retry/end";
+			params: Record<string, unknown>;
+			text?: string;
+	  }
+	| { text: string };
 
 type ManagedSessionRecord = {
 	/** Stable ACP handle, independent of the underlying durable session. */
@@ -662,7 +648,7 @@ async function elicitFormFromAcpClient(
 			if (settled) return;
 			logger.warn("ACP elicitation failed", { acpSessionId: sessionId, method, error });
 			const reason = error instanceof Error ? error.message : String(error);
-			settle(() => reject(new Error(`ACP client failed the ${method} elicitation: ${reason}`, { cause: error })));
+			settle(() => reject(new Error(t("acp.form.failed", { method, reason }), { cause: error })));
 		});
 	const response = await promise;
 	if (!response) return undefined;
@@ -768,8 +754,8 @@ function formElicitationSchema(form: HtmlForm): {
 			if (other !== undefined) {
 				properties[other] = {
 					type: "string",
-					title: `${title} — ${OTHER_LABEL}`,
-					description: field.multi ? "Another answer, added to those checked" : "Your own answer instead",
+					title: t("acp.form.other", { title }),
+					description: field.multi ? t("acp.form.additional") : t("acp.form.instead"),
 				};
 			}
 			continue;
@@ -880,7 +866,7 @@ export function createAcpExtensionUiContext(
 			getSessionId(),
 			"formDialog",
 			// Section titles and captions already title the field properties ({@link formContext}).
-			formContext(form).join("\n\n") || "Fill in the form",
+			formContext(form).join("\n\n") || t("acp.form.fill"),
 			properties,
 			required.length > 0 ? required : undefined,
 			{
@@ -896,6 +882,7 @@ export function createAcpExtensionUiContext(
 		return { data: formDataFromElicitation(form, content) };
 	};
 	return {
+		language: extensionLanguage(),
 		supportsEditor: false,
 		select: async (title, options, dialogOptions) => {
 			if (!supportsForm) return undefined;
@@ -971,7 +958,7 @@ export function createAcpExtensionUiContext(
 						};
 					}
 				}
-				properties[`${key}${OTHER_SUFFIX}`] = { type: "string", title: OTHER_OPTION };
+				properties[`${key}${OTHER_SUFFIX}`] = { type: "string", title: t("acp.form.custom") };
 			}
 
 			let timedOut = false;
@@ -979,7 +966,7 @@ export function createAcpExtensionUiContext(
 				connection,
 				getSessionId(),
 				"askDialog",
-				questions.length === 1 ? questions[0].question : `Answer ${questions.length} questions`,
+				questions.length === 1 ? questions[0].question : t("acp.form.questions", { count: questions.length }),
 				properties,
 				undefined,
 				{
@@ -1065,7 +1052,7 @@ export function createAcpExtensionUiContext(
 		},
 		getAllThemes: async () => [],
 		getTheme: async () => undefined,
-		setTheme: async () => ({ success: false, error: "Theme changes are unavailable in ACP mode" }),
+		setTheme: async () => ({ success: false, error: t("acp.theme") }),
 		getToolsExpanded: () => false,
 		setToolsExpanded: () => {},
 	};
@@ -1100,16 +1087,16 @@ export class AcpAgent implements Agent {
 		const authMethods: AuthMethod[] = [
 			{
 				id: "agent",
-				name: "Use existing local credentials",
-				description: "Authenticate via the provider keys/OAuth state already configured under ~/.omp.",
+				name: t("security.acp.local"),
+				description: t("security.acp.localDetail"),
 			},
 		];
 		if (params.clientCapabilities?.auth?.terminal === true) {
 			authMethods.push({
 				type: "terminal",
 				id: "terminal",
-				name: "Set up omp in terminal",
-				description: "Launch the omp TUI to add provider keys and select models.",
+				name: t("security.acp.terminal"),
+				description: t("security.acp.terminalDetail"),
 				args: [ACP_TERMINAL_AUTH_FLAG],
 			});
 		}
@@ -1154,7 +1141,7 @@ export class AcpAgent implements Agent {
 		const supportsTerminalAuth = this.#clientCapabilities?.auth?.terminal === true;
 		const validMethods = supportsTerminalAuth ? ["agent", "terminal"] : ["agent"];
 		if (!validMethods.includes(params.methodId)) {
-			throw new Error(`Unknown ACP auth method: ${params.methodId}`);
+			throw new Error(t("security.acp.method", { method: params.methodId }));
 		}
 		return {};
 	}
@@ -1256,7 +1243,7 @@ export class AcpAgent implements Agent {
 	async setSessionConfigOption(params: SetSessionConfigOptionRequest): Promise<SetSessionConfigOptionResponse> {
 		const record = this.#getSessionRecord(params.sessionId);
 		if (typeof params.value === "boolean") {
-			throw new Error(`Unsupported boolean ACP config option: ${params.configId}`);
+			throw new Error(t("acp.config.boolean", { id: params.configId }));
 		}
 
 		switch (params.configId) {
@@ -1270,7 +1257,7 @@ export class AcpAgent implements Agent {
 				this.#setThinkingLevelById(record.session, params.value);
 				break;
 			default:
-				throw new Error(`Unknown ACP config option: ${params.configId}`);
+				throw new Error(t("acp.config.unknown", { id: params.configId }));
 		}
 
 		// When mode is changed via the generic config-option API, mirror the
@@ -1690,7 +1677,7 @@ export class AcpAgent implements Agent {
 		// dropping it.
 		const timeoutGate = Promise.withResolvers<never>();
 		const timer = setTimeout(
-			() => timeoutGate.reject(new Error("ACP cancel cleanup timed out")),
+			() => timeoutGate.reject(new Error(t("acp.cancelTimeout"))),
 			this.#cancelCleanupTimeoutMs,
 		);
 		try {
@@ -1842,7 +1829,7 @@ export class AcpAgent implements Agent {
 			}
 			case "_omp/chats/byCwd": {
 				const cwd = typeof params.cwd === "string" ? (params.cwd as string) : undefined;
-				if (!cwd) throw new Error("cwd required");
+				if (!cwd) throw new Error(t("acp.required", { field: "cwd" }));
 				const limit = typeof params.limit === "number" ? Math.max(1, Math.min(500, params.limit as number)) : 100;
 				const sessions = await SessionManager.list(cwd);
 				const sorted = sessions.sort((l, r) => r.modified.getTime() - l.modified.getTime()).slice(0, limit);
@@ -1871,7 +1858,7 @@ export class AcpAgent implements Agent {
 			}
 			case "_omp/extensions/toggle": {
 				const providerId = params.providerId;
-				if (typeof providerId !== "string") throw new Error("providerId required");
+				if (typeof providerId !== "string") throw new Error(t("acp.required", { field: "providerId" }));
 				if (params.enabled === false) {
 					disableProvider(providerId);
 					return { enabled: false };
@@ -1882,7 +1869,7 @@ export class AcpAgent implements Agent {
 			case SESSION_STEERING_METHOD:
 				return await this.#handleSessionSteering(params);
 			default:
-				throw new Error(`Unknown ACP ext method: ${method}`);
+				throw new Error(t("acp.method", { method }));
 		}
 	}
 
@@ -1918,24 +1905,30 @@ export class AcpAgent implements Agent {
 		// throw a TypeError surfaced as -32603. Map to the method's invalid-params
 		// contract instead.
 		if (typeof params !== "object" || params === null) {
-			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, "params must be an object");
+			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.params"));
 		}
 		const sessionId = params.sessionId;
 		if (typeof sessionId !== "string" || sessionId.length === 0) {
-			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, "sessionId required");
+			throw RequestError.invalidParams(
+				{ method: SESSION_STEERING_METHOD },
+				t("acp.required", { field: "sessionId" }),
+			);
 		}
 		let record: ManagedSessionRecord;
 		try {
 			record = this.#getSessionRecord(sessionId);
 		} catch {
-			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, `unknown session: ${sessionId}`);
+			throw RequestError.invalidParams(
+				{ method: SESSION_STEERING_METHOD },
+				t("acp.session.unknown", { id: sessionId }),
+			);
 		}
 		this.#throwIfRecordClosed(record);
 
 		const promptBlocks = toSteeringPromptBlocks(params.prompt);
 		const converted = this.#convertPromptBlocks(promptBlocks);
 		if (converted.text.length === 0 && converted.images.length === 0) {
-			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, "prompt is empty");
+			throw RequestError.invalidParams({ method: SESSION_STEERING_METHOD }, t("acp.prompt.empty"));
 		}
 		const queue = steeringQueueFromMeta(params._meta);
 
@@ -2032,7 +2025,7 @@ export class AcpAgent implements Agent {
 		const stored =
 			(moved ? await this.#findStoredSession(moved, cwd) : undefined) ??
 			(await this.#findStoredSession(handle, cwd));
-		if (!stored) throw new Error(`ACP session not found: ${handle}`);
+		if (!stored) throw new Error(t("acp.session.missing", { id: handle }));
 		return stored;
 	}
 
@@ -2061,11 +2054,11 @@ export class AcpAgent implements Agent {
 		try {
 			const success = await session.switchSession(sourcePath);
 			if (!success) {
-				throw new Error(`ACP session fork was cancelled: ${params.sessionId}`);
+				throw new Error(t("acp.session.forkCancelled", { id: params.sessionId }));
 			}
 			const forked = await session.fork();
 			if (!forked) {
-				throw new Error(`ACP session fork failed: ${params.sessionId}`);
+				throw new Error(t("acp.session.forkFailed", { id: params.sessionId }));
 			}
 			await this.#leaveJournaledPlanMode(session);
 		} catch (error) {
@@ -2089,7 +2082,7 @@ export class AcpAgent implements Agent {
 		try {
 			const success = await session.switchSession(sessionPath);
 			if (!success) {
-				throw new Error(`ACP session load was cancelled: ${protocolSessionId}`);
+				throw new Error(t("acp.session.loadCancelled", { id: protocolSessionId }));
 			}
 			await this.#leaveJournaledPlanMode(session);
 		} catch (error) {
@@ -2186,7 +2179,16 @@ export class AcpAgent implements Agent {
 	#handleLifetimeEvent(record: ManagedSessionRecord, event: AgentSessionEvent): void {
 		const sessionId = record.protocolSessionId;
 		let notification: AcpLifetimeNotification;
-		if (event.type === "auto_compaction_start") {
+		if (event.type === "notice") {
+			notification = { text: noticeDisplayText(event) };
+		} else if (event.type === "retry_fallback_applied") {
+			const failure = t("acp.retry.fallback", { from: event.from, to: event.to, role: event.role });
+			notification = {
+				text: event.reason
+					? t("acp.failureDetail", { failure, error: stripRawHttpRequestDiagnostics(event.reason) })
+					: failure,
+			};
+		} else if (event.type === "auto_compaction_start") {
 			notification = {
 				method: "_omp/compaction/start",
 				params: { sessionId, reason: event.reason, action: event.action },
@@ -2206,26 +2208,24 @@ export class AcpAgent implements Agent {
 				},
 			};
 		} else if (event.type === "auto_retry_start") {
+			const { attempt, maxAttempts, delayMs } = event;
+			const errorMessage = stripRawHttpRequestDiagnostics(event.errorMessage);
 			notification = {
 				method: "_omp/retry/start",
-				params: {
-					sessionId,
-					attempt: event.attempt,
-					maxAttempts: event.maxAttempts,
-					delayMs: event.delayMs,
-					errorMessage: stripRawHttpRequestDiagnostics(event.errorMessage),
-				},
+				params: { sessionId, attempt, maxAttempts, delayMs, errorMessage },
+				text: record.promptTurn
+					? undefined
+					: t("acp.retry.start", { attempt, maxAttempts, delayMs, error: errorMessage }),
 			};
 		} else if (event.type === "auto_retry_end") {
+			const { attempt, success } = event;
+			const finalError =
+				event.finalError === undefined ? undefined : stripRawHttpRequestDiagnostics(event.finalError);
+			const status = success ? undefined : t("acp.retry.failed", { attempt });
 			notification = {
 				method: "_omp/retry/end",
-				params: {
-					sessionId,
-					attempt: event.attempt,
-					success: event.success,
-					finalError:
-						event.finalError === undefined ? undefined : stripRawHttpRequestDiagnostics(event.finalError),
-				},
+				params: { sessionId, attempt, success, finalError },
+				text: status && finalError ? t("acp.failureDetail", { failure: status, error: finalError }) : status,
 			};
 		} else {
 			if (
@@ -2241,11 +2241,27 @@ export class AcpAgent implements Agent {
 	}
 
 	#deliverLifetimeNotification(record: ManagedSessionRecord, notification: AcpLifetimeNotification): void {
-		this.#trackLifetimeDelivery(
-			record,
-			notification.method,
-			this.#connection.extNotification(notification.method, notification.params),
-		);
+		if ("method" in notification) {
+			this.#trackLifetimeDelivery(
+				record,
+				notification.method,
+				this.#connection.extNotification(notification.method, notification.params),
+			);
+		}
+		if (notification.text) {
+			this.#trackLifetimeDelivery(
+				record,
+				"agent_message_chunk",
+				this.#connection.sessionUpdate({
+					sessionId: record.protocolSessionId,
+					update: {
+						sessionUpdate: "agent_message_chunk",
+						messageId: crypto.randomUUID(),
+						content: { type: "text", text: notification.text },
+					},
+				}),
+			);
+		}
 	}
 
 	#activateLifetimeUpdates(record: ManagedSessionRecord): void {
@@ -2287,7 +2303,7 @@ export class AcpAgent implements Agent {
 		// A symlink spelling of the loaded cwd is the same directory (#23311).
 		if (normalizePathForComparison(actual) === normalizePathForComparison(cwd)) return;
 		throw new Error(
-			`ACP session ${session.sessionId} is already loaded for ${path.resolve(actual)}, not ${path.resolve(cwd)}`,
+			t("acp.session.loaded", { id: session.sessionId, actual: path.resolve(actual), cwd: path.resolve(cwd) }),
 		);
 	}
 
@@ -2295,19 +2311,19 @@ export class AcpAgent implements Agent {
 		const loaded = this.#sessions.get(sessionId);
 		if (loaded) {
 			if (isPromptTurnInFlight(loaded.promptTurn)) {
-				throw new Error(`ACP session fork is unavailable while a prompt is in progress: ${sessionId}`);
+				throw new Error(t("acp.session.busy", { id: sessionId }));
 			}
 			await loaded.session.sessionManager.flush();
 			const sessionPath = loaded.session.sessionManager.getSessionFile();
 			if (!sessionPath) {
-				throw new Error(`ACP session cannot be forked before it is persisted: ${sessionId}`);
+				throw new Error(t("acp.session.unsaved", { id: sessionId }));
 			}
 			return sessionPath;
 		}
 
 		const storedSession = await this.#findStoredSessionById(sessionId);
 		if (!storedSession) {
-			throw new Error(`ACP session not found: ${sessionId}`);
+			throw new Error(t("acp.session.missing", { id: sessionId }));
 		}
 		return storedSession.path;
 	}
@@ -2613,14 +2629,16 @@ export class AcpAgent implements Agent {
 				if (lastAssistant.errorFromAgentLoop) {
 					return "end_turn";
 				}
-				const failure = lastAssistant.errorInternal ? "Agent run failed" : "Provider request failed";
+				const failure = lastAssistant.errorInternal ? t("acp.agentFailed") : t("acp.providerFailed");
 				return RequestError.internalError(
 					{
 						provider: lastAssistant.provider,
 						model: lastAssistant.model,
 						httpStatus: lastAssistant.errorStatus,
 					},
-					errorMessage ? `${failure}: ${stripRawHttpRequestDiagnostics(errorMessage)}` : failure,
+					errorMessage
+						? t("acp.failureDetail", { failure, error: stripRawHttpRequestDiagnostics(errorMessage) })
+						: failure,
 				);
 			}
 			default:
@@ -2657,11 +2675,7 @@ export class AcpAgent implements Agent {
 		if (!path.isAbsolute(cwd)) {
 			// The other platform's absolute path: the editor runs on another machine than omp.
 			const foreign = path.win32.isAbsolute(cwd) || path.posix.isAbsolute(cwd);
-			throw new Error(
-				foreign
-					? `${cwd} is a folder on your editor's machine, but omp runs on another one (${os.hostname()}). Open the folder there as a remote project in your editor and start omp from that project.`
-					: `ACP cwd must be absolute: ${cwd}`,
-			);
+			throw new Error(foreign ? t("acp.remote", { cwd, host: os.hostname() }) : t("acp.absolute", { cwd }));
 		}
 	}
 
@@ -2735,7 +2749,7 @@ export class AcpAgent implements Agent {
 		const configOptions: SessionConfigOption[] = [
 			{
 				id: MODE_CONFIG_ID,
-				name: "Mode",
+				name: t("acp.config.mode"),
 				category: "mode",
 				type: "select",
 				currentValue: currentModeId,
@@ -2748,7 +2762,7 @@ export class AcpAgent implements Agent {
 		if (models.length > 0) {
 			configOptions.push({
 				id: MODEL_CONFIG_ID,
-				name: "Model",
+				name: t("acp.config.model"),
 				category: "model",
 				type: "select",
 				currentValue: currentModel ? this.#toModelId(currentModel) : this.#toModelId(models[0]),
@@ -2762,7 +2776,7 @@ export class AcpAgent implements Agent {
 
 		configOptions.push({
 			id: THINKING_CONFIG_ID,
-			name: "Thinking",
+			name: t("acp.config.thinking"),
 			category: "thought_level",
 			type: "select",
 			currentValue: this.#toThinkingConfigValue(
@@ -2775,11 +2789,11 @@ export class AcpAgent implements Agent {
 
 	#buildThinkingOptions(session: AgentSession): Array<{ value: string; name: string; description?: string }> {
 		return [
-			...(canTurnThinkingOff(session.model) ? [{ value: THINKING_OFF, name: "Off" }] : []),
-			{ value: AUTO_THINKING, name: "Auto", description: "Auto-detect per prompt" },
+			...(canTurnThinkingOff(session.model) ? [{ value: THINKING_OFF, name: t("acp.config.off") }] : []),
+			{ value: AUTO_THINKING, name: t("acp.config.auto"), description: t("acp.config.autoDetail") },
 			...session.getAvailableThinkingLevels().map(level => ({
 				value: level,
-				name: level,
+				name: t(`acp.effort.${level}`),
 			})),
 		];
 	}
@@ -2799,7 +2813,7 @@ export class AcpAgent implements Agent {
 		await session.modelRegistry.awaitBackgroundRefresh();
 		const model = session.getAvailableModels().find(candidate => this.#toModelId(candidate) === modelId);
 		if (!model) {
-			throw new Error(`Unknown ACP model: ${modelId}`);
+			throw new Error(t("acp.config.unknownModel", { id: modelId }));
 		}
 		await session.setModel(model, "default", { resumeRetry: true });
 	}
@@ -2807,7 +2821,7 @@ export class AcpAgent implements Agent {
 	#setThinkingLevelById(session: AgentSession, value: string): void {
 		const thinkingLevel = parseConfiguredThinkingLevel(value);
 		if (!thinkingLevel) {
-			throw new Error(`Unknown ACP thinking level: ${value}`);
+			throw new Error(t("acp.config.unknownThinking", { level: value }));
 		}
 		session.setThinkingLevel(thinkingLevel);
 	}
@@ -2817,13 +2831,15 @@ export class AcpAgent implements Agent {
 	}
 
 	#getAvailableModes(session: AgentSession): Array<{ id: string; name: string; description: string }> {
-		const modes = [{ id: ACP_DEFAULT_MODE_ID, name: "Default", description: "Standard ACP headless mode" }];
+		const modes = [
+			{ id: ACP_DEFAULT_MODE_ID, name: t("acp.config.default"), description: t("acp.config.defaultDetail") },
+		];
 		// Plan mode ends by `propose`, which a --no-tools session does not register.
 		if (cfgPlanEnabled.get(session.settings) && !session.restrictToolNames) {
 			modes.push({
 				id: ACP_PLAN_MODE_ID,
-				name: "Plan",
-				description: "Read-only planning mode that drafts a plan to a markdown file before any code changes",
+				name: t("acp.config.plan"),
+				description: t("acp.config.planDetail"),
 			});
 		}
 		return modes;
@@ -2837,7 +2853,7 @@ export class AcpAgent implements Agent {
 		const session = record.session;
 		const availableModes = this.#getAvailableModes(session);
 		if (!availableModes.some(mode => mode.id === modeId)) {
-			throw new Error(`Unsupported ACP mode: ${modeId}`);
+			throw new Error(t("acp.config.unsupportedMode", { id: modeId }));
 		}
 		if (modeId === ACP_PLAN_MODE_ID) {
 			const previous = session.getPlanModeState();
@@ -3092,13 +3108,21 @@ export class AcpAgent implements Agent {
 		// inline and a multi-thousand-line plan blows out the dialog.
 		const previewLines = planContent.split("\n").slice(0, 12).join("\n");
 		const ellipsis = planContent.split("\n").length > 12 ? "\n…" : "";
-		const message = `Approve plan "${title}" and start implementation?\n\n${previewLines}${ellipsis}`;
+		const message = t("approval.acp.plan", { title, preview: previewLines + ellipsis });
 		const value = await elicitFromAcpClient(
 			this.#connection,
 			sessionId,
 			"select",
 			message,
-			{ type: "string", enum: [APPROVE_OPTION, REFINE_OPTION] },
+			uiLocale() !== "zh-Hans"
+				? { type: "string", enum: [APPROVE_OPTION, REFINE_OPTION] }
+				: {
+						type: "string",
+						oneOf: [
+							{ const: APPROVE_OPTION, title: t("approval.acp.execute") },
+							{ const: REFINE_OPTION, title: t("approval.acp.refine") },
+						],
+					},
 			undefined,
 		);
 		// Approve ONLY on the explicit approve selection. Dismissal, cancel,
@@ -3186,16 +3210,14 @@ export class AcpAgent implements Agent {
 		// behind the bootstrap race guard, so the client can finally attribute
 		// them to a session it knows.
 		for (const { name, message, oauthCapable } of record.pendingMcpStartupChunks.splice(0)) {
-			const recovery = oauthCapable
-				? `until it is reauthorized (/mcp reauth ${name}) or the client restarts the session`
-				: "until the client restarts the session";
+			const recovery = oauthCapable ? t("acp.mcp.reauth", { name }) : t("acp.mcp.restart");
 			await this.#connection.sessionUpdate({
 				sessionId,
 				update: {
 					sessionUpdate: "agent_message_chunk",
 					content: {
 						type: "text",
-						text: `MCP server "${name}" failed to connect: ${message}. Its tools are unavailable ${recovery}.`,
+						text: t("acp.mcp.failure", { name, message, recovery }),
 					},
 				},
 			});
@@ -3342,7 +3364,7 @@ export class AcpAgent implements Agent {
 		}
 		const parsed = Number.parseInt(cursor, 10);
 		if (!Number.isFinite(parsed) || parsed < 0) {
-			throw new Error(`Invalid ACP session cursor: ${cursor}`);
+			throw new Error(t("acp.session.cursor", { cursor }));
 		}
 		return parsed;
 	}
@@ -3569,11 +3591,11 @@ export class AcpAgent implements Agent {
 			record.session.setUsageFallbackConfirmer((confirmation, signal) => {
 				const reserve =
 					confirmation.remainingPercent === undefined
-						? "inside the configured reserve margin"
-						: `${confirmation.remainingPercent.toFixed(1)}% remaining`;
+						? t("approval.acp.margin")
+						: t("approval.acp.remaining", { percent: confirmation.remainingPercent.toFixed(1) });
 				return uiContext.confirm(
-					"Coding-plan reserve reached",
-					`${confirmation.from} has ${reserve}. Switch to ${confirmation.to}? Choose No to keep using the current plan.`,
+					t("approval.acp.reserve"),
+					t("approval.acp.switch", { from: confirmation.from, to: confirmation.to, reserve }),
 					{ signal },
 				);
 			});
@@ -3807,7 +3829,7 @@ export class AcpAgent implements Agent {
 		}
 		// The experimental ACP-channel transport (`type: "acp"`) is not advertised in
 		// `mcpCapabilities`, so a spec-compliant client never sends it; reject defensively.
-		throw new Error(`Unsupported MCP server transport: ${server.type}`);
+		throw new Error(t("acp.mcp.transport", { type: server.type }));
 	}
 
 	#toNameValueMap(values: Array<{ name: string; value: string }>): { [name: string]: string } {

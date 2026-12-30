@@ -25,6 +25,10 @@ import {
 import "../styles/dock";
 import { type JobTile, JobTiles, jobWidgetGlance, plainLine, toneColor } from "../tools/jobs/widget";
 import { formatTooltipDoubleTap } from "../keys/hints";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./jobs.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** What the counter shows; the controller feeds it from the agent registry and the job manager. */
 export class HudPillsModel {
@@ -49,8 +53,9 @@ const MINI_SPARK_POINTS = 16;
 const HOVERCARD_JOBS = 4;
 
 /** `1 job running`, `2 agents running`. */
-function running(count: number, noun: string): string {
-	return `${count} ${noun}${count === 1 ? "" : "s"} running`;
+function running(count: number, noun: "agent" | "job"): string {
+	if (noun === "agent") return count === 1 ? t("dock.agents.oneRunning") : t("dock.agents.manyRunning", { count });
+	return count === 1 ? t("dock.jobs.oneRunning") : t("dock.jobs.manyRunning", { count });
 }
 
 /** The first spark block, cut to its newest values. */
@@ -121,7 +126,7 @@ function jobsHovercard(entries: readonly JobWidgetEntry[]): TspPropNode | undefi
 					<text
 						spans={[
 							{
-								t: `+${rest} more ${rest === 1 ? "job" : "jobs"} · /jobs`,
+								t: rest === 1 ? t("dock.jobs.oneMore") : t("dock.jobs.manyMore", { count: rest }),
 								s: "dim",
 							},
 						]}
@@ -172,7 +177,7 @@ function MiniSpark(props: { readonly spark: JobWidgetSparkBlock }): JSXNode {
 function AgentsSegment(props: { readonly running: number; readonly inSession: number }): JSXNode {
 	const shortcut = formatTooltipDoubleTap("left");
 	if (props.running === 0) {
-		const label = `No agents running · ${props.inSession} in this session`;
+		const label = t("dock.agents.noneRunning", { count: props.inSession });
 		return (
 			<row
 				key="agents"

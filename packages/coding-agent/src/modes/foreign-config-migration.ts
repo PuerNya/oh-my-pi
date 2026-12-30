@@ -14,6 +14,7 @@
  * if (tools.length > 0) await offerForeignConfigMigration(mode, tools);
  */
 import * as fs from "node:fs/promises";
+import { uiText } from "../i18n/interactive-feedback";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
@@ -459,7 +460,7 @@ function display(text: string): string {
 
 /** The offer for one tool: what it held, what cannot be kept, and the question. */
 function describe(found: InheritedConfig, agentDir: string): string {
-	const lines = [`omp no longer reads ${found.tool.label} config from ${shortenPath(found.tool.root)}.`];
+	const lines = [uiText("feedbackUI.migration.from", { tool: found.tool.label, path: shortenPath(found.tool.root) })];
 	if (found.items.length > 0) {
 		// One line per kind: column padding only lines up in monospace, and Tern draws dialogs proportionally.
 		lines.push("You were inheriting:");
@@ -471,7 +472,7 @@ function describe(found: InheritedConfig, agentDir: string): string {
 		}
 	}
 	for (const note of found.notes) lines.push(display(note));
-	if (found.items.length > 0) lines.push(`Keep them in ${shortenPath(agentDir)}?`);
+	if (found.items.length > 0) lines.push(uiText("feedbackUI.migration.ask", { path: shortenPath(agentDir) }));
 	return lines.join("\n");
 }
 
@@ -496,12 +497,22 @@ export async function offerForeignConfigMigration(
 		const mode: KeepMode = choice === KEEP_SYMLINK.label ? "symlink" : "copy";
 		const result = await keepInheritedConfig(found.items, mode, getMCPConfigPath("user"));
 		keptFiles ||= found.items.some(item => item.kind !== "mcp");
-		const reload = found.items.some(item => item.kind === "mcp")
-			? " Run /mcp reload to connect its MCP servers."
-			: "";
-		ctx.showStatus(`Kept ${result.kept} of ${found.items.length} from ${found.tool.label}.${reload}`);
+		const reload = found.items.some(item => item.kind === "mcp") ? uiText("feedbackUI.migration.reload") : "";
+		ctx.showStatus(
+			uiText("feedbackUI.migration.kept", {
+				kept: result.kept,
+				total: found.items.length,
+				tool: found.tool.label,
+				reload,
+			}),
+		);
 		if (result.skipped.length > 0) {
-			ctx.showWarning(`Not kept from ${found.tool.label}:\n${result.skipped.map(display).join("\n")}`);
+			ctx.showWarning(
+				uiText("feedbackUI.migration.skipped", {
+					tool: found.tool.label,
+					items: result.skipped.map(display).join("\n"),
+				}),
+			);
 		}
 	}
 	await Bun.write(getForeignConfigReviewedPath(agentDir), `${new Date().toISOString()}\n`);

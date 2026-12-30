@@ -1,3 +1,4 @@
+import { webText } from "../locale";
 /**
  * Shared UI primitives for tool renderers. Every renderer composes these
  * instead of inventing new CSS — see tool-render.css for the `tv-` classes.
@@ -124,7 +125,9 @@ export function Output({ text, maxLines = 10, lang, error, variant = "plain", ti
 			)}
 			{collapsible && (
 				<button type="button" className="tv-expand" onClick={() => setExpanded(v => !v)}>
-					{expanded ? "collapse" : `⋯ ${lines.length - maxLines} more lines`}
+					{expanded
+						? webText("collab.card.collapse")
+						: webText("collab.card.moreLines", { count: lines.length - maxLines })}
 				</button>
 			)}
 		</div>
@@ -203,9 +206,13 @@ export function ResultImages({ result }: { result: ToolResultLike | undefined })
 					type="button"
 					style={{ all: "unset", display: "inline-flex" }}
 					onClick={() => openImage(img)}
-					aria-label={`Open tool result image ${i + 1}`}
+					aria-label={webText("collab.card.openImage", { index: i + 1 })}
 				>
-					<img className="tv-img" src={`data:${img.mimeType};base64,${img.data}`} alt={`tool result ${i + 1}`} />
+					<img
+						className="tv-img"
+						src={`data:${img.mimeType};base64,${img.data}`}
+						alt={webText("collab.card.image", { index: i + 1 })}
+					/>
 				</button>
 			))}
 		</div>
@@ -230,7 +237,11 @@ export function Row({ k, children }: { k?: ReactNode; children: ReactNode }): Re
 
 /** Marker for arguments that arrived with the wrong JSON type. */
 export function InvalidArg({ what }: { what?: string }): ReactNode {
-	return <span className="tv-err-text">[invalid {what ?? "arg"}]</span>;
+	return (
+		<span className="tv-err-text">
+			{webText("collab.card.invalid", { name: what ?? webText("collab.card.arg") })}
+		</span>
+	);
 }
 
 /**
@@ -260,7 +271,9 @@ export function DiffBlock({ diff, maxLines = 80 }: { diff: string; maxLines?: nu
 			</div>
 			{collapsible && (
 				<button type="button" className="tv-expand" onClick={() => setExpanded(v => !v)}>
-					{expanded ? "collapse" : `⋯ ${lines.length - maxLines} more lines`}
+					{expanded
+						? webText("collab.card.collapse")
+						: webText("collab.card.moreLines", { count: lines.length - maxLines })}
 				</button>
 			)}
 		</div>

@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { errorMessage } from "@oh-my-pi/pi-utils/type-guards";
 import { Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -74,8 +75,8 @@ export function FrustrationRoute({ active, range }: FrustrationRouteProps) {
 	return (
 		<div className="page">
 			<PageHeader
-				title="Frustration"
-				description={`How often your messages sound annoyed, per model version, in ${meta.windowLabel}.`}
+				title={statsText("stats.nav.Frustration")}
+				description={statsText("stats.Frustration.HowOftenYourMessagesSoundAnnoyedPer", { v0: meta.windowLabel })}
 			/>
 
 			<QueryView query={stats} skeleton={<ChartSkeleton height={96} />}>
@@ -102,7 +103,7 @@ export function FrustrationRoute({ active, range }: FrustrationRouteProps) {
 			<QueryView
 				query={stats}
 				skeleton={
-					<Card index={2} title="Frustration by model version">
+					<Card index={2} title={statsText("stats.Frustration.FrustrationByModelVersion")}>
 						<ChartSkeleton height={340} />
 						<TableSkeleton rows={6} />
 					</Card>
@@ -135,33 +136,36 @@ function FrustrationSummary({ overall }: { overall: FrustrationCounts }) {
 	return (
 		<StatGrid min={170}>
 			<Stat
-				label="User messages"
-				title="User messages with prose in range"
+				label={statsText("stats.Frustration.UserMessages")}
+				title={statsText("stats.Frustration.UserMessagesWithProseInRange")}
 				value={formatInteger(overall.messages)}
 			/>
 			<Stat
-				label="Judge coverage"
-				title="Messages with a cached judge verdict; the rest use regex signals"
+				label={statsText("stats.Frustration.JudgeCoverage")}
+				title={statsText("stats.Frustration.MessagesWithACachedJudgeVerdictThe")}
 				value={rate(overall.judged, overall.messages)}
-				hint={`${formatInteger(overall.judged)} judged · ${formatInteger(regex)} regex`}
+				hint={statsText("stats.Frustration.JudgedRegex", {
+					v0: formatInteger(overall.judged),
+					v1: formatInteger(regex),
+				})}
 			/>
 			<Stat
-				label="Annoyed"
-				title="Messages annoyed at any target"
+				label={statsText("stats.Frustration.Annoyed")}
+				title={statsText("stats.Frustration.MessagesAnnoyedAtAnyTarget")}
 				value={rate(overall.annoyed, overall.messages)}
-				hint={`${formatInteger(overall.annoyed)} messages`}
+				hint={statsText("stats.Frustration.Messages", { v0: formatInteger(overall.annoyed) })}
 			/>
 			<Stat
-				label="At assistant"
-				title="Messages annoyed at the assistant"
+				label={statsText("stats.Frustration.AtAssistant")}
+				title={statsText("stats.Frustration.MessagesAnnoyedAtTheAssistant")}
 				value={rate(overall.atAssistant, overall.messages)}
-				hint={`${formatInteger(overall.atAssistant)} messages`}
+				hint={statsText("stats.Frustration.Messages", { v0: formatInteger(overall.atAssistant) })}
 			/>
 			<Stat
-				label="Angry"
-				title="Messages angry or hostile toward the assistant"
+				label={statsText("stats.Frustration.Angry")}
+				title={statsText("stats.Frustration.MessagesAngryOrHostileTowardTheAssistant")}
 				value={rate(overall.angry, overall.messages)}
-				hint={`${formatInteger(overall.angry)} messages`}
+				hint={statsText("stats.Frustration.Messages", { v0: formatInteger(overall.angry) })}
 			/>
 		</StatGrid>
 	);
@@ -185,8 +189,7 @@ interface JudgePanelProps {
 	onRunChanged: () => void;
 }
 
-const UNAVAILABLE_HINT =
-	"Judging needs the omp host process: open the dashboard with omp stats and configure a judge model. Until then messages are classified by regex signals.";
+const UNAVAILABLE_HINT = statsText("stats.Frustration.JudgingNeedsTheOmpHostProcessOpen");
 
 function JudgePanel({ active, range, judgeAvailable, job, onRunStarted, onRunChanged }: JudgePanelProps) {
 	const [modalOpen, setModalOpen] = useState(false);
@@ -262,10 +265,10 @@ function JudgePanel({ active, range, judgeAvailable, job, onRunStarted, onRunCha
 	const quote = estimate.status === "ready" ? estimate.estimate : null;
 	const primaryAction =
 		estimate.status === "loading"
-			? { label: "Proceed", onClick: proceed, disabled: true }
+			? { label: statsText("stats.Frustration.Proceed"), onClick: proceed, disabled: true }
 			: quote?.available
 				? {
-						label: starting ? "Starting…" : "Proceed",
+						label: starting ? statsText("stats.Frustration.Starting") : statsText("stats.Frustration.Proceed"),
 						onClick: proceed,
 						disabled: starting || quote.messages === 0,
 					}
@@ -276,10 +279,11 @@ function JudgePanel({ active, range, judgeAvailable, job, onRunStarted, onRunCha
 			index={1}
 			title={
 				<>
-					Judge classification <JobBadge job={job} judgeAvailable={judgeAvailable} />
+					{statsText("stats.Frustration.JudgeClassification")}{" "}
+					<JobBadge job={job} judgeAvailable={judgeAvailable} />
 				</>
 			}
-			description="Cached LLM verdicts replace the regex heuristics; unjudged messages fall back to regex signals."
+			description={statsText("stats.Frustration.CachedLLMVerdictsReplaceTheRegexHeuristics")}
 			actions={
 				<button
 					type="button"
@@ -292,11 +296,11 @@ function JudgePanel({ active, range, judgeAvailable, job, onRunStarted, onRunCha
 						!judgeAvailable
 							? UNAVAILABLE_HINT
 							: running
-								? "A judge run is in progress"
-								: "Quote the cost of judging every unjudged message in range"
+								? statsText("stats.Frustration.AJudgeRunIsInProgress")
+								: statsText("stats.Frustration.QuoteTheCostOfJudgingEveryUnjudged")
 					}
 				>
-					<Sparkles size={13} /> Classify with judge
+					<Sparkles size={13} /> {statsText("stats.Frustration.ClassifyWithJudge")}
 				</button>
 			}
 		>
@@ -314,7 +318,12 @@ function JudgePanel({ active, range, judgeAvailable, job, onRunStarted, onRunCha
 				)}
 			</div>
 
-			<Modal open={modalOpen} title="Classify with judge" onClose={closeModal} primaryAction={primaryAction}>
+			<Modal
+				open={modalOpen}
+				title={statsText("stats.Frustration.ClassifyWithJudge")}
+				onClose={closeModal}
+				primaryAction={primaryAction}
+			>
 				<EstimateBody estimate={estimate} />
 				{startError && (
 					<p className="micro tone-bad" role="alert">
@@ -331,46 +340,59 @@ function JobBadge({ job, judgeAvailable }: { job: FrustrationJobStatus; judgeAva
 		case "running":
 			return (
 				<Badge tone="ok">
-					<Dot tone="live" pulse /> Running
+					<Dot tone="live" pulse /> {statsText("stats.Frustration.Running")}
 				</Badge>
 			);
 		case "done":
-			return <Badge tone="ok">Last run done</Badge>;
+			return <Badge tone="ok">{statsText("stats.Frustration.LastRunDone")}</Badge>;
 		case "cancelled":
-			return <Badge tone="warn">Last run cancelled</Badge>;
+			return <Badge tone="warn">{statsText("stats.Frustration.LastRunCancelled")}</Badge>;
 		case "failed":
-			return <Badge tone="bad">Last run failed</Badge>;
+			return <Badge tone="bad">{statsText("stats.Frustration.LastRunFailed")}</Badge>;
 		case "idle":
-			return <Badge>{judgeAvailable ? "Not run yet" : "Regex only"}</Badge>;
+			return (
+				<Badge>
+					{judgeAvailable ? statsText("stats.Frustration.NotRunYet") : statsText("stats.Frustration.RegexOnly")}
+				</Badge>
+			);
 	}
 }
 
 function EstimateBody({ estimate }: { estimate: EstimateState }) {
-	if (estimate.status === "loading") return <p className="muted">Estimating cost…</p>;
+	if (estimate.status === "loading") return <p className="muted">{statsText("stats.Frustration.EstimatingCost")}</p>;
 	if (estimate.status === "error") return <p className="tone-bad">{estimate.message}</p>;
 	const quote = estimate.estimate;
 	if (!quote.available) return <p>{quote.reason}</p>;
 	if (quote.messages === 0) {
-		return <p>Everything in this range is already judged. There is nothing left to classify.</p>;
+		return <p>{statsText("stats.Frustration.EverythingInThisRangeIsAlreadyJudged")}</p>;
 	}
 	return (
 		<>
 			<div className="frustration-quote">
-				<span className="dim micro">Estimated cost</span>
+				<span className="dim micro">{statsText("stats.Frustration.EstimatedCost")}</span>
 				<span className="num frustration-quote-value">≈ {formatCost(quote.cost)}</span>
 			</div>
 			<KeyValues
 				items={[
-					{ key: "messages", label: "Unjudged unique messages", value: formatInteger(quote.messages) },
-					{ key: "chars", label: "Prose characters", value: formatInteger(quote.chars) },
-					{ key: "tokens", label: "Estimated input tokens", value: formatInteger(quote.inputTokens) },
-					{ key: "judge", label: "Judge", value: quote.judge },
+					{
+						key: "messages",
+						label: statsText("stats.Frustration.UnjudgedUniqueMessages"),
+						value: formatInteger(quote.messages),
+					},
+					{
+						key: "chars",
+						label: statsText("stats.Frustration.ProseCharacters"),
+						value: formatInteger(quote.chars),
+					},
+					{
+						key: "tokens",
+						label: statsText("stats.Frustration.EstimatedInputTokens"),
+						value: formatInteger(quote.inputTokens),
+					},
+					{ key: "judge", label: statsText("stats.Frustration.Judge"), value: quote.judge },
 				]}
 			/>
-			<p className="micro dim">
-				Identical messages share one verdict, and verdicts are cached, so later runs only pay for new messages.
-				Nothing is spent until you proceed.
-			</p>
+			<p className="micro dim">{statsText("stats.Frustration.IdenticalMessagesShareOneVerdictAndVerdicts")}</p>
 		</>
 	);
 }
@@ -390,7 +412,7 @@ function JudgeProgress({
 		<div className="stack frustration-progress">
 			<div className="row frustration-progress-head">
 				<span className="num">
-					{formatInteger(job.done)}/{formatInteger(job.total)} judged
+					{formatInteger(job.done)}/{formatInteger(job.total)} {statsText("stats.Frustration.Judged")}
 				</span>
 				<span className="num dim">{formatPercent(share)}</span>
 				<span className="frustration-spacer" />
@@ -402,7 +424,7 @@ function JudgeProgress({
 					onClick={onCancel}
 					disabled={cancelling}
 				>
-					{cancelling ? "Cancelling…" : "Cancel run"}
+					{cancelling ? statsText("stats.Frustration.Cancelling") : statsText("stats.Frustration.CancelRun")}
 				</button>
 			</div>
 			<div
@@ -415,58 +437,73 @@ function JudgeProgress({
 				<div className="meter-fill frustration-progress-fill" style={{ width: `${share * 100}%` }} />
 			</div>
 			<div className="row micro muted frustration-progress-meta">
-				<span className={job.failed > 0 ? "tone-bad" : undefined}>{formatInteger(job.failed)} failed</span>
+				<span className={job.failed > 0 ? "tone-bad" : undefined}>
+					{formatInteger(job.failed)} {statsText("stats.Frustration.Failed")}
+				</span>
 				<span>
-					cost so far <span className="num">{formatCost(job.cost)}</span>
+					{statsText("stats.Frustration.CostSoFar")} <span className="num">{formatCost(job.cost)}</span>
 				</span>
 				{job.judge && <span className="mono">{job.judge}</span>}
-				{job.startedAt !== null && <span>elapsed {formatElapsed(Date.now() - job.startedAt)}</span>}
-				{job.startedAt !== null && job.done > 0 && (
-					<span className="num">{(job.done / Math.max(1, (Date.now() - job.startedAt) / 1000)).toFixed(0)}/s</span>
+				{job.startedAt !== null && (
+					<span>
+						{statsText("stats.Frustration.Elapsed")} {formatElapsed(Date.now() - job.startedAt)}
+					</span>
 				)}
-				{job.concurrency > 0 && <span className="num">{formatInteger(job.concurrency)} in flight</span>}
+				{job.startedAt !== null && job.done > 0 && (
+					<span className="num">
+						{(job.done / Math.max(1, (Date.now() - job.startedAt) / 1000)).toFixed(0)}
+						{statsText("stats.Frustration.S")}
+					</span>
+				)}
+				{job.concurrency > 0 && (
+					<span className="num">
+						{formatInteger(job.concurrency)} {statsText("stats.Frustration.InFlight")}
+					</span>
+				)}
 			</div>
 		</div>
 	);
 }
 
 function JudgeResultLine({ job }: { job: FrustrationJobStatus }) {
-	const progress = `${formatInteger(job.done)}/${formatInteger(job.total)} messages`;
-	const failed = job.failed > 0 ? `, ${formatInteger(job.failed)} failed` : "";
-	const judge = job.judge ? ` with ${job.judge}` : "";
+	const progress = statsText("stats.Frustration.Progress", {
+		v0: formatInteger(job.done),
+		v1: formatInteger(job.total),
+	});
+	const failed = job.failed > 0 ? statsText("stats.Frustration.FailedLabel", { v0: formatInteger(job.failed) }) : "";
+	const judge = job.judge ? statsText("stats.Frustration.With", { v0: job.judge }) : "";
 	const elapsed =
-		job.startedAt !== null && job.finishedAt !== null ? ` in ${formatElapsed(job.finishedAt - job.startedAt)}` : "";
+		job.startedAt !== null && job.finishedAt !== null
+			? statsText("stats.Frustration.In", { v0: formatElapsed(job.finishedAt - job.startedAt) })
+			: "";
 	switch (job.state) {
 		case "idle":
-			return (
-				<p className="muted">
-					No judge run yet. Classify the unjudged messages to replace regex estimates with verdicts.
-				</p>
-			);
+			return <p className="muted">{statsText("stats.Frustration.NoJudgeRunYetClassifyTheUnjudged")}</p>;
 		case "running":
 			return null;
 		case "done":
 			return (
 				<p className="muted">
-					Last run judged {progress}
+					{statsText("stats.Frustration.LastRunJudged")} {progress}
 					{failed}
 					{judge}
-					{elapsed} for <span className="num">{formatCost(job.cost)}</span>.
+					{elapsed} {statsText("stats.Frustration.For")} <span className="num">{formatCost(job.cost)}</span>.
 				</p>
 			);
 		case "cancelled":
 			return (
 				<p className="muted">
-					Last run cancelled after {progress}
-					{failed}; spent <span className="num">{formatCost(job.cost)}</span>.
+					{statsText("stats.Frustration.LastRunCancelledAfter")} {progress}
+					{failed}
+					{statsText("stats.Frustration.Spent")} <span className="num">{formatCost(job.cost)}</span>.
 				</p>
 			);
 		case "failed":
 			return (
 				<p className="muted">
-					Last run failed after {progress}
-					{failed}: <span className="tone-bad">{job.error ?? "unknown error"}</span>. Spent{" "}
-					<span className="num">{formatCost(job.cost)}</span>.
+					{statsText("stats.Frustration.LastRunFailedAfter")} {progress}
+					{failed}: <span className="tone-bad">{job.error ?? statsText("stats.Frustration.UnknownError")}</span>
+					{statsText("stats.Frustration.SpentLabel")} <span className="num">{formatCost(job.cost)}</span>.
 				</p>
 			);
 	}
@@ -530,9 +567,9 @@ function layerColor(hue: string, layer: Layer): string {
  * differences draws each bar to the `annoyed` height with the subsets inside.
  */
 const LAYERS = [
-	{ key: "angry", label: "Angry at assistant" },
-	{ key: "assistant", label: "At assistant, not angry" },
-	{ key: "other", label: "Annoyed at other targets" },
+	{ key: "angry", label: statsText("stats.Frustration.AngryAtAssistant") },
+	{ key: "assistant", label: statsText("stats.Frustration.AtAssistantNotAngry") },
+	{ key: "other", label: statsText("stats.Frustration.AnnoyedAtOtherTargets") },
 ] as const;
 type Layer = (typeof LAYERS)[number]["key"];
 
@@ -585,11 +622,15 @@ function FrustrationModelsSection({ models, stale }: { models: FrustrationModelS
 
 	const classOptions = useMemo(
 		() => [
-			{ value: ALL_CLASSES, label: "All", title: "Every model class" },
+			{
+				value: ALL_CLASSES,
+				label: statsText("stats.range.All"),
+				title: statsText("stats.Frustration.EveryModelClass"),
+			},
 			...[...classes].map(([modelClass, messages]) => ({
 				value: modelClass,
 				label: modelClass,
-				title: `${formatInteger(messages)} messages`,
+				title: statsText("stats.Frustration.Messages", { v0: formatInteger(messages) }),
 			})),
 		],
 		[classes],
@@ -635,8 +676,11 @@ function FrustrationModelsSection({ models, stale }: { models: FrustrationModelS
 
 	if (models.length === 0) {
 		return (
-			<Card index={2} title="Frustration by model version" stale={stale}>
-				<EmptyState title="No user messages in this range" hint="Try a longer range." />
+			<Card index={2} title={statsText("stats.Frustration.FrustrationByModelVersion")} stale={stale}>
+				<EmptyState
+					title={statsText("stats.Frustration.NoUserMessagesInThisRange")}
+					hint={statsText("stats.Frustration.TryALongerRange")}
+				/>
 			</Card>
 		);
 	}
@@ -647,15 +691,15 @@ function FrustrationModelsSection({ models, stale }: { models: FrustrationModelS
 		<>
 			<Card
 				index={2}
-				title="Frustration by model version"
-				description="Share of user messages per model version. Each bar reaches the annoyed rate; the subsets aimed at the assistant stack inside it."
+				title={statsText("stats.Frustration.FrustrationByModelVersion")}
+				description={statsText("stats.Frustration.ShareOfUserMessagesPerModelVersion")}
 				stale={stale}
 			>
 				<div className="stack frustration-chart-body">
 					<div className="frustration-classes">
 						<Segmented
 							size="sm"
-							aria-label="Model class"
+							aria-label={statsText("stats.Frustration.ModelClass")}
 							options={classOptions}
 							value={activeClass}
 							onChange={setSelectedClass}
@@ -673,16 +717,23 @@ function FrustrationModelsSection({ models, stale }: { models: FrustrationModelS
 							onToggle={toggleFamily}
 						/>
 						<span className="frustration-spacer" />
-						<label className="check" title={`Models with fewer than ${MIN_MESSAGES} messages have noisy rates`}>
+						<label
+							className="check"
+							title={statsText("stats.Frustration.ModelsWithFewerThanMessagesHaveNoisy", { v0: MIN_MESSAGES })}
+						>
 							<input type="checkbox" checked={showSmall} onChange={e => setShowSmall(e.target.checked)} />
-							Include &lt; {MIN_MESSAGES} messages{smallCount > 0 ? ` (${smallCount})` : ""}
+							{statsText("stats.Frustration.Include")} {MIN_MESSAGES} {statsText("stats.Frustration.Threshold")}
+							{smallCount > 0 ? ` (${smallCount})` : ""}
 						</label>
 						<label
 							className="check"
-							title={`Hide models with under ${MIN_JUDGED_SHARE * 100}% judged messages (rates from regex signals)`}
+							title={statsText("stats.Frustration.HideModelsWithUnderJudgedMessagesRates", {
+								v0: MIN_JUDGED_SHARE * 100,
+							})}
 						>
 							<input type="checkbox" checked={hideRegex} onChange={e => setHideRegex(e.target.checked)} />
-							Hide mostly regex{regexCount > 0 ? ` (${regexCount})` : ""}
+							{statsText("stats.Frustration.HideMostlyRegex")}
+							{regexCount > 0 ? ` (${regexCount})` : ""}
 						</label>
 					</div>
 					<EncodingKey hasRegexRows={hasRegexRows} />
@@ -700,28 +751,29 @@ function EncodingKey({ hasRegexRows }: { hasRegexRows: boolean }) {
 		<div className="legend frustration-key">
 			<span className="legend-item">
 				<span className="swatch frustration-key-swatch" data-variant="angry" />
-				Angry at assistant
+				{statsText("stats.Frustration.AngryAtAssistant")}
 			</span>
 			<span className="legend-item">
 				<span className="swatch frustration-key-swatch" data-variant="assistant" />
-				At assistant
+				{statsText("stats.Frustration.AtAssistant")}
 			</span>
 			<span className="legend-item">
 				<span className="swatch frustration-key-swatch" data-variant="other" />
-				Annoyed at other targets
+				{statsText("stats.Frustration.AnnoyedAtOtherTargets")}
 			</span>
 			<span className="legend-item">
 				<span className="frustration-key-line" />
-				At assistant trend
+				{statsText("stats.Frustration.AtAssistantTrend")}
 			</span>
 			<span
 				className="legend-item frustration-key-wide"
-				title={`Under ${MIN_JUDGED_SHARE * 100}% of these messages are judged; their rates come from regex signals`}
+				title={statsText("stats.Frustration.UnderOfTheseMessagesAreJudgedTheir", { v0: MIN_JUDGED_SHARE * 100 })}
 			>
 				<span className="swatch frustration-key-swatch" data-variant="hatch" />
-				Hatched: mostly regex fallback{hasRegexRows ? " (run the judge)" : ""}
+				{statsText("stats.Frustration.HatchedMostlyRegexFallback")}
+				{hasRegexRows ? statsText("stats.Frustration.RunTheJudge") : ""}
 			</span>
-			<span className="legend-item dim">Hue = model family</span>
+			<span className="legend-item dim">{statsText("stats.Frustration.HueModelFamily")}</span>
 		</div>
 	);
 }
@@ -761,7 +813,7 @@ function FrustrationChart({
 		}
 		out.push({
 			key: "trend",
-			label: "At assistant (total)",
+			label: statsText("stats.Frustration.AtAssistantTotal"),
 			color: "var(--ink-1)",
 			values: rows.map(row => percent(row.atAssistant, row.messages)),
 			kind: "line",
@@ -774,7 +826,7 @@ function FrustrationChart({
 	if (rows.length === 0) {
 		return (
 			<div className="frustration-chart-empty">
-				<EmptyState title="No model versions match the filters" />
+				<EmptyState title={statsText("stats.Frustration.NoModelVersionsMatchTheFilters")} />
 			</div>
 		);
 	}
@@ -788,18 +840,19 @@ function FrustrationChart({
 			format={v => `${v}%`}
 			formatTooltip={v => `${v.toFixed(1)}%`}
 			showTotal={false}
-			emptyLabel="No frustrated messages for these models"
+			emptyLabel={statsText("stats.Frustration.NoFrustratedMessagesForTheseModels")}
 			tooltipExtra={i => {
 				const row = rows[i];
 				return (
 					<div className="frustration-tooltip-extra">
 						<div className="chart-tooltip-row chart-tooltip-total">
-							<span className="chart-tooltip-label">Annoyed, any target</span>
+							<span className="chart-tooltip-label">{statsText("stats.Frustration.AnnoyedAnyTarget")}</span>
 							<span className="chart-tooltip-value">{rate(row.annoyed, row.messages)}</span>
 						</div>
 						<div className="micro dim">
-							{formatInteger(row.messages)} messages · judged {formatInteger(row.judged)} (
-							{rate(row.judged, row.messages)}){isMostlyRegex(row) ? " · mostly regex fallback" : ""}
+							{formatInteger(row.messages)} {statsText("stats.Frustration.MessagesJudged")}{" "}
+							{formatInteger(row.judged)} ({rate(row.judged, row.messages)})
+							{isMostlyRegex(row) ? statsText("stats.Frustration.MostlyRegexFallback") : ""}
 						</div>
 					</div>
 				);
@@ -821,7 +874,7 @@ function FrustrationTable({
 		(): Column<FrustrationModelStats>[] => [
 			{
 				key: "model",
-				header: "Model",
+				header: statsText("stats.Costs.Model"),
 				sort: row => row.label,
 				render: row => (
 					<span className="row" title={row.key}>
@@ -835,29 +888,29 @@ function FrustrationTable({
 			},
 			{
 				key: "ids",
-				header: "Model IDs",
+				header: statsText("stats.Frustration.ModelIDs"),
 				wrap: true,
 				render: row => <span className="mono micro dim">{row.models.join(", ")}</span>,
 			},
 			{
 				key: "messages",
-				header: "Messages",
+				header: statsText("stats.Frustration.MessagesLabel"),
 				align: "right",
 				sort: row => row.messages,
 				render: row => <span className="num">{formatInteger(row.messages)}</span>,
 			},
 			{
 				key: "judged",
-				header: "Judged",
+				header: statsText("stats.Frustration.JudgedLabel"),
 				align: "right",
 				sort: row => (row.messages > 0 ? row.judged / row.messages : 0),
 				render: row =>
 					isMostlyRegex(row) ? (
 						<span
 							className="row frustration-judged"
-							title="Mostly regex fallback: run the judge for accurate rates"
+							title={statsText("stats.Frustration.MostlyRegexFallbackRunTheJudgeFor")}
 						>
-							<Badge tone="warn">regex</Badge>
+							<Badge tone="warn">{statsText("stats.Frustration.Regex")}</Badge>
 							<span className="num dim">{rate(row.judged, row.messages)}</span>
 						</span>
 					) : (
@@ -866,33 +919,42 @@ function FrustrationTable({
 			},
 			{
 				key: "annoyed",
-				header: "Annoyed",
+				header: statsText("stats.Frustration.Annoyed"),
 				align: "right",
 				sort: row => percent(row.annoyed, row.messages),
 				render: row => (
-					<span className="num" title={`${formatInteger(row.annoyed)} messages`}>
+					<span
+						className="num"
+						title={statsText("stats.Frustration.Messages", { v0: formatInteger(row.annoyed) })}
+					>
 						{rate(row.annoyed, row.messages)}
 					</span>
 				),
 			},
 			{
 				key: "atAssistant",
-				header: "At assistant",
+				header: statsText("stats.Frustration.AtAssistant"),
 				align: "right",
 				sort: row => percent(row.atAssistant, row.messages),
 				render: row => (
-					<span className="num" title={`${formatInteger(row.atAssistant)} messages`}>
+					<span
+						className="num"
+						title={statsText("stats.Frustration.Messages", { v0: formatInteger(row.atAssistant) })}
+					>
 						{rate(row.atAssistant, row.messages)}
 					</span>
 				),
 			},
 			{
 				key: "angry",
-				header: "Angry",
+				header: statsText("stats.Frustration.Angry"),
 				align: "right",
 				sort: row => percent(row.angry, row.messages),
 				render: row => (
-					<span className={row.angry > 0 ? "num tone-bad" : "num"} title={`${formatInteger(row.angry)} messages`}>
+					<span
+						className={row.angry > 0 ? "num tone-bad" : "num"}
+						title={statsText("stats.Frustration.Messages", { v0: formatInteger(row.angry) })}
+					>
 						{rate(row.angry, row.messages)}
 					</span>
 				),
@@ -904,8 +966,8 @@ function FrustrationTable({
 	return (
 		<Card
 			index={3}
-			title="Model versions"
-			description="Rates are shares of user messages; rows follow the chart filters."
+			title={statsText("stats.Frustration.ModelVersions")}
+			description={statsText("stats.Frustration.RatesAreSharesOfUserMessagesRows")}
 			flush
 			stale={stale}
 		>
@@ -914,7 +976,7 @@ function FrustrationTable({
 				rowKey={row => row.key}
 				columns={columns}
 				dense
-				empty={<EmptyState title="No model versions match the filters" />}
+				empty={<EmptyState title={statsText("stats.Frustration.NoModelVersionsMatchTheFilters")} />}
 			/>
 		</Card>
 	);

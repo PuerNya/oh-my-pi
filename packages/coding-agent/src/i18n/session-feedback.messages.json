@@ -1,0 +1,502 @@
+{
+	"sessionUI.model.superseded": ["Agent model change was superseded.", "智能体的模型选择已被后续操作替代。"],
+	"sessionUI.model.kindUnavailable": [
+		"Agent kind \"{kind}\" has no available model for this session.",
+		"当前会话没有适用于“{kind}”类型智能体的模型。"
+	],
+	"sessionUI.model.speedInvalid": ["{model} cannot run at the \"{speed}\" speed.", "{model} 不支持“{speed}”速度。"],
+	"sessionUI.handoff.timeout": [
+		"Handoff timed out after {seconds}s (compaction.handoffTimeoutSeconds)",
+		"交接在 {seconds} 秒后超时（compaction.handoffTimeoutSeconds）。"
+	],
+	"sessionUI.handoff.empty": ["Handoff generation produced no content", "未能生成交接内容。"],
+	"sessionUI.handoff.invalid": ["Handoff generation produced an invalid document", "生成的交接文档格式无效。"],
+	"sessionUI.startup.rpcFile": [
+		"Error: @file arguments are not supported in RPC mode",
+		"错误：RPC 模式不支持 @file 参数。"
+	],
+	"sessionUI.startup.noUi": [
+		"Error: --no-ui requires --mode rpc or --mode rpc-ui",
+		"错误：--no-ui 需要与 --mode rpc 或 --mode rpc-ui 一起使用。"
+	],
+	"sessionUI.startup.extension": ["Trusted extension failed to load: {error}", "受信任的扩展加载失败：{error}"],
+	"sessionUI.startup.promptConflict": [
+		"--system-prompt and --system-prompt-template cannot be combined",
+		"不能同时使用 --system-prompt 和 --system-prompt-template。"
+	],
+	"sessionUI.startup.prewalkConflict": [
+		"--no-prewalk cannot be combined with --prewalk or --prewalk-into",
+		"--no-prewalk 不能与 --prewalk 或 --prewalk-into 一起使用。"
+	],
+	"sessionUI.startup.planTarget": [
+		"--plan-yolo-into requires --plan-yolo",
+		"--plan-yolo-into 需要与 --plan-yolo 一起使用。"
+	],
+	"sessionUI.startup.planMissing": ["Model \"{model}\" not found", "找不到模型“{model}”"],
+	"sessionUI.startup.planDisabled": [
+		"Provider \"{provider}\" is disabled. Remove it from disabledProviders to hand off to \"{target}\".",
+		"提供商“{provider}”已停用。要将任务交接给“{target}”，请从 disabledProviders 中移除该提供商。"
+	],
+	"sessionUI.startup.providerDisabled": ["Provider \"{provider}\" is disabled.", "提供商“{provider}”已停用。"],
+	"sessionUI.startup.presetNotFound": ["Model preset not found: {preset}", "找不到模型预设：{preset}"],
+	"sessionUI.startup.presetMalformed": [
+		"Model preset \"{preset}\" is malformed: {reason}",
+		"模型预设“{preset}”格式无效：{reason}"
+	],
+	"sessionUI.startup.persistence": ["{flag} requires session persistence", "{flag} 需要启用会话持久化。"],
+	"sessionUI.startup.sessionHint": [
+		"Run `omp --resume` without an argument to pick from recent sessions, or `omp` to start a new one.",
+		"运行不带参数的 `omp --resume` 从最近的会话中选择，或运行 `omp` 开始新会话。"
+	],
+	"sessionUI.startup.sessionMissing": ["Session \"{id}\" not found.", "找不到会话“{id}”。"],
+	"sessionUI.startup.sessionIdHint": [
+		"--session-id opens the session carrying a lowercase UUID, or starts one under it; `--fork` and `--no-session` only start one.",
+		"--session-id 会打开指定小写 UUID 对应的会话，若不存在则新建。使用 `--fork` 或 `--no-session` 时只能新建会话。"
+	],
+	"sessionUI.startup.sessionIdConflict": [
+		"--session-id cannot be combined with --continue, --resume, or --restore",
+		"--session-id 不能与 --continue、--resume 或 --restore 一起使用。"
+	],
+	"sessionUI.startup.stranded": [
+		"Session \"{session}\" belongs to a directory that no longer exists ({directory}); run interactively to move it into the current project.",
+		"会话“{session}”所在的目录已不存在（{directory}）。请在交互模式下将其移到当前项目。"
+	],
+	"sessionUI.startup.sessionInUse": [
+		"Close the session in the other omp process, then resume it again.",
+		"请先在另一个 omp 进程中关闭此会话，再尝试恢复。"
+	],
+	"sessionUI.startup.restoreCwd": [
+		"Could not switch to resumed project {resumedCwd} ({error}); failed to restore launch directory {launchCwd}: {failure}",
+		"无法切换到要恢复的项目 {resumedCwd}（{error}），也无法恢复启动目录 {launchCwd}：{failure}"
+	],
+	"sessionUI.startup.tty": [
+		"Error: interactive mode requires a terminal, but stdin is not a TTY.",
+		"错误：交互模式需要终端，但标准输入不是 TTY。"
+	],
+	"sessionUI.startup.ttyHint": [
+		"Pass a prompt (`{name} -p \"…\"`), pipe one on stdin, or use `--mode rpc`.",
+		"请用 `{name} -p \"…\"` 指定提示词，通过管道从标准输入传入，或使用 `--mode rpc`。"
+	],
+	"security.startup.keyTarget": [
+		"--api-key requires a model to be specified via --model, --provider/--model, or --models",
+		"使用 --api-key 时，请通过 --model、--provider/--model 或 --models 指定模型。"
+	],
+	"security.startup.keyProvider": [
+		"--api-key requires exactly one enabled provider in the launch scope",
+		"使用 --api-key 时，启动范围中必须恰好有一个已启用的提供商。"
+	],
+	"sessionUI.startup.none": ["No models available.", "没有可用模型。"],
+	"sessionUI.startup.suggestion": ["\nDid you mean:", "\n你是否想使用："],
+	"security.startup.api": ["\nSet an API key environment variable:", "\n请设置 API 密钥环境变量："],
+	"security.startup.examples": [
+		"  ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, etc.\n",
+		"  ANTHROPIC_API_KEY、OPENAI_API_KEY、GEMINI_API_KEY 等。\n"
+	],
+	"security.startup.models": ["\nOr create {path}", "\n或创建 {path}"],
+	"sessionUI.startup.foreign": [
+		"--from-{source} is not supported in {mode} mode",
+		"{mode} 模式不支持 --from-{source}"
+	],
+	"sessionUI.startup.list": ["Failed to list {source} sessions: {error}", "列出 {source} 会话失败：{error}"],
+	"sessionUI.startup.disappeared": [
+		"Selected {source} session is no longer available",
+		"所选的 {source} 会话已不可用。"
+	],
+	"sessionUI.startup.import": ["Failed to import {source} session: {error}", "导入 {source} 会话失败：{error}"],
+	"sessionUI.startup.resume": [
+		"Auto resume skipped: {reason}. Started a new session without the saved history.",
+		"已跳过自动恢复：{reason}。已启动新会话，未载入历史记录。"
+	],
+	"sessionUI.startup.find": [
+		"\nRun `{name} models find <pattern>` to search, or `{name} models` to list all.\n",
+		"\n运行 `{name} models find <pattern>` 搜索模型，或运行 `{name} models` 列出所有模型。\n"
+	],
+	"sessionUI.prewalk.planning": ["planning model \"{selector}\": {reason}", "规划模型“{selector}”：{reason}"],
+	"sessionUI.prewalk.noCredential": ["no credential for planning model {name}", "规划模型 {name} 没有可用凭据"],
+	"sessionUI.prewalk.plannerFailed": ["planning model {name}: {error}", "规划模型 {name}：{error}"],
+	"sessionUI.prewalk.invalid": ["model \"{selector}\" not found", "找不到模型“{selector}”"],
+	"sessionUI.prewalk.offline": [
+		"offline mode restricts automatic prewalk to the active provider",
+		"离线模式下只能在当前提供商内自动预切换"
+	],
+	"sessionUI.prewalk.disabled": ["provider \"{provider}\" is disabled", "提供商“{provider}”已停用"],
+	"sessionUI.prewalk.noKey": ["no API key for {provider}/{model}", "{provider}/{model} 没有可用的 API 密钥"],
+	"sessionUI.model.restoreFallback": [
+		"Could not restore model {original}. Using {provider}/{model}",
+		"无法恢复模型 {original}。改用 {provider}/{model}"
+	],
+	"sessionUI.schedule.missed": ["Scheduled prompt #{id} was not sent: {error}", "定时提示 #{id} 未发送：{error}"],
+	"sessionUI.session.frozen": [
+		"Cannot freeze session {session}: an independent writer is still running",
+		"无法冻结会话 {session}：仍有独立写入操作在进行。"
+	],
+	"sessionUI.session.positive": ["{field} must be a positive safe integer.", "{field} 必须是正的安全整数。"],
+	"sessionUI.session.readTools": [
+		"readTools needs the tool catalog; omit tools: false.",
+		"readTools 需要工具目录；请去掉 tools: false。"
+	],
+	"sessionUI.session.ephemeralLimit": [
+		"Ephemeral turn context exceeds the configured {limit}-byte limit.",
+		"临时对话的上下文超过配置的 {limit} 字节上限。"
+	],
+	"sessionUI.session.failed": ["Ephemeral turn failed", "临时对话失败。"],
+	"sessionUI.session.noReply": ["Ephemeral turn ended without a final message", "临时对话结束，未收到最终消息。"],
+	"sessionUI.move.rollback": [
+		"{original} ({failure}; the process may remain in {path})",
+		"{original}（{failure}；进程可能仍位于 {path}）"
+	],
+	"sessionUI.move.nested": [
+		"Cannot move: nested agent {id} has a parked revival or a writer that cannot follow the move",
+		"无法移动：嵌套智能体 {id} 有一个待恢复的会话，或仍有写入操作无法随之移动。"
+	],
+	"sessionUI.compaction.artifact": ["shake could not save a recovery artifact", "shake 无法保存恢复所需的制品。"],
+	"sessionUI.compaction.unknown": ["compaction failed", "压缩失败"],
+	"sessionUI.compaction.shakeFailed": ["shake failed", "精简上下文失败"],
+	"sessionUI.retry.rateLimited": ["rate-limited", "达到请求频率上限"],
+	"sessionUI.retry.problem": ["error", "出错"],
+	"sessionUI.retry.account": ["switched account", "已切换账号"],
+	"sessionUI.retry.model": ["switched model", "已切换模型"],
+	"sessionUI.retry.wait": ["waited", "已等待"],
+	"sessionUI.retry.join": ["; ", "；"],
+	"sessionUI.retry.cancelled": ["Retry cancelled", "已取消重试"],
+	"sessionUI.retry.fallbackMissing": ["Retry fallback model not found: {model}", "找不到重试备用模型：{model}"],
+	"security.retry.fallbackKey": [
+		"No API key for retry fallback {model}",
+		"重试备用模型 {model} 没有可用的 API 密钥。"
+	],
+	"sessionUI.retry.timeout": [
+		"Timed out waiting for prior agent run to finish before prompting.",
+		"发送提示前等待上一次智能体运行结束时超时。"
+	],
+	"sessionUI.retry.fast": [
+		"Request rejected by the Fast tier. Retrying on the Standard tier.",
+		"高速档位拒绝了请求，正在按标准档位重试。"
+	],
+	"sessionUI.retry.continuation": [
+		"Retry continuation failed locally: {error}. Original error: {original}",
+		"本地继续重试失败：{error}。原始错误：{original}"
+	],
+	"sessionUI.retry.unknown": ["Unknown error", "未知错误"],
+	"sessionUI.retry.missingAuth": ["no credential for {provider}", "{provider} 没有可用凭据"],
+	"sessionUI.retry.skip": [
+		"Fallback skipped for context fit: {models}.",
+		"以下备用模型的上下文容量不足，已跳过：{models}。"
+	],
+	"sessionUI.retry.suggestHandoff": [
+		"{error}\n\nUse /handoff --local to save your task and recorded tool activity for a fresh session without another model call.",
+		"{error}\n\n请使用 /handoff --local 保存任务和已记录的工具活动，供新会话接手。此操作不会再次调用模型。"
+	],
+	"sessionUI.retry.maxDelay": [
+		"{who} {delay}ms wait, exceeds retry.maxDelayMs ({max}ms).{skipped} Original error: {error}",
+		"{who}等待 {delay} 毫秒，超过 retry.maxDelayMs（{max} 毫秒）。{skipped}原始错误：{error}"
+	],
+	"sessionUI.retry.providerDelay": ["Provider requested", "提供商要求"],
+	"sessionUI.retry.localDelay": ["Retry requires", "重试需要"],
+	"sessionUI.retry.noFinal": [
+		"Assistant returned no final output after retry cap; try switching models",
+		"已达重试上限，助手仍未给出最终结果。请尝试切换模型。"
+	],
+	"sessionUI.retry.empty": [
+		"Assistant returned empty stop after retry cap; try switching models or `/shake images` to remove archived frames",
+		"已达重试上限，助手仍未返回内容。请尝试切换模型，或用 `/shake images` 移除归档图片帧。"
+	],
+	"sessionUI.retry.reasoning.one": [" ({count} reasoning token)", "（其中 {count} 个推理词元）"],
+	"sessionUI.retry.output.one": [
+		"Assistant returned an empty stop after retry cap; provider reported {count} output token{detail}, but no text or tool calls were delivered. Usage alone does not establish the cause",
+		"已达重试上限，助手仍未返回内容。提供商报告输出了 {count} 个词元{detail}，但未返回文本或工具调用。仅凭用量无法判断原因。"
+	],
+	"sessionUI.retry.reasoning.many": [" ({count} reasoning tokens)", "（其中 {count} 个推理词元）"],
+	"sessionUI.retry.output.many": [
+		"Assistant returned an empty stop after retry cap; provider reported {count} output tokens{detail}, but no text or tool calls were delivered. Usage alone does not establish the cause",
+		"已达重试上限，助手仍未返回内容。提供商报告输出了 {count} 个词元{detail}，但未返回文本或工具调用。仅凭用量无法判断原因。"
+	],
+	"sessionUI.advisor.failed": ["Advisor request failed: {message}", "顾问请求失败：{message}"],
+	"sessionUI.retry.recovered": ["recovered on {provider}/{model}", "已在 {provider}/{model} 上恢复"],
+	"sessionUI.retry.retried": ["retried", "已重试"],
+	"sessionUI.error": ["Error", "错误"],
+	"sessionUI.retry.standard": ["{reason} Retrying on the Standard tier.", "{reason} 正在按标准档位重试。"],
+	"sessionUI.slow.end.reset": [
+		"Claude session limit reset — low priority ended.",
+		"Claude 会话额度已重置，低优先级模式已结束。"
+	],
+	"sessionUI.slow.end.weekly": [
+		"Low priority ended: the weekly Claude limit is reached.",
+		"已达到 Claude 每周上限，低优先级模式已结束。"
+	],
+	"sessionUI.slow.end.budget": [
+		"Low priority ended: this week's low-priority allowance is used up.",
+		"本周的低优先级额度已用尽，低优先级模式已结束。"
+	],
+	"sessionUI.slow.end.off": [
+		"Low priority ended: Anthropic turned it off for this account.",
+		"Anthropic 已为此账号关闭低优先级模式。"
+	],
+	"sessionUI.slow.end.ineligible": [
+		"Low priority ended: this account is no longer eligible.",
+		"此账号已不再符合使用条件，低优先级模式已结束。"
+	],
+	"sessionUI.slow.end.wall": [
+		"Low priority ended: Anthropic stopped serving the slow lane.",
+		"Anthropic 已停止提供低优先级服务。"
+	],
+	"sessionUI.slow.end.max_wait": [
+		"Low priority paused for 10 minutes after waiting too long for spare capacity.",
+		"等待空闲资源超时，低优先级模式已暂停 10 分钟。"
+	],
+	"sessionUI.slow.end.extra_usage": [
+		"Low priority ended: extra usage is now serving requests.",
+		"已改用额外额度，低优先级模式已结束。"
+	],
+	"sessionUI.slow.label": ["low priority until {time}{left}", "低优先级至 {time}{left}"],
+	"sessionUI.slow.left": [" · {percent}% left", " · 剩余 {percent}%"],
+	"sessionUI.slow.wrap": ["limit reached · wrapping up{reset}", "已达上限 · 正在收尾{reset}"],
+	"sessionUI.slow.reset": [" · resets {time}", " · {time} 重置"],
+	"sessionUI.slow.resetParenthesis": [" (resets {time})", "（{time} 重置）"],
+	"sessionUI.slow.begin": [
+		"{reason} — continuing at low priority until {time}. Your weekly limit still applies and responses may pause while waiting for spare capacity. Run /slow off to stop.",
+		"{reason}，将以低优先级继续至 {time}。每周上限仍然有效，等待空闲资源时回复可能暂停。可用 /slow off 停止。"
+	],
+	"sessionUI.slow.spent": ["Wrap-up allowance used", "收尾额度已用尽"],
+	"sessionUI.slow.reached": ["Claude session limit reached", "已达 Claude 会话上限"],
+	"sessionUI.slow.extra": ["limit reached · wrap-up, then extra usage", "已达上限 · 收尾后使用额外额度"],
+	"sessionUI.slow.already": ["Low priority is already on.", "已启用低优先级模式。"],
+	"sessionUI.slow.used": [
+		"This week's low-priority allowance is used up. It is offered again after your weekly limit resets.",
+		"本周低优先级额度已用尽，每周额度重置后可再次使用。"
+	],
+	"sessionUI.slow.until": [
+		"Your weekly Claude limit is reached; low priority is unavailable until it resets at {time}.",
+		"已达 Claude 每周上限。低优先级模式将在 {time} 重置后恢复。"
+	],
+	"sessionUI.slow.cool": [
+		"Low priority is taking a break until {time} after waiting too long for spare capacity.",
+		"等待空闲资源超时，低优先级模式已暂停至 {time}。"
+	],
+	"sessionUI.slow.unavailable": [
+		"Low priority isn't available right now. Anthropic offers it after a Claude subscription reaches its session limit.",
+		"低优先级模式暂不可用。Claude 订阅达到会话上限后，Anthropic 才会提供此选项。"
+	],
+	"sessionUI.slow.beforeExtra": [
+		"Claude usage limit reached{resets} — a short wrap-up allowance runs first, then extra usage.",
+		"已达 Claude 用量上限{resets}。先使用少量收尾额度，随后使用额外额度。"
+	],
+	"sessionUI.slow.offer": [
+		"Claude usage limit reached{resets} — finishing on a short wrap-up allowance from your weekly limit; low priority takes over if Anthropic offers it.",
+		"已达 Claude 用量上限{resets}。将使用少量每周额度收尾；如 Anthropic 提供低优先级模式，则切换至该模式。"
+	],
+	"sessionUI.slow.wrapUp": [
+		"Claude usage limit reached{resets} — finishing on a short wrap-up allowance from your weekly limit; the agent will wrap up its current step.",
+		"已达 Claude 用量上限{resets}。智能体将使用少量每周额度完成当前步骤。"
+	],
+	"sessionUI.slow.wait": [
+		"Working at low priority — waiting for spare capacity (next try in {seconds}s).",
+		"正在以低优先级等待空闲资源（{seconds} 秒后重试）。"
+	],
+	"sessionUI.model.suggestions": [" Did you mean {models}?", " 是否要使用 {models}？"],
+	"sessionUI.model.thinking": [
+		"Invalid thinking level \"{suffix}\" in pattern \"{pattern}\". Using default instead.",
+		"模式“{pattern}”中的推理强度“{suffix}”无效，已使用默认值。"
+	],
+	"sessionUI.model.disabled": [
+		"Provider \"{provider}\" is disabled. Remove \"{provider}\" from disabledProviders to use \"{model}\".",
+		"提供商“{provider}”已停用。要使用“{model}”，请从 disabledProviders 移除“{provider}”。"
+	],
+	"sessionUI.model.none": [
+		"No models available. Check your installation or add models to models.json.",
+		"没有可用模型。请检查安装，或在 models.json 中添加模型。"
+	],
+	"sessionUI.model.unknownProvider": [
+		"Unknown provider \"{provider}\". Run \"omp models\" to see available providers/models.",
+		"未知的提供商“{provider}”。请运行 omp models 查看可用的提供商和模型。"
+	],
+	"sessionUI.model.notFound": [
+		"Model \"{model}\" not found. Run \"omp models\" to see available models.",
+		"找不到模型“{model}”。请运行 omp models 查看可用模型。"
+	],
+	"sessionUI.model.notFoundHint": [
+		"Model \"{model}\" not found.{hint} Run \"omp models\" to see available models.",
+		"找不到模型“{model}”。{hint}请运行 omp models 查看可用模型。"
+	],
+	"sessionUI.model.restore": ["Could not restore model {model}", "无法恢复模型 {model}"],
+	"sessionUI.model.fallback": [
+		"Fallback: {from} -> {target}\n{reason}",
+		"已切换备用模型：{from} -> {target}\n{reason}"
+	],
+	"sessionUI.model.oneOf": ["one of {names}", "以下任一项：{names}"],
+	"sessionUI.model.parent": [". Using parent model {provider}/{model}", "。改用父智能体的模型 {provider}/{model}"],
+	"sessionUI.model.fallbackDefault": [
+		"Default model {model} is unavailable (no credentials, or not in enabledModels)",
+		"默认模型 {model} 不可用（缺少凭据或不在 enabledModels 中）"
+	],
+	"sessionUI.model.defaultMissing": ["Default model {model} not found", "找不到默认模型 {model}"],
+	"sessionUI.model.also": ["{previous}. {reason}", "{previous}。{reason}"],
+	"sessionUI.model.using": [". Using {provider}/{model}", "。改用 {provider}/{model}"],
+	"sessionUI.model.scoped": [
+		"No model available matching enabledModels ({models}) with usable credentials. Configure auth for an allowed provider or adjust enabledModels.",
+		"没有匹配 enabledModels（{models}）且凭据可用的模型。请为允许的提供商配置认证信息或调整 enabledModels。"
+	],
+	"sessionUI.model.depleted": [
+		"Usage depleted for {provider}/{model}; reserve policy is fail-closed.",
+		"{provider}/{model} 的额度已用尽。按 fail-closed 预留策略，已停止请求。"
+	],
+	"sessionUI.model.reserve": [
+		"Usage reserve reached for {provider}/{model}; reserve policy is fail-closed.",
+		"{provider}/{model} 已达到预留额度。按 fail-closed 预留策略，已停止请求。"
+	],
+	"sessionUI.mcp.prompt": ["MCP prompt from {server}", "来自 {server} 的 MCP 提示词"],
+	"sessionUI.startup.conflictingPrompt": [
+		"systemPromptTemplate cannot be combined with a literal custom system prompt",
+		"systemPromptTemplate 不能与直接指定的自定义系统提示词同时使用。"
+	],
+	"sessionUI.startup.authConflict": [
+		"options.authStorage and options.modelRegistry.authStorage must be the same instance when both are provided",
+		"同时提供 options.authStorage 和 options.modelRegistry.authStorage 时，二者必须指向同一实例。"
+	],
+	"sessionUI.startup.replaced": [
+		"Agent \"{agent}\" was replaced during session initialization.",
+		"智能体“{agent}”在会话初始化时被替换。"
+	],
+	"sessionUI.mcp.missing": [
+		"Missing required argument(s) for /{command}: {missing} — usage: /{command} {usage} (positional values or name=value; quote values containing spaces)",
+		"/{command} 缺少必填参数：{missing}。用法：/{command} {usage}（使用位置参数或 name=value；含空格的值需要引号）"
+	],
+	"sessionUI.model.missing": ["Model {requested} not found{hint}", "找不到模型 {requested}{hint}"],
+	"sessionUI.model.hint": [".{hint}", "。{hint}"],
+	"sessionUI.startup.changed": [
+		"System prompt changed repeatedly during before_agent_start; original input was not delivered.",
+		"执行 before_agent_start 时系统提示词多次更改，未发送原始输入。"
+	],
+	"sessionUI.busy": [
+		"Cannot {action} while session maintenance or user work is still running",
+		"会话维护或用户操作仍在进行，暂时无法{action}。"
+	],
+	"sessionUI.collabReplica": [
+		"This session mirrors a collab host: its turns run on the host, not here.",
+		"这是协作会话的镜像，所有轮次均在主持人一侧运行。"
+	],
+	"sessionUI.busyVibe": [
+		"Cannot {action} while vibe mode is active. Exit vibe mode first.",
+		"启用 Vibe 模式时无法{action}，请先退出 Vibe 模式。"
+	],
+	"sessionUI.start": ["start a new session", "新建会话"],
+	"sessionUI.fork": ["fork the session", "派生会话"],
+	"sessionUI.move": ["move the session", "移动会话"],
+	"sessionUI.branch": ["branch /btw", "从 /btw 创建分支"],
+	"sessionUI.navigate": ["navigate the session tree", "浏览会话树"],
+	"sessionUI.resume": ["Nothing to resume", "没有可恢复的内容。"],
+	"sessionUI.disposed": [
+		"The session was disposed before this session transition could run.",
+		"会话切换开始前，原会话已关闭。"
+	],
+	"sessionUI.closed": ["Agent session is closed.", "智能体会话已关闭。"],
+	"sessionUI.model.notActive": ["Agent session has no active model.", "智能体会话没有活动模型。"],
+	"sessionUI.model.inactive": ["No active model on session", "会话没有活动模型"],
+	"sessionUI.model.changed": [
+		"Active model changed during ephemeral turn; retry.",
+		"临时对话期间活动模型已更改，请重试。"
+	],
+	"sessionUI.session.changed": [
+		"Active session changed during ephemeral turn; retry.",
+		"临时对话期间活动会话已更改，请重试。"
+	],
+	"sessionUI.session.cancelled": ["Session reload cancelled", "已取消重新加载会话。"],
+	"sessionUI.model.noKey": ["No API key for {provider}/{model}", "没有适用于 {provider}/{model} 的 API 密钥。"],
+	"sessionUI.noKey": ["No API key for {provider}", "没有适用于 {provider} 的 API 密钥。"],
+	"sessionUI.branchInvalid": ["Invalid entry ID for branching", "分支起点的条目 ID 无效。"],
+	"sessionUI.branchNotSaved": ["Cannot branch /btw: session is not persisted", "无法从 /btw 创建分支：会话尚未保存。"],
+	"sessionUI.branchChanged": [
+		"Cannot branch /btw: session changed since /btw started",
+		"无法从 /btw 创建分支：启动 /btw 后会话已更改。"
+	],
+	"sessionUI.entry": ["Entry {id} not found", "找不到条目 {id}"],
+	"sessionUI.summaryUnavailable": ["No model available for summarization", "没有可用于生成摘要的模型。"],
+	"sessionUI.forkInvalid": ["Invalid entry ID for forking: {entryId}", "用于派生会话的条目 ID 无效：{entryId}"],
+	"sessionUI.toolInactive": ["Tool \"{toolName}\" is not currently active.", "工具“{toolName}”当前未启用。"],
+	"sessionUI.forceTool": [
+		"Current model does not support forcing a specific tool.",
+		"当前模型不支持强制使用指定工具。"
+	],
+	"sessionUI.dropped": ["Prompt dropped before provider dispatch.", "提示在发送给提供商之前已丢弃。"],
+	"security.prompt.noModel": [
+		"No model selected.\n\nUse /login, set an API key environment variable, or create {path}\n\nThen use /model to select a model.",
+		"未选择模型。\n\n请使用 /login 登录、设置 API 密钥环境变量，或创建 {path}。\n\n然后使用 /model 选择模型。"
+	],
+	"security.prompt.noKey": [
+		"No API key found for {provider}.\n\nUse /login, set an API key environment variable, or create {path}",
+		"未找到 {provider} 的 API 密钥。\n\n请使用 /login 登录、设置 API 密钥环境变量，或创建 {path}。"
+	],
+	"security.resetConsent.codexBusy": [
+		"{account} is blocked by the Codex {window} limit for about {duration}.",
+		"{account} 已达到 Codex {window} 上限，约 {duration} 后解除。"
+	],
+	"security.resetConsent.codexUnused": [
+		"{account}: a saved reset expires in {duration} ({window} window {percent}% used).",
+		"{account}：一次已保存的重置机会将在 {duration} 后过期（{window} 额度已用 {percent}%）。"
+	],
+	"security.resetConsent.usage": ["usage", "用量"],
+	"security.resetConsent.session": ["5h session-only reset", "仅重置 5 小时会话额度"],
+	"security.resetConsent.saved": ["saved reset", "已保存的重置机会"],
+	"security.resetConsent.early": [
+		" This grant permits early use before the covered window is fully blocked.",
+		"此重置机会可以在该时段的额度用尽前提前使用。"
+	],
+	"security.resetConsent.claudeBusy": [
+		"{account}: {grant} covers {windows} with about {duration} left.{early}",
+		"{account}：{grant}适用于 {windows}，当前限制还剩约 {duration}。{early}"
+	],
+	"security.resetConsent.claudeExpiring": [
+		"{account}: {grant} expires in {duration}; {window} is {percent}% used.{early}",
+		"{account}：{grant}将在 {duration} 后到期；{window} 额度已用 {percent}%。{early}"
+	],
+	"security.resetConsent.one": [
+		"Spend a saved {provider} rate-limit reset?\n{lines}",
+		"要使用一次已保存的 {provider} 限额重置机会吗？\n{lines}"
+	],
+	"security.resetConsent.many": [
+		"Spend {count} saved {provider} rate-limit resets?\n{lines}",
+		"要使用 {count} 次已保存的 {provider} 限额重置机会吗？\n{lines}"
+	],
+	"security.resetConsent.later": ["Not now", "暂不兑换"],
+	"security.resetConsent.laterDetail": ["Do not redeem; ask again next time.", "本次不兑换，下次再询问。"],
+	"security.resetConsent.once": ["Redeem once", "仅兑换一次"],
+	"security.resetConsent.onceDetail": ["Redeem now without changing settings.", "立即兑换，不更改设置。"],
+	"security.resetConsent.always": ["Always redeem", "始终兑换"],
+	"security.resetConsent.alwaysDetail": ["Redeem now and set {keys} to yes.", "立即兑换，并把 {keys} 设为 yes。"],
+	"security.resetConsent.never": ["Never redeem", "永不兑换"],
+	"security.resetConsent.neverDetail": ["Do not redeem, and set {keys} to no.", "不兑换，并把 {keys} 设为 no。"],
+	"sessionUI.compaction.busy": ["Compaction already in progress", "正在压缩上下文，请勿重复操作。"],
+	"sessionUI.compaction.transition": ["Conversation is changing; cannot compact", "对话正在切换，无法压缩。"],
+	"sessionUI.compaction.focus": [
+		"/compact {mode} does not take focus instructions.",
+		"/compact {mode} 不接受额外的重点说明。"
+	],
+	"sessionUI.compaction.noModel": ["No model selected", "未选择模型。"],
+	"sessionUI.compaction.spotlight": ["Nothing to compact with Spotlight", "没有可用 Spotlight 压缩的内容。"],
+	"sessionUI.compaction.shake": ["Nothing to shake", "没有可精简的内容。"],
+	"sessionUI.compaction.smolscan": [
+		"Nothing to compact with smolscan (fewer than 2 turns)",
+		"对话不足 2 轮，没有可用 smolscan 压缩的内容。"
+	],
+	"sessionUI.compaction.remote": ["remote compaction is unavailable for {model}", "{model} 不支持远程压缩。"],
+	"sessionUI.compaction.already": ["Already compacted", "已完成压缩。"],
+	"sessionUI.compaction.small": ["Nothing to compact (session too small)", "会话内容太少，无需压缩。"],
+	"sessionUI.compaction.noDocument": ["Handoff generation returned no document", "未能生成交接文档。"],
+	"sessionUI.compaction.changed": [
+		"Conversation changed while compacting; discarded the summary",
+		"压缩期间对话已更改，已丢弃摘要。"
+	],
+	"sessionUI.compaction.rolled": [
+		"Nothing to compact (session too small or already rolled over)",
+		"会话内容太少或已切换到新窗口，无需压缩。"
+	],
+	"sessionUI.compaction.handoffModel": ["No model selected for handoff", "未选择用于交接的模型。"],
+	"sessionUI.compaction.failed": ["Compaction failed: no available model", "压缩失败：没有可用模型。"],
+	"sessionUI.compaction.smallModel": [
+		"smolscan requires a configured @smol model",
+		"smolscan 需要先配置 @smol 模型。"
+	],
+	"sessionUI.compaction.noAuth": [
+		"smolscan: no API key available for {provider}/{model}",
+		"smolscan：没有适用于 {provider}/{model} 的 API 密钥。"
+	]
+}

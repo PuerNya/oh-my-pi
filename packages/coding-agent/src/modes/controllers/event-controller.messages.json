@@ -1,0 +1,45 @@
+{
+	"status.event.advisorName": ["advisor", "顾问"],
+	"status.event.task": ["task", "任务"],
+	"status.event.job": ["background job", "后台任务"],
+	"status.event.agent": ["agent", "智能体"],
+	"status.event.deliver": ["Delivering queued results", "正在交付排队的结果"],
+	"status.event.background": ["Waiting for background work", "正在等待后台任务"],
+	"status.event.advisor": ["Waiting for advisor review", "正在等待顾问审核"],
+	"status.event.account": ["Account", "账户"],
+	"status.event.return": [
+		"Run stopped: queued compaction returned to the editor",
+		"运行已停止：排队的压缩请求已退回编辑器"
+	],
+	"status.event.overflow": ["Context overflow detected, ", "上下文溢出，"],
+	"status.event.incomplete": ["Response incomplete, ", "回复不完整，"],
+	"status.event.idle": ["Idle: ", "空闲时："],
+	"status.event.unknown": ["Unknown error", "未知错误"],
+	"status.event.stopped": ["Stopped with error", "出错停止"],
+	"status.event.complete": ["Complete", "已完成"],
+	"status.event.tasksDone": ["{count} background tasks completed", "{count} 个后台任务已完成"],
+	"status.event.taskDone": ["Background task {name} completed{took}", "后台任务 {name} 已完成{took}"],
+	"status.event.waitList": ["{count} {noun}s: {listed}{more}", "{count} 个{noun}：{listed}{more}"],
+	"status.event.waiting": ["Waiting for {sources}", "正在等待{sources}"],
+	"status.event.review": ["Waiting for review by {names}", "正在等待 {names} 审核"],
+	"status.event.reset": ["; resets in {duration}", "；{duration}后重置"],
+	"status.event.provider": ["{provider}{tail} account", "{provider}{tail} 账户"],
+	"status.event.limit": ["{subject} usage limit reached", "{subject}用量已达上限"],
+	"status.event.cancelled": ["{label} cancelled", "已取消{label}"],
+	"status.event.maintenance": ["{label} failed; continuing without maintenance", "{label}失败，跳过维护并继续"],
+	"status.event.retry": ["Retrying ({attempt}/{max})", "正在重试（{attempt}/{max}）"],
+	"status.event.retryFailed": ["Retry failed after {attempt} attempts: {error}", "重试 {attempt} 次后仍失败：{error}"],
+	"status.event.todoError": ["Todo update failed: {detail}", "待办更新失败：{detail}"],
+	"status.event.todoStale": [
+		"Todo update failed. Progress may be stale until todo succeeds.",
+		"待办更新失败。在 todo 成功前，进度可能不是最新的。"
+	],
+	"status.event.stopOne": [
+		"Stopped waiting · {running} background job still running (/jobs)",
+		"已停止等待 · 仍有 {running} 个后台任务在运行（/jobs）"
+	],
+	"status.event.stopMany": [
+		"Stopped waiting · {running} background jobs still running (/jobs)",
+		"已停止等待 · 仍有 {running} 个后台任务在运行（/jobs）"
+	]
+}

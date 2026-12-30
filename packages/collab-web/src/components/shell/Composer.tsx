@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 import type { CollabUiRequest } from "@oh-my-pi/pi-wire";
 import { SendHorizontal, Square } from "lucide-react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
@@ -99,7 +100,7 @@ function AskEditor({ prefill, onSubmit }: AskEditorProps): ReactNode {
 				onKeyDown={onKeyDown}
 				onCompositionStart={onCompositionStart}
 				onCompositionEnd={onCompositionEnd}
-				placeholder="type your response…"
+				placeholder={webText("collab.response")}
 				rows={1}
 				spellCheck={false}
 			/>
@@ -108,9 +109,9 @@ function AskEditor({ prefill, onSubmit }: AskEditorProps): ReactNode {
 					type="button"
 					className="sh-btn sh-btn-primary"
 					onClick={() => onSubmit(draft)}
-					title="submit response"
+					title={webText("collab.submitResponse")}
 				>
-					<SendHorizontal size={12} /> <span className="sh-btn-label">Submit</span>
+					<SendHorizontal size={12} /> <span className="sh-btn-label">{webText("collab.submit")}</span>
 				</button>
 			</div>
 		</div>
@@ -169,7 +170,7 @@ export const Composer = memo(function Composer({
 				)}
 				<div className="sh-composer-actions sh-ask-actions">
 					<button type="button" className="sh-btn" onClick={() => client.sendUiResponse(uiRequest.reqId)}>
-						Cancel
+						{webText("collab.cancel")}
 					</button>
 					{busy && (
 						<button
@@ -177,9 +178,9 @@ export const Composer = memo(function Composer({
 							className="sh-btn sh-btn-stop"
 							onClick={() => client.sendAbort()}
 							disabled={!live}
-							title="stop the current turn"
+							title={webText("collab.stopTurn")}
 						>
-							<Square size={11} /> <span className="sh-btn-label">Stop</span>
+							<Square size={11} /> <span className="sh-btn-label">{webText("collab.stop")}</span>
 						</button>
 					)}
 				</div>
@@ -200,10 +201,10 @@ export const Composer = memo(function Composer({
 					onCompositionEnd={onCompositionEnd}
 					placeholder={
 						readOnly
-							? "Read-only session — watching only"
+							? webText("collab.watching")
 							: live
-								? "Prompt the host agent…"
-								: "Waiting for the session…"
+								? webText("collab.prompt")
+								: webText("collab.waitingSession")
 					}
 					disabled={!canPrompt}
 					rows={1}
@@ -212,7 +213,7 @@ export const Composer = memo(function Composer({
 				<div className="sh-composer-actions">
 					{busy && queued > 0 && (
 						<span className="sh-queued">
-							<span className="sh-queued-label">queued </span>×{queued}
+							<span className="sh-queued-label">{webText("collab.queued")}</span>×{queued}
 						</span>
 					)}
 					{busy && !readOnly && (
@@ -221,9 +222,9 @@ export const Composer = memo(function Composer({
 							className="sh-btn sh-btn-stop"
 							onClick={() => client.sendAbort()}
 							disabled={!live}
-							title="stop the current turn"
+							title={webText("collab.stopTurn")}
 						>
-							<Square size={11} /> <span className="sh-btn-label">Stop</span>
+							<Square size={11} /> <span className="sh-btn-label">{webText("collab.stop")}</span>
 						</button>
 					)}
 					<button
@@ -231,9 +232,9 @@ export const Composer = memo(function Composer({
 						className="sh-btn sh-btn-primary"
 						onClick={send}
 						disabled={!canSend}
-						title="send (Enter)"
+						title={webText("collab.sendEnter")}
 					>
-						<SendHorizontal size={12} /> <span className="sh-btn-label">Send</span>
+						<SendHorizontal size={12} /> <span className="sh-btn-label">{webText("collab.send")}</span>
 					</button>
 				</div>
 			</div>

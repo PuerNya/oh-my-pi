@@ -1,0 +1,16 @@
+{
+	"asyncCards.Background_job_completed": ["Background job completed", "后台任务已完成"],
+	"asyncCards.Background_job_failed": ["Background job failed", "后台任务失败"],
+	"asyncCards.Background_job_cancelled": ["Background job cancelled", "后台任务已取消"],
+	"asyncCards.Supervised_process_failed": ["Supervised process failed", "受管进程失败"],
+	"asyncCards.Supervised_process_completed": ["Supervised process completed", "受管进程已完成"],
+	"asyncCards.Matched_too_often_notify_is_off": [
+		"Matched too often: notify is off for it",
+		"匹配过于频繁，已关闭此来源的通知"
+	],
+	"asyncCards.minimized": ["Minimized: {value}", "已精简：{value}"],
+	"asyncCards.exit": ["exit {code}", "退出码 {code}"],
+	"asyncCards.more": ["… {count} more", "… 另有 {count} 行"],
+	"asyncCards.lineOne": ["1 line", "1 行"],
+	"asyncCards.lineMany": ["{count} lines", "{count} 行"]
+}

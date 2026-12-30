@@ -1,3 +1,7 @@
+---
+description-translations:
+  zh-Hans: 为新建且尚无标签的 GitHub 议题分类并添加标签
+---
 # Triage Command
 
 Classify/label newly opened GitHub issues missing labels.

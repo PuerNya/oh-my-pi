@@ -3,17 +3,18 @@
  * Pieces the search tools (grep, glob, find, lsp) share: the file row, the
  * file chip, the inline error view, count wording and highlighted head text.
  */
+import { cardCount, formatArtifactErrorNotice, formatTruncationMetaNotice } from "./card-text";
 import * as nodePath from "node:path";
 import type { TspSpan, TspText } from "@oh-my-pi/pi-wire";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import type { ToolHead, ToolView } from "./contract";
 import { fileHref } from "./file-common";
-import { formatArtifactErrorNotice, formatTruncationMetaNotice, type OutputMeta } from "../../tools/output-meta-format";
+import { type OutputMeta } from "../../tools/output-meta-format";
 
 /** `1 match`, `2 matches`. */
 export function countText(count: number, noun: string, plural = `${noun}${noun.endsWith("h") ? "es" : "s"}`): string {
-	return `${count} ${count === 1 ? noun : plural}`;
+	return cardCount(count, noun, plural);
 }
 
 /** Tabs as the terminal draws them; newlines flattened to spaces. */

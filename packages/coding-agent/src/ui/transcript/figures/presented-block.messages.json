@@ -1,0 +1,20 @@
+{
+	"presentedBlock.exit": ["exit {code}", "退出码 {code}"],
+	"presentedBlock.rule": ["Rule", "规则"],
+	"presentedBlock.todos": ["Todos", "待办事项"],
+	"presentedBlock.openOne": [
+		"{count} open todo · attempt {attempt}/{max}",
+		"{count} 项待办未完成 · 尝试 {attempt}/{max}"
+	],
+	"presentedBlock.openMany": [
+		"{count} open todos · attempt {attempt}/{max}",
+		"{count} 项待办未完成 · 尝试 {attempt}/{max}"
+	],
+	"presentedBlock.advisor": ["Advisor", "顾问"],
+	"presentedBlock.note": ["{count} note", "{count} 条建议"],
+	"presentedBlock.notes": ["{count} notes", "{count} 条建议"],
+	"presentedBlock.blocker": ["{count} blocker", "{count} 项阻塞问题"],
+	"presentedBlock.blockers": ["{count} blockers", "{count} 项阻塞问题"],
+	"presentedBlock.skill": ["Skill", "技能"],
+	"presentedBlock.diagnostics": ["Diagnostics", "诊断"]
+}

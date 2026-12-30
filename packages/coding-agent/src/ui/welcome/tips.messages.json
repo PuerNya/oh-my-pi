@@ -1,0 +1,137 @@
+{
+	"onboarding.tips.continue": [
+		"Tired of typing \"keep going\"? Just send a '.'",
+		"不想反复输入“继续”？发一个 '.' 就行。"
+	],
+	"onboarding.tips.quick": [
+		"Type `#` anywhere in your prompt for quick actions — copy the line or the whole prompt, undo, jump the cursor",
+		"在输入内容的任意位置键入 `#` 可使用快捷操作：复制当前行或全部内容、撤销、移动光标。"
+	],
+	"onboarding.tips.commands": [
+		"Type `/` at the start of your prompt to browse every command",
+		"在开头键入 `/` 浏览全部命令。"
+	],
+	"onboarding.tips.bash": [
+		"Start your prompt with `!` to run it as bash — `!!` runs it without adding the output to context",
+		"以 `!` 开头可运行 bash 命令；用 `!!` 运行时不将输出加入上下文。"
+	],
+	"onboarding.tips.python": [
+		"Start your prompt with `$ ` to run Python — `$$ ` runs it without adding the output to context",
+		"以 `$ ` 开头可运行 Python；用 `$$ ` 运行时不将输出加入上下文。"
+	],
+	"onboarding.tips.aside": ["You can /btw to ask a side question", "用 /btw 顺便问个问题。"],
+	"onboarding.tips.fork": [
+		"Use /tan to fork the current conversation into a background agent",
+		"用 /tan 从当前对话分出一个后台智能体。"
+	],
+	"onboarding.tips.exit": [
+		"With default keybindings, {key:ctrl+d} deletes the character under the cursor instead of quitting your draft — see /hotkeys for your exit key",
+		"默认快捷键 {key:ctrl+d} 会删除光标下的字符，不会退出草稿。用 /hotkeys 查看退出键。"
+	],
+	"onboarding.tips.stats": [
+		"Find out which model you emotionally abuse the most with `omp stats`",
+		"用 `omp stats` 看看哪个模型最常被你折腾。"
+	],
+	"onboarding.tips.isolation": [
+		"Try task isolation to create CoW worktrees",
+		"试试任务隔离，创建写时复制（CoW）工作树。"
+	],
+	"onboarding.tips.completion": [
+		"Need a cheap nested model call? Use `completion(x...)`. Have a big batch of tasks? Ask clanker to use it!",
+		"想低成本嵌套调用模型？用 `completion(x...)`。任务太多？让智能体帮你调用！"
+	],
+	"onboarding.tips.complain": ["Spaghetti code? Try complaining with /omfg", "代码乱成一团？试试用 /omfg 吐槽。"],
+	"onboarding.tips.splits": [
+		"Did you know? Each kitty/tmux/cmux/zellij/wezterm split keeps its own session — `omp -c` resumes the right one",
+		"kitty、tmux、cmux、zellij、wezterm 的每个分屏都有独立会话，用 `omp -c` 就能恢复对应会话。"
+	],
+	"onboarding.tips.think": [
+		"Drop the word `ultrathink` in your message for harder multi-step reasoning — watch it glow rainbow as you type",
+		"在消息中加入 `ultrathink`，让模型深入进行多步推理。输入时还能看到彩虹高亮。"
+	],
+	"onboarding.tips.chill": [
+		"Agent overthinking? Say `chillax` — on models with per-message effort, thinking drops to the lowest level, even mid-turn — watch it glow as you type",
+		"智能体想得太多？输入 `chillax`。支持逐条消息调整推理强度的模型会降至最低档，回合中也有效。输入时会高亮。"
+	],
+	"onboarding.tips.orchestrate": [
+		"Say `orchestrate` in your message to drive a multi-phase task with parallel subagents — watch it glow as you type",
+		"消息中加入 `orchestrate`，让多个子智能体并行推进多阶段任务。输入时会高亮。"
+	],
+	"onboarding.tips.workflow": [
+		"Say `workflowz` in your message to drive the task with parallel subagents in eval — watch it glow as you type",
+		"在消息中加入 `workflowz`，在 eval 中并行调用子智能体完成任务。输入时会高亮。"
+	],
+	"onboarding.tips.judge": [
+		"Bulk data to classify or triage? Say `jevify` in your message — the eval kernel's `judge()` processes the batch and you read only what it flags — watch it glow as you type",
+		"有大批数据需要分类或筛选？在消息中加入 `jevify`，eval 内核的 `judge()` 会批量处理，你只需查看标记的内容。输入时会高亮。"
+	],
+	"onboarding.tips.accounts": [
+		"Log in to several accounts of the same provider — `/login` again — and omp load-balances across them automatically",
+		"再次运行 `/login` 登录同一服务商的多个账号，omp 会自动在账号间均衡分配请求。"
+	],
+	"onboarding.tips.broker": [
+		"Run `omp auth-broker serve` once and every machine pulls live tokens over the wire — refresh keys never leave the host; `omp auth-gateway` fronts it as a drop-in proxy any OpenAI-compatible client can hit",
+		"运行一次 `omp auth-broker serve`，各台机器即可通过网络获取有效令牌，刷新密钥不会离开主机。`omp auth-gateway` 可作为前置代理，供兼容 OpenAI 的客户端直接使用。"
+	],
+	"onboarding.tips.switch": [
+		"Press {key:alt+p} (or /switch) to switch provider, and {key:ctrl+p} to cycle role models smol -> slow -> etc",
+		"按 {key:alt+p}（或用 /switch）切换服务商，按 {key:ctrl+p} 依次切换角色模型（smol -> slow 等）。"
+	],
+	"onboarding.tips.history": [
+		"Press {key:ctrl+r} to search your prompt history and reuse a past message",
+		"按 {key:ctrl+r} 搜索输入历史，复用之前的消息。"
+	],
+	"onboarding.tips.force": [
+		"`/force read` pins the next turn to one specific tool when the model keeps reaching for the wrong one",
+		"模型一直选错工具？用 `/force read` 指定下一轮使用的工具。"
+	],
+	"onboarding.tips.copy": [
+		"`/copy code` grabs the last code block to your clipboard — `/copy cmd` grabs the last shell/python command",
+		"`/copy code` 将最后一个代码块复制到剪贴板，`/copy cmd` 则复制最后一条 shell 或 Python 命令。"
+	],
+	"onboarding.tips.shake": [
+		"`/shake` rips heavy tool results out of context to reclaim tokens without a full /compact — `/shake images` drops just images",
+		"`/shake` 可移除上下文中占用空间较大的工具结果，腾出 token，无需完整执行 /compact。`/shake images` 仅移除图片。"
+	],
+	"onboarding.tips.collab": [
+		"Pair up live: `/collab` shares your session through an end-to-end encrypted relay link — a teammate runs `/join <link>` to watch tool calls stream and prompt the agent from their own omp",
+		"用 `/collab` 通过端到端加密的中继链接共享会话。队友在自己的 omp 中运行 `/join <link>` 即可实时查看工具调用并向智能体发消息。"
+	],
+	"onboarding.tips.inspect": [
+		"Press {tap:left} to drill into a running or finished agent and inspect its tool calls and transcript",
+		"按 {tap:left} 进入运行中或已完成的智能体，查看工具调用和对话记录。"
+	],
+	"onboarding.tips.reset": [
+		"Hit a Codex rate limit? `/usage reset` spends a saved reset credit to immediately restore your quota",
+		"达到 Codex 速率限制？用 `/usage reset` 消耗一次已保存的重置机会，立即恢复额度。"
+	],
+	"onboarding.tips.dialect": [
+		"No native tool_calling? Inference provider botches parsing them? `PI_DIALECT=glm|kimi|anthropic…` rolls it locally for them!",
+		"不支持原生 tool_calling，或推理服务商解析有误？设置 `PI_DIALECT=glm|kimi|anthropic…` 在本地处理！"
+	],
+	"onboarding.tips.advisor": [
+		"Turn on `/advisor` to attach a second model that reviews every turn and quietly injects advice",
+		"启用 `/advisor`，接入第二个模型审阅每一轮对话并在后台提供建议。"
+	],
+	"onboarding.tips.list": [
+		"Try starting your prompt with a ->, and writing a list (1. Do X, 2. Do Y)",
+		"试试以 -> 开头，再列出清单（1. 做 X，2. 做 Y）。"
+	],
+	"onboarding.tips.effort": [
+		"Press {key:shift+tab} to cycle through reasoning effort levels",
+		"按 {key:shift+tab} 循环切换推理强度。"
+	],
+	"onboarding.tips.config": [
+		"omp can reconfigure and extend itself — ask any questions you have!",
+		"omp 可以自行调整配置、扩展功能，有问题尽管问！"
+	],
+	"onboarding.tips.cleanse": [
+		"Lint/type errors piling up? `omp cleanse` (or /cleanse right here) hunts project diagnostics and fixes them with parallel subagents — {key:escape} cancels",
+		"代码检查和类型错误越积越多？用 `omp cleanse`（或直接输入 /cleanse）查找项目问题，让子智能体并行修复。按 {key:escape} 取消。"
+	],
+	"onboarding.tips.tern": [
+		"Psst, omp has a natural habitat 🐦 [tern](https://scl.so/tern)",
+		"悄悄告诉你，omp 在 [tern](https://scl.so/tern) 里用起来更顺手。"
+	],
+	"onboarding.tips.nag": ["Please use nerdfont 😭.", "请使用 Nerd Font。"]
+}

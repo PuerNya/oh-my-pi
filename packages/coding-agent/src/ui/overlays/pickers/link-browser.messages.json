@@ -1,0 +1,8 @@
+{
+	"linkBrowser.Extension_links": ["Extension links", "扩展链接"],
+	"linkBrowser.Pick_an_extension_link_anywhere_in": [
+		"Pick an extension link anywhere in the transcript",
+		"从会话记录中选择扩展链接"
+	],
+	"linkBrowser.No_extension_links": ["No extension links", "没有扩展链接"]
+}

@@ -36,7 +36,13 @@ import {
 	type ModelPreset,
 	type SessionModelPreset,
 } from "./model-settings";
-import type { Settings, SettingProvenance } from "./settings";
+import type { Settings } from "./settings";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { browserMessages } from "@oh-my-pi/pi-utils/locale";
+import copy from "./model-presets.messages.json" with { type: "json" };
+
+const msg = defineMessages(copy);
+const english = browserMessages(copy, "en-US");
 
 /** Preset names: a letter, then letters, digits, `-` or `_` (the model hub's role-name rule). */
 const PRESET_NAME_PATTERN = /^[a-zA-Z][\w-]*$/;
@@ -214,9 +220,10 @@ export function saveSessionModelPreset(
 	settings: Settings,
 	session: Pick<AgentSession, "setModelPreset">,
 	name: string,
+	tui = false,
 ): { message: string; shadowed: boolean } {
 	saveModelPreset(settings, name);
-	const outcome = modelPresetSaveOutcome(settings, name);
+	const outcome = modelPresetSaveOutcome(settings, name, tui);
 	if (!outcome.shadowed) session.setModelPreset({ preset: name });
 	return outcome;
 }
@@ -275,21 +282,17 @@ export function modelPresetShadowOwner(
 	return owned && owned.source !== "global" ? owned.source : undefined;
 }
 
-const SOURCE_LABELS: Record<SettingProvenance, string> = {
-	env: "environment",
-	runtime: "command line",
-	overlay: "--config file",
-	project: "project config",
-	global: "global config",
-	default: "default",
-};
-
 /** Distinguish a routine save from one that won't take effect because a higher layer still wins. */
-export function modelPresetSaveOutcome(settings: Settings, name: string): { message: string; shadowed: boolean } {
+export function modelPresetSaveOutcome(
+	settings: Settings,
+	name: string,
+	tui = false,
+): { message: string; shadowed: boolean } {
 	const owner = modelPresetShadowOwner(settings, name);
-	if (owner === undefined) return { message: `Saved model preset "${name}"`, shadowed: false };
+	const tr = tui ? msg : english;
+	if (owner === undefined) return { message: tr("slash.mode.save.done", { name }), shadowed: false };
 	return {
-		message: `Saved model preset "${name}" to the global config, but the ${SOURCE_LABELS[owner]} still defines a preset of the same name, which takes precedence`,
+		message: tr("slash.mode.save.shadowed", { name, owner: tr(`slash.mode.save.${owner}`) }),
 		shadowed: true,
 	};
 }
@@ -453,33 +456,41 @@ export function unsavedModelPresetWarning(settings: Settings): string | undefine
 }
 
 /** Short summary of a switch outcome (`name` undefined: `/modelpreset clear`) for status lines and command output. */
-export function formatModelPresetSwitch(name: string | undefined, result: ModelPresetSwitchResult): string {
+export function formatModelPresetSwitch(
+	name: string | undefined,
+	result: ModelPresetSwitchResult,
+	tui = false,
+): string {
+	const tr = tui ? msg : english;
 	if (name === undefined) {
 		switch (result.kind) {
 			case "unavailable":
-				return `Model preset not cleared: ${result.reason}`;
+				return tr("slash.mode.switch.clearUnavailable", { reason: result.reason });
 			case "failed":
-				return `Session left its model preset, but the model was not switched: ${result.reason}`;
+				return tr("slash.mode.switch.clearFailed", { reason: result.reason });
 			case "switched": {
 				const thinking = result.thinkingLevel ? ` · ${result.thinkingLevel}` : "";
-				return `Left model preset; on config roles (${result.model.provider}/${result.model.id}${thinking})`;
+				return tr("slash.mode.switch.cleared", { model: `${result.model.provider}/${result.model.id}${thinking}` });
 			}
 			default:
-				return `Model preset not cleared`;
+				return tr("slash.mode.switch.notCleared");
 		}
 	}
 	switch (result.kind) {
 		case "missing":
-			return `Preset not found: ${name}`;
+			return tr("slash.mode.switch.missing", { name });
 		case "invalid":
-			return `Preset "${name}" is malformed: ${result.reason}`;
+			return tr("slash.mode.switch.invalid", { name, reason: result.reason });
 		case "unavailable":
-			return `Preset "${name}" not applied: ${result.reason}`;
+			return tr("slash.mode.switch.unavailable", { name, reason: result.reason });
 		case "failed":
-			return `Session is on preset "${name}", but the model was not switched: ${result.reason}`;
+			return tr("slash.mode.switch.failed", { name, reason: result.reason });
 		case "switched": {
 			const thinking = result.thinkingLevel ? ` · ${result.thinkingLevel}` : "";
-			return `Switched to preset "${name}" (${result.model.provider}/${result.model.id}${thinking})`;
+			return tr("slash.mode.switch.switched", {
+				name,
+				model: `${result.model.provider}/${result.model.id}${thinking}`,
+			});
 		}
 	}
 }

@@ -55,6 +55,10 @@ import {
 	approvalTreeSearchFolderKey,
 } from "./approval-targets";
 import { expandTilde, resolveToCwd } from "./path-utils";
+import { defineMessages, uiLocale } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./approval.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 export type { ToolApproval, ToolApprovalDecision, ToolTier } from "@oh-my-pi/pi-agent-core";
 
@@ -1178,7 +1182,7 @@ export class ApprovalBroker {
 				signal,
 				settle: ({ reason, ...outcome }) => {
 					finish({ ...outcome, ...(reason && { reason: options.sanitizeText?.(reason) ?? reason }) });
-					ui.notify?.(`Approval for ${subject.toolName} answered by extension`, "info");
+					ui.notify?.(t("approval.broker.answered", { tool: subject.toolName }), "info");
 				},
 			});
 		}
@@ -1262,6 +1266,54 @@ export async function requestApproval(
 		...(signal ? { signal } : {}),
 		...(sanitizeText ? { sanitizeText } : {}),
 	});
+}
+
+/** Translate only the listing generated for the offered folder, not arbitrary paths in tool arguments. */
+export function approvalDisplayBody(body: string, grants: ExtensionApprovalPrompt["grants"]): string {
+	const grant = grants?.find(item => item.scope === "folder");
+	const prefix = "Approve Directory: ";
+	if (!grant?.label.startsWith(prefix) || !uiLocale().startsWith("zh")) return body;
+	const folder = sanitizeText(grant.label.slice(prefix.length));
+	const heading = `\nFolder: ${folder}`;
+	const start = body.lastIndexOf(heading);
+	if (start === -1) return body;
+	const lines = body.slice(start + heading.length).split("\n");
+	const summary = lines[0]!;
+	const counts = /^ — (\d+) entr(?:y|ies) \((\d+) folders?, (\d+) files?\)$/.exec(summary);
+	const truncated = /^ — (\d+)\+ entries$/.exec(summary);
+	if (counts)
+		lines[0] = ` — ${t("approval.folder.summary", { total: counts[1]!, folders: counts[2]!, files: counts[3]! })}`;
+	else if (truncated) lines[0] = ` — ${t("approval.folder.entries", { total: truncated[1]! })}`;
+	else if (summary !== "") return body;
+	let i = 1;
+	while (lines[i]?.startsWith("  - ")) i++;
+	const more = /^  … (\d+) more$/.exec(lines[i] ?? "");
+	if (more) lines[i] = `  … ${t("approval.folder.more", { hidden: more[1]! })}`;
+	return `${body.slice(0, start)}\n${t("approval.folder.title", { folder })}${lines.join("\n")}`;
+}
+
+/** Display only the built-in scopes in the local language; wire choices keep their original labels. */
+export function approvalDisplayScopes(prompt: Pick<ExtensionApprovalPrompt, "session" | "grants">) {
+	const session = prompt.session;
+	const match = session && /^Approve (.+) for this session$/.exec(session);
+	const grants = prompt.grants?.map(grant => {
+		const prefix = "Approve Directory: ";
+		if (grant.scope === "folder" && grant.label.startsWith(prefix) && grant.alwaysLabel === `Always ${grant.label}`) {
+			const folder = grant.label.slice(prefix.length);
+			return {
+				label: t("approval.grant.directory", { folder }),
+				alwaysLabel: t("approval.grant.alwaysDirectory", { folder }),
+			};
+		}
+		if (grant.scope === "target" && grant.label === "Approve File" && grant.alwaysLabel === "Always Approve File") {
+			return { label: t("approval.grant.file"), alwaysLabel: t("approval.grant.alwaysFile") };
+		}
+		if (grant.scope === "target" && grant.label === "Approve" && grant.alwaysLabel === "Always Approve") {
+			return { label: t("approval.grant.target"), alwaysLabel: t("approval.grant.alwaysTarget") };
+		}
+		return grant;
+	});
+	return { session: match ? t("approval.grant.session", { subject: match[1]! }) : session, grants };
 }
 
 /** The approve-this-call-only label: "Approve", or "Approve Once" beside grants that remember more. */

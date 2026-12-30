@@ -12,10 +12,15 @@
  * Terminal look of the compact row: `src/ui/styles/figures/presented.ts`.
  */
 import { sanitizeText } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import { computed, type JSXNode, type Reactive, read, resolveChildren, type UiNode, untrack } from "@oh-my-pi/pi-tui";
 import { stripEscapes } from "@oh-my-pi/pi-tui/text/ansi";
 import type { TspSpan, TspText, TspToolProps } from "@oh-my-pi/pi-wire";
 import type { TranscriptBlock, TranscriptPresentation } from "../../../extensibility/extensions/render-types";
+import { cardText } from "../../tools/card-text";
+import messages from "./presented-block.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** What a compact row says about a block. */
 export interface PresentedFacts {
@@ -51,10 +56,6 @@ function oneLine(text: string): string {
 	return sanitizeText(stripEscapes(text)).replace(/\s+/g, " ").trim();
 }
 
-function plural(count: number, noun: string): string {
-	return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
 /** Title and target of a compact row: the title bold, the target muted. */
 function titled(title: string, target: string | undefined): TspSpan[] {
 	return target
@@ -77,7 +78,8 @@ function runFacts(
 	// A recorded command may carry control sequences (a terminal title, a bell): never draw them raw.
 	const target = oneLine(code.split("\n")[0] ?? "");
 	const summary: TspSpan[] = [{ t: `${prompt} ${target}`, s: `${mode} strong` }];
-	if (exit !== undefined && exit !== 0) summary.push({ t: ` exit ${exit}`, s: "error" });
+	if (exit !== undefined && exit !== 0)
+		summary.push({ t: ` ${t("presentedBlock.exit", { code: exit })}`, s: "error" });
 	return { name, title, target, summary };
 }
 
@@ -87,16 +89,29 @@ export function presentedFacts(block: TranscriptBlock): PresentedFacts | undefin
 		const event = block.event;
 		if (event.type === "ttsr_triggered") {
 			const target = event.rules.map(rule => oneLine(rule.name)).join(", ");
-			return { name: "ttsr", title: "Rule", role: "omp.notice.ttsr", target, summary: titled("Rule", target) };
+			const title = t("presentedBlock.rule");
+			return { name: "ttsr", title, role: "omp.notice.ttsr", target, summary: titled(title, target) };
 		}
 		const open = event.todos.filter(todo => todo.status !== "completed").length;
-		const target = `${plural(open, "open todo")} · attempt ${event.attempt}/${event.maxAttempts}`;
-		return { name: "todo", title: "Todos", role: "omp.notice.todo", target, summary: titled("Todos", target) };
+		const title = t("presentedBlock.todos");
+		const target = t(open === 1 ? "presentedBlock.openOne" : "presentedBlock.openMany", {
+			count: open,
+			attempt: event.attempt,
+			max: event.maxAttempts,
+		});
+		return { name: "todo", title, role: "omp.notice.todo", target, summary: titled(title, target) };
 	}
 	if (block.type !== "message") return undefined;
 	const message = block.message;
 	if (message.role === "bashExecution")
-		return runFacts("bash", "Bash", "bashMode", "$", message.command, message.exitCode ?? undefined);
+		return runFacts(
+			"bash",
+			cardText("toolCard.bash"),
+			"bashMode",
+			"$",
+			message.command,
+			message.exitCode ?? undefined,
+		);
 	if (message.role === "pythonExecution")
 		return runFacts("eval", "Python", "pythonMode", ">>>", message.code, message.exitCode ?? undefined);
 	const details = (message.details ?? {}) as Record<string, unknown>;
@@ -104,22 +119,22 @@ export function presentedFacts(block: TranscriptBlock): PresentedFacts | undefin
 		case "advisor": {
 			const notes = Array.isArray(details.notes) ? (details.notes as { severity?: string }[]) : [];
 			const blockers = notes.filter(note => note.severity === "blocker").length;
-			const target = [plural(notes.length, "note"), ...(blockers > 0 ? [plural(blockers, "blocker")] : [])].join(
-				" · ",
-			);
-			return { name: "advisor", title: "Advisor", role: "omp.advisor", target, summary: titled("Advisor", target) };
+			const title = t("presentedBlock.advisor");
+			let target = t(notes.length === 1 ? "presentedBlock.note" : "presentedBlock.notes", { count: notes.length });
+			if (blockers > 0) {
+				target += ` · ${t(blockers === 1 ? "presentedBlock.blocker" : "presentedBlock.blockers", { count: blockers })}`;
+			}
+			return { name: "advisor", title, role: "omp.advisor", target, summary: titled(title, target) };
 		}
 		case "skill-prompt": {
 			const target = oneLine(typeof details.name === "string" ? details.name : "");
-			return { name: "skill", title: "Skill", role: "omp.skill", target, summary: titled("Skill", target) };
+			const title = t("presentedBlock.skill");
+			return { name: "skill", title, role: "omp.skill", target, summary: titled(title, target) };
 		}
-		case "lsp-late-diagnostic":
-			return {
-				name: "diagnostics",
-				title: "Diagnostics",
-				role: "omp.diagnostics.late",
-				summary: titled("Diagnostics", undefined),
-			};
+		case "lsp-late-diagnostic": {
+			const title = t("presentedBlock.diagnostics");
+			return { name: "diagnostics", title, role: "omp.diagnostics.late", summary: titled(title, undefined) };
+		}
 		default:
 			return {
 				name: message.customType,
@@ -175,7 +190,6 @@ export function PresentedBlock(props: {
 	readonly children: JSXNode;
 }): JSXNode {
 	const faces = resolveChildren(props.children);
-	const facts = presentedFacts(props.block);
 	const mode = computed(() => presentedMode(props.block, read(props.presentation), read(props.expanded)));
 	const custom = computed(() => {
 		const answer = read(props.presentation);
@@ -187,6 +201,7 @@ export function PresentedBlock(props: {
 		const face = faces()[0];
 		const shown = mode();
 		const spec = custom();
+		const facts = presentedFacts(props.block);
 		if (!face || !facts || shown === "full") return face;
 		return untrack(() => compactNode(face, facts, shown, spec, hidden, props.onToggle));
 	};

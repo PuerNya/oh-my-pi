@@ -8,6 +8,7 @@ import { type JSXNode, jsx, type PageProps, signal, type UiNode } from "@oh-my-p
 import { terminalCapabilities } from "@oh-my-pi/pi-tui/driver/session";
 import { getAgentDir, VERSION } from "@oh-my-pi/pi-utils";
 import { canSelfUpdate } from "../cli/update-cli";
+import { saveLanguage } from "../i18n/service";
 import { cfgDisabledProviders, cfgModelRoleStorage } from "../config/model-settings";
 import type { Settings } from "../config/settings";
 import { CURRENT_SETUP_VERSION } from "../config/setup-version";
@@ -34,6 +35,7 @@ import {
 import { createModelBrowserSource } from "./model-browser-source";
 import {
 	cfgColorBlindMode,
+	cfgDisplayLanguage,
 	cfgComposerShape,
 	cfgMotionResolved,
 	cfgSetupVersion,
@@ -49,6 +51,10 @@ import {
 	type SetupSceneSelectionOptions,
 	setupWizardAllowed,
 } from "./view-model/setup/wizard";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./setup.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export type { SetupScene } from "../ui/setup/types";
 export * from "./default-changes";
@@ -88,6 +94,10 @@ export function createSetupHost(ctx: InteractiveModeContext): SetupHost {
 	});
 	const startLook = configuredLook();
 	return {
+		get displayLanguage() {
+			return cfgDisplayLanguage.get(ctx.settings);
+		},
+		saveDisplayLanguage: language => saveLanguage(ctx.settings, language),
 		get composerShape() {
 			return cfgComposerShape.get(ctx.settings);
 		},
@@ -288,7 +298,7 @@ export async function runDefaultChangePrompts(
 export async function runProviderSetupWizard(ctx: InteractiveModeContext): Promise<void> {
 	const providers = ALL_SCENES.find(scene => scene.id === "providers");
 	if (!providers) {
-		ctx.showError("Provider setup is unavailable.");
+		ctx.showError(t("onboarding.host.unavailable"));
 		return;
 	}
 	await runSetupWizard(ctx, [providers], { markComplete: false, playWelcomeIntro: false });

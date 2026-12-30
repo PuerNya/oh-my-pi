@@ -1,0 +1,43 @@
+{
+	"pages.appearance.label": ["Appearance", "外观"],
+	"pages.appearance.lead": [
+		"Theme, composer, status line and how the transcript renders.",
+		"主题、输入框、状态栏和对话记录的显示方式。"
+	],
+	"pages.model.label": ["Model", "模型"],
+	"pages.model.lead": [
+		"Thinking, sampling, the system prompt, retries and the helper models.",
+		"思考、采样、系统提示词、重试和辅助模型。"
+	],
+	"pages.interaction.label": ["Interaction", "交互"],
+	"pages.interaction.lead": [
+		"Input, approvals, notifications, speech and what happens at startup.",
+		"输入、审批、通知、语音以及启动时的行为。"
+	],
+	"pages.context.label": ["Context", "上下文"],
+	"pages.context.lead": [
+		"What the model sees, and when and how the conversation compacts.",
+		"模型看到的内容，以及对话何时、如何压缩。"
+	],
+	"pages.memory.label": ["Memory", "记忆"],
+	"pages.memory.lead": [
+		"What omp remembers across sessions and where it keeps it.",
+		"omp 在会话之间记住什么，以及保存位置。"
+	],
+	"pages.files.label": ["Files", "文件"],
+	"pages.files.lead": [
+		"How files are read, summarized and edited, and the language servers.",
+		"文件的读取、摘要和编辑方式，以及语言服务器。"
+	],
+	"pages.shell.label": ["Shell", "Shell"],
+	"pages.shell.lead": ["The bash tool and the eval runtimes.", "Bash 工具和 eval 运行时。"],
+	"pages.tools.label": ["Tools", "工具"],
+	"pages.tools.lead": [
+		"Which tools the model has, their limits and the external integrations.",
+		"模型可用的工具、限制和外部集成。"
+	],
+	"pages.tasks.label": ["Tasks", "任务"],
+	"pages.tasks.lead": ["Modes, subagents, isolation and custom commands.", "模式、子代理、隔离和自定义命令。"],
+	"pages.providers.label": ["Providers", "提供商"],
+	"pages.providers.lead": ["Services, provider protocols, timeouts and privacy.", "服务、提供商协议、超时和隐私。"]
+}

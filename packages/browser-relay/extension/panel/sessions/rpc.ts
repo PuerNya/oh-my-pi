@@ -10,6 +10,7 @@
  * High-rate events (`message_update`, `tool_execution_update`) are published at most once per animation frame;
  * everything else publishes synchronously.
  */
+import { t } from "../locale";
 import type { ActiveTool, ConnectionPhase, Notice } from "@oh-my-pi/collab-web/src/lib/client";
 import { compactionNotice } from "@oh-my-pi/collab-web/src/lib/compaction";
 import type {
@@ -183,8 +184,6 @@ class RpcCommandError extends Error {
 	}
 }
 
-const CONFIRM_YES = "Yes";
-const CONFIRM_NO = "No";
 
 function isWireEntry(value: unknown): value is SessionEntry {
 	if (!isRecord(value) || typeof value.type !== "string" || typeof value.id !== "string") return false;
@@ -254,7 +253,7 @@ export class RpcPanelSession implements PanelSession {
 			if (event.event === "rpcLine" && event.sessionKey === info.sessionKey) this.#applyLine(event.line);
 			else if (event.event === "rpcSessions") {
 				const session = event.sessions.find(candidate => candidate.sessionKey === info.sessionKey);
-				if (!session) this.#end("the session was closed");
+				if (!session) this.#end(t("relay.theSessionWasClosed"));
 				else if (session.exited) this.#endExited(session.exited);
 			}
 		});
@@ -293,16 +292,16 @@ export class RpcPanelSession implements PanelSession {
 				...(images.length > 0 ? { images: [...images] } : {}),
 				streamingBehavior: options.followUp ? "followUp" : "steer",
 			},
-			"prompt failed",
+			t("relay.promptFailed"),
 		);
 	}
 
 	resume(): void {
-		this.#send({ type: "resume" }, "couldn’t continue");
+		this.#send({ type: "resume" }, t("relay.couldnTContinue"));
 	}
 
 	deliverQueue(): void {
-		this.#send({ type: "abort_and_deliver_queue" }, "couldn’t interrupt");
+		this.#send({ type: "abort_and_deliver_queue" }, t("relay.couldnTInterrupt"));
 	}
 
 	/** Fire-and-forget `command`; a failure becomes an error notice led by `failure`. */
@@ -314,7 +313,7 @@ export class RpcPanelSession implements PanelSession {
 	}
 
 	async abort(): Promise<readonly QueuedDraft[]> {
-		if (this.#phase === "ended") throw new Error(this.#endedReason ?? "the session has ended");
+		if (this.#phase === "ended") throw new Error(this.#endedReason ?? t("relay.theSessionHasEnded"));
 		this.#aborting = true;
 		this.#rebuildState();
 		this.#commit();
@@ -323,8 +322,8 @@ export class RpcPanelSession implements PanelSession {
 			if (response.command !== "abort_and_restore_queue")
 				throw new Error("unexpected response to abort_and_restore_queue");
 			const { steering, followUp, imagesDropped, truncated } = response.data;
-			if (truncated) this.#pushNotice("warning", "some queued messages were too large to hand back");
-			else if (imagesDropped) this.#pushNotice("warning", "queued images were too large to hand back");
+			if (truncated) this.#pushNotice("warning", t("relay.someQueuedMessagesWereTooLargeToHandBack"));
+			else if (imagesDropped) this.#pushNotice("warning", t("relay.queuedImagesWereTooLargeToHandBack"));
 			return [...steering, ...followUp].map(message => ({ text: message.text, images: message.images ?? [] }));
 		} finally {
 			this.#aborting = false;
@@ -341,14 +340,14 @@ export class RpcPanelSession implements PanelSession {
 		const id = pending.rpcId;
 		let response: ExtensionUiResponse;
 		if (value === undefined) response = { type: "extension_ui_response", id, cancelled: true };
-		else if (pending.method === "confirm") response = { type: "extension_ui_response", id, confirmed: value === CONFIRM_YES };
+		else if (pending.method === "confirm") response = { type: "extension_ui_response", id, confirmed: pending.request.kind === "select" && value === pending.request.options[0] };
 		else response = { type: "extension_ui_response", id, value };
 		this.#sendUiResponse(response);
 	}
 
 	#sendUiResponse(response: ExtensionUiResponse): void {
 		this.#sendLine(JSON.stringify(response)).catch(error => {
-			this.#pushNotice("error", `answer failed: ${errorMessage(error)}`);
+			this.#pushNotice("error", t("relay.answerFailedError", { error: errorMessage(error) }));
 			this.#commit();
 		});
 	}
@@ -400,14 +399,14 @@ export class RpcPanelSession implements PanelSession {
 			clearTimeout(this.#frameTimer);
 			this.#frameTimer = null;
 		}
-		const error = new Error("the panel left this session");
+		const error = new Error(t("relay.thePanelLeftThisSession"));
 		for (const pending of this.#pending.values()) pending.reject(error);
 		this.#pending.clear();
 		this.#listeners.clear();
 	}
 
 	close(): void {
-		this.#end("closed");
+		this.#end(t("relay.closed"));
 		this.detach();
 		this.#worker.request("rpcClose", { sessionKey: this.#info.sessionKey }).catch(() => {});
 	}
@@ -418,7 +417,7 @@ export class RpcPanelSession implements PanelSession {
 		try {
 			await Promise.all([this.#loadState(), this.#loadEntries()]);
 		} catch (error) {
-			this.#end(`could not load the session: ${errorMessage(error)}`);
+			this.#end(t("relay.couldNotLoadTheSessionError", { error: errorMessage(error) }));
 			return;
 		}
 		if (this.#phase === "connecting") {
@@ -433,8 +432,8 @@ export class RpcPanelSession implements PanelSession {
 
 	/** Sends `command` and resolves with its successful response; rejects on failure or when the session ends. */
 	#call(command: RpcCommand): Promise<RpcOk> {
-		if (this.#phase === "ended") return Promise.reject(new Error(this.#endedReason ?? "the session has ended"));
-		if (this.#detached) return Promise.reject(new Error("the panel left this session"));
+		if (this.#phase === "ended") return Promise.reject(new Error(this.#endedReason ?? t("relay.theSessionHasEnded")));
+		if (this.#detached) return Promise.reject(new Error(t("relay.thePanelLeftThisSession")));
 		const id = `${this.#idPrefix}${++this.#seq}`;
 		const { promise, resolve, reject } = Promise.withResolvers<RpcOk>();
 		this.#pending.set(id, { resolve, reject });
@@ -449,7 +448,7 @@ export class RpcPanelSession implements PanelSession {
 	#refreshEntries(): void {
 		this.#loadEntries().catch(error => {
 			if (this.#phase === "ended") return;
-			this.#pushNotice("warning", `could not refresh the transcript: ${errorMessage(error)}`);
+			this.#pushNotice("warning", t("relay.couldNotRefreshTheTranscriptError", { error: errorMessage(error) }));
 			this.#commit();
 		});
 	}
@@ -504,7 +503,7 @@ export class RpcPanelSession implements PanelSession {
 	#refreshState(): void {
 		this.#loadState().catch(error => {
 			if (this.#phase === "ended") return;
-			this.#pushNotice("warning", `could not refresh the session state: ${errorMessage(error)}`);
+			this.#pushNotice("warning", t("relay.couldNotRefreshTheSessionStateError", { error: errorMessage(error) }));
 			this.#commit();
 		});
 	}
@@ -661,11 +660,11 @@ export class RpcPanelSession implements PanelSession {
 				this.#pushNotice(frame.level, frame.message);
 				break;
 			case "auto_retry_start":
-				this.#pushNotice("info", `retry ${frame.attempt}/${frame.maxAttempts}: ${frame.errorMessage}`);
+				this.#pushNotice("info", t("relay.retryAttemptMaxError", { attempt: frame.attempt, max: frame.maxAttempts, error: frame.errorMessage }));
 				break;
 			case "auto_retry_end":
 				if (frame.success) return;
-				this.#pushNotice("error", frame.finalError ?? "retry failed");
+				this.#pushNotice("error", frame.finalError ?? t("relay.retryFailed"));
 				break;
 			case "auto_compaction_start":
 			case "manual_compaction_start":
@@ -727,7 +726,7 @@ export class RpcPanelSession implements PanelSession {
 				this.#pushNotice("info", frame.text);
 				break;
 			case "rpc_frame_error":
-				this.#pushNotice("warning", `${frame.originalType ?? "an event"} was too large to deliver`);
+				this.#pushNotice("warning", t("relay.eventWasTooLargeToDeliver", { event: frame.originalType ?? t("relay.anEvent") }));
 				break;
 			case "subagent_lifecycle":
 				this.#applyLifecycle(frame.payload);
@@ -764,7 +763,7 @@ export class RpcPanelSession implements PanelSession {
 					kind: "select",
 					title: request.title,
 					helpText: request.message,
-					options: [CONFIRM_YES, CONFIRM_NO],
+					options: [t("security.relay.confirmYes"), t("security.relay.confirmNo")],
 				});
 				return;
 			case "input":
@@ -784,7 +783,7 @@ export class RpcPanelSession implements PanelSession {
 				this.#pushNotice(request.notifyType ?? "info", request.message);
 				return;
 			case "open_url":
-				this.#pushNotice("info", `${request.instructions ?? "Open"}: ${request.launchUrl ?? request.url}`);
+				this.#pushNotice("info", `${request.instructions ?? t("relay.open")}: ${request.launchUrl ?? request.url}`);
 				return;
 			default:
 				// Status lines, widgets, titles and editor text belong to a TUI; `ask` is never enabled.
@@ -819,8 +818,8 @@ export class RpcPanelSession implements PanelSession {
 
 	#endExited(exited: NonNullable<RpcSessionInfo["exited"]>): void {
 		const tail = exited.stderr.trim().split("\n").slice(-3).join("\n");
-		const code = exited.code === null ? "a signal" : `code ${exited.code}`;
-		this.#end(tail ? `omp exited with ${code}: ${tail}` : `omp exited with ${code}`);
+		const code = exited.code === null ? t("relay.aSignal") : t("relay.exitCode", { code: exited.code });
+		this.#end(tail ? t("relay.ompExitedWithCodeTail", { code, tail }) : t("relay.ompExitedWithCode", { code }));
 	}
 
 	#end(reason: string): void {

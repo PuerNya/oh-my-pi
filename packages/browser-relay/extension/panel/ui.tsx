@@ -1,4 +1,5 @@
 /** Small building blocks every panel surface shares: Esc routing, menus with keyboard handling, sheets, toggles. */
+import { t } from "./locale";
 import { Check, ChevronRight, Search } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
@@ -602,7 +603,7 @@ export function Sheet(props: {
 				<div className="pn-sheet-head">
 					<div className="pn-sheet-title">{props.title}</div>
 					{props.headerExtra}
-					<button type="button" className="pn-icon-btn" aria-label={props.closeLabel ?? "Close"} onClick={onClose}>
+					<button type="button" className="pn-icon-btn" aria-label={props.closeLabel ?? t("relay.close")} onClick={onClose}>
 						<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
 							<path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
 						</svg>

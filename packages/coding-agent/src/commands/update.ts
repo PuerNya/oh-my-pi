@@ -2,6 +2,8 @@
  * Check for and install updates.
  */
 
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "../cli/update.messages.json" with { type: "json" };
 import chalk from "@oh-my-pi/pi-utils/chalk";
 import { Command, Flags } from "@oh-my-pi/pi-utils/cli";
 import { updateHelp as commandHelp } from "../cli/command-help";
@@ -9,6 +11,8 @@ import * as pluginCli from "../cli/plugin-cli";
 import * as updateCli from "../cli/update-cli";
 import { CliUsageError } from "../cli/usage-error";
 import { initTheme } from "../ui/theme/service";
+
+const t = defineMessages(copy);
 
 export default class Update extends Command {
 	static description = commandHelp.description;
@@ -25,7 +29,7 @@ export default class Update extends Command {
 	async run(): Promise<void> {
 		const { flags } = await this.parse(Update);
 		initTheme();
-		if (flags.canary && flags.stable) throw new CliUsageError("--canary and --stable are mutually exclusive");
+		if (flags.canary && flags.stable) throw new CliUsageError(t("cli.update.exclusive"));
 		if (flags.plugins) {
 			await pluginCli.runPluginCommand({ action: "upgrade", args: [], flags: flags.check ? { dryRun: true } : {} });
 		} else {

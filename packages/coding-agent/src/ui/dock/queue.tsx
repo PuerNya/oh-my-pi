@@ -19,6 +19,12 @@ import { richTextToSpans } from "../../atoms";
 import "../styles/dock";
 import { kbdKeys } from "@oh-my-pi/pi-tui/theme/keys";
 import { formatTooltipKey } from "../keys/hints";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages } from "@oh-my-pi/pi-utils/locale";
+import messages from "./queue.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
+const english = englishMessages(messages);
 
 /** Queued messages under one heading. */
 export interface QueuedMessageGroup {
@@ -29,8 +35,12 @@ export interface QueuedMessageGroup {
 
 /** The heading of each kind of group. */
 export const QUEUE_LABEL: Readonly<Record<QueuedMessageGroup["kind"], string>> = {
-	steering: "Steering",
-	"follow-up": "After yield",
+	get steering() {
+		return t("dock.queue.steering");
+	},
+	get "follow-up"() {
+		return t("dock.queue.followUp");
+	},
 };
 
 /** What the band shows; the controller feeds it from the session queue. */
@@ -51,15 +61,17 @@ export function QueuedMessages(props: { readonly model: QueueModel }): JSXNode {
 		if (groups.length === 0) return undefined;
 		const lines = { singleLine: true };
 		const key = model.dequeueKey();
-		const title = `Edit  ${formatTooltipKey(key)}`;
+		const edit = t("dock.queue.edit");
+		const title = `${edit}  ${formatTooltipKey(key)}`;
 		const pills: JSXNode[] = [];
 		for (const group of groups) {
 			const label = QUEUE_LABEL[group.kind];
+			const keyPrefix = english(group.kind === "steering" ? "dock.queue.steering" : "dock.queue.followUp");
 			group.messages.forEach((message, index) => {
 				const spans = richTextToSpans(message, lines);
 				const first = pills.length === 0;
 				pills.push(
-					<row key={`${label}/${index}`} role="omp.queue.item" align="center" gap="sm" title={label}>
+					<row key={`${keyPrefix}/${index}`} role="omp.queue.item" align="center" gap="sm" title={label}>
 						<icon
 							key="icon"
 							name={group.kind === "steering" ? "send" : "clock"}
@@ -84,7 +96,7 @@ export function QueuedMessages(props: { readonly model: QueueModel }): JSXNode {
 								actions={{ click: "queue.edit" }}
 							>
 								<kbd keys={kbdKeys(key)} />
-								<text text="Edit" />
+								<text text={edit} />
 							</row>
 						)}
 					</row>,

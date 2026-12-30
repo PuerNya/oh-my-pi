@@ -1,0 +1,16 @@
+{
+	"slashResult.mode.fastTier": ["Fast tier", "快速档位"],
+	"slashResult.mode.slow": ["Slow mode", "慢速模式"],
+	"slashResult.mode.computer": ["Computer use", "操作计算机"],
+	"slashResult.mode.prelude": ["Computer prelude", "计算机预加载脚本"],
+	"slashResult.mode.settings": ["Computer settings", "计算机设置"],
+	"slashResult.mode.ultrafast": ["Ultrafast", "极速"],
+	"slashResult.mode.priority": ["Fast (priority)", "快速（优先）"],
+	"slashResult.mode.flex": ["flex tier", "弹性档位"],
+	"slashResult.mode.lowPriority": ["low priority at the Claude session limit", "达到 Claude 会话限额时使用低优先级"],
+	"slashResult.mode.enabled": ["enabled", "已启用"],
+	"slashResult.mode.disabled": ["disabled", "已禁用"],
+	"slashResult.mode.active": ["active", "生效"],
+	"slashResult.mode.inactive": ["inactive", "未生效"],
+	"slashResult.mode.off": ["off", "已关闭"]
+}

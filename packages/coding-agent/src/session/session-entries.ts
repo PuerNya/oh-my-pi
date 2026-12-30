@@ -483,6 +483,8 @@ export interface PersistedSessionInit {
 	systemPrompt: string[];
 	/** Initial task/user message */
 	task: string;
+	/** Parent request language at spawn, for captions until this agent gets its own user input. */
+	captionLocale?: string;
 	/**
 	 * Shared `context` of the `task` call that spawned it. Only the system prompt carries it, so the
 	 * agent's view shows it above the transcript. Absent when the spawn had none, or on older files.

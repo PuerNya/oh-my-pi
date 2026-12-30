@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { useMemo, useState } from "react";
 import { type ChartSeries, Legend, TimeChart, Waterfall, type WaterfallStep } from "../charts";
 import { formatCompact, formatCost, formatInteger } from "../data/formatters";
@@ -21,12 +22,20 @@ import {
 type Unit = "tokens" | "usd";
 
 const UNIT_OPTIONS = [
-	{ value: "tokens", label: "Tokens" },
+	{ value: "tokens", label: statsText("stats.Errors.Tokens") },
 	{ value: "usd", label: "$" },
 ] as const;
 
 function UnitToggle({ value, onChange }: { value: Unit; onChange: (unit: Unit) => void }) {
-	return <Segmented size="sm" aria-label="Unit" options={UNIT_OPTIONS} value={value} onChange={onChange} />;
+	return (
+		<Segmented
+			size="sm"
+			aria-label={statsText("stats.Savings.Unit")}
+			options={UNIT_OPTIONS}
+			value={value}
+			onChange={onChange}
+		/>
+	);
 }
 
 export interface SavingsProps {
@@ -54,21 +63,23 @@ export function SavingsOverTime({ stats, range, stale }: SavingsProps) {
 		const series: ChartSeries[] = [
 			{
 				key: "gross",
-				label: "Gross (cumulative)",
+				label: statsText("stats.Savings.GrossCumulative"),
 				color: "var(--spot-gross)",
 				kind: "area",
 				values: saved.map(v => (grossRun += v)),
 			},
 			{
 				key: "clawback",
-				label: usd ? "Recoveries + Spotlight cost" : "Fetched back",
+				label: usd
+					? statsText("stats.Savings.RecoveriesSpotlightCost")
+					: statsText("stats.Compounding.FetchedBack"),
 				color: "var(--spot-clawback)",
 				kind: "bars",
 				values: saved.map((v, i) => net[i] - v),
 			},
 			{
 				key: "net",
-				label: "Net of every fetch-back (cumulative)",
+				label: statsText("stats.Savings.NetOfEveryFetchBackCumulative"),
 				color: "var(--spot-net)",
 				kind: "line",
 				values: net.map(v => (netRun += v)),
@@ -81,14 +92,14 @@ export function SavingsOverTime({ stats, range, stale }: SavingsProps) {
 	return (
 		<Card
 			index={1}
-			title="Savings over time"
-			description={`Running gross and net per ${bucketNoun(meta.bucketMs)}; what recoveries took back hangs below zero`}
+			title={statsText("stats.Gain.SavingsOverTime")}
+			description={statsText("stats.Savings.RunningGrossAndNetPerWhatRecoveries", { v0: bucketNoun(meta.bucketMs) })}
 			actions={<UnitToggle value={unit} onChange={setUnit} />}
 			stale={stale}
 			footer={
 				unit === "usd"
-					? "Dollars price each saved token at the cache-read rate of every later request that would have carried it (plus one cache write); recoveries are priced the same way."
-					: "Gross is what the cuts removed against what plain would have shown; this net subtracts every later call that fetched hidden output back, including the share held-out results show comes back anyway (the headline adds that back). Each lands in the bucket of its own timestamp."
+					? statsText("stats.Savings.DollarsPriceEachSavedTokenAtThe")
+					: statsText("stats.Savings.GrossIsWhatTheCutsRemovedAgainst")
 			}
 		>
 			<div className="spot-chart-legend">
@@ -106,7 +117,7 @@ export function SavingsOverTime({ stats, range, stale }: SavingsProps) {
 					unit === "usd" ? formatSignedCost : v => (v < 0 ? `−${formatInteger(-v)}` : formatInteger(v))
 				}
 				showTotal={false}
-				emptyLabel="No shortened results in this range"
+				emptyLabel={statsText("stats.Savings.NoShortenedResultsInThisRange")}
 			/>
 		</Card>
 	);
@@ -143,13 +154,13 @@ export function WhereSavingsWent({ stats, stale }: Omit<SavingsProps, "range">) 
 		const steps: WaterfallStep[] = [
 			{
 				key: "gross",
-				label: usd ? "Gross saved" : "Gross vs plain",
+				label: usd ? statsText("stats.Savings.GrossSaved") : statsText("stats.Hero.GrossVsPlain"),
 				kind: "total",
 				value: top,
 				color: "var(--spot-gross)",
 				title: usd
-					? "Avoided context priced at each later request's cache-read rate, plus one cache write"
-					: "Σ (plain − shortened) tokens over shortened results; a cut that showed more than plain counts negative",
+					? statsText("stats.Savings.AvoidedContextPricedAtEachLaterRequest")
+					: statsText("stats.Hero.PlainShortenedTokensOverShortenedResultsA"),
 			},
 			...kindSteps,
 		];
@@ -160,7 +171,7 @@ export function WhereSavingsWent({ stats, stale }: Omit<SavingsProps, "range">) 
 					label: (
 						<>
 							<span className="spot-step-swatch" style={{ background: "var(--spot-turns)" }} />
-							Extra turns
+							{statsText("stats.Savings.ExtraTurns")}
 							<span className="dim num">{formatInteger(clawback.turns)}</span>
 						</>
 					),
@@ -168,21 +179,21 @@ export function WhereSavingsWent({ stats, stale }: Omit<SavingsProps, "range">) 
 					value: -clawback.turnsUsd,
 					color: "var(--spot-turns)",
 					note: share(clawback.turnsUsd),
-					title: "Provider cost of requests that issued nothing but recovery calls",
+					title: statsText("stats.Savings.ProviderCostOfRequestsThatIssuedNothing"),
 				},
 				{
 					key: "spotlight",
 					label: (
 						<>
 							<span className="spot-step-swatch" style={{ background: "var(--spot-cost)" }} />
-							Spotlight cost
+							{statsText("stats.ResultsFeed.SpotlightCost")}
 						</>
 					),
 					kind: "delta",
 					value: -compounding.spotlightUsd,
 					color: "var(--spot-cost)",
 					note: share(compounding.spotlightUsd),
-					title: "Spotlight's own scoring bill",
+					title: statsText("stats.Savings.SpotlightSOwnScoringBill"),
 				},
 			);
 		}
@@ -197,20 +208,23 @@ export function WhereSavingsWent({ stats, stale }: Omit<SavingsProps, "range">) 
 				label: (
 					<>
 						<span className="spot-step-swatch" style={{ background: "var(--spot-anyway)" }} />
-						Back anyway
+						{statsText("stats.Savings.BackAnyway")}
 					</>
 				),
 				kind: "delta",
 				value: anyway,
 				color: "var(--spot-anyway)",
 				note: share(anyway),
-				title: "Fetch-backs that are not the cuts' cost: what held-out results (shown whole) show the agent makes regardless, per tool and whether plain capped the result, plus fetch-backs of results shaping left whole",
+				title: statsText("stats.Savings.FetchBacksThatAreNotTheCuts"),
 			});
 		}
 		const net = adjustedNet ?? unadjusted;
 		steps.push({
 			key: "net",
-			label: adjustedNet === null ? "Net (no holdout baseline yet)" : "Net",
+			label:
+				adjustedNet === null
+					? statsText("stats.Savings.NetNoHoldoutBaselineYet")
+					: statsText("stats.ResultsFeed.Net"),
 			kind: "total",
 			value: net,
 			color: "var(--spot-net-fill)",
@@ -222,19 +236,21 @@ export function WhereSavingsWent({ stats, stale }: Omit<SavingsProps, "range">) 
 	return (
 		<Card
 			index={2}
-			title="Where the savings went"
-			description="Gross, minus each way hidden output came back"
+			title={statsText("stats.Savings.WhereTheSavingsWent")}
+			description={statsText("stats.Savings.GrossMinusEachWayHiddenOutputCame")}
 			actions={<UnitToggle value={unit} onChange={setUnit} />}
 			stale={stale}
 			footer={
 				unit === "usd"
-					? "Recoveries are priced as carried context; extra turns are requests that only recovered; Spotlight cost is its own scoring bill. What comes back anyway is the cuts' recovery $ in proportion to the tokens held-out results fetch regardless, plus the recovery $ of results shaping left whole."
-					: `Recovered tokens are the full results of the recovery calls (estimated as chars ÷ 4 where no exact count exists). What comes back anyway is, per tool, the tokens a held-out result gets fetched back times the cuts, apart for results plain capped and shown whole, plus the recovered tokens of results shaping left whole; while a side with cuts has under ${formatInteger(adjusted.minHoldouts)} held-out results, all the tool's cuts take its pooled rate.`
+					? statsText("stats.Savings.RecoveriesArePricedAsCarriedContextExtra")
+					: statsText("stats.Savings.RecoveredTokensAreTheFullResultsOf", {
+							v0: formatInteger(adjusted.minHoldouts),
+						})
 			}
 		>
 			<Waterfall steps={steps} format={unit === "usd" ? formatCost : formatCompact} />
 			<div className="spot-by-tool">
-				<div className="section-label">Net by tool, tokens</div>
+				<div className="section-label">{statsText("stats.Savings.NetByToolTokens")}</div>
 				<ToolNetList byTool={gross.byTool} adjusted={adjusted.byTool} />
 			</div>
 		</Card>
@@ -278,11 +294,19 @@ function ToolNetList({
 				row === undefined
 					? undefined
 					: [
-							`${formatInteger(row.cuts)} cuts fetched back ${formatCompact(row.recoveredTokens)} tokens`,
+							statsText("stats.Savings.CutsFetchedBackTokens", {
+								v0: formatInteger(row.cuts),
+								v1: formatCompact(row.recoveredTokens),
+							}),
 							baseline === null
-								? "No held-out baseline yet"
-								: `${formatInteger(row.holdouts)} held-out results get ${formatCompact(baseline)} each fetched back anyway, pooled (cuts are priced apart by whether plain capped them once each side with cuts has enough held out)`,
-							excessInterval === "" ? "" : `Beyond the baseline: ${excessInterval} (90%)`,
+								? statsText("stats.Savings.NoHeldOutBaselineYet")
+								: statsText("stats.Savings.HeldOutResultsGetEachFetchedBack", {
+										v0: formatInteger(row.holdouts),
+										v1: formatCompact(baseline),
+									}),
+							excessInterval === ""
+								? ""
+								: statsText("stats.Savings.BeyondTheBaseline90", { v0: excessInterval }),
 						]
 							.filter(Boolean)
 							.join("\n"),
@@ -311,7 +335,10 @@ function ToolNetList({
 			tool: OTHER_TOOLS,
 			totals,
 			excess,
-			title: `${formatInteger(rest.length)} more tools: ${rest.map(row => row.tool).join(", ")}`,
+			title: statsText("stats.Savings.MoreTools", {
+				v0: formatInteger(rest.length),
+				v1: rest.map(row => row.tool).join(", "),
+			}),
 		});
 	}
 	const top = Math.max(0, ...rows.map(row => row.totals.savedTokens));
@@ -330,11 +357,12 @@ function ToolNetList({
 							<Icon size={13} aria-hidden="true" />
 							<span className="cell-primary">{tool}</span>
 							<span className="dim num">
-								{formatInteger(totals.shaped)} of {formatInteger(totals.results)} shortened
+								{formatInteger(totals.shaped)} {statsText("stats.Hero.Of")} {formatInteger(totals.results)}{" "}
+								{statsText("stats.Savings.Shortened")}
 							</span>
 							<span
 								className="spot-tool-net-value num"
-								title={net === null ? "No holdout baseline yet" : undefined}
+								title={net === null ? statsText("stats.Savings.NoHoldoutBaselineYet") : undefined}
 							>
 								{formatSignedCompact(net ?? totals.savedTokens)}
 							</span>
@@ -345,8 +373,13 @@ function ToolNetList({
 							</span>
 						</div>
 						<div className="micro spot-tool-net-detail">
-							{formatSignedCompact(totals.savedTokens)} gross
-							{excess !== null && <> − {formatCompact(excess)} beyond baseline</>}
+							{formatSignedCompact(totals.savedTokens)} {statsText("stats.Savings.Gross")}
+							{excess !== null && (
+								<>
+									{" "}
+									− {formatCompact(excess)} {statsText("stats.Savings.BeyondBaseline")}
+								</>
+							)}
 						</div>
 					</li>
 				);

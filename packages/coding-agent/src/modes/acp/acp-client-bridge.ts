@@ -9,6 +9,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { logger } from "@oh-my-pi/pi-utils";
 import { RequestError } from "@oh-my-pi/pi-utils/acp";
+import { acpText as t } from "./acp-text";
 import type {
 	PermissionOption as AcpPermissionOption,
 	AgentSideConnection,
@@ -65,7 +66,7 @@ async function probeSharedFilesystem(
 			messageId: crypto.randomUUID(),
 			content: {
 				type: "text",
-				text: `Your editor can't see the files omp works on in ${cwd} on ${os.hostname()}, so omp reads and writes them there directly. If omp runs on another machine, open that folder as a remote project in your editor to see its changes.\n\n`,
+				text: t("security.acp.disk", { cwd, host: os.hostname() }),
 			},
 		},
 	});

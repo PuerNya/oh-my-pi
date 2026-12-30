@@ -60,6 +60,10 @@ import { shortenPath, TRUNCATE_LENGTHS } from "../../../utils/render-utils";
 import { replaceTabs, truncateToWidth } from "../../../utils/text-width";
 import { actionKbd, confirmKbd, formatKeyHint, formatKeyHints, interruptKbd, kbdOf } from "../../keys/hints";
 import { pickerAction } from "./select-sheet";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./session-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export interface SessionSelectorProps {
 	readonly sessions: readonly SessionSelectorEntry[];
@@ -169,16 +173,32 @@ function sessionFolder(session: SessionSelectorEntry): string {
 
 /** A fork's badge: what created it from its parent; an unrecorded trigger shows as `fork`. */
 const FORK_BADGES: Readonly<Record<SessionForkTrigger, string>> = {
-	rewind: "Rewind",
-	edit: "Edit",
-	retry: "Retry",
-	fork: "Fork",
+	get rewind() {
+		return t("ui.session-selector.rewind");
+	},
+	get edit() {
+		return t("ui.session-selector.edit");
+	},
+	get retry() {
+		return t("ui.session-selector.retry");
+	},
+	get fork() {
+		return t("ui.session-selector.fork");
+	},
 	btw: "/btw",
 	tan: "Tan",
-	transfer: "Transfer",
-	collab: "Collab",
-	task: "Task",
-	linked: "Linked",
+	get transfer() {
+		return t("ui.session-selector.transfer");
+	},
+	get collab() {
+		return t("ui.session-selector.collab");
+	},
+	get task() {
+		return t("ui.session-selector.task");
+	},
+	get linked() {
+		return t("ui.session-selector.linked");
+	},
 };
 
 /** No family unfolds in the list. */
@@ -547,7 +567,10 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 	};
 	const showError = (err: unknown): void =>
 		batch(() => {
-			message.set({ kind: "error", text: `Error: ${err instanceof Error ? err.message : String(err)}` });
+			message.set({
+				kind: "error",
+				text: t("ui.session-selector.errorDetail", { error: err instanceof Error ? err.message : String(err) }),
+			});
 			errorOpen.set(true);
 		});
 	const requestRename = (): void => {
@@ -618,7 +641,7 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 		if (!global()) {
 			if (!props.loadAllSessions) return;
 			toggling = true;
-			message.set({ kind: "loading", text: "Loading all projects…" });
+			message.set({ kind: "loading", text: t("ui.session-selector.loading") });
 			try {
 				const listing = await props.loadAllSessions();
 				if (!alive) {
@@ -882,16 +905,18 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 					? [...folder, { t: FOLDER_SEPARATOR, s: "dim" }, ...passage.spans]
 					: (folder ?? passage?.spans);
 			const badges: NonNullable<TspPickerItem["badges"]>[number][] = [];
-			if (session.path === props.currentSessionPath) badges.push({ text: "Current", tone: "accent" });
-			if (pinned.has(session.id)) badges.push({ text: "Pinned" });
-			if (session.status === "interrupted") badges.push({ text: "Interrupted", tone: "warning" });
-			if (session.status === "error") badges.push({ text: "Error", tone: "error" });
-			if (session.status === "aborted") badges.push({ text: "Aborted", tone: "muted" });
+			if (session.path === props.currentSessionPath)
+				badges.push({ text: t("ui.session-selector.current"), tone: "accent" });
+			if (pinned.has(session.id)) badges.push({ text: t("ui.session-selector.pinned") });
+			if (session.status === "interrupted")
+				badges.push({ text: t("ui.session-selector.interrupted"), tone: "warning" });
+			if (session.status === "error") badges.push({ text: t("ui.session-selector.error"), tone: "error" });
+			if (session.status === "aborted") badges.push({ text: t("ui.session-selector.aborted"), tone: "muted" });
 			// A folded family's row stands for the family, not the fork it resumes.
 			if (session.parentSessionPath && !hidden)
 				badges.push({
 					text: FORK_BADGES[session.forkTrigger ?? "fork"],
-					title: `Forked from “${parentLabel(session.parentSessionPath)}”`,
+					title: t("ui.session-selector.origin", { parent: parentLabel(session.parentSessionPath) }),
 				});
 			const shape = view?.shapes.get(session.path);
 			return {
@@ -1064,7 +1089,9 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 			role="omp.overlay.sessions.graph"
 			head={() => {
 				const focus = selected();
-				return focus ? `Forks of “${sessionLabel(focus)}”` : "Forks";
+				return focus
+					? t("ui.session-selector.forksOf", { name: sessionLabel(focus) })
+					: t("ui.session-selector.forks");
 			}}
 			actions={{ outside: "back" }}
 			onAction={act => {
@@ -1083,8 +1110,12 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 				}}
 			/>
 			<row key="graph-actions" gap="sm" justify="end">
-				<ActionButton id="back" label="Back" keys={actionKbd("app.session.family", "alt+e")} />
-				<ActionButton id="resume" label="Resume" keys={confirmKbd()} tone="accent" />
+				<ActionButton
+					id="back"
+					label={t("ui.session-selector.back")}
+					keys={actionKbd("app.session.family", "alt+e")}
+				/>
+				<ActionButton id="resume" label={t("ui.session-selector.resume")} keys={confirmKbd()} tone="accent" />
 			</row>
 		</overlay>
 	);
@@ -1119,7 +1150,10 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 		const root = families()?.familyOf.get(session.path);
 		const newest = (root === undefined ? undefined : familyHeadings().get(root)?.newest) ?? session;
 		const age = pickerAge(newest.modified.getTime(), at);
-		const text = `${hidden + 1} branches · latest ${age === "now" ? "just now" : `${age} ago`}`;
+		const text =
+			age === "now"
+				? t("ui.session-selector.latestNow", { count: hidden + 1 })
+				: t("ui.session-selector.latest", { count: hidden + 1, age });
 		return { text, hits: [], spans: [{ t: text }] };
 	};
 	const order = structural(() => nativeRows().map(row => row.path));
@@ -1136,19 +1170,26 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 	});
 	/** The family toggle's name for the family rooted at `root`. */
 	const familyLabel = (root: string): string =>
-		graphMode() ? (familyShown(root) ? "Hide graph" : "Show graph") : familyShown(root) ? "Fold forks" : "Show forks";
+		graphMode()
+			? familyShown(root)
+				? t("ui.session-selector.hideGraph")
+				: t("ui.session-selector.showGraph")
+			: familyShown(root)
+				? t("ui.session-selector.fold")
+				: t("ui.session-selector.show");
 	const actions = (): TspPickerAction[] => {
-		const out = [pickerAction("resume", "Resume", confirmKbd(), { primary: true })];
+		const out = [pickerAction("resume", t("ui.session-selector.resume"), confirmKbd(), { primary: true })];
 		const [deleteKey] = getKeybindings().keysFor("app.session.delete");
-		if (props.onDelete && deleteKey) out.push(pickerAction("delete", "Delete", kbdOf(deleteKey)));
-		if (props.onRename) out.push(pickerAction("rename", "Rename", "f2"));
+		if (props.onDelete && deleteKey)
+			out.push(pickerAction("delete", t("ui.session-selector.delete"), kbdOf(deleteKey)));
+		if (props.onRename) out.push(pickerAction("rename", t("ui.session-selector.rename"), "f2"));
 		const session = selected();
 		if (props.onSetPinned && session) {
 			const pinned = pins().has(session.id);
 			out.push(
 				pickerAction(
 					"pin",
-					pinned ? "Unpin" : "Pin",
+					pinned ? t("ui.session-selector.unpin") : t("ui.session-selector.pin"),
 					pinned ? actionKbd("app.session.unpin", "alt+shift+k") : actionKbd("app.session.pin", "alt+k"),
 				),
 			);
@@ -1156,17 +1197,23 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 		const root = session && families()?.familyOf.get(session.path);
 		if (root) out.push(pickerAction("family", familyLabel(root), actionKbd("app.session.family", "alt+e")));
 		if (props.loadAllSessions)
-			out.push(pickerAction("scope", scope() === "all" ? "This folder" : "All projects", "tab"));
-		out.push(pickerAction("close", "Close", interruptKbd(), { end: true }));
+			out.push(
+				pickerAction(
+					"scope",
+					scope() === "all" ? t("ui.session-selector.folder") : t("ui.session-selector.projects"),
+					"tab",
+				),
+			);
+		out.push(pickerAction("close", t("ui.session-selector.close"), interruptKbd(), { end: true }));
 		return out;
 	};
 	const folder = props.scopeLabel ?? props.projectName;
 	const placeholder = (): string =>
 		message()?.kind === "loading" || scope() === "all"
-			? "Search all sessions…"
+			? t("ui.session-selector.searchAll")
 			: folder
-				? `Search sessions in ${folder}…`
-				: "Search sessions…";
+				? t("ui.session-selector.searchIn", { folder })
+				: t("ui.session-selector.search");
 	const state = (): "ready" | "loading" | "error" =>
 		message()?.kind === "loading" ? "loading" : errorOpen() && message()?.kind === "error" ? "error" : "ready";
 	/** The key hints under the list, naming only what this picker can do. */
@@ -1174,21 +1221,28 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 		const keybindings = getKeybindings();
 		const parts: string[] = [];
 		const deleteKeys = props.onDelete ? keybindings.keysFor("app.session.delete") : [];
-		if (deleteKeys.length > 0) parts.push(`${formatKeyHints(deleteKeys)} delete`);
-		if (props.onRename) parts.push(`${formatKeyHint("f2")} rename`);
+		if (deleteKeys.length > 0) parts.push(`${formatKeyHints(deleteKeys)} ${t("ui.session-selector.deleteHint")}`);
+		if (props.onRename) parts.push(`${formatKeyHint("f2")} ${t("ui.session-selector.renameHint")}`);
 		if (props.onSetPinned) {
 			const session = selected();
 			const pinned = session !== undefined && pins().has(session.id);
 			const [pinKey] = keybindings.keysFor(pinned ? "app.session.unpin" : "app.session.pin");
-			if (pinKey) parts.push(`${formatKeyHint(pinKey)} ${pinned ? "unpin" : "pin"}`);
+			if (pinKey)
+				parts.push(
+					`${formatKeyHint(pinKey)} ${pinned ? t("ui.session-selector.unpinHint") : t("ui.session-selector.pinHint")}`,
+				);
 		}
 		const focused = selected();
 		const root = focused && families()?.familyOf.get(focused.path);
 		const [familyKey] = keybindings.keysFor("app.session.family");
 		if (root && familyKey) parts.push(`${formatKeyHint(familyKey)} ${familyLabel(root).toLowerCase()}`);
-		parts.push(`${formatKeyHint("enter")} select`);
-		parts.push(`${formatKeyHint("tab")} ${scope() === "all" ? "current folder" : "all projects"}`);
-		parts.push(`${formatKeyHint(appInterruptKeys(keybindings)[0] ?? "escape")} cancel`);
+		parts.push(`${formatKeyHint("enter")} ${t("ui.session-selector.selectHint")}`);
+		parts.push(
+			`${formatKeyHint("tab")} ${scope() === "all" ? t("ui.session-selector.folderHint") : t("ui.session-selector.allHint")}`,
+		);
+		parts.push(
+			`${formatKeyHint(appInterruptKeys(keybindings)[0] ?? "escape")} ${t("ui.session-selector.cancelHint")}`,
+		);
 		return `[${parts.join(" · ")}]`;
 	};
 	const term = (): SessionsLookTerm => {
@@ -1201,7 +1255,7 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 		const view = families();
 		return {
 			look: "omp.sessions",
-			title: `${props.title ?? "Resume Session"} (${props.scopeLabel ?? (scope() === "all" ? "all projects" : "current folder")})`,
+			title: `${props.title ?? t("ui.session-selector.title")} (${props.scopeLabel ?? (scope() === "all" ? t("ui.session-selector.allHint") : t("ui.session-selector.folderHint"))})`,
 			field: search(),
 			sessions: visible(),
 			tokens: matches()?.tokens ?? [],
@@ -1269,8 +1323,8 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 			...(dialog ? { rename: dialog.line } : {}),
 			empty:
 				query() || showFolder()
-					? "No matching sessions"
-					: `No sessions in current folder. Press ${formatKeyHint("tab")} to view all.`,
+					? t("ui.session-selector.noMatches")
+					: t("ui.session-selector.noFolder", { key: formatKeyHint("tab") }),
 			hints: hints(),
 			budget: lineBudget(),
 			...(props.fillHeight ? { fill: terminalRows() } : {}),
@@ -1312,7 +1366,12 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 		);
 		return (
 			<card
-				head={props.title ?? (props.scopeLabel ? `Resume Session (${props.scopeLabel})` : "Resume Session")}
+				head={
+					props.title ??
+					(props.scopeLabel
+						? t("ui.session-selector.scopeTitle", { scope: props.scopeLabel })
+						: t("ui.session-selector.title"))
+				}
 				role="omp.overlay.sessions"
 				term={term}
 				onKey={onKey}
@@ -1321,15 +1380,15 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 					<tabs
 						key="scope"
 						items={[
-							{ id: "folder", label: "Current folder" },
-							{ id: "all", label: "All projects" },
+							{ id: "folder", label: t("ui.session-selector.currentFolder") },
+							{ id: "all", label: t("ui.session-selector.projects") },
 						]}
 						active={scope}
 					/>
 				)}
-				<card head="Rename Session" role="omp.overlay">
+				<card head={t("ui.session-selector.renameTitle")} role="omp.overlay">
 					<col gap="sm" role="omp.form.field">
-						<text spans={[{ t: "Rename session", s: "strong" }]} />
+						<text spans={[{ t: t("ui.session-selector.renameSession"), s: "strong" }]} />
 						<input
 							text={() => rename()?.line.text ?? ""}
 							cursor={() => rename()?.line.cursor ?? 0}
@@ -1346,12 +1405,12 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 					</col>
 				</card>
 				<row key="hints" gap="md" role="omp.overlay.hints" wrap={true}>
-					{hint(getKeybindings().keysFor("app.session.delete").map(kbdOf), "delete")}
-					{hint([["f2"]], "rename")}
-					{hint([actionKbd("app.session.pin", "alt+k")], "pin")}
-					{hint([confirmKbd()], "select")}
-					{hint([["tab"]], "all projects")}
-					{hint([interruptKbd()], "cancel")}
+					{hint(getKeybindings().keysFor("app.session.delete").map(kbdOf), t("ui.session-selector.deleteHint"))}
+					{hint([["f2"]], t("ui.session-selector.renameHint"))}
+					{hint([actionKbd("app.session.pin", "alt+k")], t("ui.session-selector.pinHint"))}
+					{hint([confirmKbd()], t("ui.session-selector.selectHint"))}
+					{hint([["tab"]], t("ui.session-selector.allHint"))}
+					{hint([interruptKbd()], t("ui.session-selector.cancelHint"))}
 				</row>
 			</card>
 		);
@@ -1364,7 +1423,7 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 		) : (
 			<picker
 				icon="history"
-				noun="sessions"
+				noun={t("ui.session-selector.noun")}
 				size={props.standalone ? "screen" : "lg"}
 				role="omp.picker.sessions"
 				layout={() => (families()?.shapes.size ? "tree" : "cards")}
@@ -1389,15 +1448,17 @@ export function SessionSelector(props: SessionSelectorProps): JSXNode {
 				state={state}
 				message={() => (state() !== "ready" ? message()?.text : undefined)}
 				empty={() =>
-					scope() === "all" || !props.loadAllSessions ? "No sessions yet" : "No sessions in this folder yet"
+					scope() === "all" || !props.loadAllSessions
+						? t("ui.session-selector.none")
+						: t("ui.session-selector.noneHere")
 				}
 				confirm={() => {
 					const choice = confirmDelete();
 					return choice
 						? {
-								text: `Delete “${sessionLabel(choice)}”? This removes the session file.`,
+								text: t("ui.session-selector.confirmDelete", { session: sessionLabel(choice) }),
 								act: "delete-confirm",
-								label: "Delete",
+								label: t("ui.session-selector.delete"),
 							}
 						: null;
 				}}

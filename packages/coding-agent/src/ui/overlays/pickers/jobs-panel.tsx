@@ -48,6 +48,10 @@ import { stableKey } from "./format";
 import type { SheetAttributes } from "../sheet";
 import { matchesSelectCancel, selectKeyId } from "../../../config/keybindings/matchers";
 import { QuietButton } from "../panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./jobs-panel.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** One async job as the session snapshots it. */
 export interface JobsPanelJob {
@@ -118,10 +122,18 @@ export interface JobsPanelProps {
 }
 
 const STATUS_LABEL: Record<JobsPanelJob["status"], string> = {
-	running: "Running",
-	completed: "Done",
-	failed: "Failed",
-	cancelled: "Cancelled",
+	get running() {
+		return t("jobsView.Running");
+	},
+	get completed() {
+		return t("jobsView.Done");
+	},
+	get failed() {
+		return t("jobsView.Failed");
+	},
+	get cancelled() {
+		return t("jobsView.Cancelled");
+	},
 };
 
 const STATUS_TONE: Record<JobsPanelJob["status"], TspTone> = {
@@ -191,7 +203,9 @@ export const JOBS_SHEET: SheetAttributes = {
 	role: "omp.overlay.jobs",
 	size: "lg",
 	anchor: "center",
-	aria: "Background jobs",
+	get aria() {
+		return t("jobsView.Background_jobs");
+	},
 };
 
 /** The jobs sheet. */
@@ -352,17 +366,23 @@ export function JobsPanel(props: JobsPanelProps): JSXNode {
 				view().jobs.length === 0 ? (
 					<col key="empty" role="omp.jobs.empty" align="center">
 						<icon name="jobs" />
-						<text role="omp.jobs.empty.title" text="No background jobs" />
+						<text role="omp.jobs.empty.title" text={t("jobsView.No_background_jobs")} />
 						<text
 							role="omp.jobs.empty.note"
-							text="Commands and subagent tasks started in the background show up here while they run."
+							text={t("jobsView.Commands_and_subagent_tasks_started_in")}
 							wrap="word"
 						/>
 					</col>
 				) : (
 					<row key="bar" role="omp.jobs.bar" align="center">
-						<icon role="omp.jobs.prefix" name="jobs" title="Background jobs" />
-						<tabs key={TABS_KEY} role="omp.jobs.tabs" aria="Jobs" active={() => selectedId()} items={items} />
+						<icon role="omp.jobs.prefix" name="jobs" title={t("jobsView.Background_jobs")} />
+						<tabs
+							key={TABS_KEY}
+							role="omp.jobs.tabs"
+							aria={t("jobsView.Jobs")}
+							active={() => selectedId()}
+							items={items}
+						/>
 					</row>
 				)
 			}
@@ -398,22 +418,24 @@ function jobTab(
 		tone: STATUS_TONE[job.status],
 		aria: `${label}, ${state}, ${age}`,
 		title: [label, job.caption, `${state} · ${job.type} · ${job.id}`].filter(Boolean).join("\n"),
-		close: cancellable && job.status === "running" ? `Cancel job: ${title}` : undefined,
+		close: cancellable && job.status === "running" ? t("jobsView.cancel", { title }) : undefined,
 	};
 }
 
 /** Facts of the selected job as a `kv` row. */
 function jobFacts(job: JobsPanelJob, detail: JobsPanelDetail | undefined): TspKvProps["items"] {
 	const items: TspKvProps["items"][number][] = [];
-	if (job.agentId !== undefined) items.push({ k: "Agent", v: [{ t: job.agentId, s: "mono" }] });
-	if (detail?.cwd) items.push({ k: "Directory", v: [{ t: detail.cwd, s: "path" }] });
-	if (detail && detail.pids.length > 0) items.push({ k: "PIDs", v: [{ t: detail.pids.join(", "), s: "num" }] });
+	if (job.agentId !== undefined) items.push({ k: t("jobsView.Agent"), v: [{ t: job.agentId, s: "mono" }] });
+	if (detail?.cwd) items.push({ k: t("jobsView.Directory"), v: [{ t: detail.cwd, s: "path" }] });
+	if (detail && detail.pids.length > 0)
+		items.push({ k: t("jobsView.PIDs"), v: [{ t: detail.pids.join(", "), s: "num" }] });
 	if (detail?.exitCode !== undefined)
 		items.push({
-			k: "Exit code",
+			k: t("jobsView.Exit_code"),
 			v: [{ t: String(detail.exitCode), s: detail.exitCode === 0 ? "success" : "error" }],
 		});
-	if (detail?.artifactId) items.push({ k: "Full output", v: [{ t: `local://${detail.artifactId}.log`, s: "mono" }] });
+	if (detail?.artifactId)
+		items.push({ k: t("jobsView.Full_output"), v: [{ t: `local://${detail.artifactId}.log`, s: "mono" }] });
 	return items;
 }
 
@@ -527,17 +549,17 @@ function JobOutput(props: { shown: ShownOutput; running: boolean; now: number })
 			: undefined;
 	const note =
 		shown.text === undefined
-			? "Binary data"
+			? t("jobsView.Binary_data")
 			: shown.text === ""
 				? source.open
-					? "No output yet"
-					: "No output"
+					? t("jobsView.No_output_yet")
+					: t("jobsView.No_output")
 				: undefined;
 	return (
 		<col key="out" role="omp.jobs.out" gap="sm">
 			<row key="source" role="omp.jobs.source" gap="sm" align="center">
 				{menu ? (
-					<menu key="sources" title="Output source" {...menu} />
+					<menu key="sources" title={t("jobsView.Output_source")} {...menu} />
 				) : (
 					<text role="omp.jobs.label" text={source.label} />
 				)}
@@ -552,16 +574,20 @@ function JobOutput(props: { shown: ShownOutput; running: boolean; now: number })
 				)}
 				<spacer grow={1} />
 				{shown.pinned ? (
-					<QuietButton label="Follow live" act="follow" title="Show what the command writes now">
+					<QuietButton
+						label={t("jobsView.Follow_live")}
+						act="follow"
+						title={t("jobsView.Show_what_the_command_writes_now")}
+					>
 						<row
 							key="follow"
 							role="omp.btn"
 							gap="xs"
 							align="center"
-							title="Show what the command writes now"
+							title={t("jobsView.Show_what_the_command_writes_now")}
 							actions={{ click: "follow" }}
 						>
-							<text text="Follow live" />
+							<text text={t("jobsView.Follow_live")} />
 						</row>
 					</QuietButton>
 				) : (
@@ -569,8 +595,8 @@ function JobOutput(props: { shown: ShownOutput; running: boolean; now: number })
 						<text
 							key="follow"
 							role="omp.jobs.follow"
-							text="Following"
-							title="Shows what the command writes now; click a step of the command to show its output"
+							text={t("jobsView.Following")}
+							title={t("jobsView.Shows_what_the_command_writes_now")}
 							wrap="none"
 							tone={flowing ? "pending" : undefined}
 						/>
@@ -599,9 +625,9 @@ function termDetail(
 	shown: ShownOutput | undefined,
 ): JobsTermDetail {
 	const facts: string[] = [];
-	if (detail?.cwd) facts.push(`cwd ${detail.cwd}`);
-	if (detail && detail.pids.length > 0) facts.push(`pid ${detail.pids.join(", ")}`);
-	if (detail?.exitCode !== undefined) facts.push(`exit ${detail.exitCode}`);
+	if (detail?.cwd) facts.push(t("jobsView.cwd", { value: detail.cwd }));
+	if (detail && detail.pids.length > 0) facts.push(t("jobsView.pid", { value: detail.pids.join(", ") }));
+	if (detail?.exitCode !== undefined) facts.push(t("jobsView.exit", { value: detail.exitCode }));
 	if (detail?.artifactId) facts.push(`local://${detail.artifactId}.log`);
 	const command = detail?.command ?? (job.type === "task" ? undefined : job.label);
 	return {

@@ -1,7 +1,11 @@
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "../cli/convert-aot.messages.json" with { type: "json" };
 import { Args, CliUsageError, Command, Flags } from "@oh-my-pi/pi-utils/cli";
 import { IS_AOT } from "../cli/build-mode";
 import { convertAotHelp as commandHelp } from "../cli/command-help";
 import { convertAot } from "../cli/convert-aot-cli";
+
+const t = defineMessages(copy);
 
 export default class ConvertAot extends Command {
 	static description = commandHelp.description;
@@ -17,12 +21,12 @@ export default class ConvertAot extends Command {
 
 	async run(): Promise<void> {
 		if (IS_AOT) {
-			throw new CliUsageError("This omp is already AOT-compiled. Run convert-aot from the bytecode version of omp.");
+			throw new CliUsageError(t("cli.convert-aot.already"));
 		}
 		const { args, flags, argv } = await this.parse(ConvertAot);
-		if (argv.length > 1) throw new CliUsageError("Expected one input executable; use --out for the destination");
+		if (argv.length > 1) throw new CliUsageError(t("cli.convert-aot.single"));
 		if (!args.input && !Bun.isStandaloneExecutable) {
-			throw new CliUsageError("Pass a trusted omp bytecode executable when running from source or npm");
+			throw new CliUsageError(t("cli.convert-aot.trusted"));
 		}
 		try {
 			const output = await convertAot(args.input ?? process.execPath, flags.out);

@@ -1,4 +1,5 @@
 /** Screenshot thumbnails with the click point marked, and the lightbox they open. */
+import { t } from "./locale";
 import { type ReactNode, useState } from "react";
 import type { Point } from "./describe";
 import { useEscape } from "./ui";
@@ -32,7 +33,7 @@ export function Thumb(props: { image: LightboxImage; onOpen(image: LightboxImage
 		dot = { left: Math.max(3, Math.min(THUMB_W - 3, left)), top: Math.max(3, Math.min(THUMB_H - 3, top)) };
 	}
 	return (
-		<button type="button" className="pn-thumb" aria-label={`Open ${image.alt}`} onClick={() => props.onOpen(image)}>
+		<button type="button" className="pn-thumb" aria-label={t("relay.openImage", { image: image.alt })} onClick={() => props.onOpen(image)}>
 			<img
 				src={image.src}
 				alt=""

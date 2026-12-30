@@ -47,6 +47,10 @@ import {
 import { kbdOf } from "../../keys/hints";
 import { type DialogVim, UndoHistory, VimEditor } from "../../composer/vim-editor";
 import { keyTitle } from "../../styles/panels/common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./interactive-dialogs.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** A title split into its heading line and the detail under it. */
 function splitTitle(title: string): { head: string; detail?: string } {
@@ -64,7 +68,14 @@ function frameTitle(title: string): string {
 /** The cancel button, on the interrupt key (`app.interrupt`). */
 function CancelButton(): JSXNode {
 	const key = appInterruptKeys()[0] ?? "escape";
-	return <ActionButton id="cancel" label="Cancel" title={`Cancel  ${keyTitle(key)}`} keys={kbdOf(key)} />;
+	return (
+		<ActionButton
+			id="cancel"
+			label={t("approval.hook.cancel")}
+			title={`${t("approval.hook.cancel")}  ${keyTitle(key)}`}
+			keys={kbdOf(key)}
+		/>
+	);
 }
 
 // ─── Hook input ─────────────────────────────────────────────────────────────
@@ -126,7 +137,9 @@ export function HookInput(props: HookInputProps): JSXNode {
 		<col
 			role="omp.overlay.hook-input"
 			term={() => ({
-				title: frameTitle(`${props.title}${timeout !== undefined ? ` (${remaining()}s)` : ""}`),
+				title: frameTitle(
+					`${props.title}${timeout !== undefined ? ` (${t("approval.dialog.seconds", { seconds: remaining() })})` : ""}`,
+				),
 			})}
 			onKey={key => {
 				if (getKeybindings().matches(key, "tui.input.submit")) submit();
@@ -143,11 +156,7 @@ export function HookInput(props: HookInputProps): JSXNode {
 				<row key="line" align="baseline" gap="md">
 					<text key="title" role="omp.hook-input.title" grow={1} wrap="word" spans={[{ t: head }]} />
 					{timeout !== undefined && (
-						<row
-							key="timer"
-							role="omp.hook-input.timer"
-							title="Cancels when the time runs out; typing restarts it"
-						>
+						<row key="timer" role="omp.hook-input.timer" title={t("approval.hook.timeout")}>
 							<elapsed format="short" age={-timeout} />
 						</row>
 					)}
@@ -180,8 +189,8 @@ export function HookInput(props: HookInputProps): JSXNode {
 				<CancelButton />
 				<ActionButton
 					id="submit"
-					label="Submit"
-					title={`Submit  ${keyTitle(submitKey)}`}
+					label={t("approval.hook.submit")}
+					title={`${t("approval.hook.submit")}  ${keyTitle(submitKey)}`}
 					tone="accent"
 					keys={kbdOf(submitKey)}
 				/>
@@ -429,7 +438,7 @@ export function HookEditor(props: HookEditorProps & { readonly ref?: (handle: Ho
 		const edited = await options.externalEditor(untrack(line).text);
 		if (edited !== null) edit({ text: edited, cursor: edited.length });
 	};
-	const placeholder = prompt ? "Type your answer" : "Type here";
+	const placeholder = prompt ? t("approval.hook.answer") : t("approval.hook.type");
 	const externalKey = appExternalEditorKeys()[0] ?? "ctrl+g";
 	// Ctrl+Q leads: Ctrl+Enter does not reach every terminal (#1903).
 	const followUpKeys = appFollowUpKeys();
@@ -536,8 +545,8 @@ export function HookEditor(props: HookEditorProps & { readonly ref?: (handle: Ho
 				{options.externalEditor && (
 					<ActionButton
 						id="external"
-						label="Open in editor"
-						title={`Edit in your external editor  ${keyTitle(externalKey)}`}
+						label={t("approval.hook.open")}
+						title={`${t("approval.hook.edit")}  ${keyTitle(externalKey)}`}
 						keys={kbdOf(externalKey)}
 					/>
 				)}
@@ -545,11 +554,11 @@ export function HookEditor(props: HookEditorProps & { readonly ref?: (handle: Ho
 				<CancelButton />
 				<ActionButton
 					id="submit"
-					label="Submit"
+					label={t("approval.hook.submit")}
 					title={
 						prompt
-							? `Submit  ${keyTitle("enter")} · New line  ${keyTitle("shift+enter")}`
-							: `Submit  ${keyTitle(followUpKey)} · New line  ${keyTitle("enter")}`
+							? `${t("approval.hook.submit")}  ${keyTitle("enter")} · ${t("approval.hook.newline")}  ${keyTitle("shift+enter")}`
+							: `${t("approval.hook.submit")}  ${keyTitle(followUpKey)} · ${t("approval.hook.newline")}  ${keyTitle("enter")}`
 					}
 					tone="accent"
 					keys={kbdOf(prompt ? "enter" : followUpKey)}

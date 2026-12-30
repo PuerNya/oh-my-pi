@@ -5,8 +5,8 @@
 ### Added
 
 - Retry now with F5, Alt+R or `/retry`, or select another model to continue a failed request safely. Expand a single result per model to inspect the errors and waits.
+- Select English, Simplified Chinese or a local language pack with `/language`, `--lang`, `OMP_LANG` or `display.language`. `auto` follows the Windows display language, macOS preferred language or Linux message locale. Model output and saved conversations stay in their original language.
 - Use `/effort ultra` for proactive delegation or `/effort persistent` for long-running work on supported Codex gateways. Use `:ultrafast` for speed instead of the `:ultra` abbreviation.
-
 - Set `api: codex-compatible-responses` in `models.yml` for a separate gateway that restores message IDs, compaction windows and effort changes on resume, and tracks the local agent replies actually sent on supported OpenAI requests.
 - Codex gateways can rotate upstream sessions with `maxRequests`, rebuild history as a dialogue or handoff, and compact by `maxMessages` without calling a remote compaction endpoint.
 - `/context` and RPC show the current Codex gateway input and request budgets separately from the token meter.
@@ -28,6 +28,8 @@
 
 ### Changed
 
+- Background command captions and step summaries now follow the language of your request when recognizable, even when the interface uses another language.
+- `/settings` searches the labels, current values, descriptions and warnings shown in the active language. Open an option menu to search its other choices.
 - Codex gateways now identify as OMP by default. Set `strictMode: true` in `models.yml` to keep the Codex identity and instruction prefix.
 
 - The fork installers use `PuerNya/oh-my-pi` for source and binary installs. Binary installs require an authenticated GitHub CLI to verify release provenance.
@@ -36,6 +38,10 @@
 
 ### Fixed
 
+- The command menu, `/reload`, pending settings changes and session notifications now follow the interface language. Extensions and Markdown commands can supply translated descriptions.
+- SDK sessions, ACP and RPC can show localized notices, command descriptions and diagnostics. Tern’s composer, working indicators and retry updates now follow the interface language.
+- Built-in tool names now follow the interface language while commands run, in subagent progress and when revisiting a session. In Chinese, Bash appears as “命令行”.
+- `/session` keeps its copy buttons, statistics and context meter across interface languages. Job statuses, tool cards and menu choices no longer depend on translated wording.
 - `/restart` restores the session’s model, effort and speed instead of replaying stale launch choices, including Persistent and Ultra paired with Fast or Ultrafast.
 - Older RPC clients can still read model lists and session state when a Codex gateway offers Ultra.
 - Structured tasks accept final JSON after progress updates and stop before starting another step beyond their request budget.

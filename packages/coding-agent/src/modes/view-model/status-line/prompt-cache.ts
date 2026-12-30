@@ -1,6 +1,10 @@
 import { formatDuration, formatNumber } from "@oh-my-pi/pi-utils";
 import { sanitizeStatusText } from "../chrome/shared";
 import type { PromptCacheColdReason, PromptCacheReport, PromptCacheStatus, PromptCacheWarming } from "./host";
+import { defineMessages, uiLocale } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./prompt-cache.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** One `label: value` line of the prompt-cache details. */
 export interface PromptCacheDetailRow {
@@ -16,21 +20,21 @@ function sameDay(at: number, nowMs: number): boolean {
 /** `4:53 PM` on `nowMs`'s local day; `Oct 17, 5:12 PM` on any other, which a bare clock time would misdate. */
 function when(at: number, nowMs: number): string {
 	return sameDay(at, nowMs)
-		? new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-		: new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+		? new Date(at).toLocaleTimeString(uiLocale(), { hour: "numeric", minute: "2-digit" })
+		: new Date(at).toLocaleString(uiLocale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 /** ` (in 41 min)` / ` (3 h ago)` / ` (12 days ago)`. */
 function relative(at: number, nowMs: number): string {
 	const minutes = Math.round(Math.abs(at - nowMs) / 60_000);
-	if (minutes === 0) return at >= nowMs ? " (in under a minute)" : " (just now)";
+	if (minutes === 0) return at >= nowMs ? t("status.promptCache.soon") : t("status.promptCache.now");
 	const span =
 		minutes < 60
-			? `${minutes} min`
+			? t("status.promptCache.minutes", { minutes })
 			: minutes < 48 * 60
-				? `${Math.round(minutes / 60)} h`
-				: `${Math.round(minutes / (24 * 60))} days`;
-	return at >= nowMs ? ` (in ${span})` : ` (${span} ago)`;
+				? t("status.promptCache.hours", { hours: Math.round(minutes / 60) })
+				: t("status.promptCache.days", { days: Math.round(minutes / (24 * 60)) });
+	return at >= nowMs ? t("status.promptCache.future", { span }) : t("status.promptCache.past", { span });
 }
 
 /**
@@ -40,22 +44,33 @@ function relative(at: number, nowMs: number): string {
 function coldReasonText(reason: PromptCacheColdReason, nowMs?: number): string {
 	switch (reason.kind) {
 		case "expired":
-			if (nowMs === undefined) return "expired";
-			return `expired ${sameDay(reason.at, nowMs) ? "at " : ""}${when(reason.at, nowMs)}${relative(reason.at, nowMs)}`;
+			if (nowMs === undefined) return t("status.promptCache.expired");
+			return t("status.promptCache.expiredAt", {
+				time: sameDay(reason.at, nowMs)
+					? t("status.promptCache.today", { time: when(reason.at, nowMs) })
+					: when(reason.at, nowMs),
+				relativeTime: relative(reason.at, nowMs),
+			});
 		case "refresh-missed":
-			return "omp's refresh found the entry gone";
+			return t("status.promptCache.missed");
 		case "model":
-			return `model changed: ${sanitizeStatusText(reason.from)} → ${sanitizeStatusText(reason.to)}`;
+			return t("status.promptCache.model", {
+				from: sanitizeStatusText(reason.from),
+				to: sanitizeStatusText(reason.to),
+			});
 		case "thinking":
-			return `thinking level changed: ${sanitizeStatusText(reason.from)} → ${sanitizeStatusText(reason.to)}`;
+			return t("status.promptCache.thinking", {
+				from: sanitizeStatusText(reason.from),
+				to: sanitizeStatusText(reason.to),
+			});
 		case "tools":
-			return "tool set changed";
+			return t("status.promptCache.tools");
 		case "system-prompt":
-			return "system prompt changed";
+			return t("status.promptCache.system");
 		case "retention":
-			return "cache retention setting changed";
+			return t("status.promptCache.retention");
 		case "compaction":
-			return "context was compacted";
+			return t("status.promptCache.compact");
 	}
 }
 
@@ -63,14 +78,18 @@ function warmingText(warming: PromptCacheWarming, nowMs: number): string {
 	switch (warming.state) {
 		case "scheduled": {
 			const next =
-				warming.nextWarmAt === undefined ? "refresh scheduled" : `next refresh ${when(warming.nextWarmAt, nowMs)}`;
-			return warming.stopsAt === undefined ? next : `${next}, gives up by ${when(warming.stopsAt, nowMs)}`;
+				warming.nextWarmAt === undefined
+					? t("status.promptCache.scheduled")
+					: t("status.promptCache.refreshAt", { time: when(warming.nextWarmAt, nowMs) });
+			return warming.stopsAt === undefined
+				? next
+				: t("status.promptCache.until", { next, time: when(warming.stopsAt, nowMs) });
 		}
 		case "refreshing":
-			return "refreshing now";
+			return t("status.promptCache.refreshing");
 		case "inactive": {
 			const reason = warming.reason === undefined ? "" : sanitizeStatusText(warming.reason);
-			return reason ? `off: ${reason}` : "off";
+			return reason ? t("status.promptCache.offReason", { reason }) : t("status.promptCache.off");
 		}
 	}
 }
@@ -88,9 +107,9 @@ function resendText(status: PromptCacheStatus): string {
 		case "refresh-missed":
 		case "model":
 		case "tools":
-			return `re-sends ${tokens}`;
+			return t("status.promptCache.resend", { tokens });
 		default:
-			return `re-sends up to ${tokens}`;
+			return t("status.promptCache.resendMax", { tokens });
 	}
 }
 
@@ -101,7 +120,7 @@ function cachedReads(status: PromptCacheStatus): number {
 /** `read ~300K of ~310K from cache`; a miss reads a plain `0`, which is exact. */
 function reportText({ cachedTokens, promptTokens }: PromptCacheReport): string {
 	const read = cachedTokens === 0 ? "0" : `~${formatNumber(cachedTokens)}`;
-	return `read ${read} of ~${formatNumber(promptTokens)} from cache`;
+	return t("status.promptCache.report", { read, total: formatNumber(promptTokens) });
 }
 
 /** The three states of the `cache` marker. */
@@ -123,19 +142,19 @@ export function promptCacheLook(status: PromptCacheStatus): PromptCacheLook {
 export function promptCacheBrief(status: PromptCacheStatus, nowMs: number): readonly [string, string] {
 	if (status.state === "cold" && knownState(status)) {
 		const why = status.reason ? ` — ${coldReasonText(status.reason)}` : "";
-		return [`Not cached${why}`, `Next message ${resendText(status)}`];
+		return [t("status.promptCache.notCached", { why }), t("status.promptCache.send", { action: resendText(status) })];
 	}
 	// Without a tracked lifetime or a known invalidation only the next reply says what it read.
 	if (status.expiresAt === undefined) {
 		const head = status.lastReply
-			? `Last reply ${reportText(status.lastReply)}`
-			: "Cache unverified — no cache count for the last reply";
-		return [head, `Next message sends ~${formatNumber(status.nextTokens)}; cache reads unknown until it replies`];
+			? t("status.promptCache.lastReport", { report: reportText(status.lastReply) })
+			: t("status.promptCache.unknown");
+		return [head, t("status.promptCache.unknownRead", { tokens: formatNumber(status.nextTokens) })];
 	}
-	const cached = status.inferred ? "Likely cached" : "Cached";
+	const cached = status.inferred ? t("status.promptCache.likely") : t("status.promptCache.cached");
 	return [
-		`${cached} until ${when(status.expiresAt, nowMs)}`,
-		`Next message reads ~${formatNumber(cachedReads(status))} from cache`,
+		t("status.promptCache.cachedUntil", { state: cached, time: when(status.expiresAt, nowMs) }),
+		t("status.promptCache.read", { tokens: formatNumber(cachedReads(status)) }),
 	];
 }
 
@@ -144,62 +163,80 @@ export function promptCacheDetails(status: PromptCacheStatus, nowMs: number): Pr
 	const { expiresAt, ttlMs, lastReply } = status;
 	const untracked = expiresAt === undefined;
 	const tier: PromptCacheDetailRow = {
-		label: "Tier",
-		value: ttlMs === undefined ? "untracked" : formatDuration(ttlMs),
+		label: t("status.promptCache.tier"),
+		value: ttlMs === undefined ? t("status.promptCache.untracked") : formatDuration(ttlMs),
 	};
 	const warming: PromptCacheDetailRow[] = status.warming
-		? [{ label: "Warming", value: warmingText(status.warming, nowMs) }]
+		? [{ label: t("status.promptCache.warming"), value: warmingText(status.warming, nowMs) }]
 		: [];
 	// Without a tracked lifetime the last reply is the only evidence, so it is always listed.
 	const lastReplyRows: PromptCacheDetailRow[] = lastReply
 		? [
 				{
-					label: "Last reply",
+					label: t("status.promptCache.last"),
 					value: reportText(lastReply),
 					...(untracked && lastReply.cachedTokens === 0 ? { tone: "warning" as const } : {}),
 				},
 			]
 		: untracked
-			? [{ label: "Last reply", value: "cache count unavailable" }]
+			? [{ label: t("status.promptCache.last"), value: t("status.promptCache.unavailable") }]
 			: [];
 	if (status.state === "cold" && knownState(status)) {
 		return [
-			{ label: "State", value: "Not cached", tone: "warning" },
+			{ label: t("status.promptCache.state"), value: t("status.promptCache.cold"), tone: "warning" },
 			...(status.reason
-				? [{ label: "Why not cached", value: coldReasonText(status.reason, nowMs), tone: "warning" as const }]
+				? [
+						{
+							label: t("status.promptCache.why"),
+							value: coldReasonText(status.reason, nowMs),
+							tone: "warning" as const,
+						},
+					]
 				: []),
 			...lastReplyRows,
 			tier,
 			...warming,
-			{ label: "Next message", value: `${resendText(status)} uncached` },
+			{
+				label: t("status.promptCache.next"),
+				value: t("status.promptCache.uncached", { action: resendText(status) }),
+			},
 		];
 	}
 	if (untracked) {
 		const look = promptCacheLook(status);
 		return [
 			look === "uncached"
-				? { label: "State", value: "Not cached on last reply", tone: "warning" }
-				: { label: "State", value: look === "cached" ? "Cached on last reply" : "Unverified" },
+				? { label: t("status.promptCache.state"), value: t("status.promptCache.miss"), tone: "warning" }
+				: {
+						label: t("status.promptCache.state"),
+						value: look === "cached" ? t("status.promptCache.hit") : t("status.promptCache.unverified"),
+					},
 			...lastReplyRows,
-			{ label: "Expires", value: "unknown; only replies show what the provider kept" },
+			{ label: t("status.promptCache.expires"), value: t("status.promptCache.provider") },
 			tier,
 			...warming,
 			{
-				label: "Next message",
-				value: `sends ~${formatNumber(status.nextTokens)}; cache reads unknown until it replies`,
+				label: t("status.promptCache.next"),
+				value: t("status.promptCache.unknownNext", { tokens: formatNumber(status.nextTokens) }),
 			},
 		];
 	}
 	const reads = cachedReads(status);
 	return [
-		{ label: "State", value: status.inferred ? "Likely cached" : "Cached" },
+		{
+			label: t("status.promptCache.state"),
+			value: status.inferred ? t("status.promptCache.likely") : t("status.promptCache.cached"),
+		},
 		...lastReplyRows,
-		{ label: "Expires", value: `${when(expiresAt, nowMs)}${relative(expiresAt, nowMs)}` },
+		{ label: t("status.promptCache.expires"), value: `${when(expiresAt, nowMs)}${relative(expiresAt, nowMs)}` },
 		tier,
 		...warming,
 		{
-			label: "Next message",
-			value: `reads ~${formatNumber(reads)} from cache, sends ~${formatNumber(status.nextTokens - reads)} new`,
+			label: t("status.promptCache.next"),
+			value: t("status.promptCache.nextRead", {
+				read: formatNumber(reads),
+				sent: formatNumber(status.nextTokens - reads),
+			}),
 		},
 	];
 }

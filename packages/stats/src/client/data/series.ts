@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * Turn the server's long-format bucket rows (`{ timestamp, key…, value }`)
  * into dense chart series aligned to a bucket axis (see `bucketAxis`).
@@ -98,7 +99,12 @@ export function pivotSeries<P extends { timestamp: number }>(
 	if (tail.length > 0) {
 		const other = Array.from({ length: opts.buckets.length }, () => 0);
 		for (const entry of tail) for (let i = 0; i < other.length; i++) other[i] += entry.values[i];
-		series.push({ key: "__other__", label: `Other (${tail.length})`, color: OTHER_COLOR, values: other });
+		series.push({
+			key: "__other__",
+			label: statsText("stats.series.Other", { v0: tail.length }),
+			color: OTHER_COLOR,
+			values: other,
+		});
 	}
 	return series;
 }

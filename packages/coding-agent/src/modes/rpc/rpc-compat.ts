@@ -3,6 +3,10 @@ import { Effort, resolveUltraEffort } from "@oh-my-pi/pi-catalog/effort";
 import { isRecord } from "@oh-my-pi/pi-utils";
 import type { SessionEntry } from "../../session/session-entries";
 import type { RpcResponse } from "./rpc-types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-compat.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 function legacyDepth(model?: Model) {
 	const thinking = model?.thinking;
@@ -110,6 +114,6 @@ export function selectRpcEntries(
 ): { entries: SessionEntry[]; leafId: string | null } {
 	if (since === undefined) return { entries: [...entries], leafId };
 	const index = entries.findIndex(entry => entry.id === since);
-	if (index === -1) throw new Error(`Unknown entries cursor: ${since}`);
+	if (index === -1) throw new Error(t("rpc.entries.cursor", { since }));
 	return { entries: entries.slice(index + 1), leafId };
 }

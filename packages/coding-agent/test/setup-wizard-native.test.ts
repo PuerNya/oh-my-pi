@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import type { Model } from "@oh-my-pi/pi-ai";
 import { buildModel } from "@oh-my-pi/pi-catalog/build";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
@@ -122,6 +123,21 @@ function setupContext(shell: Shell, models: readonly Model[] = []) {
 }
 
 describe("the setup page in Tern", () => {
+	it("shows the localized provider picker without changing Escape or onboarding state", () =>
+		withLocale("zh-Hans", async () => {
+			await using ui = await nativeShell();
+			const { ctx, settings } = setupContext(ui.shell);
+			const done = runProviderSetupWizard(ctx);
+			ui.type(ESCAPE);
+			await settle();
+			expect(region(ui.page(), "layer")[0]?.p?.title).toBe("登录服务商");
+			ui.type(ESCAPE);
+			await settle();
+			ui.type(ESCAPE);
+			await done;
+			expect(ui.page()).toBeUndefined();
+			expect(cfgSetupVersion.get(settings)).toBe(0);
+		}));
 	it("shows /setup as a dedicated page and Escape returns to the session without completing onboarding", async () => {
 		await using ui = await nativeShell();
 		const before = ui.shell.focused();

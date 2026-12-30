@@ -1,0 +1,19 @@
+{
+	"dock.jobs.queued": ["queued", "排队中"],
+	"dock.jobs.details": ["Show job details", "查看任务详情"],
+	"security.dock.cancelJob": ["Cancel job", "取消任务"],
+	"dock.jobs.more": ["+{count} more", "另有 {count} 项"],
+	"dock.jobs.console": ["{name}, console", "{name}，控制台"],
+	"dock.jobs.showConsole": ["Show console", "显示控制台"],
+	"security.dock.killConsole": ["Force kill", "强制终止"],
+	"dock.jobs.oneRunning": ["1 job running", "1 个任务正在运行"],
+	"dock.jobs.manyRunning": ["{count} jobs running", "{count} 个任务正在运行"],
+	"dock.jobs.oneMore": ["+1 more job · /jobs", "另有 1 个任务 · /jobs"],
+	"dock.jobs.manyMore": ["+{count} more jobs · /jobs", "另有 {count} 个任务 · /jobs"],
+	"dock.agents.noneRunning": [
+		"No agents running · {count} in this session",
+		"没有正在运行的智能体 · 本会话共有 {count} 个智能体"
+	],
+	"dock.agents.oneRunning": ["1 agent running", "1 个智能体正在运行"],
+	"dock.agents.manyRunning": ["{count} agents running", "{count} 个智能体正在运行"]
+}

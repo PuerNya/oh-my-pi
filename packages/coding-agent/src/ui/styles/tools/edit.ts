@@ -10,6 +10,7 @@
  *
  * Everything comes from the presenter's `term.edit` (see `EditTerm`).
  */
+import { cardText, cardCount } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { renderDiff, wrapDiffRow } from "@oh-my-pi/pi-tui/text/diff";
@@ -197,8 +198,8 @@ function diffRows(theme: Theme, diff: string, path: string, expanded: boolean, i
 	const hiddenLines = trimmed.hiddenLines + rendered.length - complete;
 	if (trimmed.hiddenHunks > 0 || hiddenLines > 0) {
 		const remainder = [
-			trimmed.hiddenHunks > 0 ? `${trimmed.hiddenHunks} more hunks` : undefined,
-			hiddenLines > 0 ? `${hiddenLines} more lines` : undefined,
+			trimmed.hiddenHunks > 0 ? cardText("toolCard.moreHunks", { count: trimmed.hiddenHunks }) : undefined,
+			hiddenLines > 0 ? cardText("toolCard.moreLines", { count: hiddenLines }) : undefined,
 		].filter(Boolean);
 		// The old renderer opened its color on the row before, so the note itself reads plain.
 		rows.push(`… (${remainder.join(", ")}) ${expandHint(theme)}`);
@@ -239,7 +240,7 @@ function streamRows(theme: Theme, diff: string, path: string, expanded: boolean,
 	const budget = expanded ? PREVIEW_WINDOW_ROWS : Math.min(STREAM_ROWS, PREVIEW_WINDOW_ROWS);
 	const tail = streamTail(diff, inner, budget);
 	const rows = ["", ""];
-	if (tail.hidden) rows.push(theme.fg("dim", "… (content above)"));
+	if (tail.hidden) rows.push(theme.fg("dim", cardText("toolCard.contentAbove")));
 	rows.push(...renderDiff(tail.text, { theme, path }));
 	return rows;
 }
@@ -250,7 +251,8 @@ function textRows(theme: Theme, text: string): string[] {
 	const rows = ["", ""];
 	for (const line of lines.slice(0, TEXT_LINES))
 		rows.push(theme.fg("toolOutput", truncate(replaceTabs(line), TEXT_WIDTH)));
-	if (lines.length > TEXT_LINES) rows.push(theme.fg("dim", `… ${lines.length - TEXT_LINES} more lines`));
+	if (lines.length > TEXT_LINES)
+		rows.push(theme.fg("dim", cardText("toolCard.moreEllipsis", { count: lines.length - TEXT_LINES })));
 	while (rows.length > 0 && visibleWidth(rows[rows.length - 1]!) === 0) rows.pop();
 	return rows;
 }
@@ -302,7 +304,7 @@ function headRow(state: PaintState, card: EditCard, width: number): string {
 		].filter(Boolean);
 		suffix += ` ${theme.fg("dim", theme.symbols.symbol("format.bracketLeft"))}${parts.join(theme.fg("dim", "/"))}${theme.fg("dim", theme.symbols.symbol("format.bracketRight"))}`;
 	}
-	if (card.more) suffix += theme.fg("dim", ` (+${card.more} more)`);
+	if (card.more) suffix += theme.fg("dim", cardText("toolCard.moreSuffix", { count: card.more }));
 	const build = (max?: number): { text: string; pathWidth: number } => {
 		const icon = theme.fg("muted", theme.symbols.langIcon(languageFromPath(card.path) ?? "text"));
 		const primary = card.path ? headPath(card.path, max) : "…";
@@ -442,7 +444,7 @@ function paintEdit(node: UiNode, cx: PaintContext): Block {
 		const glyph = state.spinning && cx.spinnerInterval > 0 ? `${spinnerGlyph(cx)} ` : "";
 		rows.push(
 			truncate(
-				`${glyph}${theme.fg("accent", "Edit")}: ${theme.fg("muted", theme.fg("dim", `${pending} more file${pending > 1 ? "s" : ""} pending…`))}`,
+				`${glyph}${theme.fg("accent", cardText("toolCard.edit"))}: ${theme.fg("muted", theme.fg("dim", cardCount(pending, "more file") + cardText("toolCard.pendingSuffix")))}`,
 				width,
 			),
 		);

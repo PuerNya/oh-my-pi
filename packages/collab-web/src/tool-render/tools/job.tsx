@@ -1,3 +1,4 @@
+import { webText, statusText } from "../../locale";
 /**
  * `job` — async job control: poll running background jobs, cancel them, or
  * list everything in flight. Aliases: `await`, `poll`, `cancel_job`.
@@ -140,14 +141,14 @@ function stripTaskResultEnvelope(text: string): string {
 
 function JobRow({ job }: { job: JobSnapshotLike }): ReactNode {
 	const tone = statusTone(job.status);
-	const label = normalizeWs(job.intent) || normalizeWs(job.label) || "(no label)";
+	const label = normalizeWs(job.intent) || normalizeWs(job.label) || webText("collab.card.NoLabel");
 	// Task jobs label themselves with their agent id — drop the id column
 	// instead of stuttering it twice.
 	const showId = label !== job.id;
 	const rawPreview = job.errorText.trim() || job.resultText.trim();
 	const preview = rawPreview ? truncate(normalizeWs(stripTaskResultEnvelope(rawPreview)), 160) : "";
 	return (
-		<Row k={<Badge tone={tone}>{job.status || "?"}</Badge>}>
+		<Row k={<Badge tone={tone}>{statusText(job.status || "?")}</Badge>}>
 			{job.type && <Badge tone={tone}>{job.type}</Badge>}
 			{showId && <span className="tv-path"> {job.id}</span>}
 			<span> {truncate(label, 80)}</span>
@@ -164,25 +165,25 @@ function Summary({ args }: ToolRenderProps): ReactNode {
 	if (args.list === true) {
 		items.push(
 			<Badge key="list" tone="accent">
-				list
+				{webText("collab.card.list")}
 			</Badge>,
 		);
 	}
 	if (cancel.length > 0) {
 		items.push(
 			<Badge key="cancel" tone="warn">
-				{groupLabel("cancel", cancel)}
+				{groupLabel(webText("collab.card.cancel"), cancel)}
 			</Badge>,
 		);
 	}
 	if (poll.length > 0) {
 		items.push(
 			<Badge key="poll" tone="accent">
-				{groupLabel("poll", poll)}
+				{groupLabel(webText("collab.card.poll"), poll)}
 			</Badge>,
 		);
 	}
-	if (items.length === 0) return <span className="tv-muted">all running jobs</span>;
+	if (items.length === 0) return <span className="tv-muted">{webText("collab.card.allRunningJobs")}</span>;
 	return <Badges items={items} />;
 }
 
@@ -214,9 +215,9 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 		<>
 			{(args.list === true || poll.length > 0 || cancel.length > 0) && (
 				<div className="tv-list">
-					{args.list === true && <Row k="list">all jobs</Row>}
-					{poll.length > 0 && <Row k="poll">{poll.join(", ")}</Row>}
-					{cancel.length > 0 && <Row k="cancel">{cancel.join(", ")}</Row>}
+					{args.list === true && <Row k={webText("collab.card.list")}>{webText("collab.card.allJobs")}</Row>}
+					{poll.length > 0 && <Row k={webText("collab.card.poll")}>{poll.join(", ")}</Row>}
+					{cancel.length > 0 && <Row k={webText("collab.card.cancel")}>{cancel.join(", ")}</Row>}
 				</div>
 			)}
 			{jobs.length > 0 && (
@@ -226,23 +227,23 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 							running > 0 && (
 								<Badge key="running" tone="accent">
 									{running === jobs.length
-										? `waiting on ${running}`
-										: `waiting on ${running} of ${jobs.length}`}
+										? webText("collab.card.waiting", { count: running })
+										: webText("collab.card.waitingTotal", { count: running, total: jobs.length })}
 								</Badge>
 							),
 							completed > 0 && (
 								<Badge key="done" tone="ok">
-									{completed} done
+									{webText("collab.card.job.done", { count: completed })}
 								</Badge>
 							),
 							failed > 0 && (
 								<Badge key="failed" tone="err">
-									{failed} failed
+									{webText("collab.card.job.failed", { count: failed })}
 								</Badge>
 							),
 							cancelledCount > 0 && (
 								<Badge key="cancelled" tone="warn">
-									{cancelledCount} cancelled
+									{webText("collab.card.job.cancelled", { count: cancelledCount })}
 								</Badge>
 							),
 						]}
@@ -257,7 +258,11 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 			{badOutcomes.length > 0 && (
 				<Note tone="warn">{badOutcomes.map(o => `${o.id}: ${o.status.replace(/_/g, " ")}`).join(" · ")}</Note>
 			)}
-			<ResultText result={result} maxLines={10} title={jobs.length > 0 ? "snapshot" : undefined} />
+			<ResultText
+				result={result}
+				maxLines={10}
+				title={jobs.length > 0 ? webText("collab.card.snapshot") : undefined}
+			/>
 		</>
 	);
 }

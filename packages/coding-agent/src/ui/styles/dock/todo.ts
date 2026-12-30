@@ -20,6 +20,10 @@ import { terminalPaddingX } from "../terminal-padding";
 import type { TodoItem } from "../../../tools/details/todo";
 import { moreStages, nextTodo, type TodoHudModel, type TodoWindow } from "../../dock/todo";
 import { termOf } from "../messages/fill";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "../../dock/todo.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Cells of the closing tail (hook plus horizontals). */
 const TAIL = 6;
@@ -117,7 +121,7 @@ export function todoHudRows(theme: Theme, view: TodoWindow, width: number): stri
 	const paddingX = terminalPaddingX();
 	const pad = " ".repeat(paddingX);
 	const contentWidth = Math.max(1, width - 2 * paddingX);
-	const rows = ["", `${pad}${theme.style("strong", theme.fg("accent", "TODO"))}`];
+	const rows = ["", `${pad}${theme.style("strong", theme.fg("accent", t("dock.todo.heading")))}`];
 	content.forEach((row, index) => {
 		const color = index < filled ? "accent" : "dim";
 		const spine = ` ${theme.fg(color, row.opens ? `${tree.symbol("tree.branch")} ` : `${vertical}  `)}`;
@@ -137,11 +141,12 @@ export function todoHudRows(theme: Theme, view: TodoWindow, width: number): stri
 
 /** `TODO 2/5 · ☐ next task` (or `☑ done`): the plan folded into the status row. */
 export function todoCompactLine(theme: Theme, view: TodoWindow): string {
-	const header = `${theme.style("strong", theme.fg("accent", "TODO"))} ${theme.fg("dim", `${view.closed}/${view.total}`)}`;
+	const title = theme.style("strong", theme.fg("accent", t("dock.todo.heading")));
+	const header = `${title} ${theme.fg("dim", `${view.closed}/${view.total}`)}`;
 	const next = nextTodo(view.phases);
 	const task = next
 		? todoLine(theme, next, view.matched(next))
-		: theme.fg("success", `${theme.symbols.symbol("checkbox.checked")} done`);
+		: theme.fg("success", `${theme.symbols.symbol("checkbox.checked")} ${t("dock.todo.done")}`);
 	return `${header} ${theme.fg("dim", "·")} ${task}`;
 }
 

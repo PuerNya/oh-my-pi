@@ -34,6 +34,10 @@ import "../styles/dock";
 import { type ConsoleLine, minimizedConsoles } from "../../tools/minimized-consoles";
 import { jobWidgetGlance } from "../tools/jobs/widget";
 import { trayKey } from "./tray";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./jobs.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export { type ConsoleLine, minimizedConsoles };
 
@@ -126,7 +130,7 @@ function lastLine(text: string): string {
 
 /** What the job says it is doing now: a live widget's figure, else its stage, else its newest output line. */
 function jobTail(job: JobLineSource, view: JobWidgetView | undefined): string {
-	if (job.queued) return "queued";
+	if (job.queued) return t("dock.jobs.queued");
 	const glance = view && jobWidgetGlance(view);
 	if (glance) return rowText(glance.label ? `${glance.label} ${glance.text}` : glance.text, TRUNCATE_LENGTHS.LINE);
 	return rowText(view?.stage || lastLine(job.progressText ?? ""), TRUNCATE_LENGTHS.LINE);
@@ -220,8 +224,8 @@ export function JobLines(props: { readonly model: JobLinesModel; readonly now?: 
 						actions={{
 							click: `jobs.open=${line.id}`,
 							menu: [
-								{ id: `jobs.open=${line.id}`, label: "Show job details" },
-								{ id: `jobs.cancel=${line.id}`, label: "Cancel job", danger: true },
+								{ id: `jobs.open=${line.id}`, label: t("dock.jobs.details") },
+								{ id: `jobs.cancel=${line.id}`, label: t("security.dock.cancelJob"), danger: true },
 							],
 						}}
 					>
@@ -252,7 +256,7 @@ export function JobLines(props: { readonly model: JobLinesModel; readonly now?: 
 				{more > 0 && (
 					<row key="more" role="omp.hud.job.more" gap="xs" align="center" actions={{ click: "jobs.open" }}>
 						{hangs && <text key="hook" role="omp.hud.job.hook" spans={[]} />}
-						<text spans={[{ t: `+${more} more`, s: "dim" }]} wrap="none" />
+						<text spans={[{ t: t("dock.jobs.more", { count: more }), s: "dim" }]} wrap="none" />
 					</row>
 				)}
 			</col>
@@ -275,12 +279,12 @@ function ConsoleJobLine(props: {
 			status="running"
 			gap="xs"
 			align="center"
-			aria={`${name}, console`}
+			aria={t("dock.jobs.console", { name })}
 			actions={{
 				click: `console.show=${entry.id}`,
 				menu: [
-					{ id: `console.show=${entry.id}`, label: "Show console" },
-					{ id: `console.kill=${entry.id}`, label: "Force kill", danger: true },
+					{ id: `console.show=${entry.id}`, label: t("dock.jobs.showConsole") },
+					{ id: `console.kill=${entry.id}`, label: t("security.dock.killConsole"), danger: true },
 					// Force kill stays last: no Copy after it.
 					{ id: "copy", hidden: true },
 				],

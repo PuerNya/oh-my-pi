@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `write` — file create/overwrite: content preview plus write confirmation. */
 import type { ReactNode } from "react";
 import { Badge, Badges, CodeBlock, InvalidArg, Note, Output, PathText, ResultText } from "../parts";
@@ -34,7 +35,10 @@ function Summary({ args }: ToolRenderProps): ReactNode {
 			{lines > 1 && (
 				<>
 					{" "}
-					<Badge>{lines} lines</Badge>
+					<Badge>
+						{lines}
+						{webText("collab.card.suffix.Lines")}
+					</Badge>
 				</>
 			)}
 		</>
@@ -50,7 +54,7 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 		<>
 			<Badges
 				items={[
-					details?.madeExecutable === true && <Badge tone="ok">made executable</Badge>,
+					details?.madeExecutable === true && <Badge tone="ok">{webText("collab.card.madeExecutable")}</Badge>,
 					diagnostics?.summary && (
 						<Badge tone={diagnostics.errored ? "err" : "warn"}>
 							{diagnostics.server ? `${diagnostics.server}: ` : ""}
@@ -70,7 +74,7 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 			{diagnostics && diagnostics.messages.length > 0 && (
 				<Output
 					text={diagnostics.messages.join("\n")}
-					title="diagnostics"
+					title={webText("collab.card.diagnostics")}
 					error={diagnostics.errored}
 					maxLines={8}
 				/>

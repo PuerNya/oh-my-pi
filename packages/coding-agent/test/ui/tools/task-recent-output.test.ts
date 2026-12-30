@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import type { AgentProgress } from "../../../src/task/task-details";
 import { retryStatusText } from "../../../src/session/retry-display";
 import { progressRows, type Line, type RowContext } from "../../../src/ui/tools/task/rows";
@@ -32,6 +33,19 @@ function progress(recentOutput: string[]): AgentProgress {
 function cardText(lines: readonly Line[]): string {
 	return lines.map(line => line.map(part => part.t).join("")).join("\n");
 }
+
+test("nested tool labels follow the locale without translating the command or tool key", () => {
+	const agent = progress([]);
+	agent.currentTool = "bash";
+	agent.currentToolArgs = "bash build.sh";
+	const render = () => cardText(progressRows(cx, agent, [], [], 120));
+	expect(withLocale("zh-Hans", render)).toContain("命令行: bash build.sh");
+	expect(withLocale("en-US", render)).toContain("bash: bash build.sh");
+	agent.recentTools.push({ tool: agent.currentTool, args: agent.currentToolArgs, endMs: 0 });
+	delete agent.currentTool;
+	delete agent.currentToolArgs;
+	expect(withLocale("zh-Hans", render)).toContain("命令行: bash build.sh");
+});
 
 test("a retry uses the original deadline and hides the previous tool and diagnostics on a frozen card", () => {
 	const agent = progress([]);

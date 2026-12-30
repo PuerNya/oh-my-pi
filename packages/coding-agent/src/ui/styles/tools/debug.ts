@@ -1,4 +1,5 @@
 /** The `debug` look: a pending one-liner, or a card with the session snapshot and the capped output. */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { replaceTabs, wrap } from "@oh-my-pi/pi-tui/text/width";
@@ -18,7 +19,10 @@ function paintDebug(node: UiNode, cx: PaintContext): Block {
 	if (!term.result) {
 		const glyph = theme.fg("muted", theme.symbols.symbol("status.pending"));
 		return {
-			rows: wrap(`${glyph} ${theme.fg("accent", "Debug")}: ${theme.fg("muted", term.description)}`, cx.width),
+			rows: wrap(
+				`${glyph} ${theme.fg("accent", cardText("toolCard.debug"))}: ${theme.fg("muted", term.description)}`,
+				cx.width,
+			),
 		};
 	}
 	const failed = props.tone === "error";
@@ -31,29 +35,31 @@ function paintDebug(node: UiNode, cx: PaintContext): Block {
 	const sections: FrameSection[] = [];
 	if (term.session && term.session.length > 0) {
 		sections.push({
-			label: "Session",
+			label: cardText("toolCard.session"),
 			lines: term.session.map(fact =>
-				fact.label === "Session" ? `Session ${fact.value}` : `${fact.label}: ${fact.value}`,
+				fact.key === "toolCard.session"
+					? cardText("toolCard.sessionId", { id: fact.value })
+					: `${cardText(fact.key)}: ${fact.value}`,
 			),
 		});
 	}
 	const expanded = props.collapsed === false;
 	let lines: string[];
-	if (!term.output) lines = ["No output"];
+	if (!term.output) lines = [cardText("toolCard.emptyOutput")];
 	else {
 		const all = term.output.split("\n").map(line => replaceTabs(line));
 		const limit = expanded ? EXPANDED_LINES : COLLAPSED_LINES;
 		lines = all.slice(0, limit);
 		const hidden = all.length - lines.length;
 		if (hidden > 0) {
-			const more = `${theme.symbols.ellipsis} ${hidden} more lines`;
+			const more = cardText("toolCard.moreLinesSymbol", { symbol: theme.symbols.ellipsis, count: hidden });
 			lines.push(`${theme.fg("muted", `${more} `)}${expanded ? "" : expandHint(theme)}`);
 		}
 	}
-	sections.push({ label: "Output", lines });
+	sections.push({ label: cardText("toolCard.output"), lines });
 	return {
 		rows: frameRows(theme, cx.width, {
-			head: `${glyph} Debug ${term.action}`,
+			head: cardText("toolCard.debugAction", { glyph, action: term.action }),
 			sections,
 			border: failed ? "error" : props.status === "running" ? "accent" : "dim",
 		}),

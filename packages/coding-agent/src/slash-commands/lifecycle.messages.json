@@ -1,0 +1,127 @@
+{
+	"lifecycle.compactCancelled": ["{label} cancelled", "{label}已取消"],
+	"lifecycle.compactCancelledReason": ["{label} cancelled: {reason}", "{label}已取消：{reason}"],
+	"lifecycle.compactFailed": ["{label} failed: {error}", "{label}失败：{error}"],
+	"lifecycle.compactDone": ["{label}.", "{label}。"],
+	"lifecycle.compactTokens": [
+		"{label}. Tokens: {before} -> {after} (saved {saved}).",
+		"{label}。词元数：{before} -> {after}（节省 {saved}）。"
+	],
+	"lifecycle.rollbackMisaligned": [
+		"Move failed and rollback failed: {error} (failed to re-align workspace to {actual}; process remains at source while session is at {actual})",
+		"移动和回滚均失败：{error}（无法将工作区重新指向 {actual}；进程仍在原目录，会话位于 {actual}）"
+	],
+	"lifecycle.rollbackFailed": [
+		"Move failed and rollback failed: {error} (workspace remains at {actual})",
+		"移动和回滚均失败：{error}（工作区仍位于 {actual}）"
+	],
+	"lifecycle.saveFailed": ["Failed to save pending settings: {error}", "无法保存待处理的设置：{error}"],
+	"lifecycle.moveFailed": ["Move failed: {error}", "移动失败：{error}"],
+	"lifecycle.memoryEmpty": ["Memory payload is empty.", "记忆内容为空。"],
+	"lifecycle.memoryCleared": ["Memory cleared.", "已清除记忆。"],
+	"lifecycle.memoryRan": ["Memory consolidation ran.", "已执行记忆整合。"],
+	"lifecycle.memoryEnqueued": ["Memory consolidation enqueued.", "已将记忆整合加入队列。"],
+	"lifecycle.memoryNoQueue": [
+		"Memory queue is not available for the {backend} backend.",
+		"{backend} 后端不支持记忆队列。"
+	],
+	"lifecycle.memoryNoMm": [
+		"Mental-model maintenance via /memory mm is unsupported in ACP mode; use the hindsight HTTP API directly.",
+		"ACP 模式不支持通过 /memory mm 维护心智模型；请直接使用 hindsight HTTP API。"
+	],
+	"lifecycle.nameUnchanged": [
+		"Session name not changed (a user-set name takes precedence).",
+		"会话名称未更改（用户设置的名称优先）。"
+	],
+	"lifecycle.renamed": ["Session renamed to {title}.", "会话已重命名为 {title}。"],
+	"lifecycle.renameFailed": ["Rename failed: {error}", "重命名失败：{error}"],
+	"lifecycle.freshBusy": [
+		"Wait for the current response to finish or abort it before refreshing provider state.",
+		"请等待当前回复完成或中止回复，再刷新提供商状态。"
+	],
+	"lifecycle.freshOne": [
+		"Fresh provider session started ({count} provider state pruned).",
+		"已启动新的提供商会话（已清理 {count} 项提供商状态）。"
+	],
+	"lifecycle.freshMany": [
+		"Fresh provider session started ({count} provider states pruned).",
+		"已启动新的提供商会话（已清理 {count} 项提供商状态）。"
+	],
+	"lifecycle.retryBusy": [
+		"Wait for the current response to finish or abort it before retrying.",
+		"请等待当前回复完成或中止回复，再重试。"
+	],
+	"lifecycle.retryEmpty": ["Nothing to retry.", "没有可重试的操作。"],
+	"lifecycle.retrying": ["Retrying the last failed turn.", "正在重试上次失败的轮次。"],
+	"lifecycle.moved": ["Moved to {cwd}.", "已移至 {cwd}。"],
+	"lifecycle.worktreeFailed": ["Worktree creation failed: {error}", "工作树创建失败：{error}"],
+	"lifecycle.cleanupFailed": [
+		"Warning: Worktree created, but cleaning source checkout failed: {error}",
+		"警告：工作树已创建，但清理原检出目录失败：{error}"
+	],
+	"lifecycle.warning": ["Warning: {warning}", "警告：{warning}"],
+	"lifecycle.workingDirectory": ["{path} (working directory)", "{path}（工作目录）"],
+	"lifecycle.directories": ["Workspace directories:", "工作区目录："],
+	"lifecycle.report": ["Workspace Directories", "工作区目录"],
+	"reload.queued": ["Reload queued; it runs once the agent yields.", "已将重新加载加入队列，智能体交还控制权后执行。"],
+	"reload.failed": ["Reload failed: {error}", "重新加载失败：{error}"],
+	"reload.unchanged": [
+		"Reloaded; the model already has the current context.",
+		"已重新加载，模型使用的上下文已是最新。"
+	],
+	"reload.heldTools": [
+		"Reloaded. Tool changes apply with the next request; the rest is held for the warm prompt cache until `/reload`.",
+		"已重新加载。工具变更将在下次请求时生效。为保留提示词缓存，其他变更暂缓应用；执行 `/reload` 可立即应用。"
+	],
+	"reload.held": [
+		"Reloaded. Changes are held for the warm prompt cache; `/reload` applies them now.",
+		"已重新加载。为保留提示词缓存，变更暂缓应用；执行 `/reload` 可立即应用。"
+	],
+	"reload.carried": [
+		"Reloaded. Tool changes follow the cached prompt, so the cache is kept.",
+		"已重新加载。工具变更会追加在已缓存的提示词之后，原缓存仍可用。"
+	],
+	"reload.foldedKeep": ["Reloaded. Changes apply with the next request.", "已重新加载。变更将在下次请求时生效。"],
+	"reload.folded": [
+		"Reloaded. The next request rewrites the cached prompt (one cache break).",
+		"已重新加载。下次请求会重写提示词，导致一次缓存未命中。"
+	],
+	"reload.none": ["No live subagents to reload.", "没有需要重新加载的活动子智能体。"],
+	"reload.one": ["Reloaded {count} subagent{changed}{failed}.", "已重新加载 {count} 个子智能体{changed}{failed}。"],
+	"reload.many": ["Reloaded {count} subagents{changed}{failed}.", "已重新加载 {count} 个子智能体{changed}{failed}。"],
+	"reload.changed": [" ({count} changed)", "（其中 {count} 个有变更）"],
+	"reload.failures": ["; failed: {names}", "；失败：{names}"],
+	"reload.previous": [
+		"Failed to load, so any previous version stays in use (details in the log): {paths}",
+		"以下内容加载失败，将继续使用已有版本（详情见日志）：{paths}"
+	],
+	"lifecycle.draftReturned": [
+		"Conversation changed before /{command} ran; returned it to the editor",
+		"执行 /{command} 前对话已切换，命令已放回输入框"
+	],
+	"lifecycle.compactQueued": ["{label} queued for when the agent yields", "{label}已加入队列，智能体交还控制权后执行"],
+	"lifecycle.noSession": ["Session \"{id}\" not found", "找不到会话“{id}”"],
+	"lifecycle.missingSession": ["Session \"{id}\" not found.", "找不到会话“{id}”。"],
+	"lifecycle.noPinTarget": ["No active session to pin.", "当前没有可置顶的会话。"],
+	"lifecycle.noUnpinTarget": ["No active session to unpin.", "当前没有可取消置顶的会话。"],
+	"lifecycle.pinned": ["Session pinned to the top of the resume list.", "会话已置顶到恢复列表。"],
+	"lifecycle.unpinned": ["Session unpinned.", "已取消会话置顶。"],
+	"lifecycle.notPinned": ["Session is not pinned.", "此会话未置顶。"],
+	"lifecycle.nothingToRetry": ["Nothing to retry", "没有可重试的操作"],
+	"lifecycle.noTitle": [
+		"Could not generate a session title. Use /rename <title> to set one.",
+		"无法生成会话标题。请用 /rename <标题> 手动设置。"
+	],
+	"lifecycle.notDirectory": ["Not a directory: {path}", "不是目录：{path}"],
+	"lifecycle.missingDirectory": ["Directory does not exist: {path}", "目录不存在：{path}"],
+	"lifecycle.cannotAdd": ["Cannot add a directory while streaming.", "流式输出期间无法添加目录。"],
+	"lifecycle.cannotRemove": ["Cannot remove a directory while streaming.", "流式输出期间无法移除目录。"],
+	"lifecycle.cwd": [
+		"Cannot remove the working directory; use /move to change it.",
+		"不能移除当前工作目录。请用 /move 切换目录。"
+	],
+	"lifecycle.alreadyAdded": ["Already in the workspace: {path}", "目录已在工作区中：{path}"],
+	"lifecycle.notInWorkspace": ["Not a workspace directory: {path}", "目录不在工作区中：{path}"],
+	"lifecycle.added": ["Added {path}.", "已添加 {path}。"],
+	"lifecycle.removed": ["Removed {path}.", "已移除 {path}。"]
+}

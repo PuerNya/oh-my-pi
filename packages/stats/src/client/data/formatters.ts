@@ -1,3 +1,4 @@
+import { statsText, statsLocale } from "../i18n";
 import { format, formatDistanceToNow } from "@oh-my-pi/pi-utils/dates";
 import type { MessageStats } from "../types";
 
@@ -89,18 +90,27 @@ export function formatTokensPerSecond(value: number | null): string {
 	return value.toFixed(1);
 }
 
+const relativeZh = statsLocale === "zh-Hans" ? new Intl.RelativeTimeFormat(statsLocale) : null;
 export function formatRelativeTime(timestamp: number): string {
+	if (relativeZh) {
+		const seconds = (timestamp - Date.now()) / 1000;
+		const magnitude = Math.abs(seconds);
+		if (magnitude < 45) return statsText("stats.LiveChip.JustNow");
+		if (magnitude < 3600) return relativeZh.format(Math.round(seconds / 60), "minute");
+		if (magnitude < 86400) return relativeZh.format(Math.round(seconds / 3600), "hour");
+		return relativeZh.format(Math.round(seconds / 86400), "day");
+	}
 	return formatDistanceToNow(new Date(timestamp), { addSuffix: true });
 }
 
 /** Absolute local date and time to the second ("Sep 28, 14:03:22"). */
 export function formatTimestamp(timestamp: number): string {
-	return format(new Date(timestamp), "MMM d, HH:mm:ss");
+	return format(new Date(timestamp), statsText("stats.formatters.MMMDHHMmSs"));
 }
 
 /** Project folder as stored by ingest (`/work-pi/`), without the slashes. */
 export function formatFolder(folder: string): string {
-	return folder.replace(/^\/+|\/+$/g, "") || "(root)";
+	return folder.replace(/^\/+|\/+$/g, "") || statsText("stats.formatters.Root");
 }
 
 export function formatBytes(value: number): string {

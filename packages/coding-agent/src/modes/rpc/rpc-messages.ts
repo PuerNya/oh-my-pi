@@ -1,13 +1,21 @@
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import { isRecord, stringifyJsonLine } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-messages.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 const DEFAULT_RPC_MESSAGE_PAGE_LIMIT = 100;
 const MAX_RPC_MESSAGE_PAGE_LIMIT = 256;
 const MAX_RPC_MESSAGE_PAGE_BYTES = 768 * 1024;
 const MAX_RPC_MESSAGE_CURSOR_CHARS = 2048;
 
-export const RPC_MESSAGES_PAGE_BUSY_ERROR = "Cannot page messages while the session is changing";
-export const RPC_MESSAGES_PAGE_STALE_ERROR = "RPC message cursor is stale";
+export const RPC_MESSAGES_PAGE_BUSY_ERROR = messages["rpc.paging.busy"][0];
+export const RPC_MESSAGES_PAGE_STALE_ERROR = messages["rpc.paging.stale"][0];
+
+export function rpcMessagesPageBusyError(): string {
+	return t("rpc.paging.busy");
+}
 
 /** Machine-readable reasons a `get_messages_page` request can fail; carried as `code` on the error response. */
 export type RpcMessagesPageErrorCode = "session_busy" | "stale_cursor";
@@ -52,16 +60,16 @@ function encodeCursor(snapshot: RpcMessageSnapshot, offset: number): string {
 
 function decodeCursor(cursor: string): RpcMessageCursorPayload {
 	if (cursor.length === 0 || cursor.length > MAX_RPC_MESSAGE_CURSOR_CHARS || !/^[A-Za-z0-9_-]+$/.test(cursor))
-		throw new Error("Invalid RPC message cursor");
+		throw new Error(t("rpc.paging.invalid"));
 	const bytes = Buffer.from(cursor, "base64url");
-	if (bytes.toString("base64url") !== cursor) throw new Error("Invalid RPC message cursor");
+	if (bytes.toString("base64url") !== cursor) throw new Error(t("rpc.paging.invalid"));
 	let value: unknown;
 	try {
 		value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 	} catch {
-		throw new Error("Invalid RPC message cursor");
+		throw new Error(t("rpc.paging.invalid"));
 	}
-	if (!isRecord(value)) throw new Error("Invalid RPC message cursor");
+	if (!isRecord(value)) throw new Error(t("rpc.paging.invalid"));
 	const { version, sessionId, leafId, messageCount, offset } = value;
 	if (
 		version !== 1 ||
@@ -77,7 +85,7 @@ function decodeCursor(cursor: string): RpcMessageCursorPayload {
 		offset < 0 ||
 		offset > messageCount
 	)
-		throw new Error("Invalid RPC message cursor");
+		throw new Error(t("rpc.paging.invalid"));
 	return { version, sessionId, leafId, messageCount, offset };
 }
 
@@ -95,16 +103,14 @@ export function pageRpcMessages(
 	snapshot: RpcMessageSnapshot,
 	options: RpcMessagesPageOptions = {},
 ): RpcMessagesPage {
-	if (snapshot.messageCount !== messages.length)
-		throw new Error("RPC message snapshot does not match current messages");
+	if (snapshot.messageCount !== messages.length) throw new Error(t("rpc.paging.snapshot"));
 	const limit = options.limit ?? DEFAULT_RPC_MESSAGE_PAGE_LIMIT;
 	if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_RPC_MESSAGE_PAGE_LIMIT)
-		throw new Error(`RPC message page limit must be between 1 and ${MAX_RPC_MESSAGE_PAGE_LIMIT}`);
+		throw new Error(t("rpc.paging.limit", { max: MAX_RPC_MESSAGE_PAGE_LIMIT }));
 	let offset = 0;
 	if (options.cursor !== undefined) {
 		const cursor = decodeCursor(options.cursor);
-		if (!sameSnapshot(cursor, snapshot))
-			throw new RpcMessagesPageError(RPC_MESSAGES_PAGE_STALE_ERROR, "stale_cursor");
+		if (!sameSnapshot(cursor, snapshot)) throw new RpcMessagesPageError(t("rpc.paging.stale"), "stale_cursor");
 		offset = cursor.offset;
 	}
 

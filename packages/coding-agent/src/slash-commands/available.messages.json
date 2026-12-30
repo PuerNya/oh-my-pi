@@ -1,0 +1,56 @@
+{
+	"availableCommand.arguments": ["arguments", "参数"],
+	"availableCommand.skill": ["Run {name} skill", "运行 {name} 技能"],
+	"availableCommand.extension": ["(extension command)", "（扩展命令）"],
+	"availableCommand.badOption": ["Unknown option: {option}", "未知选项：{option}"],
+	"availableCommand.badScope": [
+		"Invalid --scope value. Use project or user.",
+		"--scope 的值无效。请使用 project 或 user。"
+	],
+	"availableCommand.advisor": ["Toggle advisor", "切换顾问模式"],
+	"availableCommand.dump": [
+		"Return full transcript as plain text, with LLM request JSON path",
+		"以纯文本返回完整会话记录，并给出模型请求 JSON 的路径"
+	],
+	"availableCommand.ssh": ["Manage SSH connections", "管理 SSH 连接"],
+	"availableCommand.compact": ["Compact the conversation", "压缩对话上下文"],
+	"availableCommand.reload": [
+		"Reload extensions and context sources and apply them now (`keep` keeps the prompt cache)",
+		"重新加载扩展和上下文来源，并立即应用（使用 keep 保留提示词缓存）"
+	],
+	"availableCommand.shake": ["Shake heavy content out of the conversation context", "移除对话上下文中占用较大的内容"],
+	"availableCommand.memory": ["Manage memory", "管理记忆"],
+	"availableCommand.move": ["Move the current session to a different directory", "将当前会话移至其他目录"],
+	"availableCommand.wt": ["Move this session into a new worktree, changes included", "将当前会话连同变更移至新工作树"],
+	"availableCommand.add-dir": ["Add a workspace directory to this session", "为当前会话添加工作区目录"],
+	"availableCommand.remove-dir": ["Remove a workspace directory from this session", "从当前会话移除工作区目录"],
+	"availableCommand.dirs": ["List this session's workspace directories", "列出当前会话的工作区目录"],
+	"availableCommand.marketplace": ["Manage plugins from marketplaces", "管理来自插件市场的插件"],
+	"availableCommand.plugins": ["Manage plugins", "管理插件"],
+	"availableCommand.loop": [
+		"Toggle loop mode: re-send the next prompt after every yield, bounded by a count or duration or gated by a --while/--until command. Abort pauses the loop; /loop off ends it.",
+		"切换循环模式：每次交还控制权后重新发送下一条提示，可用次数、时长或 --while/--until 命令限制。中止会暂停循环；/loop off 会结束循环。"
+	],
+	"availableCommand.model": ["Show current model selection", "查看当前选择的模型"],
+	"availableCommand.switch": ["Switch model for this session only", "仅切换本次会话的模型"],
+	"availableCommand.skillful": ["Toggle skill listing", "切换是否列出技能"],
+	"security.availableCommand.text-tools": [
+		"Allow tool calls written as text (dangerous)",
+		"允许通过文本调用工具（危险）"
+	],
+	"availableCommand.extended-context": ["Toggle extended context", "切换扩展上下文"],
+	"availableCommand.prewalk": ["Arm, restart, or cancel prewalk", "启用、重启或取消预切换"],
+	"availableCommand.modelpreset": ["Manage model presets", "管理模型预设"],
+	"availableCommand.effort": [
+		"Set or show reasoning effort (thinking level, intelligence)",
+		"设置或查看推理强度（思考等级）"
+	],
+	"availableCommand.todo": ["Manage todos", "管理待办事项"],
+	"availableCommand.session": ["Show or configure the current session", "查看或配置当前会话"],
+	"availableCommand.jobs": ["Show background jobs", "查看后台任务"],
+	"availableCommand.usage": ["Show token usage", "查看词元用量"],
+	"availableCommand.changelog": ["Show changelog", "查看更新日志"],
+	"availableCommand.tools": ["Show available tools", "查看可用工具"],
+	"availableCommand.context": ["Show context usage", "查看上下文用量"],
+	"availableCommand.mcp": ["Manage MCP servers", "管理 MCP 服务器"]
+}

@@ -385,6 +385,9 @@ Use these when you want partial control without recreating internal discovery lo
 
 ## Host integration options
 
+- `language` selects the [interface language](./settings.md#interface-language) for a session, for example `createAgentSession({ language: "zh-Hans" })`. Use `auto` to follow the system. Without an override, a session inherits its host language; a standalone SDK host uses `OMP_LANG`, then a configured `display.language`, otherwise English.
+- Display OMP notices using `message`. Use `type`, `level`, `source` and error codes for routing, not the translated wording. Model replies, original third-party diagnostics and user content are not translated.
+
 - `hasUI` defaults to `false`; enable it only for hosts with interactive UI.
 - `interactivePrompts` defaults to `hasUI`. A non-TUI host that can answer
   synchronous prompts can set it to `true` to enable `ask` without enabling

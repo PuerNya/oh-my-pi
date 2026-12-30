@@ -1,4 +1,5 @@
 /** The `autoresearch` looks: call headers, run results with the output tail, running benchmarks, logged experiments. */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { replaceTabs, truncate, wrap } from "@oh-my-pi/pi-tui/text/width";
@@ -35,11 +36,15 @@ function paintAutoresearch(node: UiNode, cx: PaintContext): Block {
 		const expanded = props.collapsed === false;
 		if (run.output) rows.push(...outputRows(cx, run.output, expanded ? undefined : COLLAPSED_TAIL));
 		if (expanded && run.fullOutputPath)
-			rows.push(...wrap(theme.fg("warning", `Full output: ${run.fullOutputPath}`), cx.width));
+			rows.push(
+				...wrap(theme.fg("warning", cardText("toolCard.fullOutput", { path: run.fullOutputPath })), cx.width),
+			);
 		return { rows };
 	}
 	if (term?.running) {
-		rows.push(...wrap(theme.fg("warning", `Running ${term.running.elapsed}...`), cx.width));
+		rows.push(
+			...wrap(theme.fg("warning", cardText("toolCard.runElapsedDots", { time: term.running.elapsed })), cx.width),
+		);
 		if (term.running.output) rows.push(...outputRows(cx, term.running.output));
 		return { rows };
 	}
@@ -47,9 +52,11 @@ function paintAutoresearch(node: UiNode, cx: PaintContext): Block {
 		const logged = term.logged;
 		let text = `${theme.style(logged.tone, logged.status)} ${theme.fg("muted", truncate(logged.description, ARG_CHARS))}`;
 		if (logged.metric) text += ` ${theme.fg("accent", logged.metric)}`;
-		if (logged.baseline) text += ` ${theme.fg("dim", `baseline ${logged.baseline}`)}`;
-		if (logged.confidence) text += ` ${theme.fg("dim", `conf ${logged.confidence}`)}`;
-		if (logged.deviations) text += ` ${theme.fg("warning", `deviations:${logged.deviations}`)}`;
+		if (logged.baseline) text += ` ${theme.fg("dim", cardText("toolCard.baseValue", { value: logged.baseline }))}`;
+		if (logged.confidence)
+			text += ` ${theme.fg("dim", cardText("toolCard.confValue", { value: logged.confidence }))}`;
+		if (logged.deviations)
+			text += ` ${theme.fg("warning", cardText("toolCard.devValue", { value: logged.deviations }))}`;
 		rows.push(...wrap(text, cx.width));
 		return { rows };
 	}

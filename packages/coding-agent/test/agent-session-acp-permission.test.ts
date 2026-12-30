@@ -3,6 +3,9 @@
  * behind `ClientBridge.requestPermission`; regular file-editing tools keep their TUI no-approval behavior.
  */
 import { afterAll, afterEach, beforeAll, expect, it, spyOn } from "bun:test";
+import * as os from "node:os";
+import * as path from "node:path";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { type } from "@oh-my-pi/omptype";
 import { Agent, type AgentTool, type AgentToolContext } from "@oh-my-pi/pi-agent-core";
 import { createMockModel, type MockHandler, type MockResponse } from "@oh-my-pi/pi-ai/providers/mock";
@@ -1441,12 +1444,28 @@ it("always-ask ACP bash: grants satisfy the inner prompt, patterns decide, persi
 
 // Destructive operations: request shape and delete-over-move precedence
 
-const del = (path: string) => ({ title: `Delete ${path}`, locations: [{ path }] });
+const tmpLocation = (input: string) => ({
+	path: process.platform === "win32" ? path.join(os.tmpdir(), path.basename(input)) : input,
+});
+const del = (file: string) => ({ title: `Delete ${file}`, locations: [tmpLocation(file)] });
 const mv = (from: string, to: string) => ({
 	title: `Move ${from} to ${to}`,
-	locations: [{ path: from }, { path: to }],
+	locations: [tmpLocation(from), tmpLocation(to)],
 });
 const renameOp = { op: "update", rename: NEW };
+
+it("localizes an ACP deletion without changing the displayed input, resolved location or authorization scope", async () => {
+	const tool = makeFakeTool("delete");
+	const bridge = makeBridge(selected("allow_once"));
+	await gate([tool], bridge);
+	await withLocale("zh-Hans", () => run("delete", { path: GONE }));
+	expect(bridge.requests[0]).toMatchObject({
+		toolName: "delete",
+		title: `删除 ${GONE}`,
+		locations: [tmpLocation(GONE)],
+	});
+	expect(tool.executeCalls).toBe(1);
+});
 
 it.each<[string, string, Record<string, unknown>, Array<{ title: string; locations: Array<{ path: string }> }>]>([
 	["delete tool", "delete", { path: GONE }, [del(GONE)]],

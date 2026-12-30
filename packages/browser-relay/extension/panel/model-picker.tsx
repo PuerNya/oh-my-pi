@@ -7,6 +7,7 @@
  * quick roles. Rows chip the roles a model holds. A thinking slider under the rows follows the highlighted model; picking
  * a model after moving it runs the model at that level, ←/→ step it.
  */
+import { t } from "./locale";
 import { Brain } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import type {
@@ -56,29 +57,29 @@ export function useModelList(session: PanelSession | null, wanted: boolean): Mod
 
 /** Labels of thinking selectors, as omp's picker slider and thinking selector name them. */
 const LEVEL_LABELS: Readonly<Record<string, string>> = {
-	auto: "Auto",
-	off: "Off",
-	minimal: "Min",
-	low: "Low",
-	medium: "Med",
-	high: "High",
-	xhigh: "XHigh",
-	max: "Max",
-	ultra: "Ultra",
-	persistent: "Persistent",
+	get auto() { return t("relay.auto"); },
+	get off() { return t("relay.off"); },
+	get minimal() { return t("relay.min"); },
+	get low() { return t("relay.low"); },
+	get medium() { return t("relay.med"); },
+	get high() { return t("relay.high"); },
+	get xhigh() { return t("relay.xhigh"); },
+	get max() { return t("relay.max"); },
+	get ultra() { return t("relay.ultra"); },
+	get persistent() { return t("relay.persistent"); },
 };
 /** What each selector does, for the thinking menu. */
 const LEVEL_DESCRIPTIONS: Readonly<Record<string, string>> = {
-	auto: "omp picks the effort each turn",
-	off: "No reasoning",
-	minimal: "Very brief reasoning",
-	low: "Light reasoning",
-	medium: "Moderate reasoning",
-	high: "Deep reasoning",
-	xhigh: "Extended reasoning",
-	max: "Maximum reasoning the model supports",
-	ultra: "Delegate work proactively",
-	persistent: "Sustain long-running tasks",
+	get auto() { return t("relay.ompPicksTheEffortEachTurn"); },
+	get off() { return t("relay.noReasoning"); },
+	get minimal() { return t("relay.veryBriefReasoning"); },
+	get low() { return t("relay.lightReasoning"); },
+	get medium() { return t("relay.moderateReasoning"); },
+	get high() { return t("relay.deepReasoning"); },
+	get xhigh() { return t("relay.extendedReasoning"); },
+	get max() { return t("relay.maximumReasoningTheModelSupports"); },
+	get ultra() { return t("relay.delegateWorkProactively"); },
+	get persistent() { return t("relay.sustainLongRunningTasks"); },
 };
 /** Only ordinary depths can be carried to another model by rank. */
 const STANDARD_EFFORTS: readonly string[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
@@ -150,14 +151,14 @@ export function ModelPicker(props: {
 			entries.push({
 				kind: "caption",
 				id: index === 0 ? "recent" : "rest",
-				label: index === 0 ? "Recent" : query.trim() ? "Matches" : "All",
+				label: index === 0 ? t("relay.recent") : query.trim() ? t("relay.matches") : t("relay.all"),
 			});
 		const id = rowId(row);
 		entries.push({
 			kind: "item",
 			id,
 			label: row.role === undefined ? row.name || row.id : `@${row.role}`,
-			description: `${row.provider}/${row.id}${row.overContext ? " · context too large, compacts" : ""}`,
+			description: `${row.provider}/${row.id}${row.overContext ? t("relay.contextTooLargeCompacts") : ""}`,
 			meta:
 				row.role === undefined
 					? row.roles?.map(role => role.label).join(" · ")
@@ -184,7 +185,7 @@ export function ModelPicker(props: {
 		entries.push({
 			kind: "caption",
 			id: "more",
-			label: query.trim() ? `${hidden.toLocaleString()} more matches, keep typing` : `Type to search ${hidden.toLocaleString()} more`,
+			label: query.trim() ? t("relay.countMoreMatchesKeepTyping", { count: hidden.toLocaleString() }) : t("relay.typeToSearchCountMore", { count: hidden.toLocaleString() }),
 		});
 
 	const highlighted = roleMode ? undefined : (rows.find(row => rowId(row) === activeId) ?? rows[0]);
@@ -207,10 +208,10 @@ export function ModelPicker(props: {
 	};
 	const footer =
 		highlighted === undefined ? null : (
-			<div className="pn-thinking-slider" role="radiogroup" aria-label="Thinking level">
+			<div className="pn-thinking-slider" role="radiogroup" aria-label={t("relay.thinkingLevel")}>
 				<Brain size={13} />
 				{steps === undefined || shown === undefined ? (
-					<span className="pn-thinking-none">no thinking</span>
+					<span className="pn-thinking-none">{t("relay.noThinking")}</span>
 				) : (
 					steps.map(level => (
 						<button
@@ -230,14 +231,14 @@ export function ModelPicker(props: {
 
 	const empty =
 		state.status === "loading"
-			? "Loading models…"
+			? t("relay.loadingModels")
 			: state.status === "failed"
-				? `Couldn’t load models: ${state.error}`
+				? t("relay.couldnTLoadModelsError", { error: state.error })
 				: roleMode
-					? "No quick roles in the ctrl+p cycle"
+					? t("relay.noQuickRolesInTheCtrlPCycle")
 					: query.trim()
-						? `No models match “${query.trim()}”`
-						: "No models available";
+						? t("relay.noModelsMatchQuery", { query: query.trim() })
+						: t("relay.noModelsAvailable");
 	return (
 		<Menu
 			entries={entries}
@@ -246,7 +247,7 @@ export function ModelPicker(props: {
 			dense
 			autoFocus
 			empty={empty}
-			search={{ value: query, placeholder: "Search, @ for roles…", onChange: setQuery }}
+			search={{ value: query, placeholder: t("relay.searchForRoles"), onChange: setQuery }}
 			footer={footer}
 			onActiveChange={setActiveId}
 			onKey={onKey}

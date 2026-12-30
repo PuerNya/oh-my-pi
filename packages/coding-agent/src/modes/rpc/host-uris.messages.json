@@ -1,0 +1,11 @@
+{
+	"rpc.hostUri.required": ["Host URI scheme must be a non-empty string", "宿主 URI 方案必须为非空字符串"],
+	"rpc.hostUri.invalid": [
+		"Host URI scheme contains invalid characters: {scheme}",
+		"宿主 URI 方案包含无效字符：{scheme}"
+	],
+	"rpc.hostUri.reserved": [
+		"Host URI scheme is reserved by OMP: {scheme}://",
+		"此宿主 URI 方案由 OMP 保留：{scheme}://"
+	]
+}

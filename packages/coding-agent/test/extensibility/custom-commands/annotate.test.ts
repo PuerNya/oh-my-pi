@@ -7,6 +7,7 @@ import type { VcsRepo } from "@oh-my-pi/pi-natives";
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import { createTestTerminal, type TestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { KeybindingsManager } from "@oh-my-pi/pi-coding-agent/config/keybindings/keybindings";
 import type { ExtensionRender, ExtensionUiHost } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/render-types";
 import type {
@@ -14,7 +15,10 @@ import type {
 	ExtensionUIContext,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/types";
 import { extensionOutput, extensionTheme, singleNode } from "../../../src/ui/extensions/render-output";
-import type { SessionPick } from "@oh-my-pi/pi-coding-agent/extensibility/custom-commands/bundled/annotate/text-source";
+import {
+	type SessionPick,
+	selectAnnotationSourceKind,
+} from "@oh-my-pi/pi-coding-agent/extensibility/custom-commands/bundled/annotate/text-source";
 import { runAnnotateCommand } from "@oh-my-pi/pi-coding-agent/extensibility/custom-commands/bundled/annotate";
 import { AnnotateCommand } from "@oh-my-pi/pi-coding-agent/extensibility/custom-commands/bundled/annotate/command";
 import {
@@ -288,6 +292,29 @@ afterEach(() => {
 });
 
 describe("/annotate contracts", () => {
+	it("returns the chosen source when labels collide and the host changes language before replying", async () => {
+		const language = {
+			current: {
+				locale: "fr",
+				messages: new Map([
+					["feedbackUI.annotate.sources.file.label", "Source"],
+					["feedbackUI.annotate.sources.prompt.label", "Source"],
+				]),
+			},
+		};
+		const source = await withLocale(language, () =>
+			selectAnnotationSourceKind({
+				select: async (_title, items) => {
+					const labels = items.map(option => (typeof option === "string" ? option : option.label));
+					expect(labels[3]).not.toBe(labels[4]);
+					language.current = { locale: "zh-Hans", messages: new Map() };
+					return labels[4];
+				},
+			}),
+		);
+		expect(source).toBe("prompt");
+	});
+
 	it("saves notes from an overlay closed with Escape, restores them on reopen, and drops them on discard", async () => {
 		await withTempDir(async artifactsDir => {
 			const source = { id: "p", kind: "prompt", label: "Prompt", text: "alpha\nbeta" } as const;

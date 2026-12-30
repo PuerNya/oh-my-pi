@@ -7,10 +7,16 @@ import {
 	type UsageResetCreditDetail,
 	type UsageResetCredits,
 } from "@oh-my-pi/pi-ai";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages } from "@oh-my-pi/pi-utils/locale";
 import { sanitizeDisplayLine } from "../extensibility/inventory/display-text";
 import { formatKwh, formatRemaining } from "../slash-commands/helpers/usage-amounts";
 import { previewLine, TRUNCATE_LENGTHS } from "../utils/render-utils";
 
+import messages from "./usage-display.messages.json" with { type: "json" };
+
+const tr = defineMessages(messages);
+const english = englishMessages(messages);
 const ULTRA = "google-ai-ultra";
 
 /** Show both sides of the allowance; Ultra's pooled one preserves the last 0.1% before exhaustion. */
@@ -30,7 +36,7 @@ export function formatAllowance(limit: UsageLimit): string | undefined {
 	const fraction = resolveUsedFraction(limit);
 	if (fraction === undefined) return undefined;
 	const used = Math.round(fraction * 1000);
-	return `${used / 10}% used (${(1000 - used) / 10}% remaining)`;
+	return tr("usageDisplay.quotaPercent", { used: used / 10, remaining: (1000 - used) / 10 });
 }
 
 /** Color the final 5% red without marking a still-usable account exhausted. */
@@ -47,14 +53,14 @@ export function formatModelShare(share: UsageModelShare): string {
 /** Detail views list shares below the quota, never as independent meters. */
 export function formatModelShares(limit: UsageLimit): string[] {
 	if (!limit.modelUsages?.length) return [];
-	const lines = ["Share of usage by model:"];
+	const lines = [tr("usageDisplay.shares")];
 	for (const share of limit.modelUsages) lines.push(`  ${formatModelShare(share)}`);
 	return lines;
 }
 
 /** Explain missing account data without implying the allowance is full or spent. */
 export function usageUnavailable(provider: string): string {
-	return provider === ULTRA ? "Usage temporarily unavailable" : "no usage data";
+	return provider === ULTRA ? tr("usageDisplay.unavailable") : tr("usageDisplay.noData");
 }
 
 /** Include the usage tier in a limit title unless its label already names it. */
@@ -95,17 +101,25 @@ function collapseSharedLimits(limits: UsageLimit[]): UsageLimit[] {
 
 /** Human-readable quota scope for a normalized saved-reset window ID. */
 export function formatUsageResetWindow(windowId: string): string {
+	return resetWindow(windowId, english);
+}
+
+export function localizedUsageResetWindow(windowId: string): string {
+	return resetWindow(windowId, tr);
+}
+
+function resetWindow(windowId: string, say: typeof tr): string {
 	switch (windowId) {
 		case "anthropic:5h":
-			return "Claude 5h";
+			return say("security.usageDisplay.fiveHours");
 		case "anthropic:7d":
-			return "Claude weekly";
+			return say("security.usageDisplay.weekly");
 		case "anthropic:7d:opus":
-			return "Claude Opus weekly";
+			return say("security.usageDisplay.opus");
 		case "anthropic:7d:sonnet":
-			return "Claude Sonnet weekly";
+			return say("security.usageDisplay.sonnet");
 		case "anthropic:7d:fable":
-			return "Claude Fable weekly";
+			return say("security.usageDisplay.fable");
 		default:
 			return windowId;
 	}
@@ -134,6 +148,7 @@ export function bankedResetCreditExpiryMs(credit: UsageResetCreditDetail): numbe
 export function summarizeUsageResetCredits(
 	reset: UsageResetCredits | undefined,
 	nowMs = Date.now(),
+	localized = true,
 ): UsageResetSummary | undefined {
 	if (!reset) return undefined;
 	const bankedCount = Math.max(0, Math.trunc(reset.availableCount));
@@ -157,15 +172,20 @@ export function summarizeUsageResetCredits(
 	const selectedCredit = reset.nextCreditId
 		? reset.credits?.find(credit => credit.id === reset.nextCreditId)
 		: (reset.credits?.find(credit => credit.usable !== false) ?? reset.credits?.[0]);
+	const say = localized ? tr : english;
 	const unavailableReason =
 		reset.reason ??
-		(reset.cooldownUntil ? `cooldown until ${reset.cooldownUntil}` : undefined) ??
+		(reset.cooldownUntil ? say("security.usageDisplay.cooldown", { until: reset.cooldownUntil }) : undefined) ??
 		(selectedCredit?.blocking?.length
-			? `blocked by ${selectedCredit.blocking.map(formatUsageResetWindow).join(", ")}`
+			? say("security.usageDisplay.blocked", {
+					windows: selectedCredit.blocking
+						.map(localized ? localizedUsageResetWindow : formatUsageResetWindow)
+						.join(", "),
+				})
 			: undefined) ??
 		(selectedCredit?.status && selectedCredit.status !== "available" ? selectedCredit.status : undefined) ??
-		(reset.eligible === false ? "not eligible" : undefined) ??
-		(bankedCount > 0 && redeemableCount === 0 ? "not usable right now" : undefined);
+		(reset.eligible === false ? say("security.usageDisplay.ineligible") : undefined) ??
+		(bankedCount > 0 && redeemableCount === 0 ? say("security.usageDisplay.notUsable") : undefined);
 	return {
 		bankedCount,
 		redeemableCount,
@@ -190,9 +210,9 @@ export interface UsageCreditsSummary {
 const CREDIT_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 function formatCreditBalance(value: number): string {
-	if (value > 0 && value < 0.01) return "<0.01 credits";
-	if (value < 0 && value > -0.01) return ">-0.01 credits";
-	return `${CREDIT_FORMAT.format(value || 0)} credits`;
+	const amount =
+		value > 0 && value < 0.01 ? "<0.01" : value < 0 && value > -0.01 ? ">-0.01" : CREDIT_FORMAT.format(value || 0);
+	return tr("usageDisplay.balance", { value: amount });
 }
 
 /**
@@ -210,33 +230,33 @@ export function summarizeUsageCredits(report: Pick<UsageReport, "credits">): Usa
 	if (!holds && funding !== "credits" && funding !== "blocked") return undefined;
 	const balance =
 		credits.unlimited === true
-			? "unlimited credits"
+			? tr("usageDisplay.unlimited")
 			: balanceValue !== undefined
 				? formatCreditBalance(balanceValue)
 				: credits.hasCredits === true
-					? "credits available"
+					? tr("usageDisplay.available")
 					: credits.hasCredits === false
-						? "no credits"
-						: "credit balance unknown";
+						? tr("usageDisplay.none")
+						: tr("usageDisplay.unknown");
 	const stopped =
 		holds && credits.overageLimitReached === true
-			? "overage cap reached"
+			? tr("usageDisplay.overage")
 			: holds && credits.spendCapReached === true
-				? "spend cap reached"
+				? tr("usageDisplay.spend")
 				: undefined;
 	if (funding === "credits") {
 		return {
 			balance,
 			funding,
-			text: `${balance} · paying for requests`,
-			short: `${balance} · paying`,
+			text: tr("usageDisplay.paying", { balance }),
+			short: tr("usageDisplay.payingShort", { balance }),
 			tone: "warning",
 		};
 	}
 	if (!stopped) return { balance, funding, text: balance, short: balance };
 	// A cap only stops requests once the included allowance is gone.
 	const tone = funding === "blocked" ? "error" : undefined;
-	return { balance, funding, text: `${balance} · ${stopped}`, short: `${balance} · capped`, tone };
+	return { balance, funding, text: `${balance} · ${stopped}`, short: tr("usageDisplay.capped", { balance }), tone };
 }
 
 function isExhaustedLimit(limit: UsageLimit): boolean {

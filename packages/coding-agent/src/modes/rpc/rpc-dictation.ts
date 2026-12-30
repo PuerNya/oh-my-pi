@@ -3,6 +3,10 @@ import type { AgentSession } from "../../session/agent-session";
 import { STTController, type SttCallbacks, type SttTarget } from "../../stt";
 import { RPC_LEVELS_INTERVAL_MS, RpcLevelsThrottle } from "./rpc-levels-throttle";
 import type { RpcDictationFrame } from "./rpc-types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-dictation.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** The controller surface used by RPC; tests can substitute the microphone boundary. */
 export type RpcDictationController = Pick<STTController, "state" | "start" | "stop" | "dispose">;
@@ -57,10 +61,10 @@ export class RpcDictationBridge {
 	/** Resolves only when the microphone is recording; stopping a pending start cancels it. */
 	async start(id: string): Promise<void> {
 		if (typeof id !== "string" || id.length > 128 || !id.trim()) {
-			throw new Error("captureId must be a non-blank string of at most 128 characters");
+			throw new Error(t("rpc.dictation.captureId"));
 		}
-		if (this.#disposed) throw new Error("Dictation is unavailable");
-		if (this.#capture) throw new Error("A dictation capture is already active");
+		if (this.#disposed) throw new Error(t("rpc.dictation.unavailable"));
+		if (this.#capture) throw new Error(t("rpc.dictation.active"));
 		const { promise: startDone, resolve: resolveStart } = Promise.withResolvers<void>();
 		const capture: Capture = {
 			id,
@@ -101,10 +105,10 @@ export class RpcDictationBridge {
 				preview();
 			},
 			submit: () => {
-				throw new Error("Dictation cannot submit a prompt");
+				throw new Error(t("rpc.dictation.submit"));
 			},
 			deleteBeforeCursor: () => {
-				throw new Error("Dictation cannot edit a prompt");
+				throw new Error(t("rpc.dictation.edit"));
 			},
 		};
 		const callbacks: SttCallbacks = {
@@ -136,9 +140,9 @@ export class RpcDictationBridge {
 		this.#output({ type: "dictation_state", captureId: id, state: "starting" });
 		try {
 			if (!capture.stopping && !capture.ended) await capture.controller.start(target, callbacks);
-			if (capture.stopping || this.#disposed) throw new Error("Dictation start cancelled");
+			if (capture.stopping || this.#disposed) throw new Error(t("rpc.dictation.cancelled"));
 			if (capture.ended || capture.controller.state !== "recording") {
-				throw new Error(capture.error || "Failed to start dictation");
+				throw new Error(capture.error || t("rpc.dictation.failed"));
 			}
 		} catch (cause) {
 			const error = toError(cause);

@@ -14,6 +14,7 @@ import { ConversationGraph, conversationGraphShown } from "./conversation-graph"
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import { providerDisplayName } from "@oh-my-pi/pi-catalog/compat/auth";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
+import { toolDisplayName } from "../../../i18n/tool-names";
 import type { TspPickerAction, TspPickerItem, TspSpan, TspText } from "@oh-my-pi/pi-wire";
 import {
 	advisorLabel,
@@ -22,10 +23,8 @@ import {
 	entrySearchText,
 	formatToolCall,
 	joinTextContent,
-	modelUsageLabel,
 	SEARCH_TEXT_LIMIT,
 	sanitizeTreeField,
-	serviceTierLabel,
 	stripSystemWrapperTags,
 	type TreeToolCall,
 } from "../../../modes/view-model/overlays/tree-entry-labels";
@@ -44,6 +43,11 @@ import { matchesAppInterrupt, matchesSelectCancel, selectKeyId } from "../../../
 import { collectBlocks, type Target, targetCopy, turnPreview } from "./copy-selector";
 import { closeAction, PICKER_KEY, pickerAction } from "./select-sheet";
 import { confirmKbd } from "../../keys/hints";
+import { speedLabel } from "./model-labels";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./tree-selector.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** A persisted session entry as the tree shows it. */
 export type SessionTreeEntry = { id: string; parentId: string | null } & (
@@ -80,21 +84,34 @@ export interface TreeSelectorProps {
 	readonly sessionName?: string;
 }
 
-const FILTER_TABS = [
-	{ id: "branches", label: "Branches" },
-	{ id: "default", label: "Default" },
-	{ id: "no-tools", label: "No tools" },
-	{ id: "user-only", label: "User only" },
-	{ id: "labeled-only", label: "Labeled" },
-	{ id: "all", label: "All" },
-] as const;
+const filterTabs = () =>
+	[
+		{ id: "branches", label: t("ui.tree-selector.branches") },
+		{ id: "default", label: t("ui.tree-selector.default") },
+		{ id: "no-tools", label: t("ui.tree-selector.noTools") },
+		{ id: "user-only", label: t("ui.tree-selector.userOnly") },
+		{ id: "labeled-only", label: t("ui.tree-selector.labeled") },
+		{ id: "all", label: t("ui.tree-selector.all") },
+	] as const;
 const FILTER_LABELS: Readonly<Record<TreeFilterMode, string>> = {
-	branches: "[branches]",
-	default: "[default]",
-	"no-tools": "[no-tools]",
-	"user-only": "[user]",
-	"labeled-only": "[labeled]",
-	all: "[all]",
+	get branches() {
+		return t("ui.tree-selector.branchTag");
+	},
+	get default() {
+		return t("ui.tree-selector.defaultTag");
+	},
+	get "no-tools"() {
+		return t("ui.tree-selector.noToolsTag");
+	},
+	get "user-only"() {
+		return t("ui.tree-selector.userTag");
+	},
+	get "labeled-only"() {
+		return t("ui.tree-selector.labeledTag");
+	},
+	get all() {
+		return t("ui.tree-selector.allTag");
+	},
 };
 /** Keys straight to an entry filter; Alt+B swaps between the graph and the entry list. */
 const FILTER_KEYS: Readonly<Record<string, TreeFilterMode>> = {
@@ -154,16 +171,16 @@ function entryParts(entry: SessionTreeEntry, toolCalls: ReadonlyMap<string, Tree
 		switch (message.role) {
 			case "user":
 				return [
-					{ t: "user: ", s: "accent", strong: true },
+					{ t: t("ui.tree-selector.user"), s: "accent", strong: true },
 					{ t: content, s: "accent", strong: true },
 				];
 			case "developer":
 				return [
-					{ t: "developer: ", s: "dim" },
+					{ t: t("ui.tree-selector.developer"), s: "dim" },
 					{ t: content, s: "muted" },
 				];
 			case "assistant": {
-				const head: EntryPart = { t: "assistant: ", s: "success" };
+				const head: EntryPart = { t: t("ui.tree-selector.assistant"), s: "success" };
 				const presentation = resolveAssistantErrorPresentation(
 					message as Extract<AgentMessage, { role: "assistant" }>,
 				);
@@ -172,16 +189,21 @@ function entryParts(entry: SessionTreeEntry, toolCalls: ReadonlyMap<string, Tree
 				if (presentation.kind === "full") {
 					return [head, { t: normalize(presentation.text).slice(0, 80), s: "error" }];
 				}
-				if (message.stopReason === "aborted") return [head, { t: "(aborted)", s: "muted" }];
-				return [head, { t: "(no content)", s: "muted" }];
+				if (message.stopReason === "aborted") return [head, { t: t("ui.tree-selector.aborted"), s: "muted" }];
+				return [head, { t: t("ui.tree-selector.noContent"), s: "muted" }];
 			}
 			case "toolResult": {
 				const call = message.toolCallId ? toolCalls.get(message.toolCallId) : undefined;
 				if (call) return [{ t: formatToolCall(call.name, call.arguments), s: "muted" }];
-				return [{ t: `[${message.toolName ?? "tool"}]`, s: "muted" }];
+				return [
+					{
+						t: `[${message.toolName ? toolDisplayName(message.toolName) : t("ui.tree-selector.tool")}]`,
+						s: "muted",
+					},
+				];
 			}
 			case "bashExecution":
-				return [{ t: `[bash]: ${normalize(message.command ?? "")}`, s: "dim" }];
+				return [{ t: `[${toolDisplayName("bash")}]: ${normalize(message.command ?? "")}`, s: "dim" }];
 			default:
 				return [{ t: `[${message.role}]`, s: "dim" }];
 		}
@@ -206,41 +228,80 @@ function entryParts(entry: SessionTreeEntry, toolCalls: ReadonlyMap<string, Tree
 		case "compaction":
 			return [
 				{
-					t: `[${compactionEntryLabel(record, currentTheme().symbols)}: ${Math.round(Number(record.tokensBefore) / 1000)}k tokens]`,
+					t: t("ui.tree-selector.compaction", {
+						action: String(compactionEntryLabel(record, currentTheme().symbols)),
+						count: Math.round(Number(record.tokensBefore) / 1000),
+					}),
 					s: "borderAccent",
 				},
 			];
 		case "branch_summary":
-			return [{ t: "[branch summary]: ", s: "warning" }, { t: normalize(String(record.summary)) }];
+			return [{ t: t("ui.tree-selector.branchSummary"), s: "warning" }, { t: normalize(String(record.summary)) }];
 		case "model_change":
-			return [{ t: `[model: ${String(record.model)}]`, s: "dim" }];
+			return [{ t: t("ui.tree-selector.model", { name: String(record.model) }), s: "dim" }];
 		case "model_usage":
-			return [{ t: modelUsageLabel(record), s: "dim" }];
+			return [
+				{
+					t: t("ui.tree-selector.usage", {
+						purpose: sanitizeTreeField(String(record.purpose ?? "")),
+						role: typeof record.role === "string" && record.role ? sanitizeTreeField(record.role) + " " : "",
+						provider: sanitizeTreeField(String(record.provider ?? "")),
+						model: sanitizeTreeField(String(record.model ?? "")),
+					}),
+					s: "dim",
+				},
+			];
 		case "thinking_level_change":
-			return [{ t: `[thinking: ${String(record.thinkingLevel ?? "off")}]`, s: "dim" }];
+			return [{ t: t("ui.tree-selector.thinking", { level: String(record.thinkingLevel ?? "off") }), s: "dim" }];
 		case "model_preset": {
-			if (record.preset === null) return [{ t: "[model preset: none]", s: "dim" }];
+			if (record.preset === null) return [{ t: t("ui.tree-selector.noPreset"), s: "dim" }];
 			const name = sanitizeTreeField(String(record.preset));
 			const modified = record.roles !== undefined || record.defaultThinkingLevel !== undefined;
-			return [{ t: `[model preset: ${name}${modified ? " (modified)" : ""}]`, s: "dim" }];
+			return [
+				{
+					t: t("ui.tree-selector.preset", { name, modified: modified ? t("ui.tree-selector.modified") : "" }),
+					s: "dim",
+				},
+			];
 		}
 		case "custom": {
 			const action = compactionEntryLabel(record, currentTheme().symbols);
 			return action
 				? [{ t: action, s: "borderAccent" }]
-				: [{ t: `[custom: ${String(record.customType)}]`, s: "dim" }];
+				: [{ t: t("ui.tree-selector.custom", { type: String(record.customType) }), s: "dim" }];
 		}
 		case "label":
-			return [{ t: `[label: ${String(record.label ?? "(cleared)")}]`, s: "dim" }];
+			return [
+				{
+					t: t("ui.tree-selector.entryLabel", { label: String(record.label ?? t("ui.tree-selector.cleared")) }),
+					s: "dim",
+				},
+			];
 		case "title_change":
-			return [{ t: `[title: ${normalize(String(record.title))}]`, s: "dim" }];
+			return [{ t: t("ui.tree-selector.entryTitle", { title: normalize(String(record.title)) }), s: "dim" }];
 		case "mode_change":
-			return [{ t: `[mode: ${String(record.mode)}]`, s: "dim" }];
-		case "service_tier_change":
-			return [{ t: serviceTierLabel(record.serviceTier), s: "dim" }];
+			return [{ t: t("ui.tree-selector.mode", { mode: String(record.mode) }), s: "dim" }];
+		case "service_tier_change": {
+			const tier = record.serviceTier;
+			const tiers =
+				tier && typeof tier === "object" && !Array.isArray(tier)
+					? Object.entries(tier)
+							.map(
+								([family, value]) =>
+									`${sanitizeTreeField(family)}:${speedLabel(sanitizeTreeField(String(value)))}`,
+							)
+							.join(" ")
+					: t("ui.tree-selector.defaultTier");
+			return [{ t: t("ui.tree-selector.tier", { tiers }), s: "dim" }];
+		}
 		case "credential_pin":
 			return [
-				{ t: `[credential pin: ${sanitizeTreeField(providerDisplayName(String(record.provider)))}]`, s: "dim" },
+				{
+					t: t("ui.tree-selector.pin", {
+						provider: sanitizeTreeField(providerDisplayName(String(record.provider))),
+					}),
+					s: "dim",
+				},
 			];
 		default:
 			return [{ t: `[${record.type.replaceAll("_", " ")}]`, s: "dim" }];
@@ -789,30 +850,33 @@ export function TreeSelector(props: TreeSelectorProps): JSXNode {
 			: entryItems(),
 	);
 	const empty = (): TspText => {
-		if (rows.length === 0) return [{ t: "No entries found", s: "muted" }];
+		if (rows.length === 0) return [{ t: t("ui.tree-selector.empty"), s: "muted" }];
 		const query = search().text;
 		if (query.length > 0)
 			return [
-				{ t: `No entries match search "${query}". Press `, s: "muted" },
+				{ t: t("ui.tree-selector.noMatches", { query }), s: "muted" },
 				{ t: "backspace", s: "key" },
-				{ t: " to clear the search", s: "muted" },
+				{ t: t("ui.tree-selector.clear"), s: "muted" },
 			];
 		return [
-			{ t: `${rows.length} entries hidden by the current filter ${FILTER_LABELS[filter()]}. Press `, s: "muted" },
+			{ t: t("ui.tree-selector.hidden", { count: rows.length, filter: FILTER_LABELS[filter()] }), s: "muted" },
 			{ t: "alt+a", s: "key" },
-			{ t: " to show all, ", s: "muted" },
+			{ t: t("ui.tree-selector.showAll"), s: "muted" },
 			{ t: "alt+d", s: "key" },
-			{ t: " for default", s: "muted" },
+			{ t: t("ui.tree-selector.defaultFilter"), s: "muted" },
 		];
 	};
 	const actions = (): TspPickerAction[] =>
 		labelEditor()
-			? [pickerAction("label-save", "Save label", confirmKbd(), { primary: true }), closeAction("Cancel")]
+			? [
+					pickerAction("label-save", t("ui.tree-selector.saveLabel"), confirmKbd(), { primary: true }),
+					closeAction(t("ui.tree-selector.cancel")),
+				]
 			: [
-					pickerAction("switch", "Switch", confirmKbd(), { primary: true }),
-					pickerAction("summarize", "Summarize & switch", ["shift", "enter"]),
-					pickerAction("label", "Label", ["shift", "l"]),
-					pickerAction("filter", "Filter", ["ctrl", "o"]),
+					pickerAction("switch", t("ui.tree-selector.switch"), confirmKbd(), { primary: true }),
+					pickerAction("summarize", t("ui.tree-selector.summarize"), ["shift", "enter"]),
+					pickerAction("label", t("ui.tree-selector.label"), ["shift", "l"]),
+					pickerAction("filter", t("ui.tree-selector.filter"), ["ctrl", "o"]),
 					closeAction(),
 				];
 	const onAction = (act: string, value?: string): void => {
@@ -882,17 +946,17 @@ export function TreeSelector(props: TreeSelectorProps): JSXNode {
 		<col>
 			<picker
 				key={PICKER_KEY}
-				title="Session tree"
+				title={t("ui.tree-selector.title")}
 				subtitle={props.sessionName}
 				icon="git-branch"
-				noun="entries"
+				noun={t("ui.tree-selector.entries")}
 				size="lg"
 				layout="tree"
 				preview="side"
 				query={() => search().text}
 				cursor={() => search().cursor}
-				placeholder="Search entries…"
-				tabs={FILTER_TABS}
+				placeholder={t("ui.tree-selector.search")}
+				tabs={filterTabs()}
 				tab={filter}
 				items={items}
 				order={() => visible().map(row => row.node.entry.id)}
@@ -946,8 +1010,8 @@ export function TreeSelector(props: TreeSelectorProps): JSXNode {
 		const editor = labelEditor();
 		if (editor)
 			return [
-				<text text="Label" role="omp.picker.title" />,
-				<text spans={[{ t: "Empty to remove", s: "muted" }]} />,
+				<text text={t("ui.tree-selector.label")} role="omp.picker.title" />,
+				<text spans={[{ t: t("ui.tree-selector.remove"), s: "muted" }]} />,
 				<input text={editor.line.text} cursor={editor.line.cursor} prompt="> " sendable={false} />,
 			];
 		const id = selected();

@@ -1,5 +1,9 @@
 import { type CredentialDisabledEvent, getOAuthProviders } from "@oh-my-pi/pi-ai";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./credential-disabled-notice.messages.json" with { type: "json" };
+
+const msg = defineMessages(copy);
 
 /** `notice` source of an automatic credential disable; print mode writes these to stderr. */
 export const CREDENTIAL_DISABLED_NOTICE_SOURCE = "auth";
@@ -20,6 +24,7 @@ export function formatCredentialDisabledNotice(event: CredentialDisabledEvent): 
 	const account = sanitizeText(event.email ?? event.accountId ?? "")
 		.replace(/\s+/g, " ")
 		.trim();
-	const subject = account ? `${login.name} account ${account}` : `A ${login.name} account`;
-	return `${subject} was signed out automatically. Run /login to sign in again.`;
+	return account
+		? msg("security.auth.accountSignedOut", { provider: login.name, account })
+		: msg("security.auth.signedOut", { provider: login.name });
 }

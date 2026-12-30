@@ -34,7 +34,7 @@ import { MCPManager } from "../mcp/manager";
 import vibeTurnResultTemplate from "../prompts/tools/vibe-turn-result.md" with { type: "text" };
 import { AgentLifecycleManager } from "../registry/agent-lifecycle";
 import { type AgentRef, AgentRegistry, agentTranscriptStorage, MAIN_AGENT_ID } from "../registry/agent-registry";
-import type { AgentSessionHandle } from "../session/agent-session-handle";
+import { type AgentSessionHandle, localCaptionLocale } from "../session/agent-session-handle";
 import { SessionManager, SessionPersistenceIndeterminateError } from "../session/session-manager";
 import { customSessionStorage, type SessionStorage } from "../session/session-storage";
 import { getBundledAgent } from "../task/agents";
@@ -1346,6 +1346,8 @@ export class VibeSessionRegistry {
 		signal: AbortSignal,
 		onProgress: (progress: AgentProgress) => void,
 	): Promise<ExecutorOptions> {
+		const parent = session.getAgentSession?.();
+		const captionLocale = localCaptionLocale(parent);
 		const sessionFile = session.getSessionFile();
 		const sessionArtifactsDir = sessionFile ? sessionFile.slice(0, -6) : null;
 		const artifactsDir = sessionArtifactsDir ?? path.join(os.tmpdir(), `omp-vibe-${Snowflake.next()}`);
@@ -1365,6 +1367,7 @@ export class VibeSessionRegistry {
 			index: 0,
 			id: record.id,
 			taskDepth: session.taskDepth ?? 0,
+			captionLocale,
 			detached: true,
 			modelOverride: record.modelOverride,
 			modelRole: record.modelRole,
@@ -1405,7 +1408,7 @@ export class VibeSessionRegistry {
 			parentTelemetry: session.getTelemetry?.(),
 			parentAgentId: session.getAgentId?.() ?? MAIN_AGENT_ID,
 			rootSessionId: spawnRootSessionId(session),
-			codexParent: codexSpawnParent(session.getAgentSession?.()),
+			codexParent: codexSpawnParent(parent),
 			parentPromptCacheKey: session.getPromptCacheKey?.(),
 			parentServiceTier: session.getServiceTierByFamily ? (session.getServiceTierByFamily() ?? null) : undefined,
 			oauthAccountPools: Object.hasOwn(agentAccountPools, record.agent.name)

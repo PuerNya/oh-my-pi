@@ -1,0 +1,28 @@
+{
+	"slashResult.schedule.unknownReset": [
+		"omp does not know when the current provider's rate limit resets. Use a duration (2h30m) or a clock time (14:05).",
+		"omp 不知道当前提供商何时重置速率限制。请改用时长（2h30m）或时刻（14:05）。"
+	],
+	"slashResult.schedule.duration": ["A duration must be longer than zero.", "时长必须大于零。"],
+	"slashResult.schedule.unknown": [
+		"Unknown time \"{when}\". Use a duration (2h30m), a clock time (14:05) or reset.",
+		"无法识别时间“{when}”。请使用时长（2h30m）、时刻（14:05）或 reset。"
+	],
+	"slashResult.schedule.invalid": ["\"{when}\" is not a valid clock time.", "“{when}”不是有效的时刻。"],
+	"slashResult.schedule.remaining": ["{clock} (in {remaining})", "{clock}（还剩 {remaining}）"],
+	"slashResult.schedule.cancelHelp": [
+		"Cancel one with /schedule cancel <id>, or all with /schedule cancel all.",
+		"使用 /schedule cancel <id> 取消一条，或使用 /schedule cancel all 全部取消。"
+	],
+	"slashResult.schedule.added": [
+		"Scheduled prompt #{id} for {clock} (in {remaining}).",
+		"已安排在 {clock} 发送提示 #{id}（还剩 {remaining}）。"
+	],
+	"slashResult.schedule.sending": ["sending", "正在发送"],
+	"slashResult.schedule.empty": [
+		"No scheduled prompts. Schedule one with /schedule <2h30m|14:05|reset> <prompt>.",
+		"尚无定时提示。使用 /schedule <2h30m|14:05|reset> <prompt> 安排发送。"
+	],
+	"slashResult.schedule.single": ["scheduled {when}", "定时发送：{when}"],
+	"slashResult.schedule.next": ["{count} scheduled · next {when}", "已安排 {count} 条 · 下一条：{when}"]
+}

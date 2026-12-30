@@ -52,6 +52,7 @@ import {
 } from "../../slash-commands/builtin-registry";
 import { restoreDetachedDraft } from "../../slash-commands/helpers/draft";
 import { parseSlashCommand } from "../../slash-commands/helpers/parse";
+import { t as slashText } from "../../slash-commands/slash-i18n";
 import { parseConfiguredThinkingLevel } from "../../thinking/levels";
 import { isTinyLocalModelKey } from "../../tiny/models";
 import { tinyTitleClient } from "../../tiny/title-client";
@@ -127,6 +128,10 @@ import {
 	splitQueuedRichText,
 	stripDraftPrefix,
 } from "../view-model/prompt/queue-input";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./input-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Bare words that quit (as `/<word>`) when typed alone into a session with no messages. */
 const BARE_EXIT_WORDS: Record<string, true> = { exit: true, quit: true, q: true };
@@ -137,9 +142,6 @@ const APPLE_UNIVERSAL_CLIPBOARD_STAGING_ROOT = `${path.join(
 	"Group Containers",
 	"group.com.apple.coreservices.useractivityd",
 )}${path.sep}`;
-
-const REMOTE_CLIPBOARD_STATUS =
-	"Clipboard here belongs to the SSH host — use your terminal's paste shortcut to paste from your machine";
 
 /**
  * Slash commands that may carry secrets in their arguments should never be
@@ -548,7 +550,7 @@ export class InputController {
 		try {
 			return await operation();
 		} catch {
-			this.ctx.showWarning("The paste could not be protected and was not inserted");
+			this.ctx.showWarning(t("security.input.secretPasteFailed"));
 			return undefined;
 		} finally {
 			if (--this.#secretPastes === 0) this.#replayHeldInput();
@@ -577,7 +579,9 @@ export class InputController {
 					if (!info) await session.registerNamedSecret(existingId, span.value);
 					atom = { type: "secret", id: existingId, n: info?.n, ephemeral: info?.ephemeral };
 					this.ctx.showStatus(
-						`Reused secret ${numberedChipLabel(lock, info?.ephemeral ? (info.n ?? 1) : existingId)}`,
+						t("security.input.secretReused", {
+							label: numberedChipLabel(lock, info?.ephemeral ? (info.n ?? 1) : existingId),
+						}),
 					);
 				} else {
 					const progress = total > 1 ? ` (${decided.size + 1}/${total})` : "";
@@ -585,9 +589,9 @@ export class InputController {
 						title: `Secret detected${progress}`,
 						secret: { kind: span.label, length: span.value.length, ...secretEnds(span.value) },
 						validate: name => {
-							if (!store) return "Can't save here; clear the name";
-							if (!normalizeSecretId(name)) return "Letters, digits, . - _";
-							if (isUnsafeSecretName(name, span.value)) return "Name gives the secret away";
+							if (!store) return t("security.input.secretNoStore");
+							if (!normalizeSecretId(name)) return t("security.input.secretCharacters");
+							if (isUnsafeSecretName(name, span.value)) return t("security.input.secretUnsafe");
 							return undefined;
 						},
 					});
@@ -612,7 +616,7 @@ export class InputController {
 						await session.registerNamedSecret(id, span.value);
 						this.invalidateSecretsAutocomplete();
 						atom = { type: "secret", id };
-						this.ctx.showStatus(`Saved secret @s:${id}`);
+						this.ctx.showStatus(t("security.input.secretSaved", { id }));
 					} else {
 						let ephemeralId = generateEphemeralSecretId(activeIds);
 						while (store?.has(ephemeralId)) {
@@ -622,7 +626,7 @@ export class InputController {
 						const { n } = await session.registerNamedSecret(ephemeralId, span.value, { ephemeral: true });
 						activeIds.add(ephemeralId);
 						atom = { type: "secret", id: ephemeralId, n, ephemeral: true };
-						this.ctx.showStatus(`Protected as ephemeral ${numberedChipLabel(lock, n ?? 1)} (this session only)`);
+						this.ctx.showStatus(t("security.input.secretEphemeral", { label: numberedChipLabel(lock, n ?? 1) }));
 					}
 				}
 				decided.set(span.value, atom);
@@ -1235,7 +1239,7 @@ export class InputController {
 
 	/** For a message to agent `id` that comes back while another view is open: that view's editor would send it elsewhere. */
 	#warnUnsent(id: string): void {
-		this.ctx.showWarning(`A message to ${id} was not sent. Press Up in an empty editor to recall it.`);
+		this.ctx.showWarning(t("status.input.unsent", { id }));
 	}
 
 	/** The interrupt (Esc in the composer, Stop on the main session): cancels side panels, maintenance, the loop, the turn; twice on an empty draft, the rewind. */
@@ -1506,7 +1510,7 @@ export class InputController {
 		}
 		if (this.ctx.keybindings.matches(key, "app.links.hint") || key.id === "pageUp") {
 			// Leaves link-hint mode whether or not the browser opens.
-			if (!this.ctx.openLinkBrowser()) this.ctx.showStatus("No extension links in the transcript");
+			if (!this.ctx.openLinkBrowser()) this.ctx.showStatus(t("status.input.noLinks"));
 			return true;
 		}
 		if (/^[a-z]$/.test(key.id)) this.ctx.typeLinkHint(key.id);
@@ -1565,7 +1569,7 @@ export class InputController {
 					this.#afterHeldInput(
 						() =>
 							void this.#pasteImageIntoFocus(sink =>
-								sink.attach(image, `Unsupported pasted image format: ${mimeType}`),
+								sink.attach(image, t("status.input.unsupportedImage", { mimeType })),
 							),
 					),
 				// Styled text goes where images do: the composer, or a prompt that takes them.
@@ -1751,7 +1755,7 @@ export class InputController {
 				const bodyRichText = richText && stripAddress(richText, address.bodyFrom);
 				const deliveries = await Promise.allSettled(
 					address.ids.map(async id => {
-						if (!this.ctx.isAddressable(id)) throw new Error("Agent is no longer available");
+						if (!this.ctx.isAddressable(id)) throw new Error(t("status.input.unavailable"));
 						await this.ctx.sendToAgent(id, body, inputImages, bodyRichText);
 					}),
 				);
@@ -1914,7 +1918,7 @@ export class InputController {
 				this.#armedBareCommand = { text, sessionId: this.ctx.sessionManager.getSessionId() };
 				this.ctx.composer.setText(text);
 				this.ctx.showStatus(
-					`Press Enter again to run ${bareSlashCommand.command}; add a leading space to send "${text}" as a message`,
+					t("status.input.bareCommand", { command: bareSlashCommand.command, text }),
 					feedback.hint,
 				);
 				return;
@@ -1955,18 +1959,18 @@ export class InputController {
 			// executeBuiltinSlashCommand, which already consumed allowed ones).
 			if (this.ctx.collabGuest) {
 				if (text.startsWith("/")) {
-					this.ctx.showStatus(`${text.split(/\s+/, 1)[0]} is host-only during a collab session`);
+					this.ctx.showStatus(t("status.input.hostCommand", { command: text.split(/\s+/, 1)[0]! }));
 					this.ctx.composer.setText("");
 					return;
 				}
 				if (isCommandDraft(text, richText)) {
-					this.ctx.showStatus("Local execution is host-only during a collab session");
+					this.ctx.showStatus(t("status.input.hostExecution"));
 					this.ctx.composer.setText("");
 					return;
 				}
 				if (this.ctx.collabGuest.readOnly) {
 					// Keep the typed text: the prompt was not consumed.
-					this.ctx.showStatus("This collab link is read-only — prompting is disabled");
+					this.ctx.showStatus(t("status.input.readOnly"));
 					return;
 				}
 				const images = inputImages && inputImages.length > 0 ? [...inputImages] : undefined;
@@ -2024,7 +2028,7 @@ export class InputController {
 				if (command) {
 					if (this.ctx.session.isBashRunning) {
 						this.ctx.showWarning(
-							`A bash command is already running. Press ${actionKey("app.interrupt", this.ctx.keybindings)} to cancel it first.`,
+							t("status.input.bashRunning", { key: actionKey("app.interrupt", this.ctx.keybindings) }),
 						);
 						this.ctx.composer.setText(text);
 						return;
@@ -2045,7 +2049,7 @@ export class InputController {
 				if (code) {
 					if (this.ctx.session.isEvalRunning) {
 						this.ctx.showWarning(
-							`A Python execution is already running. Press ${actionKey("app.interrupt", this.ctx.keybindings)} to cancel it first.`,
+							t("status.input.pythonRunning", { key: actionKey("app.interrupt", this.ctx.keybindings) }),
 						);
 						this.ctx.composer.setText(text);
 						return;
@@ -2349,10 +2353,7 @@ export class InputController {
 	}
 
 	#showMainSessionRequired(): void {
-		this.ctx.showStatus(
-			`That command runs in the main session — press ${formatDoubleTap("left")} to return first`,
-			feedback.hint,
-		);
+		this.ctx.showStatus(t("status.input.mainOnly", { key: formatDoubleTap("left") }), feedback.hint);
 	}
 
 	/** Invoke just the picked command, with no draft ownership or prompt fallback. */
@@ -2522,7 +2523,7 @@ export class InputController {
 			} else {
 				this.#lastClearTapTime = now;
 				this.ctx.showStatus(
-					`Press ${actionKey("app.clear", this.ctx.keybindings)} again to clear the prompt`,
+					t("status.input.clearAgain", { key: actionKey("app.clear", this.ctx.keybindings) }),
 					feedback.hint,
 				);
 			}
@@ -2566,7 +2567,10 @@ export class InputController {
 				return false;
 			}
 			this.#lastExitTapTime = now;
-			this.ctx.showStatus(`Press ${actionKey("app.exit", this.ctx.keybindings)} again to exit`, feedback.hint);
+			this.ctx.showStatus(
+				t("status.input.exitAgain", { key: actionKey("app.exit", this.ctx.keybindings) }),
+				feedback.hint,
+			);
 			return true;
 		}
 		this.ctx
@@ -2586,9 +2590,7 @@ export class InputController {
 		// via an uncaught exception (issue #2036, originally for SIGTSTP — same
 		// shape for SIGSTOP). No-op on platforms that cannot suspend.
 		if (process.platform === "win32") {
-			this.ctx.showStatus(
-				`Suspend (${actionKey("app.suspend", this.ctx.keybindings)}) is not supported on this platform`,
-			);
+			this.ctx.showStatus(t("status.input.noSuspend", { key: actionKey("app.suspend", this.ctx.keybindings) }));
 			return;
 		}
 
@@ -2650,7 +2652,7 @@ export class InputController {
 				},
 				(err: unknown) => {
 					const reason = err instanceof Error ? err.message : String(err);
-					this.ctx.showError(`Failed to suspend: ${reason}`);
+					this.ctx.showError(t("status.input.suspendFailed", { reason }));
 				},
 			)
 			.finally(() => clearInterval(suspendKeepalive));
@@ -2659,7 +2661,7 @@ export class InputController {
 	handleDequeue(): void {
 		const popped = this.#popLastQueuedMessage();
 		if (!popped) {
-			this.ctx.showStatus("No queued messages to restore");
+			this.ctx.showStatus(t("status.input.noQueue"));
 			return;
 		}
 		// Drop only the popped message's local-submission signature; the messages
@@ -2667,7 +2669,7 @@ export class InputController {
 		// as local and does not blank the editor the dequeue just restored to.
 		this.ctx.locallySubmittedUserSignatures.delete(`${popped.text}\u0000${popped.images?.length ?? 0}`);
 		this.#restoreEntriesToEditor([popped], { queued: this.#restoresAsQueued(popped) });
-		this.ctx.showStatus("Restored last queued message to editor", feedback.state);
+		this.ctx.showStatus(t("status.input.restored"), feedback.state);
 	}
 
 	/**
@@ -2778,7 +2780,7 @@ export class InputController {
 
 	async handleRetry(): Promise<void> {
 		if (this.ctx.collabGuest) {
-			this.ctx.showStatus("/retry is host-only during a collab session");
+			this.ctx.showStatus(t("status.input.hostCommand", { command: "/retry" }));
 			return;
 		}
 		const session = this.ctx.viewSession;
@@ -2788,7 +2790,7 @@ export class InputController {
 			return;
 		}
 		try {
-			if (!(await session.retry(progress?.target))) this.ctx.showStatus("Nothing to retry");
+			if (!(await session.retry(progress?.target))) this.ctx.showStatus(slashText("slash.retry.empty"));
 		} catch (error) {
 			this.ctx.showError(error instanceof Error ? error.message : String(error));
 		}
@@ -2800,12 +2802,12 @@ export class InputController {
 	 */
 	restartRequest(): void {
 		if (this.ctx.collabGuest) {
-			this.ctx.showStatus("Restarting a request is host-only during a collab session");
+			this.ctx.showStatus(t("status.input.hostRestart"));
 			return;
 		}
 		const live = this.ctx.viewSession.requests?.live;
-		if (!live) this.ctx.showStatus("No request in flight");
-		else if (!live.restart()) this.ctx.showStatus("The request is already being aborted");
+		if (!live) this.ctx.showStatus(t("status.input.idle"));
+		else if (!live.restart()) this.ctx.showStatus(t("status.input.aborting"));
 	}
 
 	/**
@@ -2845,7 +2847,7 @@ export class InputController {
 		const composer = this.ctx.composer;
 		const original = options.original ?? { text: options.historyText ?? text, richText: options.richText };
 		if (this.ctx.collabGuest) {
-			this.ctx.showStatus("/queue is host-only during a collab session");
+			this.ctx.showStatus(t("status.input.hostCommand", { command: "/queue" }));
 			restoreDetachedDraft(composer, original.richText ?? original.text, options.images, options.imageLinks);
 			return;
 		}
@@ -2871,7 +2873,7 @@ export class InputController {
 		}
 		if (messages.length === 0) {
 			if (!options.original) this.#clearDraft();
-			this.ctx.showWarning("Usage: /queue <message> (or start a prompt with -> / =>)");
+			this.ctx.showWarning(t("status.input.queueUsage"));
 			return;
 		}
 		if (options.historyText !== undefined && !shouldSkipHistory(options.historyText)) {
@@ -2885,8 +2887,8 @@ export class InputController {
 			this.ctx.updatePendingMessagesDisplay();
 			this.ctx.showStatus(
 				messages.length === 1
-					? "Queued message for after compaction"
-					: `Queued ${messages.length} messages for after compaction`,
+					? t("status.input.compactQueued")
+					: t("status.input.compactQueuedMany", { count: messages.length }),
 				feedback.state,
 			);
 			return;
@@ -2964,10 +2966,10 @@ export class InputController {
 		if (queuedCount === messages.length && waiting > 0) {
 			this.ctx.showStatus(
 				startImmediately
-					? `Sent first message; queued ${waiting} for later yields`
+					? t("status.input.sentFirst", { waiting })
 					: waiting === 1
-						? "Queued message for when the agent yields"
-						: `Queued ${waiting} messages for when the agent yields`,
+						? t("status.input.yieldQueued")
+						: t("status.input.yieldQueuedMany", { waiting }),
 				feedback.state,
 			);
 		}
@@ -3199,7 +3201,7 @@ export class InputController {
 	 * the request, or input typed while a compaction runs) back to the editor: the conversation it was
 	 * queued for is no longer the one that will receive it.
 	 */
-	restoreCompactionQueueToEditor(status = "Conversation changed: queued input returned to the editor"): void {
+	restoreCompactionQueueToEditor(status = t("status.input.changed")): void {
 		const request = this.ctx.yieldCompaction;
 		const held = this.ctx.compactionQueuedMessages;
 		this.ctx.compactionQueueOrigin = undefined;
@@ -3220,7 +3222,7 @@ export class InputController {
 	/** Esc stopped the run: a queued `/compact` and the follow-ups behind it go back to the editor. */
 	#restoreYieldCompactionOnStop(): void {
 		if (this.ctx.yieldCompaction) {
-			this.restoreCompactionQueueToEditor("Run stopped: queued compaction returned to the editor");
+			this.restoreCompactionQueueToEditor(t("status.input.stopped"));
 		}
 	}
 
@@ -3518,7 +3520,7 @@ export class InputController {
 			load.progress(0.6);
 			const preview = await this.#normalizePastedImage(
 				{ type: "image", data: sheet.png.data, mimeType: sheet.png.mimeType },
-				"Unsupported pasted video preview format",
+				t("status.input.videoFormat"),
 			);
 			if (!preview) {
 				load.fail();
@@ -3612,7 +3614,7 @@ export class InputController {
 			return;
 		}
 		if (!parsed) {
-			this.ctx.showStatus("Clipboard paste was empty");
+			this.ctx.showStatus(t("status.input.pasteEmpty"));
 			return;
 		}
 		if (parsed.every(part => typeof part === "string")) {
@@ -3630,10 +3632,12 @@ export class InputController {
 				parsed.richText === undefined ? await withoutBlankImages(parsed) : { parts: parsed, blank: 0 };
 			// Esc or Ctrl+C while the images were checked cancels the paste before any of it lands.
 			if (hold.signal.aborted) {
-				this.ctx.showStatus("Paste cancelled");
+				this.ctx.showStatus(t("status.input.pasteCancelled"));
 				return;
 			}
-			if (blank > 0) this.ctx.showStatus(`Left out ${blank} blank placeholder image${blank === 1 ? "" : "s"}`);
+			if (blank > 0) {
+				this.ctx.showStatus(blank === 1 ? t("status.input.blank") : t("status.input.blanks", { blank }));
+			}
 			const images = parts.filter((part): part is ImageContent => typeof part !== "string");
 			if (images.length === 0) {
 				const text = parts.join("");
@@ -3667,7 +3671,8 @@ export class InputController {
 					const attached: Promise<boolean>[] = [];
 					for (const part of parts) {
 						if (typeof part === "string") sink.pasteText(part);
-						else attached.push(sink.attach(part, `Unsupported pasted image format: ${part.mimeType}`));
+						else
+							attached.push(sink.attach(part, t("status.input.unsupportedImage", { mimeType: part.mimeType })));
 					}
 					return Promise.all(attached);
 				},
@@ -3700,7 +3705,9 @@ export class InputController {
 			await this.#trackImagePaste(chips => {
 				const sink = this.#editorImageSink(chips);
 				return Promise.all(
-					images.map(image => sink.attach(image, `Unsupported pasted image format: ${image.mimeType}`)),
+					images.map(image =>
+						sink.attach(image, t("status.input.unsupportedImage", { mimeType: image.mimeType })),
+					),
 				);
 			});
 		});
@@ -3746,7 +3753,7 @@ export class InputController {
 			return;
 		}
 		if (!destination) {
-			this.ctx.showStatus("Image paste is not supported in this prompt");
+			this.ctx.showStatus(t("status.input.noImage"));
 			return;
 		}
 		const promptPaste = this.#beginPromptImagePaste(destination);
@@ -3799,7 +3806,7 @@ export class InputController {
 			if (!image) return false;
 			await sink.attach(
 				{ type: "image", data: image.data.toBase64(), mimeType: image.mimeType },
-				`Unsupported clipboard image format: ${image.mimeType}`,
+				t("status.input.clipboardFormat", { mimeType: image.mimeType }),
 			);
 			return true;
 		} catch {
@@ -3840,7 +3847,7 @@ export class InputController {
 					return;
 				}
 				sink.pasteText(path);
-				this.ctx.showStatus("Audio paste is not supported in this prompt");
+				this.ctx.showStatus(t("status.input.noAudio"));
 				return;
 			}
 			if (isVideoPath(path)) {
@@ -3850,7 +3857,7 @@ export class InputController {
 				}
 				// Image-only prompts keep the path as text, like other unattachable pastes.
 				sink.pasteText(path);
-				this.ctx.showStatus("Video paste is not supported in this prompt");
+				this.ctx.showStatus(t("status.input.noVideo"));
 				return;
 			}
 			const image = await loadImageInput({ path, cwd: this.ctx.sessionManager.getCwd(), autoResize: false });
@@ -3859,12 +3866,12 @@ export class InputController {
 				// locked transient screenshot file). Prefer the clipboard bytes.
 				if (await this.#tryPasteClipboardImage(sink, clipboard)) return;
 				sink.pasteText(path);
-				this.ctx.showStatus("Pasted path is not a supported image");
+				this.ctx.showStatus(t("status.input.unsupportedPath"));
 				return;
 			}
 			await sink.attach(
 				{ type: "image", data: image.data, mimeType: image.mimeType },
-				`Unsupported pasted image format: ${image.mimeType}`,
+				t("status.input.unsupportedImage", { mimeType: image.mimeType }),
 				image.resolvedPath,
 			);
 		} catch (error) {
@@ -3895,15 +3902,13 @@ export class InputController {
 					TRUNCATE_LENGTHS.CONTENT,
 				);
 				this.ctx.showStatus(
-					overSsh
-						? `Image not found at ${displayPath}. Over SSH this path is local to your terminal — paste the image directly (clipboard image-paste shortcut) to send its bytes.`
-						: `Image not found at ${displayPath}`,
+					overSsh ? t("status.input.remoteMissing", { displayPath }) : t("status.input.missing", { displayPath }),
 				);
 				return;
 			}
 			if (await this.#tryPasteClipboardImage(sink, clipboard)) return;
 			sink.pasteText(path);
-			this.ctx.showStatus("Failed to read pasted image path");
+			this.ctx.showStatus(t("status.input.readImageFailed"));
 		}
 	}
 
@@ -3932,7 +3937,7 @@ export class InputController {
 
 	async #pasteClipboard(hold: PasteHold, clipboard: ClipboardReads = this.clipboard): Promise<boolean> {
 		if (!this.#clipboardIsTerminalLocal()) {
-			this.ctx.showStatus(REMOTE_CLIPBOARD_STATUS);
+			this.ctx.showStatus(t("status.input.remoteClipboard"));
 			return false;
 		}
 		let promptPaste: PromptImagePaste | undefined;
@@ -3985,12 +3990,12 @@ export class InputController {
 			const image = await clipboard.readImage();
 			if (image) {
 				if (textOnlyFocus) {
-					this.ctx.showStatus("Image paste is not supported in this prompt");
+					this.ctx.showStatus(t("status.input.noImage"));
 					return false;
 				}
 				return await sink.attach(
 					{ type: "image", data: image.data.toBase64(), mimeType: image.mimeType },
-					`Unsupported clipboard image format: ${image.mimeType}`,
+					t("status.input.clipboardFormat", { mimeType: image.mimeType }),
 				);
 			}
 			// Smart paste (#1628): no image on the clipboard — fall back to
@@ -4000,7 +4005,7 @@ export class InputController {
 			// this keypress, so a miss here must not dead-end.
 			const text = await textPromise;
 			if (!text) {
-				this.ctx.showStatus("Clipboard is empty");
+				this.ctx.showStatus(t("status.input.empty"));
 				return false;
 			}
 			// #3506: when the clipboard text is an explicit image file path,
@@ -4020,7 +4025,7 @@ export class InputController {
 			sink.pasteText(text);
 			return true;
 		} catch {
-			this.ctx.showStatus("Failed to read clipboard");
+			this.ctx.showStatus(t("status.input.readFailed"));
 			return false;
 		} finally {
 			promptPaste?.finish();
@@ -4029,7 +4034,7 @@ export class InputController {
 
 	async handleClipboardTextRawPaste(): Promise<void> {
 		if (!this.#clipboardIsTerminalLocal()) {
-			this.ctx.showStatus(REMOTE_CLIPBOARD_STATUS);
+			this.ctx.showStatus(t("status.input.remoteClipboard"));
 			return;
 		}
 		try {
@@ -4037,10 +4042,10 @@ export class InputController {
 			if (text) {
 				this.ctx.composer.insertText(text);
 			} else {
-				this.ctx.showStatus("No text in clipboard to paste raw");
+				this.ctx.showStatus(t("status.input.noRaw"));
 			}
 		} catch {
-			this.ctx.showStatus("Failed to paste raw text from clipboard");
+			this.ctx.showStatus(t("status.input.rawFailed"));
 		}
 	}
 
@@ -4153,13 +4158,13 @@ export class InputController {
 			} while (await Bun.file(filePath).exists());
 			await Bun.write(filePath, text);
 			this.ctx.composer.insertText(`local://${name} `);
-			this.ctx.showStatus(`Saved ${lineCount} pasted lines to local://${name}`);
+			this.ctx.showStatus(t("status.input.saved", { lineCount, name }));
 		} catch (error) {
 			logger.warn("failed to save large paste to file", {
 				error: error instanceof Error ? error.message : String(error),
 			});
 			this.ctx.composer.insertTextAttachment(text);
-			this.ctx.showError("Failed to save paste to a file — attached as a text chip instead");
+			this.ctx.showError(t("status.input.saveFailed"));
 		}
 	}
 
@@ -4256,7 +4261,7 @@ export class InputController {
 				if (active) {
 					parts.push({ type: "secret", id: active.id, n: active.n ?? part.n, ephemeral: true });
 				} else {
-					this.ctx.showWarning("Ephemeral secret belongs to another session and was not pasted");
+					this.ctx.showWarning(t("security.input.secretForeign"));
 				}
 			} else if (part.type === "secret" && part.id && enabled) {
 				const atom = await session.activateNamedSecret(part.id);
@@ -4323,18 +4328,18 @@ export class InputController {
 	/** Copy the current editor line to the system clipboard. */
 	handleCopyCurrentLine(): void {
 		const { start, end } = this.#caretLine();
-		void this.#copyWithPreview(this.ctx.composer.sliceRichText(start, end), "Copied line");
+		void this.#copyWithPreview(this.ctx.composer.sliceRichText(start, end), t("status.input.copiedLine"));
 	}
 
 	/** Copy current prompt text to system clipboard. */
 	handleCopyPrompt(): void {
-		void this.#copyWithPreview(this.ctx.composer.richText(), "Copied");
+		void this.#copyWithPreview(this.ctx.composer.richText(), t("status.input.copied"));
 	}
 
 	/** Preview only the plain, masked clipboard projection. */
 	async #copyWithPreview(rich: readonly RichTextPart[], label: string): Promise<void> {
 		if (rich.length === 0) {
-			this.ctx.showStatus("Nothing to copy");
+			this.ctx.showStatus(t("status.input.copyEmpty"));
 			return;
 		}
 		try {
@@ -4343,14 +4348,14 @@ export class InputController {
 			const preview = text.length > 30 ? `${text.slice(0, 30)}…` : text;
 			this.ctx.showStatus(preview ? `${label}: ${preview}` : label, feedback.receipt);
 		} catch {
-			this.ctx.showWarning("Failed to copy to clipboard");
+			this.ctx.showWarning(t("status.input.copyFailed"));
 		}
 	}
 
 	cycleThinkingLevel(): void {
 		const newLevel = this.ctx.viewSession.cycleThinkingLevel();
 		if (newLevel === undefined) {
-			this.ctx.showStatus("Current model does not support thinking");
+			this.ctx.showStatus(t("status.input.unsupportedThinking"));
 		} else {
 			this.ctx.statusLine.refresh();
 			this.ctx.updateEditorBorderColor();
@@ -4362,7 +4367,7 @@ export class InputController {
 			const cycleOrder = cfgCycleOrder.get(settings);
 			const result = await this.ctx.viewSession.cycleRoleModels(cycleOrder, direction);
 			if (!result) {
-				this.ctx.showStatus("Only one role model available");
+				this.ctx.showStatus(t("status.input.singleRole"));
 				return;
 			}
 
@@ -4385,13 +4390,13 @@ export class InputController {
 	toggleToolOutputExpansion(): void {
 		if (this.ctx.toolActivity === "hidden") {
 			const visibilityKey = actionKey("app.tools.toggleVisibility", this.ctx.keybindings);
-			const visibilityHint = visibilityKey ? `${visibilityKey} or /settings` : "/settings";
-			this.ctx.showStatus(`Tool activity is hidden — show it with ${visibilityHint} before expanding`);
+			const visibilityHint = visibilityKey ? t("status.input.visibilityKey", { visibilityKey }) : "/settings";
+			this.ctx.showStatus(t("status.input.toolsHidden", { visibilityHint }));
 			return;
 		}
 		this.setToolsExpanded(!this.ctx.toolOutputExpanded);
 		this.ctx.showStatus(
-			`Tool output expansion: ${this.ctx.toolOutputExpanded ? "enabled" : "disabled"}`,
+			this.ctx.toolOutputExpanded ? t("status.input.expanded") : t("status.input.collapsed"),
 			feedback.state,
 		);
 	}
@@ -4407,7 +4412,7 @@ export class InputController {
 		// Live blocks follow the mode; tool rows already retired to terminal history change only
 		// when the scrollback is rebuilt.
 		this.ctx.shell.host?.replayHistory();
-		this.ctx.showStatus(`Tool activity: ${next}`, feedback.state);
+		this.ctx.showStatus(t("status.input.activity", { next }), feedback.state);
 	}
 
 	setToolsExpanded(expanded: boolean): void {
@@ -4425,7 +4430,7 @@ export class InputController {
 		const thinkingOff =
 			((this.ctx.viewSession ?? this.ctx.session)?.thinkingLevel ?? ThinkingLevel.Off) === ThinkingLevel.Off;
 		if (thinkingOff && !this.ctx.hasDisplayableThinkingContent) {
-			this.ctx.showStatus("Thinking is off — enable thinking to show blocks");
+			this.ctx.showStatus(t("status.input.thinkingOff"));
 			return;
 		}
 		this.ctx.hideThinkingBlock = !this.ctx.hideThinkingBlock;
@@ -4433,13 +4438,16 @@ export class InputController {
 		// An explicit display gesture: rebuild terminal history so the change also applies to rows
 		// already retired from the viewport (#10177).
 		this.ctx.shell.host?.replayHistory();
-		this.ctx.showStatus(`Thinking blocks: ${this.ctx.hideThinkingBlock ? "hidden" : "visible"}`, feedback.state);
+		this.ctx.showStatus(
+			this.ctx.hideThinkingBlock ? t("status.input.thinkingHidden") : t("status.input.thinkingVisible"),
+			feedback.state,
+		);
 	}
 
 	async openExternalEditor(): Promise<void> {
 		const editorCmd = getEditorCommand();
 		if (!editorCmd) {
-			this.ctx.showWarning("No editor configured. Set $VISUAL or $EDITOR environment variable.");
+			this.ctx.showWarning(t("status.input.noEditor"));
 			return;
 		}
 
@@ -4449,7 +4457,7 @@ export class InputController {
 			if (result !== null) this.ctx.composer.setText(result);
 		} catch (error) {
 			this.ctx.showWarning(
-				`Failed to open external editor: ${error instanceof Error ? error.message : String(error)}`,
+				t("status.input.editorFailed", { error: error instanceof Error ? error.message : String(error) }),
 			);
 		}
 	}

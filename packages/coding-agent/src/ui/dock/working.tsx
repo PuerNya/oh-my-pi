@@ -27,6 +27,7 @@ import {
 	untrack,
 } from "@oh-my-pi/pi-tui";
 import { formatDuration, logger } from "@oh-my-pi/pi-utils";
+import { activityText } from "../../i18n/activity";
 import { retryHint, retryStatusText } from "../../session/retry-display";
 import type { RetryProgress } from "../../session/retry-state";
 import type { AgentViewSession } from "../../session/agent-session-handle";
@@ -109,8 +110,8 @@ function oneRow(text: string): string {
 /** A retry's reason at wall time `now`, its usage-limit reset counted down. */
 function retryReason(variant: Extract<WorkingVariant, { kind: "retry" }>, now: number): string | undefined {
 	if (variant.resetAt === undefined) return variant.reason;
-	const reset = `resets in ${formatDuration(Math.max(0, variant.resetAt - now))}`;
-	return variant.reason ? `${variant.reason}; ${reset}` : reset;
+	const reset = activityText("activity.reset", { duration: formatDuration(Math.max(0, variant.resetAt - now)) });
+	return variant.reason ? activityText("activity.withReset", { reason: variant.reason, reset }) : reset;
 }
 
 /** The intent the native row shows at wall time `now`. */
@@ -121,7 +122,7 @@ export function workingLabel(spec: WorkingSpec, now: number): string {
 			return [retryStatusText(variant.progress, now), retryHint(variant.progress, variant.retryKey)]
 				.filter(Boolean)
 				.join(" · ");
-		const attempt = `Retrying · attempt ${variant.attempt} of ${variant.max}`;
+		const attempt = activityText("activity.retryLabel", { attempt: variant.attempt, max: variant.max });
 		const reason = retryReason(variant, now);
 		return reason ? `${attempt} · ${reason}` : attempt;
 	}
@@ -133,7 +134,9 @@ export function workingMessage(spec: WorkingSpec, now: number, keyLabel: (key: s
 	const variant = spec.variant;
 	// Only a maintenance line names the cancel key; the working look draws the key as its glyph.
 	const cancel =
-		variant === undefined || spec.interruptKey === undefined ? "" : ` (${keyLabel(spec.interruptKey)} to cancel)`;
+		variant === undefined || spec.interruptKey === undefined
+			? ""
+			: activityText("activity.cancelHint", { key: keyLabel(spec.interruptKey) });
 	if (variant?.kind === "retry") {
 		if (variant.progress)
 			return [
@@ -143,7 +146,11 @@ export function workingMessage(spec: WorkingSpec, now: number, keyLabel: (key: s
 				.filter(Boolean)
 				.join(" · ");
 		const remaining = Math.max(0, variant.delayMs - (now - spec.startedAt));
-		const wait = `Retrying (${variant.attempt}/${variant.max}) in ${formatDuration(remaining)}`;
+		const wait = activityText("activity.retryWait", {
+			attempt: variant.attempt,
+			max: variant.max,
+			delay: formatDuration(remaining),
+		});
 		const reason = retryReason(variant, now);
 		return `${reason ? `${wait} · ${reason}` : `${wait}…`}${cancel}`;
 	}
@@ -227,7 +234,7 @@ export function WorkingRow(props: WorkingRowProps): JSXNode {
 	const accent = computed(() => read(spec.accent));
 	const palette = computed(() => (accent() ? ACCENT_PALETTE : DEFAULT_PALETTE));
 	const spans = (): TspSpan[] => (label() === "" ? [] : [{ t: label(), s: palette().mid }]);
-	const verb = variant?.kind === "retry" ? "Cancel" : "Stop";
+	const verb = () => activityText(variant?.kind === "retry" ? "activity.cancel" : "activity.stop");
 	const term = (): WorkingTerm => ({
 		look: variant ? "maintenance" : "working",
 		key: spec.interruptKey,
@@ -270,7 +277,9 @@ export function WorkingRow(props: WorkingRowProps): JSXNode {
 					role="omp.working.stop"
 					gap="xs"
 					align="center"
-					title={spec.interruptKey === undefined ? verb : `${verb}  ${formatTooltipKey(spec.interruptKey)}`}
+					title={() =>
+						spec.interruptKey === undefined ? verb() : `${verb()}  ${formatTooltipKey(spec.interruptKey)}`
+					}
 					actions={{ click: "interrupt" }}
 				>
 					{spec.interruptKey !== undefined && <kbd keys={kbdKeys(spec.interruptKey)} />}
@@ -287,7 +296,7 @@ export function RetryHint(props: { readonly retryKey: string; readonly nodeKey?:
 		<row key={props.nodeKey} role="omp.hint.retry" gap="sm" align="center" term={{ key: props.retryKey }}>
 			<icon name="loop" tone="muted" />
 			<kbd key="key" keys={kbdKeys(props.retryKey)} />
-			<text spans={[{ t: "to retry", s: "muted" }]} />
+			<text spans={() => [{ t: activityText("activity.retryHint"), s: "muted" }]} />
 		</row>
 	);
 }

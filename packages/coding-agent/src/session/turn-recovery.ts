@@ -21,6 +21,9 @@ import type {
 	AnthropicFallbackCreditHandle,
 } from "@oh-my-pi/pi-ai";
 import { calculateRateLimitBackoffMs, isBillingCapUsageLimit, parseRateLimitReason } from "@oh-my-pi/pi-ai";
+import { sessionText, originalSessionText } from "../i18n/session-feedback";
+import { noticeEvent, originalNotice } from "../i18n/session-notices";
+import { retryNote } from "./retry-note";
 import * as AIError from "@oh-my-pi/pi-ai/error";
 import { shouldDropTruncatedThinkingOnlyAssistant } from "@oh-my-pi/pi-ai/providers/transform-messages";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
@@ -496,7 +499,7 @@ type PendingRetryError = {
 	persistenceKey: string;
 	recovery: AssistantRetryRecoveryKind;
 	attempt: number;
-	note: string;
+	rateLimited: boolean;
 };
 
 /** How a retry saga's pending error entries are annotated when it closes. */
@@ -1481,24 +1484,6 @@ export class TurnRecovery {
 		return "plain";
 	}
 
-	#retryRecoveryNote(recovery: AssistantRetryRecoveryKind, rateLimited: boolean): string {
-		const parts: string[] = [];
-		if (rateLimited) {
-			parts.push("rate-limited");
-		} else if (recovery === "plain") {
-			parts.push("error");
-		}
-		if (recovery === "credential") {
-			parts.push("switched account");
-		} else if (recovery === "model") {
-			parts.push("switched model");
-		} else if (recovery === "wait") {
-			parts.push("waited");
-		}
-		parts.push("retried");
-		return parts.join("; ");
-	}
-
 	async #recordPendingRetryError(
 		message: AssistantMessage,
 		id: number,
@@ -1527,14 +1512,13 @@ export class TurnRecovery {
 		if (!entryId || this.#pendingRetryErrors.has(entryId)) return;
 		const rateLimited = AIError.is(id, AIError.Flag.UsageLimit);
 		const recovery = this.#retryRecoveryKind(id, options.switchedCredential, options.switchedModel, options.delayMs);
-		const note = this.#retryRecoveryNote(recovery, rateLimited);
 		this.#pendingRetryErrors.set(entryId, {
 			entryId,
 			visit: message.retryVisit!,
 			persistenceKey,
 			recovery,
 			attempt: this.#retryAttempt,
-			note,
+			rateLimited,
 		});
 	}
 
@@ -1557,6 +1541,7 @@ export class TurnRecovery {
 		for (const pending of this.#pendingRetryErrors.values()) {
 			const entry = branchById.get(pending.entryId);
 			if (entry?.type !== "message" || entry.message.role !== "assistant") continue;
+			const note = retryNote(pending.recovery, pending.rateLimited, originalSessionText);
 			let retryRecovery: AssistantRetryRecovery;
 			if (completion.status === "recovered") {
 				retryRecovery = {
@@ -1565,7 +1550,7 @@ export class TurnRecovery {
 					attempt: pending.attempt,
 					recoveredAt: new Date().toISOString(),
 					recovery: pending.recovery,
-					note: pending.note,
+					note,
 					supersededBy: {
 						timestamp: completion.supersedingMessage.timestamp,
 						...(completion.supersedingMessage.responseId === undefined
@@ -1581,7 +1566,7 @@ export class TurnRecovery {
 					status: "superseded",
 					attempt: pending.attempt,
 					recovery: pending.recovery,
-					note: pending.note,
+					note,
 				};
 			}
 			entry.message.retryRecovery = retryRecovery;
@@ -1589,7 +1574,7 @@ export class TurnRecovery {
 			retryErrors.push({
 				entryId: entry.id,
 				persistenceKey: pending.persistenceKey,
-				note: retryRecovery.note,
+				note: retryNote(pending.recovery, pending.rateLimited),
 				retryRecovery,
 			});
 		}
@@ -1631,21 +1616,23 @@ export class TurnRecovery {
 				0,
 				outputTokens - (assistantMessage.usage.reasoningTokens ?? 0),
 			);
-			let finalError: string;
-			if (providerEmptyOutput) {
-				finalError = "Assistant returned no final output after retry cap; try switching models";
-			} else if (outputTokensExcludingKnownReasoning > 0 && assistantMessage.content.length === 0) {
-				// Report the usage without inferring why no deliverable content arrived.
-				const reasoningTokens = assistantMessage.usage.reasoningTokens;
-				const reasoningDetail =
-					reasoningTokens === undefined
+			const describeEmpty = (text: typeof sessionText): string => {
+				if (providerEmptyOutput) return text("sessionUI.retry.noFinal");
+				if (outputTokensExcludingKnownReasoning <= 0 || assistantMessage.content.length !== 0)
+					return text("sessionUI.retry.empty");
+				const reasoning = assistantMessage.usage.reasoningTokens;
+				const detail =
+					reasoning === undefined
 						? ""
-						: ` (${reasoningTokens} reasoning token${reasoningTokens === 1 ? "" : "s"})`;
-				finalError = `Assistant returned an empty stop after retry cap; provider reported ${outputTokens} output token${outputTokens === 1 ? "" : "s"}${reasoningDetail}, but no text or tool calls were delivered. Usage alone does not establish the cause`;
-			} else {
-				finalError =
-					"Assistant returned empty stop after retry cap; try switching models or `/shake images` to remove archived frames";
-			}
+						: text(reasoning === 1 ? "sessionUI.retry.reasoning.one" : "sessionUI.retry.reasoning.many", {
+								count: reasoning,
+							});
+				return text(outputTokens === 1 ? "sessionUI.retry.output.one" : "sessionUI.retry.output.many", {
+					count: outputTokens,
+					detail,
+				});
+			};
+			const finalError = describeEmpty(originalSessionText);
 			assistantMessage.errorMessage = finalError;
 			if (providerEmptyOutput) assistantMessage.errorId = AIError.create();
 			logger.warn(finalError, {
@@ -1658,7 +1645,7 @@ export class TurnRecovery {
 				type: "auto_retry_end",
 				success: false,
 				attempt: this.#retryAttempt > 0 ? this.#retryAttempt : attempts,
-				finalError,
+				finalError: describeEmpty(sessionText),
 			});
 			this.#clearPendingRetryErrors();
 			this.#retryAttempt = 0;
@@ -3032,6 +3019,7 @@ export class TurnRecovery {
 				trigger: "usage-preflight",
 				reason: describeUsageFallback(health, cfgRetryUsageReservePct.get(this.#host.settings), returns),
 			},
+			displayReason: describeUsageFallback(health, cfgRetryUsageReservePct.get(this.#host.settings), returns, true),
 		});
 	}
 
@@ -3051,6 +3039,7 @@ export class TurnRecovery {
 			apiKey: fallback.apiKey,
 			signal,
 			cause: { trigger: "missing-credential", reason: `no credential for ${currentModel.provider}` },
+			displayReason: sessionText("sessionUI.retry.missingAuth", { provider: currentModel.provider }),
 		});
 	}
 
@@ -3158,19 +3147,20 @@ export class TurnRecovery {
 			apiKey?: string;
 			signal?: AbortSignal;
 			cause: RetryFallbackCause;
+			displayReason?: string;
 		},
 	): Promise<boolean> {
 		const resolved = resolveModelOverride([selector.raw], this.#host.modelRegistry, this.#host.settings);
 		const candidate = resolved.model ?? this.#host.modelRegistry.find(selector.provider, selector.id);
 		if (!candidate) {
-			throw new Error(`Retry fallback model not found: ${selector.raw}`);
+			throw new Error(sessionText("sessionUI.retry.fallbackMissing", { model: selector.raw }));
 		}
 		if (cfgOffline.get(this.#host.settings) && candidate.provider !== this.#host.model()?.provider) return false;
 		const apiKey =
 			options.apiKey ??
 			(await this.#host.modelRegistry.getApiKey(candidate, this.#host.sessionId(), { signal: options.signal }));
 		if (!apiKey) {
-			throw new Error(`No API key for retry fallback ${selector.raw}`);
+			throw new Error(sessionText("security.retry.fallbackKey", { model: selector.raw }));
 		}
 		if (options.signal?.aborted) return false;
 
@@ -3243,7 +3233,7 @@ export class TurnRecovery {
 			from: currentSelector,
 			to: selector.raw,
 			role,
-			reason: describeFallbackCause(options.cause),
+			reason: options.displayReason ?? describeFallbackCause(options.cause),
 		});
 		return true;
 	}
@@ -3608,8 +3598,10 @@ export class TurnRecovery {
 			// The loop, not the Fast tier, ended the turn: say why, and that the tier still changes.
 			reason:
 				cause.trigger === "agent-loop"
-					? `${describeFallbackCause(cause)?.replace(/\.?$/, ".")} Retrying on the Standard tier.`
-					: "Request rejected by the Fast tier. Retrying on the Standard tier.",
+					? sessionText("sessionUI.retry.standard", {
+							reason: describeFallbackCause(cause)?.replace(/\.?$/, ".") ?? "",
+						})
+					: sessionText("sessionUI.retry.fast"),
 		});
 		return true;
 	}
@@ -3692,11 +3684,11 @@ export class TurnRecovery {
 		// The primary's head is kept while its cache is warm, so a short episode returns to it unchanged.
 		await this.#host.reconcileHead();
 		if (active.usageResetAt !== undefined) {
-			await this.#host.emitSessionEvent({
-				type: "notice",
-				level: "info",
-				message: `Back on ${primarySelector}: its usage recovered.`,
-			});
+			const key = "sessionNotice.usage.recovered";
+			const values = { model: primarySelector };
+			await this.#host.emitSessionEvent(
+				noticeEvent({ type: "notice", level: "info", message: originalNotice(key, values) }, { key, values }),
+			);
 		}
 		return true;
 	}
@@ -4354,7 +4346,9 @@ export class TurnRecovery {
 			}
 		}
 
-		const terminalCause = poolUnavailableReason ? `${errorMessage}\n\n${poolUnavailableReason}` : errorMessage;
+		const withPoolReason = (reason: string) =>
+			poolUnavailableReason ? `${reason}\n\n${poolUnavailableReason}` : reason;
+		const terminalCause = withPoolReason(errorMessage);
 		const reasoningRefusal = classifierRefusal && message.stopDetails?.category === "reasoning_extraction";
 		const terminalError = reasoningRefusal
 			? `${terminalCause}\n\nUse /handoff --local to save your task and recorded tool activity for a fresh session without another model call.`
@@ -4366,7 +4360,15 @@ export class TurnRecovery {
 				? `Fallback skipped for context fit: ${this.#contextFitRejections.join(", ")}.`
 				: undefined;
 		if (fitSkipped) logger.warn(fitSkipped, { sessionId });
-		const withFitSkipped = (error: string): string => (fitSkipped ? `${error}\n\n${fitSkipped}` : error);
+		const skipped = fitSkipped
+			? sessionText("sessionUI.retry.skip", { models: this.#contextFitRejections.join(", ") })
+			: undefined;
+		const withFitSkipped = (error: string): string => (skipped ? `${error}\n\n${skipped}` : error);
+		const reason = message.errorMessage || sessionText("sessionUI.retry.unknown");
+		const explanation = message.errorMessage ? terminalCause : withPoolReason(reason);
+		const failureForDisplay = reasoningRefusal
+			? sessionText("sessionUI.retry.suggestHandoff", { error: explanation })
+			: explanation;
 		if (retryBudgetExhausted && staleUsageLimit) {
 			// The spent attempts and their backoff belong to the replaced provider.
 			// Give the selected model its first request without inheriting the old
@@ -4381,7 +4383,7 @@ export class TurnRecovery {
 					? terminalError
 					: `Retry budget exhausted after ${attempt} ${attempt === 1 ? "retry" : "retries"}: ${terminalError}`;
 			await this.#closeRetrySaga(
-				{ success: false, attempt, finalError: withFitSkipped(terminalError) },
+				{ success: false, attempt, finalError: withFitSkipped(failureForDisplay) },
 				{ terminalTurn: message, retryErrors: { status: "superseded" } },
 			);
 			return false;
@@ -4404,7 +4406,7 @@ export class TurnRecovery {
 			// A hop already announced auto_retry_start, even on the new model's first failure.
 			if (previousAttempt > 0) {
 				await this.#closeRetrySaga(
-					{ success: false, attempt: previousAttempt, finalError: withFitSkipped(terminalError) },
+					{ success: false, attempt: previousAttempt, finalError: withFitSkipped(failureForDisplay) },
 					{ terminalTurn: message },
 				);
 			}
@@ -4426,7 +4428,7 @@ export class TurnRecovery {
 			// Same auto_retry_end backstop as the classifier-refusal branch above.
 			if (previousAttempt > 0) {
 				await this.#closeRetrySaga(
-					{ success: false, attempt: previousAttempt, finalError: withFitSkipped(errorMessage) },
+					{ success: false, attempt: previousAttempt, finalError: withFitSkipped(reason) },
 					{ terminalTurn: message },
 				);
 			}
@@ -4456,8 +4458,18 @@ export class TurnRecovery {
 					// A billing cap has no wait to report — the account is out of
 					// money — so the message the user acts on is the provider's own.
 					finalError: billingCap
-						? errorMessage
-						: `${providerWaitMs !== undefined ? "Provider requested" : "Retry requires"} ${Math.ceil(providerWaitMs ?? delayMs)}ms wait, exceeds retry.maxDelayMs (${maxDelayMs}ms).${fitSkipped ? ` ${fitSkipped}` : ""} Original error: ${errorMessage}`,
+						? reason
+						: sessionText("sessionUI.retry.maxDelay", {
+								who: sessionText(
+									providerWaitMs !== undefined
+										? "sessionUI.retry.providerDelay"
+										: "sessionUI.retry.localDelay",
+								),
+								delay: Math.ceil(providerWaitMs ?? delayMs),
+								max: maxDelayMs,
+								skipped: skipped ? ` ${skipped}` : "",
+								error: reason,
+							}),
 				},
 				{ terminalTurn: message },
 			);
@@ -4508,7 +4520,7 @@ export class TurnRecovery {
 			attempt: this.#retryAttempt,
 			maxAttempts: maxRetries,
 			delayMs,
-			errorMessage,
+			errorMessage: reason,
 			errorId: message.errorId,
 		});
 		if (this.#selection) await this.#selectionSettled();
@@ -4582,7 +4594,7 @@ export class TurnRecovery {
 				}))
 			) {
 				await this.#closeRetrySaga(
-					{ success: false, attempt: previousAttempt, finalError: terminalError },
+					{ success: false, attempt: previousAttempt, finalError: withFitSkipped(failureForDisplay) },
 					{ terminalTurn: message },
 				);
 				return false;
@@ -4664,7 +4676,7 @@ export class TurnRecovery {
 		const summary = this.visits.finish("cancelled");
 		try {
 			const delivery = this.#host.emitSessionEvent(
-				{ type: "auto_retry_end", success: false, attempt, finalError: "Retry cancelled" },
+				{ type: "auto_retry_end", success: false, attempt, finalError: sessionText("sessionUI.retry.cancelled") },
 				options,
 			);
 			await Promise.all([delivery, summary ? this.#persistVisitMetadata() : undefined]);
@@ -4674,7 +4686,6 @@ export class TurnRecovery {
 		}
 		return false;
 	}
-
 	/**
 	 * Positional backstop for {@link removeAssistantMessageFromActiveContext}:
 	 * when the identity check missed, the failed assistant turn is still the
@@ -4713,7 +4724,10 @@ export class TurnRecovery {
 			{
 				success: false,
 				attempt,
-				finalError: `Retry continuation failed locally: ${localError}. Original error: ${message.errorMessage ?? "Unknown error"}`,
+				finalError: sessionText("sessionUI.retry.continuation", {
+					error: localError,
+					original: message.errorMessage ?? sessionText("sessionUI.retry.unknown"),
+				}),
 			},
 			{ terminalTurn: message },
 		);
@@ -4792,7 +4806,7 @@ export class TurnRecovery {
 					throw err;
 				}
 				if (Date.now() >= deadline) {
-					throw new Error("Timed out waiting for prior agent run to finish before prompting.");
+					throw new Error(sessionText("sessionUI.retry.timeout"));
 				}
 				await this.#host.agent.waitForIdle();
 			}

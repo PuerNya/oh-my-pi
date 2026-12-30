@@ -1,0 +1,10 @@
+{
+	"ui.search-selector.results": ["results", "结果"],
+	"ui.search-selector.more": ["Load more…", "加载更多…"],
+	"ui.search-selector.loadingMore": ["Loading more…", "正在加载更多…"],
+	"ui.search-selector.select": ["Select", "选择"],
+	"ui.search-selector.search": ["Searching {noun}…", "正在搜索{noun}…"],
+	"ui.search-selector.loading": ["Loading {noun}…", "正在加载{noun}…"],
+	"ui.search-selector.matches": ["No {noun} matching \"{text}\"", "没有匹配“{text}”的{noun}"],
+	"ui.search-selector.none": ["No {noun}", "没有{noun}"]
+}

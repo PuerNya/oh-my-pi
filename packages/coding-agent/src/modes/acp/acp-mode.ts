@@ -5,6 +5,7 @@ import { AgentSideConnection, ndJsonStream, type Stream } from "@oh-my-pi/pi-uti
 import type { ExtensionUIContext } from "../../extensibility/extensions/types";
 import type { AgentSession } from "../../session/agent-session";
 import { AcpAgent } from "./acp-agent";
+import { acpText as t } from "./acp-text";
 
 /** Session and deferred tool UI hook created for an ACP client workspace. */
 export interface AcpSessionHandle {
@@ -77,11 +78,7 @@ export async function runAcpMode(createSession: AcpSessionFactory, initialSessio
 	// there). When stdin is a TTY no ACP client is attached — say so on stderr
 	// before the transport starts.
 	if (process.stdin.isTTY) {
-		process.stderr.write(
-			"omp acp: ACP server speaking JSON-RPC over stdio.\n" +
-				'This command is meant to be spawned by an ACP client (e.g. Zed\'s "agent_servers" config), not run directly.\n' +
-				`Waiting for protocol frames on stdin; logs: ${getLogsDir()}\n`,
-		);
+		process.stderr.write(t("acp.stdio", { logs: getLogsDir() }));
 	}
 	let agent: AcpAgent | undefined;
 	postmortem.register("acp-session-teardown", reason => agent?.dispose(reason));

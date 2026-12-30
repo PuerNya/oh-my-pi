@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * Traces section: root-session list (subagents folded in) that opens the
  * flamegraph trace viewer for a selected session.
@@ -73,7 +74,7 @@ export function TracesRoute({ active, session, onOpenSession }: TracesRouteProps
 		() => [
 			{
 				key: "title",
-				header: "Session",
+				header: statsText("stats.Traces.Session"),
 				width: "32%",
 				render: row => (
 					<LabelCell
@@ -83,10 +84,10 @@ export function TracesRoute({ active, session, onOpenSession }: TracesRouteProps
 				),
 				sort: row => (row.title ?? row.file).toLowerCase(),
 			},
-			{ key: "models", header: "Models", render: row => <ModelList models={row.models} /> },
+			{ key: "models", header: statsText("stats.nav.Models"), render: row => <ModelList models={row.models} /> },
 			{
 				key: "started",
-				header: "Started",
+				header: statsText("stats.Traces.Started"),
 				align: "right",
 				render: row => (
 					<span className="muted" title={new Date(row.startedAt).toLocaleString()}>
@@ -97,28 +98,28 @@ export function TracesRoute({ active, session, onOpenSession }: TracesRouteProps
 			},
 			{
 				key: "duration",
-				header: "Duration",
+				header: statsText("stats.Overview.Duration"),
 				align: "right",
 				render: row => <span className="num">{formatElapsed(row.endedAt - row.startedAt)}</span>,
 				sort: row => row.endedAt - row.startedAt,
 			},
 			{
 				key: "requests",
-				header: "Requests",
+				header: statsText("stats.nav.Requests"),
 				align: "right",
 				render: row => <span className="num">{formatInteger(row.requests)}</span>,
 				sort: row => row.requests,
 			},
 			{
 				key: "toolCalls",
-				header: "Tools",
+				header: statsText("stats.nav.Tools"),
 				align: "right",
 				render: row => <span className="num">{formatInteger(row.toolCalls)}</span>,
 				sort: row => row.toolCalls,
 			},
 			{
 				key: "subagents",
-				header: "Agents",
+				header: statsText("stats.Traces.Agents"),
 				align: "right",
 				render: row =>
 					row.subagents > 0 ? (
@@ -130,14 +131,14 @@ export function TracesRoute({ active, session, onOpenSession }: TracesRouteProps
 			},
 			{
 				key: "tokens",
-				header: "Tokens",
+				header: statsText("stats.Errors.Tokens"),
 				align: "right",
 				render: row => <span className="num">{formatCompact(row.totalTokens)}</span>,
 				sort: row => row.totalTokens,
 			},
 			{
 				key: "cost",
-				header: "Cost",
+				header: statsText("stats.Models.Cost"),
 				align: "right",
 				width: 150,
 				render: row => (
@@ -161,23 +162,26 @@ export function TracesRoute({ active, session, onOpenSession }: TracesRouteProps
 	return (
 		<div className="stack traces-page">
 			<PageHeader
-				title="Traces"
-				description="Recent sessions with subagent activity folded in. Open one to inspect its timeline."
+				title={statsText("stats.nav.Traces")}
+				description={statsText("stats.Traces.RecentSessionsWithSubagentActivityFoldedIn")}
 			/>
 			<Card
-				title="Sessions"
+				title={statsText("stats.Spotlight.Sessions")}
 				description={
 					sessions.data
 						? filter.trim()
-							? `${formatInteger(filtered.length)} of ${formatInteger(total)} most recent`
-							: `${formatInteger(total)} most recent`
+							? statsText("stats.Traces.OfMostRecent", {
+									v0: formatInteger(filtered.length),
+									v1: formatInteger(total),
+								})
+							: statsText("stats.Traces.MostRecent", { v0: formatInteger(total) })
 						: undefined
 				}
 				actions={
 					<SearchInput
 						value={filter}
 						onChange={setFilter}
-						placeholder="Filter by title, project, model…"
+						placeholder={statsText("stats.Traces.FilterByTitleProjectModel")}
 						width={260}
 					/>
 				}
@@ -189,7 +193,12 @@ export function TracesRoute({ active, session, onOpenSession }: TracesRouteProps
 					query={sessions}
 					skeleton={<TableSkeleton rows={10} />}
 					isEmpty={rows => rows.length === 0}
-					empty={<EmptyState title="No sessions found" hint="Run a sync to index recent activity." />}
+					empty={
+						<EmptyState
+							title={statsText("stats.Traces.NoSessionsFound")}
+							hint={statsText("stats.Traces.RunASyncToIndexRecentActivity")}
+						/>
+					}
 				>
 					{() => (
 						<Table
@@ -199,7 +208,12 @@ export function TracesRoute({ active, session, onOpenSession }: TracesRouteProps
 							onRowClick={row => onOpenSession(row.file)}
 							initialSort={{ key: "started", dir: "desc" }}
 							limit={50}
-							empty={<EmptyState title="No matching sessions" hint="Try a different filter." />}
+							empty={
+								<EmptyState
+									title={statsText("stats.Traces.NoMatchingSessions")}
+									hint={statsText("stats.Traces.TryADifferentFilter")}
+								/>
+							}
 						/>
 					)}
 				</QueryView>

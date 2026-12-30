@@ -27,6 +27,176 @@ INSTALL_DIR="${PI_INSTALL_DIR:-$HOME/.local/bin}"
 SOURCE_REF="main"
 MIN_BUN_VERSION="1.4.4"
 
+installer_locale=${OMP_LANG:-auto}
+case "$installer_locale" in
+    [Aa][Uu][Tt][Oo]) installer_locale=${LC_ALL:-${LC_MESSAGES:-${LANG:-en-US}}} ;;
+esac
+installer_locale=${installer_locale%%[.@]*}
+case "$installer_locale" in
+    [Zz][Hh]|[Zz][Hh][-_][Cc][Nn]|[Zz][Hh][-_][Ss][Gg]|[Zz][Hh][-_][Hh][Aa][Nn][Ss]|[Zz][Hh][-_][Hh][Aa][Nn][Ss][-_][Cc][Nn]|[Zz][Hh][-_][Hh][Aa][Nn][Ss][-_][Ss][Gg]) installer_locale=zh ;;
+    *) installer_locale=en ;;
+esac
+
+installer_message() {
+    case "$installer_locale.$1" in
+# BEGIN generated installer messages
+        en.missingRef) printf '%s\n' 'Missing value for --ref' ;;
+        zh.missingRef) printf '%s\n' '--ref 缺少参数值' ;;
+        en.missingShort) printf '%s\n' 'Missing value for -r' ;;
+        zh.missingShort) printf '%s\n' '-r 缺少参数值' ;;
+        en.option) printf '%s\n' 'Unknown option: '"$2"'' ;;
+        zh.option) printf '%s\n' '未知选项：'"$2"'' ;;
+        en.conflict) printf '%s\n' '--source and --aot are mutually exclusive' ;;
+        zh.conflict) printf '%s\n' '--source 和 --aot 不能同时使用' ;;
+        en.incompatible) printf '%s\n' '--uninstall and --purge do not combine with --source, --binary, --aot or --ref' ;;
+        zh.incompatible) printf '%s\n' '--uninstall 和 --purge 不能与 --source、--binary、--aot 或 --ref 同时使用' ;;
+        en.bunRead) printf '%s\n' 'Failed to read bun version' ;;
+        zh.bunRead) printf '%s\n' '无法读取 Bun 版本' ;;
+        en.bunVersion) printf '%s\n' 'Bun '"$2"' or newer is required. Current version: '"$3"'' ;;
+        zh.bunVersion) printf '%s\n' '需要 Bun '"$2"' 或更高版本。当前版本：'"$3"'' ;;
+        en.upgrade) printf '%s\n' 'Upgrade Bun at https://bun.sh/docs/installation' ;;
+        zh.upgrade) printf '%s\n' '请在 https://bun.sh/docs/installation 升级 Bun' ;;
+        en.bun) printf '%s\n' 'Installing bun...' ;;
+        zh.bun) printf '%s\n' '正在安装 Bun...' ;;
+        en.bash) printf '%s\n' 'bash not found; attempting install with sh...' ;;
+        zh.bash) printf '%s\n' '未找到 bash，正在尝试使用 sh 安装...' ;;
+        en.git) printf '%s\n' 'git is required to install '"$2"' from source' ;;
+        zh.git) printf '%s\n' '从源码安装 '"$2"' 需要 git' ;;
+        en.musl) printf '%s\n' 'No musl native addon is published for source installs. Use --binary instead.' ;;
+        zh.musl) printf '%s\n' '源码安装尚无适用于 musl 的原生扩展。请改用 --binary。' ;;
+        en.source) printf '%s\n' 'Installing '"$2"' at '"$3"' from '"$4"'' ;;
+        zh.source) printf '%s\n' '正在安装 '"$2"' 的 '"$3"' 版本，源码目录：'"$4"'' ;;
+        en.nativeMismatch) printf '%s\n' 'Unexpected native package: '"$2"' (expected '"$3"'@'"$4"')' ;;
+        zh.nativeMismatch) printf '%s\n' '原生包不符：'"$2"'（预期为 '"$3"'@'"$4"'）' ;;
+        en.nativeVersion) printf '%s\n' 'Expected native addon version '"$2"'' ;;
+        zh.nativeVersion) printf '%s\n' '预期的原生扩展版本为 '"$2"'' ;;
+        en.sourceKeep) printf '%s\n' 'Installed omp from '"$2"'. Keep this directory while the link is in use.' ;;
+        zh.sourceKeep) printf '%s\n' '已从 '"$2"' 安装 omp。使用链接期间请保留此目录。' ;;
+        en.directory) printf '%s\n' 'Refusing to replace a directory at '"$2"'' ;;
+        zh.directory) printf '%s\n' '拒绝替换目录 '"$2"'' ;;
+        en.lock) printf '%s\n' 'Cannot acquire installation lock at '"$2"'' ;;
+        zh.lock) printf '%s\n' '无法获取安装锁：'"$2"'' ;;
+        en.unlock) printf '%s\n' 'Warning: could not release '"$2"'' ;;
+        zh.unlock) printf '%s\n' '警告：无法释放 '"$2"'' ;;
+        en.launcher) printf '%s\n' 'Refusing to replace an unrecognized launcher at '"$2"'. Move it aside and retry.' ;;
+        zh.launcher) printf '%s\n' '拒绝替换无法识别的启动器 '"$2"'。请先将其移至别处再重试。' ;;
+        en.launcherChanged) printf '%s\n' 'Launcher changed during installation' ;;
+        zh.launcherChanged) printf '%s\n' '安装期间启动器发生了变化' ;;
+        en.unsupportedAot) printf '%s\n' 'omp '"$2"' does not report support for convert-aot; installation unchanged.' ;;
+        zh.unsupportedAot) printf '%s\n' 'omp '"$2"' 未报告支持 convert-aot，原有安装未变更。' ;;
+        en.unrelated) printf '%s\n' 'Refusing to replace an unrelated '"$2"'. Move it aside and retry.' ;;
+        zh.unrelated) printf '%s\n' '拒绝替换无关文件 '"$2"'。请先将其移至别处再重试。' ;;
+        en.converting) printf '%s\n' 'Converting the staged binary to AOT...' ;;
+        zh.converting) printf '%s\n' '正在将暂存的二进制文件转换为 AOT...' ;;
+        en.pair) printf '%s\n' 'Expected a verified AOT pair for omp '"$2"'' ;;
+        zh.pair) printf '%s\n' '需要一对通过验证的 omp '"$2"' AOT 文件' ;;
+        en.conversionRace) printf '%s\n' 'Installation changed during AOT conversion; refusing to overwrite it.' ;;
+        zh.conversionRace) printf '%s\n' 'AOT 转换期间安装发生了变化，拒绝覆盖。' ;;
+        en.previousLauncher) printf '%s\n' 'Previous launcher kept at '"$2"'/omp' ;;
+        zh.previousLauncher) printf '%s\n' '旧启动器已保留在 '"$2"'/omp' ;;
+        en.saved) printf '%s\n' 'Previous files kept in '"$2"'' ;;
+        zh.saved) printf '%s\n' '旧文件已保留在 '"$2"'' ;;
+        en.remain) printf '%s\n' 'Warning: previous files remain in '"$2"'' ;;
+        zh.remain) printf '%s\n' '警告：旧文件仍在 '"$2"' 中' ;;
+        en.publish) printf '%s\n' 'Failed to publish the staged AOT pair.' ;;
+        zh.publish) printf '%s\n' '未能发布暂存的 AOT 文件对。' ;;
+        en.recovery) printf '%s\n' 'Recovery incomplete; previous bytecode retained at '"$2"'/omp-bytecode' ;;
+        zh.recovery) printf '%s\n' '恢复未完成，旧字节码仍保留在 '"$2"'/omp-bytecode' ;;
+        en.checkSaved) printf '%s\n' 'Warning: check previous files in '"$2"'' ;;
+        zh.checkSaved) printf '%s\n' '警告：请检查 '"$2"' 中的旧文件' ;;
+        en.checksumTool) printf '%s\n' 'sha256sum or shasum is required to verify the downloaded binary' ;;
+        zh.checksumTool) printf '%s\n' '需要 sha256sum 或 shasum 才能验证下载的二进制文件' ;;
+        en.gh) printf '%s\n' 'Install and authenticate GitHub CLI (gh) to verify '"$2"' releases, or use --source' ;;
+        zh.gh) printf '%s\n' '请安装 GitHub CLI (gh) 并登录以验证 '"$2"' 的发行版，或使用 --source' ;;
+        en.os) printf '%s\n' 'Unsupported OS: '"$2"'' ;;
+        zh.os) printf '%s\n' '不支持的操作系统：'"$2"'' ;;
+        en.arch) printf '%s\n' 'Unsupported architecture: '"$2"'' ;;
+        zh.arch) printf '%s\n' '不支持的架构：'"$2"'' ;;
+        en.releaseRef) printf '%s\n' 'Binary installs take a release tag (v<version>), got: '"$2"'' ;;
+        zh.releaseRef) printf '%s\n' '安装二进制文件需要发行标签 (v<version>)，收到：'"$2"'' ;;
+        en.accessible) printf '%s\n' 'No accessible release ('"$2"') in '"$3"'. Check gh auth status or use --source.' ;;
+        zh.accessible) printf '%s\n' '无法访问发行版 '"$2"'（仓库：'"$3"'）。请检查 gh auth status 或使用 --source。' ;;
+        en.tag) printf '%s\n' 'Expected '"$2"', got '"$3"'' ;;
+        zh.tag) printf '%s\n' '预期为 '"$2"'，实际为 '"$3"'' ;;
+        en.stable) printf '%s\n' 'Expected a stable release in '"$2"', got '"$3"'' ;;
+        zh.stable) printf '%s\n' '预期为 '"$2"' 的稳定发行版，实际为 '"$3"'' ;;
+        en.floor) printf '%s\n' 'Refusing '"$2"', older than the minimum '"$3"'' ;;
+        zh.floor) printf '%s\n' '拒绝安装 '"$2"'，版本低于最低要求 '"$3"'' ;;
+        en.resolve) printf '%s\n' 'Could not resolve '"$2"' '"$3"'' ;;
+        zh.resolve) printf '%s\n' '无法解析 '"$2"' '"$3"'' ;;
+        en.removeWarning) printf '%s\n' 'Warning: could not remove '"$2"'' ;;
+        zh.removeWarning) printf '%s\n' '警告：无法移除 '"$2"'' ;;
+        en.missingChecksum) printf '%s\n' 'Missing or ambiguous checksum for '"$2"' in '"$3"' '"$4"'' ;;
+        zh.missingChecksum) printf '%s\n' '文件 '"$2"' 在 '"$3"' '"$4"' 中的校验和缺失或不唯一' ;;
+        en.download) printf '%s\n' 'Downloading '"$2"' from '"$3"' '"$4"'...' ;;
+        zh.download) printf '%s\n' '正在下载 '"$2"'，来源：'"$3"' '"$4"'...' ;;
+        en.checksum) printf '%s\n' 'Checksum mismatch for '"$2"': expected '"$3"', got '"$4"'' ;;
+        zh.checksum) printf '%s\n' ''"$2"' 校验和不符：预期为 '"$3"'，实际为 '"$4"'' ;;
+        en.smoke) printf '%s\n' '✗ omp was downloaded to '"$2"'/omp but cannot start:' ;;
+        zh.smoke) printf '%s\n' '✗ omp 已下载到 '"$2"'/omp，但无法启动：' ;;
+        en.muslDeps) printf '%s\n' 'The musl build links libstdc++/libgcc dynamically. Install them, then re-run '\''omp'\'':' ;;
+        zh.muslDeps) printf '%s\n' 'musl 版本动态链接 libstdc++ 和 libgcc。请先安装这两个库，再运行 '\''omp'\''：' ;;
+        en.distro) printf '%s\n' '    (install the libstdc++ and libgcc runtime packages for your distro)' ;;
+        zh.distro) printf '%s\n' '    （请安装适用于当前发行版的 libstdc++ 和 libgcc 运行时包）' ;;
+        en.installed) printf '%s\n' '✓ Installed omp to '"$2"'/omp' ;;
+        zh.installed) printf '%s\n' '✓ 已将 omp 安装到 '"$2"'/omp' ;;
+        en.shadow) printf '%s\n' ''\''omp'\'' still resolves to '"$2"'; remove that install or put '"$3"' ahead of it on PATH.' ;;
+        zh.shadow) printf '%s\n' ''\''omp'\'' 仍指向 '"$2"'，请移除该安装或将 '"$3"' 放在 PATH 中该路径之前。' ;;
+        en.start) printf '%s\n' 'Run '\''omp'\'' to get started!' ;;
+        zh.start) printf '%s\n' '运行 '\''omp'\'' 即可开始使用！' ;;
+        en.path) printf '%s\n' ''"$2"' is not in your PATH. To add it, run:' ;;
+        zh.path) printf '%s\n' ''"$2"' 不在 PATH 中。请运行以下命令添加：' ;;
+        en.then) printf '%s\n' 'Then run '\''omp'\'' to get started!' ;;
+        zh.then) printf '%s\n' '然后运行 '\''omp'\'' 即可开始使用！' ;;
+        en.remove) printf '%s\n' 'Removing '"$2"'' ;;
+        zh.remove) printf '%s\n' '正在移除 '"$2"'' ;;
+        en.noBun) printf '%s\n' 'Found '"$2"' in bun'\''s global packages ('"$3"'), but bun is not available to remove it' ;;
+        zh.noBun) printf '%s\n' '在 Bun 全局包目录中发现了 '"$2"'（'"$3"'），但 Bun 不可用，无法移除该包' ;;
+        en.removeBun) printf '%s\n' 'Removing the bun global package '"$2"'...' ;;
+        zh.removeBun) printf '%s\n' '正在移除 Bun 全局包 '"$2"'...' ;;
+        en.bunFailed) printf '%s\n' 'Failed to remove '"$2"' with bun' ;;
+        zh.bunFailed) printf '%s\n' '无法使用 Bun 移除 '"$2"'' ;;
+        en.removeNpm) printf '%s\n' 'Removing the npm global package '"$2"'...' ;;
+        zh.removeNpm) printf '%s\n' '正在移除 npm 全局包 '"$2"'...' ;;
+        en.npmFailed) printf '%s\n' 'Failed to remove '"$2"' with npm' ;;
+        zh.npmFailed) printf '%s\n' '无法使用 npm 移除 '"$2"'' ;;
+        en.unsafe) printf '%s\n' 'Refusing to delete omp'\''s state at '"$2"': it contains the home directory (check PI_CONFIG_DIR)' ;;
+        zh.unsafe) printf '%s\n' '拒绝删除 '"$2"' 中的 omp 状态：该路径包含主目录（请检查 PI_CONFIG_DIR）' ;;
+        en.state) printf '%s\n' 'omp'\''s state is stored in:' ;;
+        zh.state) printf '%s\n' 'omp 状态存储在以下位置：' ;;
+        en.stateContents) printf '%s\n' 'It holds your sessions, settings, credentials, caches and the git' ;;
+        zh.stateContents) printf '%s\n' '其中包含会话、设置、凭据、缓存和 omp 创建的 Git 工作树，' ;;
+        en.stateRisk) printf '%s\n' 'worktrees omp created, which may contain uncommitted work.' ;;
+        zh.stateRisk) printf '%s\n' '这些工作树可能包含尚未提交的更改。' ;;
+        en.confirm) printf '%s\n' 'Delete it too? [y/N]' ;;
+        zh.confirm) printf '%s\n' '是否同时删除？[y/N]' ;;
+        en.kept) printf '%s\n' 'Kept omp'\''s state (sessions, settings, credentials, caches, worktrees):' ;;
+        zh.kept) printf '%s\n' '已保留 omp 状态（会话、设置、凭据、缓存、工作树）：' ;;
+        en.purge) printf '%s\n' 'To delete it as well, re-run with --purge.' ;;
+        zh.purge) printf '%s\n' '如需同时删除，请使用 --purge 重新运行。' ;;
+        en.deleted) printf '%s\n' '✓ Deleted omp'\''s state' ;;
+        zh.deleted) printf '%s\n' '✓ 已删除 omp 状态' ;;
+        en.brew) printf '%s\n' 'omp is installed with Homebrew; remove it with: brew uninstall omp' ;;
+        zh.brew) printf '%s\n' 'omp 由 Homebrew 安装；请运行以下命令移除：brew uninstall omp' ;;
+        en.uninstalled) printf '%s\n' '✓ Uninstalled omp' ;;
+        zh.uninstalled) printf '%s\n' '✓ 已卸载 omp' ;;
+        en.absent) printf '%s\n' 'No omp install found in '"$2"' or in bun'\''s or npm'\''s global packages.' ;;
+        zh.absent) printf '%s\n' '在 '"$2"' 和 Bun、npm 全局包中均未找到 omp。' ;;
+        en.remaining) printf '%s\n' ''\''omp'\'' still resolves to '"$2"', which this script did not install; remove it with the tool that installed it.' ;;
+        zh.remaining) printf '%s\n' ''\''omp'\'' 仍指向 '"$2"'，该版本不是由此脚本安装的，请使用原安装工具移除。' ;;
+        en.mismatch) printf '%s\n' 'Error: bun reports architecture '\'''"$2"''\'' but this host is '\'''"$3"''\''.' ;;
+        zh.mismatch) printf '%s\n' '错误：Bun 报告的架构为 '\'''"$2"''\''，而本机架构为 '\'''"$3"''\''。' ;;
+        en.mismatchSource) printf '%s\n' 'Installing from source with this bun would produce a mismatched binary' ;;
+        zh.mismatchSource) printf '%s\n' '使用此 Bun 从源码安装会生成架构不匹配的二进制文件' ;;
+        en.rosetta) printf '%s\n' '(e.g. x86_64 under Rosetta on Apple Silicon), causing slow startup and AVX warnings.' ;;
+        zh.rosetta) printf '%s\n' '（例如在 Apple 芯片上通过 Rosetta 运行 x86_64），导致启动缓慢并出现 AVX 警告。' ;;
+        en.native) printf '%s\n' 'Install a native bun for your architecture, or re-run without --source to fetch the prebuilt '"$2"' binary.' ;;
+        zh.native) printf '%s\n' '请安装适用于本机架构的 Bun，或去掉 --source 重新运行以获取预构建的 '"$2"' 二进制文件。' ;;
+# END generated installer messages
+        *) return 1 ;;
+    esac
+}
+
 # Parse arguments
 MODE=""
 AOT=""
@@ -53,7 +223,7 @@ while [ $# -gt 0 ]; do
         --ref)
             shift
             if [ -z "$1" ]; then
-                echo "Missing value for --ref"
+                installer_message missingRef
                 exit 1
             fi
             REF="$1"
@@ -62,7 +232,7 @@ while [ $# -gt 0 ]; do
         --ref=*)
             REF="${1#*=}"
             if [ -z "$REF" ]; then
-                echo "Missing value for --ref"
+                installer_message missingRef
                 exit 1
             fi
             shift
@@ -79,25 +249,25 @@ while [ $# -gt 0 ]; do
         -r)
             shift
             if [ -z "$1" ]; then
-                echo "Missing value for -r"
+                installer_message missingShort
                 exit 1
             fi
             REF="$1"
             shift
             ;;
         *)
-            echo "Unknown option: $1"
+            installer_message option "$1"
             exit 1
             ;;
     esac
 done
 
 if [ -n "$AOT" ] && [ -n "$SOURCE" ]; then
-    echo "--source and --aot are mutually exclusive" >&2
+    installer_message conflict >&2
     exit 1
 fi
 if [ -n "$UNINSTALL" ] && { [ -n "$MODE" ] || [ -n "$REF" ]; }; then
-    echo "--uninstall and --purge do not combine with --source, --binary, --aot or --ref"
+    installer_message incompatible
     exit 1
 fi
 
@@ -179,14 +349,14 @@ version_ge() {
 require_bun_version() {
     version_raw=$(bun --version 2>/dev/null || true)
     if [ -z "$version_raw" ]; then
-        echo "Failed to read bun version"
+        installer_message bunRead
         exit 1
     fi
 
     version_clean=${version_raw%%-*}
     if ! version_ge "$version_clean" "$MIN_BUN_VERSION"; then
-        echo "Bun ${MIN_BUN_VERSION} or newer is required. Current version: ${version_clean}"
-        echo "Upgrade Bun at https://bun.sh/docs/installation"
+        installer_message bunVersion "${MIN_BUN_VERSION}" "${version_clean}"
+        installer_message upgrade
         exit 1
     fi
 }
@@ -198,11 +368,11 @@ has_git() {
 
 # Install bun
 install_bun() {
-    echo "Installing bun..."
+    installer_message bun
     if command -v bash >/dev/null 2>&1; then
         curl -fsSL https://bun.sh/install | bash
     else
-        echo "bash not found; attempting install with sh..."
+        installer_message bash
         curl -fsSL https://bun.sh/install | sh
     fi
     export BUN_INSTALL="$HOME/.bun"
@@ -217,11 +387,11 @@ is_musl() {
 # Install via bun
 install_via_bun() {
     if ! has_git; then
-        echo "git is required to install $REPO from source" >&2
+        installer_message git "$REPO" >&2
         exit 1
     fi
     if [ "$(uname -s)" = Linux ] && is_musl; then
-        echo 'No musl native addon is published for source installs. Use --binary instead.' >&2
+        installer_message musl >&2
         exit 1
     fi
     ref=${REF:-$SOURCE_REF}
@@ -230,7 +400,7 @@ install_via_bun() {
     mkdir -p "$source_root"
     checkout=$(mktemp -d "$source_root/omp-XXXXXXXX")
     trap 'rm -rf "$checkout"' EXIT
-    echo "Installing $REPO at $ref from $checkout"
+    installer_message source "$REPO" "$ref" "$checkout"
     git -C "$checkout" init -q
     git -C "$checkout" fetch --depth 1 -- "https://github.com/$REPO.git" "$ref"
     git -C "$checkout" checkout --detach FETCH_HEAD
@@ -245,13 +415,13 @@ install_via_bun() {
         # Workspace loads bypass node_modules. Validate the installed leaf before linking.
         installed=$(ADDON="$addon" bun -e 'const leaf = require(`./node_modules/${process.env.ADDON}/package.json`); console.log(`${leaf.name}@${leaf.version}`)')
         if [ "$installed" != "$addon@$version" ]; then
-            echo "Unexpected native package: $installed (expected $addon@$version)" >&2
+            installer_message nativeMismatch "$installed" "$addon" "$version" >&2
             exit 1
         fi
         file="pi_natives.$target.node"
         cp "node_modules/$addon/$file" "packages/natives/native/$file"
         if [ "$(bun scripts/install-tests/native-version.ts "$PWD/packages/natives/native/$file")" != "$version" ]; then
-            echo "Expected native addon version $version" >&2
+            installer_message nativeVersion "$version" >&2
             exit 1
         fi
         bun packages/coding-agent/src/cli.ts --smoke-test </dev/null
@@ -259,7 +429,7 @@ install_via_bun() {
     # A failed link may already point at the checkout.
     trap - EXIT
     bun --cwd="$checkout/packages/coding-agent" link
-    echo "Installed omp from $checkout. Keep this directory while the link is in use."
+    installer_message sourceKeep "$checkout"
 }
 
 # Minimum accepted stable version for an unpinned installation.
@@ -352,7 +522,7 @@ file_identity() {
     if ! path_exists "$1"; then
         echo absent
     elif [ -d "$1" ]; then
-        echo "Refusing to replace a directory at $1" >&2
+        installer_message directory "$1" >&2
         return 1
     elif [ "$(uname -s)" = Darwin ]; then
         stat -f '%d:%i:%z:%m:%c' "$1"
@@ -364,24 +534,24 @@ file_identity() {
 install_verified_binary() (
     launcher="$INSTALL_DIR/omp"
     lock="$INSTALL_DIR/.omp-install.lock"
-    mkdir "$lock" || { echo "Cannot acquire installation lock at $lock" >&2; exit 1; }
+    mkdir "$lock" || { installer_message lock "$lock" >&2; exit 1; }
     owner="$lock/${VERIFY_DIR##*/}"
     mkdir "$owner" || { rmdir "$lock"; exit 1; }
-    trap 'rmdir "$owner" && rmdir "$lock" || echo "Warning: could not release $lock" >&2' EXIT
+    trap 'rmdir "$owner" && rmdir "$lock" || installer_message unlock "$lock" >&2' EXIT
     trap 'exit 1' HUP INT TERM
     original=$(file_identity "$launcher")
     if [ -z "$AOT" ]; then
         previous=absent
         if [ "$original" != absent ]; then
             previous=$(omp_build_info "$launcher") || {
-                echo "Refusing to replace an unrecognized launcher at $launcher. Move it aside and retry." >&2
+                installer_message launcher "$launcher" >&2
                 exit 1
             }
         fi
         case "$previous" in
             aot/*) ;;
             *)
-                [ "$(file_identity "$launcher")" = "$original" ] || { echo 'Launcher changed during installation' >&2; exit 1; }
+                [ "$(file_identity "$launcher")" = "$original" ] || { installer_message launcherChanged >&2; exit 1; }
                 mv -f "$DOWNLOAD_PATH" "$launcher"
                 return ;;
         esac
@@ -389,7 +559,7 @@ install_verified_binary() (
 
     # An older release may interpret an unknown subcommand as a prompt.
     if [ "$(omp_build_info "$DOWNLOAD_PATH" || :)" != "bytecode/$VERSION/convert" ]; then
-        echo "omp $VERSION does not report support for convert-aot; installation unchanged." >&2
+        installer_message unsupportedAot "$VERSION" >&2
         exit 1
     fi
     bytecode="$INSTALL_DIR/omp-bytecode"
@@ -397,20 +567,20 @@ install_verified_binary() (
     if [ "$sibling" != absent ] && [ -z "$AOT" ]; then
         companion=$(omp_build_info "$bytecode" || :)
         if [ "${companion%/convert}" != "bytecode/${previous#aot/}" ]; then
-            echo "Refusing to replace an unrelated $bytecode. Move it aside and retry." >&2
+            installer_message unrelated "$bytecode" >&2
             exit 1
         fi
     fi
 
     staged="$VERIFY_DIR/omp"
-    echo 'Converting the staged binary to AOT...'
+    installer_message converting
     "$DOWNLOAD_PATH" convert-aot --out "$staged" </dev/null
     if [ "$(omp_build_info "$staged" || :)" != "aot/$VERSION" ] || [ "$(sha256_of "$DOWNLOAD_PATH")" != "$EXPECTED_SHA256" ]; then
-        echo "Expected a verified AOT pair for omp $VERSION" >&2
+        installer_message pair "$VERSION" >&2
         exit 1
     fi
     if [ "$(file_identity "$launcher")" != "$original" ] || [ "$(file_identity "$bytecode")" != "$sibling" ]; then
-        echo 'Installation changed during AOT conversion; refusing to overwrite it.' >&2
+        installer_message conversionRace >&2
         exit 1
     fi
 
@@ -420,7 +590,7 @@ install_verified_binary() (
     if [ -n "$AOT" ] && [ "$original" != absent ]; then
         ln -P "$launcher" "$saved/omp"
         original=$(file_identity "$launcher")
-        echo "Previous launcher kept at $saved/omp"
+        installer_message previousLauncher "$saved"
     fi
     if [ "$sibling" != absent ] && ! mv "$bytecode" "$saved/omp-bytecode"; then
         [ -n "$AOT" ] || rmdir "$saved"
@@ -431,33 +601,33 @@ install_verified_binary() (
     if [ -n "$published" ] && [ "$(file_identity "$launcher")" = "$original" ] &&
         [ ! -L "$bytecode" ] && [ "$bytecode" -ef "$DOWNLOAD_PATH" ] && mv -f "$staged" "$launcher"; then
         if [ -n "$AOT" ] && { [ "$sibling" != absent ] || [ "$original" != absent ]; }; then
-            echo "Previous files kept in $saved"
+            installer_message saved "$saved"
         else
-            rm -f "$saved/omp-bytecode" && rmdir "$saved" || echo "Warning: previous files remain in $saved" >&2
+            rm -f "$saved/omp-bytecode" && rmdir "$saved" || installer_message remain "$saved" >&2
         fi
         return 0
     fi
-    echo 'Failed to publish the staged AOT pair.' >&2
+    installer_message publish >&2
     if [ -n "$published" ] && [ ! -L "$bytecode" ] && [ "$bytecode" -ef "$DOWNLOAD_PATH" ]; then
         rm "$bytecode"
     fi
     if path_exists "$saved/omp-bytecode" && { path_exists "$bytecode" || ! mv -n "$saved/omp-bytecode" "$bytecode" || path_exists "$saved/omp-bytecode"; }; then
-        echo "Recovery incomplete; previous bytecode retained at $saved/omp-bytecode" >&2
+        installer_message recovery "$saved" >&2
         exit 1
     fi
     if path_exists "$saved/omp" && [ "$saved/omp" -ef "$launcher" ]; then rm "$saved/omp"; fi
-    rmdir "$saved" || echo "Warning: check previous files in $saved" >&2
+    rmdir "$saved" || installer_message checkSaved "$saved" >&2
     exit 1
 )
 
 # Install a prebuilt release from the fork.
 install_binary() {
     if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
-        echo "sha256sum or shasum is required to verify the downloaded binary"
+        installer_message checksumTool
         exit 1
     fi
     if ! command -v gh >/dev/null 2>&1; then
-        echo "Install and authenticate GitHub CLI (gh) to verify $REPO releases, or use --source" >&2
+        installer_message gh "$REPO" >&2
         exit 1
     fi
 
@@ -468,12 +638,12 @@ install_binary() {
     case "$OS" in
         Linux)  PLATFORM="linux" ;;
         Darwin) PLATFORM="macos" ;;
-        *)      echo "Unsupported OS: $OS"; exit 1 ;;
+        *)      installer_message os "$OS"; exit 1 ;;
     esac
 
     case "$ARCH" in
         x64|arm64) ;;
-        *)     echo "Unsupported architecture: $ARCH"; exit 1 ;;
+        *)     installer_message arch "$ARCH"; exit 1 ;;
     esac
 
     if [ "$PLATFORM" = "linux" ]; then
@@ -489,34 +659,34 @@ install_binary() {
     release=latest
     if [ -n "$REF" ]; then
         if ! printf '%s' "$REF" | awk 'NR != 1 || !/^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/ { exit 1 }'; then
-            echo "Binary installs take a release tag (v<version>), got: $REF" >&2
+            installer_message releaseRef "$REF" >&2
             exit 1
         fi
         release="tags/$REF"
     fi
     if ! tag=$(gh api --hostname github.com "repos/$REPO/releases/$release" --jq 'select(.draft == false) | .tag_name') || [ -z "$tag" ]; then
-        echo "No accessible release ($release) in $REPO. Check gh auth status or use --source." >&2
+        installer_message accessible "$release" "$REPO" >&2
         exit 1
     fi
     if [ -n "$REF" ]; then
-        [ "$tag" = "$REF" ] || { echo "Expected $REF, got $tag" >&2; exit 1; }
+        [ "$tag" = "$REF" ] || { installer_message tag "$REF" "$tag" >&2; exit 1; }
     elif ! printf '%s' "$tag" | awk 'NR != 1 || !/^v[0-9]+\.[0-9]+\.[0-9]+$/ { exit 1 }'; then
-        echo "Expected a stable release in $REPO, got $tag" >&2
+        installer_message stable "$REPO" "$tag" >&2
         exit 1
     fi
     VERSION=${tag#v}
     if [ -z "$REF" ] && ! version_at_least "$VERSION" "$OMP_VERSION_FLOOR"; then
-        echo "Refusing $tag, older than the minimum $OMP_VERSION_FLOOR" >&2
+        installer_message floor "$tag" "$OMP_VERSION_FLOOR" >&2
         exit 1
     fi
     commit=$(gh api --hostname github.com "repos/$REPO/commits/tags/$tag" --jq .sha)
     if [ "${#commit}" -ne 40 ] || ! printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
-        echo "Could not resolve $REPO $tag" >&2
+        installer_message resolve "$REPO" "$tag" >&2
         exit 1
     fi
     mkdir -p "$INSTALL_DIR"
     VERIFY_DIR=$(mktemp -d "$INSTALL_DIR/.omp-install-XXXXXXXX")
-    trap 'rm -rf "$VERIFY_DIR" || echo "Warning: could not remove $VERIFY_DIR" >&2' EXIT
+    trap 'rm -rf "$VERIFY_DIR" || installer_message removeWarning "$VERIFY_DIR" >&2' EXIT
     sums="$VERIFY_DIR/SHA256SUMS.txt"
     gh release download "$tag" --repo "github.com/$REPO" --pattern SHA256SUMS.txt --output "$sums"
     gh attestation verify "$sums" --hostname github.com --repo "$REPO" \
@@ -525,15 +695,15 @@ install_binary() {
         $2 == file { count++; hash=$1; if ($0 != hash "  " file) exit 1 }
         END { if (count != 1 || length(hash) != 64 || hash !~ /^[0-9a-f]+$/) exit 1; print hash }
     ' "$sums"); then
-        echo "Missing or ambiguous checksum for $BINARY in $REPO $tag" >&2
+        installer_message missingChecksum "$BINARY" "$REPO" "$tag" >&2
         exit 1
     fi
     DOWNLOAD_PATH="$VERIFY_DIR/$BINARY"
-    echo "Downloading $BINARY from $REPO $tag..."
+    installer_message download "$BINARY" "$REPO" "$tag"
     gh release download "$tag" --repo "github.com/$REPO" --pattern "$BINARY" --output "$DOWNLOAD_PATH"
     ACTUAL_SHA256="$(sha256_of "$DOWNLOAD_PATH")"
     if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
-        echo "Checksum mismatch for ${BINARY}: expected ${EXPECTED_SHA256}, got ${ACTUAL_SHA256}"
+        installer_message checksum "${BINARY}" "${EXPECTED_SHA256}" "${ACTUAL_SHA256}"
         exit 1
     fi
     chmod +x "$DOWNLOAD_PATH"
@@ -546,34 +716,34 @@ install_binary() {
     # binary that cannot run.
     if ! SMOKE_OUTPUT="$("${INSTALL_DIR}/omp" --version 2>&1)"; then
         echo ""
-        echo "✗ omp was downloaded to ${INSTALL_DIR}/omp but cannot start:"
+        installer_message smoke "${INSTALL_DIR}"
         echo "$SMOKE_OUTPUT" | sed 's/^/    /'
         if [ "$PLATFORM" = "linux-musl" ]; then
             echo ""
-            echo "The musl build links libstdc++/libgcc dynamically. Install them, then re-run 'omp':"
+            installer_message muslDeps
             if command -v apk >/dev/null 2>&1; then
                 echo "    apk add libstdc++ libgcc"
             else
-                echo "    (install the libstdc++ and libgcc runtime packages for your distro)"
+                installer_message distro
             fi
         fi
         exit 1
     fi
 
     echo ""
-    echo "✓ Installed omp to ${INSTALL_DIR}/omp"
+    installer_message installed "${INSTALL_DIR}"
 
     # An omp earlier on PATH (a previous `bun install -g`, Homebrew, ...) keeps
     # winning over this install until it is removed or INSTALL_DIR moves ahead.
     ACTIVE_OMP="$(command -v omp 2>/dev/null || true)"
     if [ -n "$ACTIVE_OMP" ] && ! [ "$ACTIVE_OMP" -ef "${INSTALL_DIR}/omp" ]; then
-        echo "'omp' still resolves to ${ACTIVE_OMP}; remove that install or put ${INSTALL_DIR} ahead of it on PATH."
+        installer_message shadow "${ACTIVE_OMP}" "${INSTALL_DIR}"
         return
     fi
 
     # Check if in PATH
     case ":$PATH:" in
-        *":$INSTALL_DIR:"*) echo "Run 'omp' to get started!" ;;
+        *":$INSTALL_DIR:"*) installer_message start ;;
         *) print_path_hint ;;
     esac
 }
@@ -663,9 +833,9 @@ print_path_hint() {
 
     # printf, not echo: the echo of macOS /bin/sh turns \n in a path into a
     # line break.
-    printf '\n%s is not in your PATH. To add it, run:\n\n' "$INSTALL_DIR"
+    printf '\n%s\n\n' "$(installer_message path "$INSTALL_DIR")"
     printf '  %s\n\n' "$path_cmd"
-    echo "Then run 'omp' to get started!"
+    installer_message then
 }
 
 # True when $1 exists, including as a dangling symlink.
@@ -675,7 +845,7 @@ path_exists() {
 
 # Remove file or directory $1, saying so.
 remove_path() {
-    echo "Removing $1"
+    installer_message remove "$1"
     rm -rf -- "$1"
 }
 
@@ -733,12 +903,12 @@ uninstall_bun_package() {
     path_exists "$bun_global/node_modules/$PACKAGE" || return 1
     bun_cmd="$(bun_executable)"
     if [ -z "$bun_cmd" ]; then
-        echo "Found $PACKAGE in bun's global packages (${bun_global}), but bun is not available to remove it"
+        installer_message noBun "$PACKAGE" "${bun_global}"
         exit 1
     fi
-    echo "Removing the bun global package $PACKAGE..."
+    installer_message removeBun "$PACKAGE"
     "$bun_cmd" remove -g "$PACKAGE" || {
-        echo "Failed to remove $PACKAGE with bun"
+        installer_message bunFailed "$PACKAGE"
         exit 1
     }
     remove_taken_over_launcher "${BUN_INSTALL_BIN:-$bun_root/bin}/omp"
@@ -749,9 +919,9 @@ uninstall_npm_package() {
     command -v npm >/dev/null 2>&1 || return 1
     npm_root="$(npm root -g 2>/dev/null)" || return 1
     [ -n "$npm_root" ] && path_exists "$npm_root/$PACKAGE" || return 1
-    echo "Removing the npm global package $PACKAGE..."
+    installer_message removeNpm "$PACKAGE"
     npm uninstall -g "$PACKAGE" || {
-        echo "Failed to remove $PACKAGE with npm"
+        installer_message npmFailed "$PACKAGE"
         exit 1
     }
     remove_taken_over_launcher "$(npm prefix -g)/bin/omp"
@@ -772,7 +942,7 @@ assert_safe_state_root() {
             ;;
     esac
     if [ -n "$unsafe" ]; then
-        echo "Refusing to delete omp's state at $1: it contains the home directory (check PI_CONFIG_DIR)"
+        installer_message unsafe "$1"
         exit 1
     fi
 }
@@ -803,11 +973,11 @@ remove_state() {
         # prompt and never delete state without --purge.
         if [ -t 0 ]; then
             echo ""
-            echo "omp's state is stored in:"
+            installer_message state
             printf '  %s\n' "$@"
-            echo "It holds your sessions, settings, credentials, caches and the git"
-            echo "worktrees omp created, which may contain uncommitted work."
-            printf 'Delete it too? [y/N] '
+            installer_message stateContents
+            installer_message stateRisk
+            printf '%s ' "$(installer_message confirm)"
             read -r answer || answer=""
             case "$answer" in
                 y|Y|yes|Yes|YES) confirmed=1 ;;
@@ -815,9 +985,9 @@ remove_state() {
         fi
         if [ -z "$confirmed" ]; then
             echo ""
-            echo "Kept omp's state (sessions, settings, credentials, caches, worktrees):"
+            installer_message kept
             printf '  %s\n' "$@"
-            echo "To delete it as well, re-run with --purge."
+            installer_message purge
             return 0
         fi
     fi
@@ -825,7 +995,7 @@ remove_state() {
     for state_dir in "$@"; do
         remove_path "$state_dir"
     done
-    echo "✓ Deleted omp's state"
+    installer_message deleted
 }
 
 # Remove what this script installs (the binary in INSTALL_DIR or the bun global
@@ -847,20 +1017,20 @@ uninstall_omp() {
     fi
     if command -v brew >/dev/null 2>&1 && brew list --formula omp >/dev/null 2>&1; then
         brewed=1
-        echo "omp is installed with Homebrew; remove it with: brew uninstall omp"
+        installer_message brew
     fi
 
     if [ -n "$removed" ]; then
         echo ""
-        echo "✓ Uninstalled omp"
+        installer_message uninstalled
     elif [ -z "$brewed" ]; then
-        echo "No omp install found in ${INSTALL_DIR} or in bun's or npm's global packages."
+        installer_message absent "${INSTALL_DIR}"
     fi
 
     hash -r 2>/dev/null || true
     REMAINING_OMP="$(command -v omp 2>/dev/null || true)"
     if [ -n "$REMAINING_OMP" ] && [ -z "$brewed" ]; then
-        echo "'omp' still resolves to ${REMAINING_OMP}, which this script did not install; remove it with the tool that installed it."
+        installer_message remaining "${REMAINING_OMP}"
     fi
 
     remove_state
@@ -879,10 +1049,10 @@ case "$MODE" in
         fi
         require_bun_version
         if ! bun_arch_matches_host; then
-            echo "Error: bun reports architecture '$(bun_arch)' but this host is '$(host_arch)'."
-            echo "Installing from source with this bun would produce a mismatched binary"
-            echo "(e.g. x86_64 under Rosetta on Apple Silicon), causing slow startup and AVX warnings."
-            echo "Install a native bun for your architecture, or re-run without --source to fetch the prebuilt $(host_arch) binary."
+            installer_message mismatch "$(bun_arch)" "$(host_arch)"
+            installer_message mismatchSource
+            installer_message rosetta
+            installer_message native "$(host_arch)"
             exit 1
         fi
         install_via_bun

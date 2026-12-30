@@ -21,6 +21,10 @@ import { beginBtwTurn, patchLatestBtwTurn, runBtwTurn } from "../../session/btw-
 import { sideTernExe } from "../../tools/side-tern";
 import { cfgBtwTernActions } from "../settings";
 import type { RpcBtwDeltaFrame, RpcBtwHistoryRecord, RpcBtwRecordFrame } from "./rpc-types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-btw.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 type RpcBtwOutputFrame =
 	| RpcBtwDeltaFrame
@@ -34,8 +38,6 @@ interface RunningBtw {
 	/** The turn asked for a steering prompt in an `<inject>` block. */
 	inject: boolean;
 }
-
-const CANCELLED_WHILE_STARTING = "The /btw question was cancelled before it started";
 
 /** The TUI-only `title` heading stays off the wire; hosts head a topic by its question. */
 function toRpcRecord({ title: _title, ...record }: BtwHistoryRecord): RpcBtwHistoryRecord {
@@ -74,27 +76,27 @@ export class RpcBtwController {
 	 */
 	async ask(question: string, recordId?: string, inject = false): Promise<RpcBtwHistoryRecord> {
 		const trimmed = typeof question === "string" ? question.trim() : "";
-		if (!trimmed) throw new Error("btw requires a non-empty question");
+		if (!trimmed) throw new Error(t("rpc.btw.question"));
 		if (this.#startingTopic !== undefined || this.#running) {
-			throw new Error("A /btw question is still running; cancel it first");
+			throw new Error(t("rpc.btw.active"));
 		}
 		this.#startingTopic = recordId ?? null;
 		const epoch = this.#epoch;
 		try {
 			await this.#settleWrites();
 			const store = await this.#openStore(true);
-			if (epoch !== this.#epoch) throw new Error(CANCELLED_WHILE_STARTING);
+			if (epoch !== this.#epoch) throw new Error(t("rpc.btw.cancelled"));
 			const previous = recordId === undefined ? undefined : store.getRecords().find(r => r.id === recordId);
-			if (recordId !== undefined && !previous) throw new Error(`Unknown /btw topic: ${recordId}`);
-			if (!this.#session.model) throw new Error("No active model available for /btw.");
+			if (recordId !== undefined && !previous) throw new Error(t("rpc.btw.unknown", { recordId }));
+			if (!this.#session.model) throw new Error(t("rpc.btw.model"));
 			const manager = this.#session.sessionManager;
 			await manager.ensureOnDisk();
-			if (epoch !== this.#epoch) throw new Error(CANCELLED_WHILE_STARTING);
+			if (epoch !== this.#epoch) throw new Error(t("rpc.btw.cancelled"));
 			const { record, history, conversationKey } = beginBtwTurn(trimmed, manager.getLeafId(), previous);
 			try {
 				await store.upsert(record);
 			} catch (error) {
-				throw new Error(`Could not save /btw history: ${toError(error).message}`, { cause: error });
+				throw new Error(t("rpc.btw.save", { error: toError(error).message }), { cause: error });
 			}
 			const running: RunningBtw = { record, store, abort: new AbortController(), inject };
 			this.#running = running;
@@ -102,7 +104,7 @@ export class RpcBtwController {
 			if (epoch !== this.#epoch) {
 				// Cancelled or the session changed while the first checkpoint was written.
 				this.#finish(running, { status: "cancelled", updatedAt: Date.now() });
-				throw new Error(CANCELLED_WHILE_STARTING);
+				throw new Error(t("rpc.btw.cancelled"));
 			}
 			// A macrotask: the `btw` response is written first, so it never trails this turn's frames.
 			setTimeout(() => void this.#run(running, trimmed, history, conversationKey), 0);
@@ -167,15 +169,12 @@ export class RpcBtwController {
 			} catch (error) {
 				if (error instanceof BtwHistoryConflictError) {
 					this.#unsaved.delete(id);
-					const message = `/btw answer ${id} was not saved: ${error.message}; it changed or was removed on disk`;
-					logger.error(message);
+					const message = t("rpc.btw.conflict", { id, error: error.message });
+					logger.error(`/btw answer ${id} was not saved: ${error.message}; it changed or was removed on disk`);
 					this.#output({ type: "notice", level: "error", message, source: "btw-history" });
 					continue;
 				}
-				throw new Error(
-					`/btw history could not be saved: ${toError(error).message}. Fix the storage and retry; unsaved answers remain in this session.`,
-					{ cause: error },
-				);
+				throw new Error(t("rpc.btw.retry", { error: toError(error).message }), { cause: error });
 			}
 		}
 	}
@@ -262,8 +261,9 @@ export class RpcBtwController {
 			},
 			error => {
 				this.#unsaved.set(running.record.id, running);
-				const message = `Could not save /btw history: ${toError(error).message}`;
-				logger.error(message);
+				const reason = toError(error).message;
+				const message = t("rpc.btw.save", { error: reason });
+				logger.error(`Could not save /btw history: ${reason}`);
 				this.#output({ type: "notice", level: "error", message, source: "btw-history" });
 			},
 		);

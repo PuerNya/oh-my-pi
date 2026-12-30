@@ -25,6 +25,7 @@ import {
 	type MentionSourceResult,
 	rankedSourceResult,
 } from "../types";
+import { mentionText as t } from "../labels";
 import { formatShortAge } from "./short-age";
 
 const MAX_SESSION_ITEMS = 25;
@@ -122,7 +123,7 @@ function buildSessionItem(entry: SessionSummary, tier: MatchTier): MentionItem {
 			label: head.label,
 			detail,
 			icon: "message",
-			badges: [{ text: "history", tone: "muted" }],
+			badges: [{ text: t("mention.chat.history"), tone: "muted" }],
 			facts: { right: age },
 		},
 	};

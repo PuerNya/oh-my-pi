@@ -1,0 +1,4 @@
+{
+	"usageAccount.duplicate": ["account {number}", "账户 {number}"],
+	"usageAccount.plan": [" · plan: {plan}", " · 套餐：{plan}"]
+}

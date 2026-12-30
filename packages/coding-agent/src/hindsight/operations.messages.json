@@ -1,0 +1,9 @@
+{
+	"hindsight.operation.unconfirmed": [
+		"operation status could not be confirmed within 7 days: {error}",
+		"7 天内未能确认操作状态：{error}"
+	],
+	"hindsight.operation.pending": ["operation was still {status} after 7 days", "7 天后操作状态仍为“{status}”"],
+	"hindsight.operation.cancelled": ["operation was cancelled", "操作已取消"],
+	"hindsight.operation.failed": ["operation failed", "操作失败"]
+}

@@ -16,12 +16,17 @@
  */
 
 import { logger } from "@oh-my-pi/pi-utils";
+import { t } from "../slash-commands/slash-i18n";
 import type { LoopConditionConfig } from "./view-model/status-line/loop";
 import type { BashResult } from "../exec/bash-executor";
 import { executeBash, sessionShellEnv } from "../exec/bash-executor";
 import { TRUNCATE_LENGTHS } from "../utils/render-utils";
 import { truncateToWidth } from "../utils/text-width";
 import { sanitizeStatusText } from "./view-model/chrome/shared";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./loop-condition.messages.json" with { type: "json" };
+
+const tr = defineMessages(messages);
 
 export type LoopConditionVerdict =
 	/** The condition says run another iteration. */
@@ -85,7 +90,7 @@ function formatTimeout(timeoutMs: number): string {
 
 /** Human-readable form of the condition, for enable/status messages. */
 export function describeLoopCondition(condition: LoopConditionConfig): string {
-	return `${condition.until ? "until" : "while"} ${quoteCommand(condition.command)} succeeds`;
+	return t(condition.until ? "slash.loop.until" : "slash.loop.while", { command: quoteCommand(condition.command) });
 }
 
 /**
@@ -112,7 +117,10 @@ export async function evaluateLoopCondition(
 		logger.error("loop condition failed to start", { command: condition.command, error: String(error) });
 		return {
 			kind: "error",
-			message: `Loop condition ${quoteCommand(condition.command)} could not run: ${truncateToWidth(sanitizeStatusText(String(error)), OUTPUT_PREVIEW_WIDTH)}. Loop mode disabled.`,
+			message: tr("loop.condition.spawn", {
+				command: quoteCommand(condition.command),
+				error: truncateToWidth(sanitizeStatusText(String(error)), OUTPUT_PREVIEW_WIDTH),
+			}),
 		};
 	}
 
@@ -121,7 +129,10 @@ export async function evaluateLoopCondition(
 	if (result.timedOut) {
 		return {
 			kind: "error",
-			message: `Loop condition ${quoteCommand(condition.command)} timed out after ${formatTimeout(options.timeoutMs)}. Loop mode disabled.`,
+			message: tr("loop.condition.timeout", {
+				command: quoteCommand(condition.command),
+				timeout: formatTimeout(options.timeoutMs),
+			}),
 		};
 	}
 	if (result.cancelled) return { kind: "aborted" };
@@ -131,24 +142,24 @@ export async function evaluateLoopCondition(
 		if (!condition.until) return { kind: "continue" };
 		return {
 			kind: "halt",
-			message: `Loop condition ${quoteCommand(condition.command)} is now satisfied. Loop mode disabled.`,
+			message: tr("loop.condition.satisfied", { command: quoteCommand(condition.command) }),
 		};
 	}
 	if (exitCode === 1) {
 		if (condition.until) return { kind: "continue" };
 		return {
 			kind: "halt",
-			message: `Loop condition ${quoteCommand(condition.command)} no longer holds. Loop mode disabled.`,
+			message: tr("loop.condition.false", { command: quoteCommand(condition.command) }),
 		};
 	}
 
 	// Exit >1 (or a missing status) is the condition breaking, not answering.
 	const preview = previewOutput(result.output);
 	const detail = preview ? `: ${preview}` : "";
-	const status = exitCode === undefined ? "no exit status" : `exit ${exitCode}`;
+	const status = exitCode === undefined ? tr("loop.condition.noStatus") : tr("loop.condition.exit", { exitCode });
 	logger.warn("loop condition command failed", { command: condition.command, exitCode });
 	return {
 		kind: "error",
-		message: `Loop condition ${quoteCommand(condition.command)} failed (${status})${detail}. Loop mode disabled.`,
+		message: tr("loop.condition.failed", { command: quoteCommand(condition.command), status, detail }),
 	};
 }

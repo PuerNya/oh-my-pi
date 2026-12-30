@@ -1,0 +1,74 @@
+{
+	"ui.model-hub-state.all": ["All", "全部"],
+	"ui.model-hub-state.chat": ["Chat", "对话"],
+	"ui.model-hub-state.tiny": ["Tiny", "微型"],
+	"ui.model-hub-state.image": ["Image", "图片"],
+	"ui.model-hub-state.tts": ["TTS", "语音合成"],
+	"ui.model-hub-state.stt": ["STT", "语音识别"],
+	"ui.model-hub-state.search": ["Search", "搜索"],
+	"ui.model-hub-state.judge": ["Judge", "评判"],
+	"ui.model-hub-state.embedding": ["Embedding", "向量嵌入"],
+	"ui.model-hub-state.rerank": ["Rerank", "重排序"],
+	"ui.model-hub-state.video": ["Video", "视频"],
+	"ui.model-hub-state.emptyRecent": ["  No recently used models yet", "  暂无最近使用的模型"],
+	"ui.model-hub-state.pending": [
+		"  Using cached model list. Live refresh is still pending.",
+		"  正在使用缓存的模型列表，等待在线刷新。"
+	],
+	"ui.model-hub-state.unavailable": ["  Provider unavailable.", "  提供商不可用。"],
+	"ui.model-hub-state.auth": [
+		"  Provider requires authentication before models can be discovered.",
+		"  请先完成提供商身份验证，再获取模型列表。"
+	],
+	"ui.model-hub-state.idle": ["  Provider has not been refreshed yet.", "  尚未刷新此提供商。"],
+	"ui.model-hub-state.noModels": [
+		"  Discovery succeeded but returned 0 models. Check that /models returns { data: [{ id }] }.",
+		"  已成功查询，但未返回任何模型。请检查 /models 是否返回 { data: [{ id }] }。"
+	],
+	"ui.model-hub-state.addKey": ["Add an API key for this provider in config.", "请在配置中为此提供商添加 API 密钥。"],
+	"ui.model-hub-state.retryFallback": ["retry-fallback", "重试备用模型"],
+	"ui.model-hub-state.off": [" (off)", "（已关闭）"],
+	"ui.model-hub-state.roles": ["Roles", "角色"],
+	"ui.model-hub-state.models": ["All models", "所有模型"],
+	"ui.model-hub-state.name": ["Enter a name", "请输入名称"],
+	"ui.model-hub-state.spaces": ["No spaces: use - or _ between words", "不能包含空格，请用 - 或 _ 分隔单词"],
+	"ui.model-hub-state.letter": ["Start with a letter", "请以字母开头"],
+	"ui.model-hub-state.recent": ["less than a minute ago", "不到一分钟前"],
+	"ui.model-hub-state.noMatch": [
+		"  No matching models in {provider}. Switch to All models to search every provider.",
+		"  {provider} 中没有匹配的模型。切换到“所有模型”即可搜索所有提供商。"
+	],
+	"ui.model-hub-state.cached": [
+		"  Using cached model list from {age}. Live refresh is still pending.",
+		"  正在使用 {age} 缓存的模型列表，等待在线刷新。"
+	],
+	"ui.model-hub-state.missing": [
+		"  Discovery endpoint {url} returned 404. Point baseUrl at the host that serves /models (usually .../v1).",
+		"  模型发现端点 {url} 返回 404。请将 baseUrl 指向提供 /models 的主机（通常为 .../v1）。"
+	],
+	"ui.model-hub-state.failed": ["  Discovery failed: {error}", "  获取模型列表失败：{error}"],
+	"ui.model-hub-state.cachedOffline": [
+		"  Provider unavailable. Using cached model list from {age}.",
+		"  提供商不可用。正在使用 {age} 缓存的模型列表。"
+	],
+	"ui.model-hub-state.env": [
+		"Set {vars} in your environment, or add a key in config.",
+		"请设置环境变量 {vars}，或在配置中添加密钥。"
+	],
+	"ui.model-hub-state.credentials": [
+		"{provider} has no credentials configured. {how}",
+		"{provider} 未配置凭据。{how}"
+	],
+	"ui.model-hub-state.fallbackModel": ["fallbacks:{model}", "备用模型：{model}"],
+	"ui.model-hub-state.fallbackProvider": ["fallbacks:{provider}/*", "备用模型：{provider}/*"],
+	"ui.model-hub-state.forModel": ["for {model}", "用于 {model}"],
+	"ui.model-hub-state.forProvider": ["for {provider}/*", "用于 {provider}/*"],
+	"ui.model-hub-state.duplicate": ["Role \"{name}\" already exists", "角色“{name}”已存在"],
+	"ui.model-hub-state.minutes": ["{count}m ago", "{count} 分钟前"],
+	"ui.model-hub-state.or": [" or ", " 或 "],
+	"ui.model-hub-state.project": ["project", "项目"],
+	"ui.model-hub-state.global": ["global", "全局"],
+	"ui.model-hub-state.fallback": ["fallback", "备用模型"],
+	"ui.model-hub-state.session": ["session", "会话"],
+	"ui.model-hub-state.characters": ["Use only letters, digits, - and _", "只能使用字母、数字、- 和 _"]
+}

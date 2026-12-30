@@ -17,6 +17,7 @@ import {
 import type { AgentSession, AgentSessionEvent } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import type { AgentSideConnection, SessionNotification } from "@oh-my-pi/pi-utils/acp";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { expectAcpStructure } from "./helpers/acp-schema";
 
 const arkSessionNotification = type({
@@ -295,6 +296,21 @@ describe("ACP event mapper", () => {
 		const events = [start("wait", {}), end("wait", { content: [{ type: "text", text: "job output" }] })];
 		const updates = events.flatMap(event => map(event, { getToolArgs: () => ({}) }));
 		expect(updates.map(update => update.update.sessionUpdate)).toEqual(["tool_call", "tool_call_update"]);
+	});
+
+	it("localizes ACP tool titles but keeps identifiers, paths, commands and intent verbatim", () => {
+		withLocale("zh-Hans", () => {
+			expect(one(start("read", { path: "Bash.md" }))).toMatchObject({
+				name: "read",
+				title: "读取: Bash.md",
+				kind: "read",
+			});
+			expect(one(start("bash", {}))).toMatchObject({ name: "bash", title: "命令行", kind: "execute" });
+			expect(one(start("bash", { command: "bash build.sh" }))).toMatchObject({ title: "$ bash build.sh" });
+			expect(one(start("grep", { pattern: "x" }, { intent: "Checking Bash" }))).toMatchObject({
+				title: "Checking Bash",
+			});
+		});
 	});
 
 	it.each(["bash", "shell", "exec"])("shows %s command text as the visible execute call", toolName => {

@@ -7,6 +7,8 @@
  *
  * Terminal look: `autoresearch` (`src/ui/styles/tools/autoresearch.ts`).
  */
+import { cardText } from "./card-text";
+import { toolDisplayName } from "../../i18n/tool-names";
 import type { TspSpan, TspTone } from "@oh-my-pi/pi-wire";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import type { ToolPresenter, ToolView } from "./contract";
@@ -52,7 +54,7 @@ const STATUS_TONE: Readonly<Record<string, TspTone>> = {
 };
 
 function header(title: string, arg?: TspSpan, status?: TspSpan): TspSpan[] {
-	const spans: TspSpan[] = [{ s: "toolTitle strong", t: title }];
+	const spans: TspSpan[] = [{ s: "toolTitle strong", t: toolDisplayName(title) }];
 	if (status) spans.push({ t: " " }, status);
 	if (arg?.t) spans.push({ t: " " }, arg);
 	return spans;
@@ -172,7 +174,7 @@ export const logExperimentPresenter: ToolPresenter<LogExperimentArgs, Experiment
 				: undefined;
 		if (baseline)
 			items.push({
-				k: [{ s: "muted", t: "baseline" }],
+				k: [{ s: "muted", t: cardText("toolCard.baseline") }],
 				v: [{ s: "num", t: baseline }],
 			});
 		const confidence =
@@ -181,13 +183,13 @@ export const logExperimentPresenter: ToolPresenter<LogExperimentArgs, Experiment
 				: undefined;
 		if (confidence)
 			items.push({
-				k: [{ s: "muted", t: "confidence" }],
+				k: [{ s: "muted", t: cardText("toolCard.confidence") }],
 				v: [{ s: "num", t: confidence }],
 			});
 		const deviations = result.details?.scopeDeviations?.length ?? 0;
 		if (deviations > 0)
 			items.push({
-				k: [{ s: "muted", t: "deviations" }],
+				k: [{ s: "muted", t: cardText("toolCard.deviations") }],
 				v: [{ s: "warning", t: String(deviations) }],
 			});
 		const description = replaceTabs(experiment.description ?? "");
@@ -257,7 +259,7 @@ export const runExperimentPresenter: ToolPresenter<RunExperimentArgs, RunDetails
 				tone: "warning",
 				preview: { lines: RUN_PREVIEW },
 				body: [
-					<spinner label={[{ s: "warning", t: `Running ${elapsed}…` }]} />,
+					<spinner label={[{ s: "warning", t: cardText("toolCard.runElapsed", { time: elapsed }) }]} />,
 					text ? <ansi text={text} follow /> : undefined,
 				],
 				term: {
@@ -289,7 +291,7 @@ export const runExperimentPresenter: ToolPresenter<RunExperimentArgs, RunDetails
 				fullOutputPath ? (
 					<text
 						spans={[
-							{ s: "warning", t: "Full output: " },
+							{ s: "warning", t: cardText("toolCard.fullOutputLabel") },
 							{ s: "path", t: fullOutputPath },
 						]}
 						truncate="middle"

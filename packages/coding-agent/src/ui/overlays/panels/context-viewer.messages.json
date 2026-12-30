@@ -1,0 +1,91 @@
+{
+	"ui.context-viewer.block": ["System Block {index}", "系统块 {index}"],
+	"ui.context-viewer.group": ["Message {index}", "消息 {index}"],
+	"ui.context-viewer.thought": ["Thinking {part} · message {index}", "推理 {part} · 消息 {index}"],
+	"ui.context-viewer.user": ["user", "用户"],
+	"ui.context-viewer.developer": ["developer", "开发者"],
+	"ui.context-viewer.text": ["text", "文本"],
+	"ui.context-viewer.image": ["image", "图片"],
+	"ui.context-viewer.message": ["{type} · message {index}", "{type} · 消息 {index}"],
+	"ui.context-viewer.interrupted": ["N/A · Interrupted", "不可用 · 已中断"],
+	"ui.context-viewer.moreHint": ["  … more · ", "  … 更多 · "],
+	"ui.context-viewer.more": ["  … more", "  … 更多"],
+	"ui.context-viewer.buffer": ["Auto-Compact Buffer", "自动压缩预留空间"],
+	"ui.context-viewer.free": ["Free Space", "可用空间"],
+	"ui.context-viewer.inactive": [
+		"Snapcompact: inactive (model has no image input)",
+		"Snapcompact：未启用（模型不支持图片输入）"
+	],
+	"ui.context-viewer.savings": ["Snapcompact (estimated wire savings)", "Snapcompact（预计节省的传输量）"],
+	"ui.context-viewer.all": ["all", "全部"],
+	"ui.context-viewer.exhausted": ["image budget exhausted", "图片预算已用完"],
+	"ui.context-viewer.nothing": ["nothing to image", "没有可转换的内容"],
+	"ui.context-viewer.noSavings": ["frames would not save tokens", "转换为图片无法节省 token"],
+	"ui.context-viewer.noModel": ["no model", "未选择模型"],
+	"ui.context-viewer.allocation": [
+		"Category totals split Used by estimated share; the entries inside may not add up to them.",
+		"各类别按估算比例分摊已用量，条目之和可能与类别总计不同。"
+	],
+	"ui.context-viewer.aria": ["Context usage by category", "各类别上下文用量"],
+	"ui.context-viewer.title": ["Context", "上下文"],
+	"ui.context-viewer.back": ["Back", "返回"],
+	"ui.context-viewer.close": ["Close", "关闭"],
+	"ui.context-viewer.view": ["{confirm} View Content", "{confirm} 查看内容"],
+	"ui.context-viewer.systemSavings": [
+		"  System prompt ({scope}): saves ~{saved} ({text} text → {frames} ≈ {images})",
+		"  系统提示词（{scope}）：约节省 {saved}（{text} 个文本 token → {frames} ≈ {images}）"
+	],
+	"ui.context-viewer.systemText": [
+		"  System prompt ({scope}): stays text ({reason})",
+		"  系统提示词（{scope}）：保留文本（{reason}）"
+	],
+	"ui.context-viewer.toolSavings": [
+		"  Tool results: saves ~{saved} ({swapped}/{total} imaged, {text} text → {frames} frames ≈ {images})",
+		"  工具结果：约节省 {saved}（{swapped}/{total} 已转为图片，{text} 个文本 token → {frames} 帧 ≈ {images}）"
+	],
+	"ui.context-viewer.toolNone": [
+		"  Tool results: none imaged ({total} in history)",
+		"  工具结果：均未转为图片（历史记录共 {total} 条）"
+	],
+	"ui.context-viewer.next": ["  Next request: ~{count} tokens on the wire", "  下次请求：预计传输 {count} 个 token"],
+	"ui.context-viewer.available": ["{count} free", "可用 {count}"],
+	"ui.context-viewer.passed": ["Past auto-compaction at {percent}", "已超过自动压缩阈值 {percent}"],
+	"ui.context-viewer.remaining": [
+		"{count} left before auto-compaction at {percent}",
+		"距自动压缩阈值 {percent} 还剩 {count}"
+	],
+	"ui.context-viewer.detail": [" of {total} tokens · {percent}", " / {total} 个 token · {percent}"],
+	"ui.context-viewer.input": ["Input items: {items}", "输入项：{items}"],
+	"ui.context-viewer.requests": ["Requests: {count}/{max}", "请求：{count}/{max}"],
+	"ui.context-viewer.due": ["Due: {action}", "待执行：{action}"],
+	"ui.context-viewer.used": ["Used {used}{detail}", "已用 {used}{detail}"],
+	"ui.context-viewer.part": ["{label} · {count} tokens ({percent})", "{label} · {count} 个 token（{percent}）"],
+	"ui.context-viewer.freePart": [
+		"Free space · {count} tokens ({percent})",
+		"可用空间 · {count} 个 token（{percent}）"
+	],
+	"ui.context-viewer.bufferPart": [
+		"Autocompact buffer · {count} tokens ({percent})",
+		"自动压缩预留空间 · {count} 个 token（{percent}）"
+	],
+	"ui.context-viewer.threshold": [
+		"Auto-compaction at {percent} · {count} tokens",
+		"自动压缩阈值 {percent} · {count} 个 token"
+	],
+	"ui.context-viewer.single": ["{count} token", "{count} 个 token"],
+	"ui.context-viewer.plural": ["{count} tokens", "{count} 个 token"],
+	"ui.context-viewer.frame": ["{count} frame", "{count} 帧"],
+	"ui.context-viewer.frames": ["{count} frames", "{count} 帧"],
+	"ui.context-viewer.category.system-prompt": ["System Prompt", "系统提示词"],
+	"ui.context-viewer.category.instruction-files": ["Instruction Files", "指令文件"],
+	"ui.context-viewer.category.skills": ["Skills", "技能"],
+	"ui.context-viewer.category.built-in-tools": ["Built-in Tools", "内置工具"],
+	"ui.context-viewer.category.custom-tools": ["Custom Tools", "自定义工具"],
+	"ui.context-viewer.category.user-messages": ["User / Developer Messages", "用户 / 开发者消息"],
+	"ui.context-viewer.category.assistant-messages": ["Assistant Messages", "助手消息"],
+	"ui.context-viewer.category.assistant-thinking": ["Assistant Thinking", "助手推理"],
+	"ui.context-viewer.category.tool-calls": ["Tool Calls", "工具调用"],
+	"ui.context-viewer.category.tool-output": ["Tool Output", "工具输出"],
+	"ui.context-viewer.compact": ["compact", "压缩"],
+	"ui.context-viewer.rotate": ["rotate", "轮换"]
+}

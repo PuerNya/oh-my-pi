@@ -1,7 +1,9 @@
 import { romanNumeral, sanitizeText } from "@oh-my-pi/pi-utils";
-import { formatMoreItems } from "../../utils/render-utils";
-import { pluralize } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import { replaceTabs } from "../../utils/text-width";
+import messages from "./todo.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 // =============================================================================
 // Types
@@ -230,7 +232,10 @@ function selectWithinCap<T extends { status: TodoStatus }>(
 		const hiddenActive = active.length - cap;
 		return {
 			items: active.slice(0, cap),
-			summary: `… ${hiddenActive} more active ${pluralize("todo", hiddenActive)}`,
+			summary:
+				hiddenActive === 1
+					? t("todo.collapsed.activeOne")
+					: t("todo.collapsed.activeMany", { count: hiddenActive }),
 		};
 	}
 
@@ -245,7 +250,9 @@ function selectWithinCap<T extends { status: TodoStatus }>(
 	}
 	const items = [...active, ...fill];
 	const hidden = base.length - items.length;
-	return { items, summary: hidden > 0 ? formatMoreItems(hidden, "todo") : "" };
+	const summary =
+		hidden === 0 ? "" : hidden === 1 ? t("todo.collapsed.one") : t("todo.collapsed.many", { count: hidden });
+	return { items, summary };
 }
 
 /**

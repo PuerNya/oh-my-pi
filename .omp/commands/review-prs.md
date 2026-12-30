@@ -1,3 +1,8 @@
+---
+description-translations:
+  zh-Hans: 并行审查拉取请求并修复阻碍合并的问题
+---
+
 # Review PRs
 
 Parallel PR triage: decide merge-worthiness, prepare rebased worktrees, fix blockers, return them for human merge.

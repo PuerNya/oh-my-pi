@@ -14,6 +14,7 @@
  * attachment in its type's viewer: a paste in an editable doc, a picture, a playable audio or video file.
  */
 import { computed, effect, For, type JSXNode, onCleanup, signal, type UiNode, untrack } from "@oh-my-pi/pi-tui";
+import { nativeText } from "./native";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import { errorMessage, logger } from "@oh-my-pi/pi-utils";
 import { chipColor, richTextToSpans } from "../../atoms";
@@ -27,13 +28,12 @@ import type { Composer } from "./composer";
 /** Lines of a text chip's preview. */
 const PREVIEW_LINES = 4;
 
-/** Caption of an image or video chip whose image still loads. */
-const LOADING_CAPTION = "Loading…";
-
 /** Caption of a text attachment: its line count, or its length when it is one line. */
 export function textCaption(content: string): string {
 	const lines = content.split("\n").length;
-	return lines > 1 ? `+${lines} lines` : `${content.length} chars`;
+	return lines > 1
+		? nativeText("nativeComposer.lines", { count: lines })
+		: nativeText("nativeComposer.chars", { count: content.length });
 }
 
 /** A click on an annotatable image opens Tern's annotator. */
@@ -219,10 +219,10 @@ function chipPreview(atom: PositionedAttachment, chip: () => UiNode | undefined,
 					icon="pen"
 					variant="quiet"
 					size="sm"
-					title="Edit in editor"
-					aria="Edit in editor"
+					title={nativeText("nativeComposer.edit")}
+					aria={nativeText("nativeComposer.edit")}
 					actions={OPEN_EDITOR_ACTIONS}
-					disabled={() => (actions.editorOpen() ? "Open in an editor" : undefined)}
+					disabled={() => (actions.editorOpen() ? nativeText("nativeComposer.editorOpen") : undefined)}
 				/>
 			) : null}
 			{format && actions.doc ? (
@@ -231,7 +231,7 @@ function chipPreview(atom: PositionedAttachment, chip: () => UiNode | undefined,
 					max={PREVIEW_TEXT_MAX}
 					text={() => source(text(), format)}
 					edit
-					title="Double-click to edit"
+					title={nativeText("nativeComposer.double")}
 					onEvent={event => {
 						if (event.type !== "docChange") return;
 						typed = event.text;
@@ -265,7 +265,7 @@ function chipPreview(atom: PositionedAttachment, chip: () => UiNode | undefined,
 					alt={atom.label}
 					max={PREVIEW_IMAGE_MAX}
 					actions={annotate && (() => (annotate.enabled() ? ANNOTATE_ACTIONS : undefined))}
-					title={annotate && (() => (annotate.enabled() ? "Annotate" : undefined))}
+					title={annotate && (() => (annotate.enabled() ? nativeText("nativeComposer.annotate") : undefined))}
 					onChange={
 						annotate &&
 						(event => {
@@ -298,7 +298,7 @@ function card(atom: PositionedAttachment, attachment?: CardAttachment, popover?:
 						: undefined,
 				]
 					.filter((part): part is string => Boolean(part))
-					.join(" · ") || "Audio"
+					.join(" · ") || nativeText("nativeComposer.audio")
 			: undefined;
 	const audioPeaks =
 		data.type === "audio"
@@ -348,7 +348,7 @@ function card(atom: PositionedAttachment, attachment?: CardAttachment, popover?:
 					alt={atom.label}
 					max={{ w: "12ch", h: "4lines" }}
 					actions={annotate && (() => (annotate() ? ANNOTATE_ACTIONS : undefined))}
-					title={annotate && (() => (annotate() ? "Annotate" : undefined))}
+					title={annotate && (() => (annotate() ? nativeText("nativeComposer.annotate") : undefined))}
 					onChange={
 						annotate &&
 						(event => {
@@ -361,7 +361,7 @@ function card(atom: PositionedAttachment, attachment?: CardAttachment, popover?:
 			{data.type === "paste" ? (
 				<text spans={[{ s: "dim", t: textCaption(spans.map(span => span.t).join("")) }]} wrap="none" />
 			) : loading ? (
-				<text spans={[{ s: "dim", t: LOADING_CAPTION }]} wrap="none" />
+				<text spans={[{ s: "dim", t: nativeText("nativeComposer.loading") }]} wrap="none" />
 			) : size ? (
 				<text spans={[{ s: "dim", t: `${size.w}x${size.h}` }]} wrap="none" />
 			) : audioCaption ? (

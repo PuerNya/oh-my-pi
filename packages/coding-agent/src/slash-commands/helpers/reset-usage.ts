@@ -9,7 +9,17 @@ import { providerDisplayName } from "@oh-my-pi/pi-catalog/compat/auth";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
 import type { ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget } from "../../session/auth-storage";
 import type { ResetUsageAccount } from "../../modes/view-model/overlays/reset-usage-selector";
-import { formatUsageResetWindow, summarizeUsageResetCredits } from "../../session/usage-display";
+import {
+	formatUsageResetWindow,
+	localizedUsageResetWindow,
+	summarizeUsageResetCredits,
+} from "../../session/usage-display";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages } from "@oh-my-pi/pi-utils/locale";
+import resultCopy from "./reset-usage.messages.json" with { type: "json" };
+
+const tr = defineMessages(resultCopy);
+const english = englishMessages(resultCopy);
 
 const CODEX_PROVIDER_ID = "openai-codex";
 const CLAUDE_PROVIDER_ID = "anthropic";
@@ -48,17 +58,18 @@ export interface ResetUsageTarget {
 }
 
 /** Parse a saved-reset target; errors point at `command`, which lists the choices. */
-export function parseResetUsageTarget(arg: string, command: string): ResetUsageTarget | { error: string } {
+export function parseResetUsageTarget(arg: string, command: string, tui = false): ResetUsageTarget | { error: string } {
+	const say = tui ? tr : english;
 	const text = arg.trim();
 	const slash = text.indexOf("/");
 	if (slash <= 0)
 		return {
-			error: `Choose an account with \`${command} <provider>/<credential id>\`.`,
+			error: say("security.slashResult.reset.choose", { command }),
 		};
 	const provider = normalizeResetProvider(text.slice(0, slash));
 	if (!provider) {
 		return {
-			error: `Unknown reset provider "${oneLine(text.slice(0, slash))}". Use anthropic, openai-codex or stencil.`,
+			error: say("security.slashResult.reset.unknown", { provider: oneLine(text.slice(0, slash)) }),
 		};
 	}
 	const rest = text.slice(slash + 1);
@@ -67,15 +78,19 @@ export function parseResetUsageTarget(arg: string, command: string): ResetUsageT
 	if (colon < 0) return { provider, account };
 	const creditId = rest.slice(colon + 1).trim();
 	if (!creditId) {
-		return { error: `Name the saved reset after the colon, as \`${command}\` lists it, or leave the colon out.` };
+		return { error: say("security.slashResult.reset.colon", { command }) };
 	}
 	return { provider, account, creditId };
 }
 
 /** The limits a credit clears, in words; undefined when the provider does not report them (Codex). */
-function describeClears(credit: UsageResetCredit): string | undefined {
+function describeClears(credit: UsageResetCredit, say: typeof tr): string | undefined {
 	const clears = credit.clears ?? [];
-	return clears.length > 0 ? `clears ${clears.map(formatUsageResetWindow).join(" + ")}` : undefined;
+	return clears.length > 0
+		? say("security.slashResult.reset.clears", {
+				windows: clears.map(say === tr ? localizedUsageResetWindow : formatUsageResetWindow).join(" + "),
+			})
+		: undefined;
 }
 
 /** `<id> “title”` for one credit. */
@@ -84,13 +99,14 @@ function nameCredit(credit: UsageResetCredit): string {
 }
 
 /** `<id> “title” (clears …)`, leaving out coverage the provider does not report. */
-function nameCreditWithClears(credit: UsageResetCredit): string {
-	const clears = describeClears(credit);
+function nameCreditWithClears(credit: UsageResetCredit, say: typeof tr): string {
+	const clears = describeClears(credit, say);
 	return clears ? `${nameCredit(credit)} (${clears})` : nameCredit(credit);
 }
 
 /** One credit's id, title, what it clears, whether it can be spent now, and expiry. */
-export function formatResetCreditLine(account: ResetUsageAccount, credit: UsageResetCredit): string {
+export function formatResetCreditLine(account: ResetUsageAccount, credit: UsageResetCredit, tui = false): string {
+	const say = tui ? tr : english;
 	const next = account.target.creditId;
 	let usable: string;
 	if (credit.usable === false || (credit.status !== undefined && credit.status !== "available")) {
@@ -100,17 +116,24 @@ export function formatResetCreditLine(account: ResetUsageAccount, credit: UsageR
 			next !== credit.id &&
 			credit.status !== "redeemed" &&
 			credit.status !== "expired"
-				? `, ${oneLine(next)} is offered first`
+				? say("security.slashResult.reset.offeredFirst", { next: oneLine(next) })
 				: "";
-		usable = `not usable now (${oneLine(credit.status ?? "unavailable")}${offeredFirst})`;
+		usable = say("security.slashResult.reset.notUsable", {
+			status: oneLine(credit.status ?? say("security.slashResult.reset.unavailableFallback")),
+			offeredFirst,
+		});
 	} else {
-		usable = "usable now";
+		usable = say("security.slashResult.reset.usable");
 	}
-	if (account.provider === CLAUDE_PROVIDER_ID && next === credit.id) usable += ", offered next";
+	if (account.provider === CLAUDE_PROVIDER_ID && next === credit.id) usable += say("security.slashResult.reset.next");
 	const count =
-		credit.remainingCount !== undefined && credit.remainingCount !== 1 ? ` · ${credit.remainingCount} left` : "";
-	const expires = credit.expiresAt ? ` · expires ${oneLine(credit.expiresAt)}` : "";
-	const clears = describeClears(credit);
+		credit.remainingCount !== undefined && credit.remainingCount !== 1
+			? say("security.slashResult.reset.remaining", { count: credit.remainingCount })
+			: "";
+	const expires = credit.expiresAt
+		? say("security.slashResult.reset.expiry", { expires: oneLine(credit.expiresAt) })
+		: "";
+	const clears = describeClears(credit, say);
 	return `${nameCredit(credit)}${clears ? ` · ${clears}` : ""} · ${usable}${count}${expires}`;
 }
 
@@ -142,8 +165,10 @@ export function resolveResetUsageTarget(
 	accounts: readonly ResetUsageAccount[],
 	arg: string,
 	command: string,
+	tui = false,
 ): { account: ResetUsageAccount } | { error: string } {
-	const target = parseResetUsageTarget(arg, command);
+	const say = tui ? tr : english;
+	const target = parseResetUsageTarget(arg, command, tui);
 	if ("error" in target) return target;
 	const credentialId = /^\d+$/.test(target.account) ? Number(target.account) : undefined;
 	const account = accounts.find(candidate => {
@@ -153,13 +178,13 @@ export function resolveResetUsageTarget(
 	});
 	if (!account) {
 		return {
-			error: `No stored account matches "${oneLine(arg.trim())}". List choices with \`${command}\`.`,
+			error: say("security.slashResult.reset.noMatch", { arg: oneLine(arg.trim()), command }),
 		};
 	}
 	const who = `${oneLine(account.label)} [${oneLine(account.providerLabel)}]`;
 	if (account.error) {
 		return {
-			error: `${who}: saved resets unavailable (${oneLine(account.error)}), so nothing was spent.`,
+			error: say("security.slashResult.reset.unavailable", { who, error: oneLine(account.error) }),
 		};
 	}
 	const credits = account.credits ?? [];
@@ -168,16 +193,28 @@ export function resolveResetUsageTarget(
 		if (!chosen) {
 			const known = credits.map(credit => oneLine(credit.id)).join(", ");
 			return {
-				error: `${who}: no saved reset "${oneLine(target.creditId)}" on this account${known ? ` (it has ${known})` : ""}, so nothing was spent. List them with \`${command}\`.`,
+				error: say("security.slashResult.reset.unknownCredit", {
+					who,
+					credit: oneLine(target.creditId),
+					known: known ? say("security.slashResult.reset.known", { known }) : "",
+					command,
+				}),
 			};
 		}
 		const next = account.target.creditId;
 		if (account.provider === CLAUDE_PROVIDER_ID && chosen.id !== next) {
 			const offered = next ? credits.find(credit => credit.id === next) : undefined;
 			const offer = offered
-				? `Claude offers ${nameCreditWithClears(offered)} next, not ${nameCreditWithClears(chosen)}. Spend the offered one with \`${creditCommand(command, account, offered)}\`, or wait until it is used or expires.`
-				: `Claude offers no saved reset to spend right now, so ${nameCreditWithClears(chosen)} can't be spent${account.unavailableReason ? ` (${oneLine(account.unavailableReason)})` : ""}.`;
-			return { error: `${who}: ${offer} Nothing was spent.` };
+				? say("security.slashResult.reset.offered", {
+						offered: nameCreditWithClears(offered, say),
+						chosen: nameCreditWithClears(chosen, say),
+						command: creditCommand(command, account, offered),
+					})
+				: say("security.slashResult.reset.noClaudeOffer", {
+						credit: nameCreditWithClears(chosen, say),
+						reason: account.unavailableReason ? ` (${oneLine(account.unavailableReason)})` : "",
+					});
+			return { error: say("security.slashResult.reset.noSpend", { who, offer }) };
 		}
 		if (
 			account.redeemableCount <= 0 ||
@@ -186,7 +223,11 @@ export function resolveResetUsageTarget(
 		) {
 			const reason = account.unavailableReason ?? chosen.status;
 			return {
-				error: `${who}: ${nameCredit(chosen)} is not usable right now${reason ? ` (${oneLine(reason)})` : ""}, so nothing was spent.`,
+				error: say("security.slashResult.reset.cannotUse", {
+					who,
+					credit: nameCredit(chosen),
+					reason: reason ? ` (${oneLine(reason)})` : "",
+				}),
 			};
 		}
 		return { account: { ...account, credit: chosen, target: { ...account.target, creditId: chosen.id } } };
@@ -194,16 +235,17 @@ export function resolveResetUsageTarget(
 	if (account.redeemableCount <= 0) {
 		const reason = account.unavailableReason ? ` (${oneLine(account.unavailableReason)})` : "";
 		return {
-			error: `${who}: no saved resets usable right now${reason}.`,
+			error: say("security.slashResult.reset.none", { who, reason }),
 		};
 	}
 	const choice = resetCreditChoice(account);
 	if (choice) {
-		const lines = [
-			`${who}: this account holds saved resets that clear different limits, so name the one to spend. Nothing was spent.`,
-		];
+		const lines = [say("security.slashResult.reset.multiple", { who })];
 		for (const credit of choice) {
-			lines.push(`  - ${formatResetCreditLine(account, credit)}`, `    ${creditCommand(command, account, credit)}`);
+			lines.push(
+				`  - ${formatResetCreditLine(account, credit, tui)}`,
+				`    ${creditCommand(command, account, credit)}`,
+			);
 		}
 		return { error: lines.join("\n") };
 	}
@@ -217,44 +259,49 @@ export function resolveResetUsageTarget(
 export function formatResetUsageAccountLine(account: ResetUsageAccount): string {
 	let detail: string;
 	if (account.error) {
-		detail = `unavailable (${oneLine(account.error)})`;
+		detail = tr("security.slashResult.reset.listUnavailable", { error: oneLine(account.error) });
 	} else {
-		detail = `${account.availableCount} saved, ${account.redeemableCount} usable now`;
-		if (account.expiresAt) detail += `, expires ${oneLine(account.expiresAt)}`;
+		detail = tr("security.slashResult.reset.listCounts", {
+			saved: account.availableCount,
+			usable: account.redeemableCount,
+		});
+		if (account.expiresAt)
+			detail += tr("security.slashResult.reset.listExpiry", { expires: oneLine(account.expiresAt) });
 		if (account.redeemableCount === 0 && account.unavailableReason) {
 			detail += ` (${oneLine(account.unavailableReason)})`;
 		}
 	}
 	const lines = [
-		`- ${oneLine(account.label)} [${oneLine(account.providerLabel)} · ${account.provider}/${account.target.credentialId}]: ${detail}${account.active ? " (active)" : ""}`,
+		`- ${oneLine(account.label)} [${oneLine(account.providerLabel)} · ${account.provider}/${account.target.credentialId}]: ${detail}${account.active ? tr("security.slashResult.reset.listActive") : ""}`,
 	];
 	for (const credit of account.error ? [] : (account.credits ?? [])) {
-		lines.push(`    ${formatResetCreditLine(account, credit)}`);
+		lines.push(`    ${formatResetCreditLine(account, credit, true)}`);
 	}
 	return lines.join("\n");
 }
 
 /** Map one account's live reset status to a selector row. */
-export function toResetUsageAccount(status: ResetCreditAccountStatus): ResetUsageAccount {
+export function toResetUsageAccount(status: ResetCreditAccountStatus, tui = false): ResetUsageAccount {
+	const say = tui ? tr : english;
 	const provider = status.provider;
 	const providerLabel = providerDisplayName(provider);
 	const credit = status.nextCreditId
 		? status.credits.find(candidate => candidate.id === status.nextCreditId)
 		: (status.credits.find(candidate => candidate.usable !== false) ?? status.credits[0]);
 	const advertisedRedeemable = status.redeemableCount ?? status.availableCount;
-	const summary = summarizeUsageResetCredits(status);
+	const summary = summarizeUsageResetCredits(status, undefined, tui);
 	// Claude's listing endpoint chooses the one grant that may be spent.
 	// Never degrade a missing pin into "spend whichever grant is current".
 	const redeemableCount = provider === CLAUDE_PROVIDER_ID && !status.nextCreditId ? 0 : advertisedRedeemable;
-	const identity = status.email ?? status.accountId ?? "account";
+	const identity = status.email ?? status.accountId ?? say("security.slashResult.reset.identity");
 	const organization = status.orgName ?? status.orgId;
 	const label = organization ? `${identity} · ${organization}` : identity;
 	const unavailableReason =
 		summary?.unavailableReason ??
 		(provider === CLAUDE_PROVIDER_ID && advertisedRedeemable > 0 && !status.nextCreditId
-			? "the provider did not identify a grant that can be safely spent"
+			? say("security.slashResult.reset.unsafe")
 			: undefined) ??
-		(status.availableCount > 0 && redeemableCount === 0 ? "not usable right now" : undefined);
+		(status.availableCount > 0 && redeemableCount === 0 ? say("security.slashResult.reset.notNow") : undefined);
 	return {
 		label,
 		provider,
@@ -282,14 +329,16 @@ export function toResetUsageAccount(status: ResetCreditAccountStatus): ResetUsag
  * Map live per-account reset status to selector rows. Sorted with the active
  * account first, then most-credits, then label.
  */
-export function toResetUsageAccounts(statuses: ResetCreditAccountStatus[]): ResetUsageAccount[] {
-	return statuses.map(toResetUsageAccount).sort((a, b) => {
-		if (a.active !== b.active) return a.active ? -1 : 1;
-		if (a.redeemableCount !== b.redeemableCount) return b.redeemableCount - a.redeemableCount;
-		if (a.availableCount !== b.availableCount) return b.availableCount - a.availableCount;
-		if (a.provider !== b.provider) return a.provider.localeCompare(b.provider);
-		return a.label.localeCompare(b.label);
-	});
+export function toResetUsageAccounts(statuses: ResetCreditAccountStatus[], tui = false): ResetUsageAccount[] {
+	return statuses
+		.map(status => toResetUsageAccount(status, tui))
+		.sort((a, b) => {
+			if (a.active !== b.active) return a.active ? -1 : 1;
+			if (a.redeemableCount !== b.redeemableCount) return b.redeemableCount - a.redeemableCount;
+			if (a.availableCount !== b.availableCount) return b.availableCount - a.availableCount;
+			if (a.provider !== b.provider) return a.provider.localeCompare(b.provider);
+			return a.label.localeCompare(b.label);
+		});
 }
 
 /** Why the selector cannot spend `credit` now; undefined for the offered, usable grant. */
@@ -297,14 +346,16 @@ function selectorCreditUnavailable(account: ResetUsageAccount, credit: UsageRese
 	if (credit.status === "redeemed" || credit.status === "expired") return credit.status;
 	const next = account.target.creditId;
 	if (account.provider === CLAUDE_PROVIDER_ID && credit.id !== next) {
-		return next ? `not offered next; Claude offers ${oneLine(next)} first` : "Claude offers no saved reset now";
+		return next
+			? tr("security.slashResult.reset.first", { next: oneLine(next) })
+			: tr("security.slashResult.reset.noOffer");
 	}
 	if (
 		account.redeemableCount <= 0 ||
 		credit.usable === false ||
 		(credit.status !== undefined && credit.status !== "available")
 	) {
-		return account.unavailableReason ?? credit.status ?? "not usable now";
+		return account.unavailableReason ?? credit.status ?? tr("security.slashResult.reset.unusable");
 	}
 	return undefined;
 }
@@ -316,11 +367,11 @@ function selectorCreditUnavailable(account: ResetUsageAccount, credit: UsageRese
  * a line per credit for its details.
  */
 export function toResetSelectorAccounts(statuses: ResetCreditAccountStatus[]): ResetUsageAccount[] {
-	return toResetUsageAccounts(statuses).flatMap(account => {
+	return toResetUsageAccounts(statuses, true).flatMap(account => {
 		if (account.error) return [account];
 		const credits = account.credits ?? [];
 		if (!resetCreditChoice(account)) {
-			return [{ ...account, creditLines: credits.map(credit => formatResetCreditLine(account, credit)) }];
+			return [{ ...account, creditLines: credits.map(credit => formatResetCreditLine(account, credit, true)) }];
 		}
 		const unpinned = { ...account.target };
 		delete unpinned.creditId;
@@ -333,7 +384,7 @@ export function toResetSelectorAccounts(statuses: ResetCreditAccountStatus[]): R
 				unavailableReason: unavailable,
 				expiresAt: credit.expiresAt,
 				credit,
-				creditLine: formatResetCreditLine(account, credit),
+				creditLine: formatResetCreditLine(account, credit, true),
 				target: unavailable ? unpinned : { ...unpinned, creditId: credit.id },
 			};
 		});
@@ -341,7 +392,8 @@ export function toResetSelectorAccounts(statuses: ResetCreditAccountStatus[]): R
 }
 
 /** Human-facing summary of a redeem outcome for status lines and ACP output. */
-export function describeRedeemOutcome(outcome: ResetCreditRedeemOutcome, label: string): string {
+export function describeRedeemOutcome(outcome: ResetCreditRedeemOutcome, label: string, tui = false): string {
+	const say = tui ? tr : english;
 	const provider = outcome.provider ? ` (${providerDisplayName(outcome.provider)})` : "";
 	const reason = outcome.reason ? ` — ${outcome.reason}` : "";
 	switch (outcome.code) {
@@ -349,39 +401,45 @@ export function describeRedeemOutcome(outcome: ResetCreditRedeemOutcome, label: 
 			const cleared = outcome.cleared ?? [];
 			const scope =
 				cleared.length === 1 && cleared[0] === "anthropic:5h"
-					? "Claude's 5h session limit has been refreshed; weekly limits are unchanged"
+					? say("security.slashResult.reset.claude")
 					: cleared.length > 0
-						? `the covered rate-limit window${cleared.length === 1 ? " has" : "s have"} been refreshed`
-						: "your rate-limit window has been refreshed";
-			return `Reset applied for ${label}${provider} — ${scope}.`;
+						? cleared.length === 1
+							? say("security.slashResult.reset.oneWindow")
+							: say("security.slashResult.reset.windows")
+						: say("security.slashResult.reset.refreshed");
+			return say("security.slashResult.reset.applied", { label, provider, scope });
 		}
 		case "already_redeemed":
-			return `${label}${provider}: that reset was already redeemed.`;
+			return say("security.slashResult.reset.redeemed", { label, provider });
 		case "no_credit":
-			return `${label}${provider}: no saved resets available to spend${reason}.`;
+			return say("security.slashResult.reset.noSaved", { label, provider, reason });
 		case "credit_list_failed":
-			return `${label}${provider}: couldn't load this account's saved resets (network/auth) — nothing was spent, try again.`;
+			return say("security.slashResult.reset.network", { label, provider });
 		case "nothing_to_reset":
-			return `${label}${provider}: nothing to reset right now — your covered limits aren't constrained, so no credit was spent.`;
+			return say("security.slashResult.reset.noNeed", { label, provider });
 		case "plan_inactive":
-			return `${label}${provider}: the omp pass plan is not active, so no reset was spent.`;
+			return say("security.slashResult.reset.inactive", { label, provider });
 		case "reset_requires_login":
-			return `${label}${provider}: saved resets need an omp login, not an API key — run /login stencil.`;
+			return say("security.slashResult.reset.login", { label, provider });
 		case "no_account":
-			return `Could not find the stored account ${label}${provider}.`;
+			return say("security.slashResult.reset.missing", { label, provider });
 		case "account_unavailable":
-			return `${label}${provider}: could not authenticate this account — try /login.`;
+			return say("security.slashResult.reset.auth", { label, provider });
 		case "offer_changed":
-			return `${label}${provider}: the saved reset offer changed${outcome.creditId ? ` (${outcome.creditId} is not the one offered next)` : ""}, so nothing was spent. List it again with \`/usage reset\` or \`omp usage reset\`.`;
+			return say("security.slashResult.reset.changed", {
+				label,
+				provider,
+				detail: outcome.creditId ? say("security.slashResult.reset.notNext", { id: outcome.creditId }) : "",
+			});
 		case "credit_choice_required":
-			return `${label}${provider}: this account holds saved resets that clear different limits, so nothing was spent. Name the one to spend with \`<provider>/<credential id>:<credit id>\`.`;
+			return say("security.slashResult.reset.specify", { label, provider });
 		case "reset_in_progress":
-			return `${label}${provider}: a reset is already in progress.`;
+			return say("security.slashResult.reset.pending", { label, provider });
 		case "reset_unconfirmed":
 		case "network_error":
 		case "malformed_response":
-			return `${label}${provider}: couldn't confirm whether the reset applied — check /usage before trying again${reason}.`;
+			return say("security.slashResult.reset.uncertain", { label, provider, reason });
 		default:
-			return `${label}${provider}: reset was not confirmed (${outcome.code})${reason}.`;
+			return say("security.slashResult.reset.unconfirmed", { label, provider, code: outcome.code, reason });
 	}
 }

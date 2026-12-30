@@ -1,0 +1,12 @@
+{
+	"slash.mode.resumed": [
+		"Resumed after {duration} — agents are running again.",
+		"暂停 {duration} 后已恢复，智能体正在运行。"
+	],
+	"slash.mode.forceUsage": ["Usage: /force:<tool-name> [prompt]", "用法：/force:<工具名> [提示词]"],
+	"slash.mode.forceNext": ["Next turn forced to use {tool}.", "下一轮将强制使用 {tool}。"],
+	"security.approvals.forgotten": [
+		"Remembered approvals forgotten; the next read or write asks again.",
+		"已清除记住的授权；下次读取或写入时会重新询问。"
+	]
+}

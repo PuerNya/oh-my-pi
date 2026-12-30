@@ -4,6 +4,7 @@
  * the cell's language icon, status, `[i/n]` index and title, tinted by state.
  * Shared by the read and eval looks.
  */
+import { cardText, cardCount, cardState } from "../../tools/card-text";
 import { formatDuration } from "@oh-my-pi/pi-utils";
 import type { PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { highlightCode } from "@oh-my-pi/pi-tui/text/highlight";
@@ -51,7 +52,7 @@ export function outputLine(theme: Theme, line: string): string {
 }
 
 function moreLines(count: number): string {
-	return `… ${count} more ${count === 1 ? "line" : "lines"}`;
+	return `… ${cardCount(count, "more line")}`;
 }
 
 /** The cell's head: language icon, status (with its word while active), `[i/n]`, title; and the duration meta. */
@@ -79,13 +80,15 @@ export function cellHead(cx: PaintContext, cell: Omit<CodeCell, "code" | "expand
 							: "pending",
 		);
 		parts.push(
-			cell.status === "pending" || cell.status === "running" ? `${icon} ${theme.fg("muted", cell.status)}` : icon,
+			cell.status === "pending" || cell.status === "running"
+				? `${icon} ${theme.fg("muted", cardState(cell.status))}`
+				: icon,
 		);
 	}
 	if (cell.index !== undefined && cell.total !== undefined && cell.total > 1)
 		parts.push(theme.fg("accent", `[${cell.index + 1}/${cell.total}]`));
 	if (cell.title) parts.push(theme.fg("toolTitle", cell.title));
-	const head = parts.length > 0 ? parts.join(" ") : theme.fg("toolTitle", "Code");
+	const head = parts.length > 0 ? parts.join(" ") : theme.fg("toolTitle", cardText("toolCard.code"));
 	if (cell.duration === undefined) return head;
 	return `${head}${theme.symbols.symbol("sep.dot")}${theme.fg("dim", `(${formatDuration(cell.duration)})`)}`;
 }
@@ -153,7 +156,7 @@ export function codeCellLines(cx: PaintContext, cell: CodeCell, width: number): 
 	if (hidden > 0) {
 		const pad = gutter > 0 ? " ".repeat(gutter + 1) : "";
 		const hint = cell.expanded ? "" : ` ${expandHint(theme)}`;
-		if (tail) lines.unshift(theme.fg("dim", `${pad}… ${hidden} earlier ${hidden === 1 ? "line" : "lines"}${hint}`));
+		if (tail) lines.unshift(theme.fg("dim", `${pad}… ${cardCount(hidden, "earlier line")}${hint}`));
 		else lines.push(theme.fg("dim", `${pad}${moreLines(hidden)}${hint}`));
 	}
 	return lines;
@@ -164,7 +167,7 @@ export function codeCellRows(cx: PaintContext, cell: CodeCell, width: number): s
 	const theme = cx.theme;
 	const output = cellOutputLines(theme, cell.output, cell.expanded, cell.outputMaxLines ?? 6);
 	const sections: { label?: string; lines: readonly string[] }[] = [{ lines: codeCellLines(cx, cell, width) }];
-	if (output.length > 0) sections.push({ label: theme.fg("toolTitle", "Output"), lines: output });
+	if (output.length > 0) sections.push({ label: theme.fg("toolTitle", cardText("toolCard.output")), lines: output });
 	return frameRows(theme, width, { head: cellHead(cx, cell), sections, ...cellFrame(cell.status) });
 }
 
@@ -184,6 +187,6 @@ export function markdownCellRows(
 	if (hidden > 0) shown.push(theme.fg("dim", `${moreLines(hidden)}${cell.expanded ? "" : ` ${expandHint(theme)}`}`));
 	const output = cellOutputLines(theme, cell.output, cell.expanded, cell.outputMaxLines ?? 6);
 	const sections: { label?: string; lines: readonly string[] }[] = [{ lines: shown }];
-	if (output.length > 0) sections.push({ label: theme.fg("toolTitle", "Output"), lines: output });
+	if (output.length > 0) sections.push({ label: theme.fg("toolTitle", cardText("toolCard.output")), lines: output });
 	return frameRows(theme, width, { head: cellHead(cx, cell), sections, ...cellFrame(cell.status) });
 }

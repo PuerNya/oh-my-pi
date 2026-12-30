@@ -1,3 +1,5 @@
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./convert-aot.messages.json" with { type: "json" };
 import * as path from "node:path";
 import { TempDir } from "@oh-my-pi/pi-utils/temp";
 import tracker from "../eval/touch-hook/_omp_touch.cjs" with { type: "text" };
@@ -6,6 +8,8 @@ import { prepareAotInstall, removeInstallStage } from "./aot-install";
 import { COMPILED_EXTERNAL_DEPENDENCIES } from "./binary-dependencies";
 import { AOT_BUN_SERIES } from "./build-mode";
 import { untilShutdownSignal } from "./shutdown-signal";
+
+const t = defineMessages(copy);
 
 // Bun 1.5 StandaloneModuleGraph: u64 length, graph data, Offsets (32 bytes), trailer.
 // Look for the framed graph, not a PE section offset specific to one release or CPU.
@@ -47,7 +51,7 @@ async function readGraph(file: Bun.BunFile): Promise<BytecodeGraph> {
 			arg + argSize > length ||
 			argSize > 256
 		) {
-			throw new Error("Invalid Bun module table or startup arguments");
+			throw new Error(t("cli.convert-aot.invalid"));
 		}
 		const userAgent = await file.slice(start + arg, start + arg + argSize).text();
 		const version = /^--user-agent=omp\/(\d+\.\d+\.\d+(?:[-+][\w.+-]+)?)$/.exec(userAgent)?.[1];
@@ -56,7 +60,7 @@ async function readGraph(file: Bun.BunFile): Promise<BytecodeGraph> {
 		if (!version || !entry.readUInt32LE(12) || !entry.readUInt32LE(28) || entry[50] !== 1) break;
 		return { start, length, table, count, main, version };
 	}
-	throw new Error(`Expected a standalone omp bytecode executable built with Bun ${AOT_BUN_SERIES} as input`);
+	throw new Error(t("cli.convert-aot.expected", { AOT_BUN_SERIES }));
 }
 
 /** Install a verified AOT build under the input name, or leave the input untouched when output is given. */
@@ -91,7 +95,7 @@ export async function convertAot(input: string, output?: string): Promise<string
 		await untilShutdownSignal(
 			signal => build.kill(signal),
 			build.exited.then(code => {
-				if (code !== 0) throw new Error(`Embedded Bun compiler exited with ${build.signalCode ?? code}`);
+				if (code !== 0) throw new Error(t("cli.convert-aot.compiler", { status: build.signalCode ?? code }));
 			}),
 		);
 		const probe = Bun.spawn([candidate, "--version"], {
@@ -103,7 +107,7 @@ export async function convertAot(input: string, output?: string): Promise<string
 			timeout: 15_000,
 		});
 		const [status, text] = await Promise.all([probe.exited, new Response(probe.stdout).text()]);
-		if (status !== 0 || text.trim() !== `omp/${graph.version}`) throw new Error("AOT version verification failed");
+		if (status !== 0 || text.trim() !== `omp/${graph.version}`) throw new Error(t("cli.convert-aot.version"));
 		await publish(candidate);
 		if (backup) process.stderr.write(`Installed AOT at ${destination}; bytecode saved as ${backup}\n`);
 	} finally {

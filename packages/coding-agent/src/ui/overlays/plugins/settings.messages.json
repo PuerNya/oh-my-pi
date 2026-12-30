@@ -1,0 +1,79 @@
+{
+	"pluginPrefs.Configure": ["Configure", "配置"],
+	"pluginPrefs.marketplace": ["marketplace", "插件市场"],
+	"pluginPrefs.No_settings_available": ["No settings available", "没有可用设置"],
+	"pluginPrefs.No_matching_settings": ["No matching settings", "没有匹配的设置"],
+	"pluginPrefs.No_items": ["No items", "没有条目"],
+	"pluginPrefs.No_plugins_installed": ["No plugins installed", "未安装插件"],
+	"pluginPrefs.Plugins": ["Plugins", "插件"],
+	"pluginPrefs.Install_npm_plugins": ["Install npm plugins", "安装 npm 插件"],
+	"pluginPrefs.Install_marketplace_plugins": ["Install marketplace plugins", "安装市场插件"],
+	"pluginPrefs.go_back": ["go back", "返回"],
+	"pluginPrefs.configure": ["configure", "配置"],
+	"pluginPrefs.Enabled": ["Enabled", "已启用"],
+	"pluginPrefs.Disabled": ["Disabled", "已禁用"],
+	"pluginPrefs.Enable_or_disable_this_plugin_running": [
+		"Enable or disable this plugin; running sessions keep it until restart",
+		"启用或禁用此插件；运行中的会话重启后才会生效"
+	],
+	"pluginPrefs.Turn_the_plugin_and_its_features": [
+		"Turn the plugin and its features on and off, and change its settings.",
+		"启用或禁用此插件及其功能，修改插件设置。"
+	],
+	"pluginPrefs.Enable_or_disable_this_marketplace_plugin": [
+		"Enable or disable this marketplace plugin; running sessions keep it until restart",
+		"启用或禁用此市场插件；运行中的会话重启后才会生效"
+	],
+	"pluginPrefs.Loading_installed_plugins": ["Loading installed plugins…", "正在加载已安装的插件…"],
+	"pluginPrefs.Plugins_installed_for_you_and_this": [
+		"Plugins installed for you and this project. Configure one to turn it or its features on and off.",
+		"当前用户和项目安装的插件。选择插件以启用或禁用插件及其功能。"
+	],
+	"pluginPrefs.No_plugins_installed_Install_one_with": [
+		"No plugins installed. Install one with omp plugin install <package>, or <name>@<marketplace>.",
+		"未安装插件。请用 omp plugin install <package> 或 omp plugin install <name>@<marketplace> 安装。"
+	],
+	"pluginPrefs.Installed": ["Installed", "已安装"],
+	"pluginPrefs.Edit": ["Edit…", "编辑…"],
+	"pluginPrefs.npmInstall": [
+		"Install npm plugins:        omp plugin install <package>",
+		"安装 npm 插件：omp plugin install <package>"
+	],
+	"pluginPrefs.marketInstall": [
+		"Install marketplace plugins: omp plugin install <name>@<marketplace>",
+		"安装市场插件：omp plugin install <name>@<marketplace>"
+	],
+	"pluginPrefs.edit": ["{key} to edit · {cancel} to go back", "{key} 编辑 · {cancel} 返回"],
+	"pluginPrefs.select": ["{key} to select · {cancel} to cancel", "{key} 选择 · {cancel} 取消"],
+	"pluginPrefs.save": ["{key} to save · {cancel} to cancel", "{key} 保存 · {cancel} 取消"],
+	"pluginPrefs.configureKeys": ["{key} to configure · {cancel} to go back", "{key} 配置 · {cancel} 返回"],
+	"pluginPrefs.change": [
+		"{key}/{space} to change · Type to search · {cancel} to cancel",
+		"{key}/{space} 更改 · 输入以搜索 · {cancel} 取消"
+	],
+	"pluginPrefs.features": ["{enabled}/{total} features", "已启用 {enabled}/{total} 项功能"],
+	"pluginPrefs.shadow": [" · shadowed by {name}", " · 已被 {name} 覆盖"],
+	"pluginPrefs.configKey": ["Configure {key}", "配置 {key}"],
+	"pluginPrefs.selectKey": ["Select value for {key}", "为 {key} 选择值"],
+	"pluginPrefs.type": ["Type: {type}", "类型：{type}"],
+	"pluginPrefs.feature": ["Enable {name} feature", "启用 {name} 功能"],
+	"pluginPrefs.shadowStatus": ["{icon} shadowed by {name}", "{icon} 已被 {name} 覆盖"],
+	"pluginPrefs.install": ["{scope} install", "{scope}安装"],
+	"pluginPrefs.shadowHint": ["shadowed by the {name} install", "已被{name}安装的版本覆盖"],
+	"pluginPrefs.shadowWarning": ["Shadowed by the {name} install", "已被{name}安装的版本覆盖"],
+	"pluginPrefs.unknown": ["(unknown)", "（未知）"],
+	"pluginPrefs.version": ["version       {value}", "版本        {value}"],
+	"pluginPrefs.scope": ["scope         {value}", "范围        {value}"],
+	"pluginPrefs.path": ["install path  {value}", "安装路径    {value}"],
+	"pluginPrefs.installed": ["installed at  {value}", "安装时间    {value}"],
+	"pluginPrefs.updated": ["last updated  {value}", "上次更新    {value}"],
+	"pluginPrefs.sha": ["git sha       {value}", "Git 提交    {value}"],
+	"pluginPrefs.status_user": ["user", "用户"],
+	"pluginPrefs.status_project": ["project", "项目"],
+	"pluginPrefs.status_local": ["local", "本地"],
+	"pluginPrefs.status_global": ["global", "全局"],
+	"pluginPrefs.true": ["true", "是"],
+	"pluginPrefs.false": ["false", "否"],
+	"pluginPrefs.unset": ["(not set)", "（未设置）"],
+	"pluginPrefs.marketplaceTag": ["[marketplace]", "[插件市场]"]
+}

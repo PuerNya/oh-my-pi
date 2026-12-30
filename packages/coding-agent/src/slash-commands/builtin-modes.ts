@@ -1,4 +1,6 @@
+import { t } from "./slash-i18n";
 import { clearSubmittedText, runWithDetachedDraft } from "./helpers/draft";
+import { languageCommand } from "../i18n/service";
 import { feedback } from "../modes/view-model/chrome/status-notice";
 import { stripDraftPrefix } from "../modes/view-model/prompt/queue-input";
 import * as path from "node:path";
@@ -63,6 +65,11 @@ import { cfgExtendedContext } from "../session/context-settings";
 import { cfgGoalEnabled } from "../goals/settings";
 import { cfgPlanEnabled } from "../plan-mode/settings";
 import { formatKeyHint } from "../ui/keys/hints";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { bindChoiceLabels } from "../utils/render-utils";
+import copy from "./builtin-modes.messages.json" with { type: "json" };
+
+const msg = defineMessages(copy);
 
 /**
  * Resolve a `/model` / `/switch` / `/prewalk` selector the way `omp bench` and
@@ -99,7 +106,7 @@ function resolveModelSwitch(selector: string, session: AgentSession, settings: S
 async function switchModelTui(selector: string, ctx: InteractiveModeContext): Promise<void> {
 	const { model, thinkingLevel, speed, warning } = resolveModelSwitch(selector, ctx.session, ctx.settings);
 	if (!model) {
-		ctx.showError(`Unknown model: ${selector}`);
+		ctx.showError(msg("slash.mode.modelUnknown", { selector }));
 		return;
 	}
 	const speedError = speed && modelSpeedError(model, speed);
@@ -116,23 +123,27 @@ type ResolvedModel = { model: Model<Api>; thinkingLevel: ResolveCliModelResult["
 /** Resolve a `/prewalk` selector to a model with configured auth, or the reason it cannot be used. */
 function resolveAuthedModel(selector: string, runtime: SlashCommandRuntime): ResolvedModel | string {
 	const { model, thinkingLevel, error } = resolveSessionModelSelector(selector, runtime.session, runtime.settings);
-	if (error || !model) return error ?? `Model "${selector}" not found`;
-	if (!runtime.session.modelRegistry.hasConfiguredAuth(model)) return `No API key for ${model.provider}/${model.id}`;
+	if (error || !model) return error ?? msg("slash.mode.modelMissing", { selector });
+	if (!runtime.session.modelRegistry.hasConfiguredAuth(model)) {
+		return msg("slash.mode.modelAuth", { model: `${model.provider}/${model.id}` });
+	}
 	return { model, thinkingLevel };
 }
 
 async function outputCurrentModel(runtime: SlashCommandRuntime): Promise<void> {
 	const model = runtime.session.model;
-	if (!model) return runtime.output("No model is currently selected.");
+	if (!model) return runtime.output(msg("slash.mode.noSelection"));
 	const preferred = runtime.session.preferredModel;
-	const standIn = preferred ? `\n${describePreferredModel(preferred, Date.now())}.` : "";
-	await runtime.output(`Current model: ${model.provider}/${model.id}${standIn}`);
+	const standIn = preferred
+		? msg("slash.mode.standIn", { detail: describePreferredModel(preferred, Date.now()) })
+		: "";
+	await runtime.output(msg("slash.mode.selected", { model: `${model.provider}/${model.id}`, standIn }));
 }
 
 /** Apply a model change, report it, and notify the host; failures are reported as `<failure>: <error>`. */
 async function changeModel(
 	runtime: SlashCommandRuntime,
-	failure: string,
+	failure: "slash.mode.setFailed" | "slash.mode.switchFailed",
 	apply: () => Promise<string>,
 ): Promise<SlashCommandResult> {
 	try {
@@ -140,16 +151,14 @@ async function changeModel(
 		await runtime.notifyTitleChanged?.();
 		await runtime.notifyConfigChanged?.();
 	} catch (err) {
-		return usage(`${failure}: ${errorMessage(err)}`, runtime);
+		return usage(msg(failure, { error: errorMessage(err) }), runtime);
 	}
 }
 
 function modelAutocompleteDescription(runtime: TuiSlashCommandRuntime): string {
 	const model = runtime.ctx.viewSession.model;
-	return model ? `Model: ${model.provider}/${model.id}` : "Model: none selected";
+	return model ? t("slash.model.active", { provider: model.provider, model: model.id }) : t("slash.model.none");
 }
-
-const PLAN_YOLO_REFUSAL = "Plan mode is unavailable in a --plan-yolo session.";
 
 /**
  * Why a text-mode host cannot enter plan mode now, or `undefined` when it can.
@@ -160,12 +169,12 @@ const PLAN_YOLO_REFUSAL = "Plan mode is unavailable in a --plan-yolo session.";
 function planModeRefusal(
 	session: Pick<AgentSession, "settings" | "restrictToolNames" | "getGoalModeState" | "planYoloConfigured">,
 ): string | undefined {
-	if (!cfgPlanEnabled.get(session.settings)) return "Plan mode is disabled. Enable it in settings (plan.enabled).";
+	if (!cfgPlanEnabled.get(session.settings)) return msg("slash.mode.planDisabled");
 	// `--plan-yolo` approves its own plan; explicit plan mode would lose its approval to it.
-	if (session.planYoloConfigured) return PLAN_YOLO_REFUSAL;
+	if (session.planYoloConfigured) return msg("approval.plan.yoloConflict");
 	// Plan mode ends with `propose`, which a --no-tools session does not register.
-	if (session.restrictToolNames) return "Plan mode is unavailable in a --no-tools session.";
-	if (session.getGoalModeState()) return "Exit goal mode first.";
+	if (session.restrictToolNames) return msg("slash.mode.planNoTools");
+	if (session.getGoalModeState()) return msg("slash.mode.exitGoal");
 	return undefined;
 }
 
@@ -193,7 +202,24 @@ function speedTierEnabled(
 	return ultra ? session.isUltrafastModeEnabled() : !session.isUltrafastModeEnabled() && session.isFastModeEnabled();
 }
 
-const completeToggle = buildArgumentCompletions(subcommands({ on: "Enable this mode", off: "Disable this mode" }));
+const completeToggle = buildArgumentCompletions([
+	{
+		name: "on",
+		get description() {
+			return t("slash.toggle.on");
+		},
+	},
+	{
+		name: "off",
+		get description() {
+			return t("slash.toggle.off");
+		},
+	},
+]);
+
+function speedUsage(name: string) {
+	return () => msg("slash.mode.speedUsage", { name });
+}
 
 /** Fast and Ultrafast toggle their own tier; the legacy `/fast ultra` always enables Ultrafast. */
 function speedToggle(name: "fast" | "ultrafast", description: string): SlashCommandSpec {
@@ -208,13 +234,15 @@ function speedToggle(name: "fast" | "ultrafast", description: string): SlashComm
 		getTuiAutocompleteDescription: runtime => {
 			const session = runtime.ctx.viewSession;
 			if (session.model && !realizesServiceTierSetting(MODEL_SPEED_TIERS[name], session.model)) {
-				return `${label}: unavailable for ${session.model.id}`;
+				return t("slash.speed.unsupported", { label, model: session.model.id });
 			}
-			if (!isLocalAgentSession(session)) return description;
-			return `${label}: ${speedTierEnabled(session, name === "ultrafast") ? "on" : "off"}`;
+			if (!isLocalAgentSession(session)) return undefined;
+			return speedTierEnabled(session, name === "ultrafast")
+				? t("slash.speed.on", { label })
+				: t("slash.speed.off", { label });
 		},
 		...replyHandlers(
-			`Usage: /${name} [on|off]\nCheck status with /session info.`,
+			speedUsage(name),
 			(args, session) => {
 				const arg = args.toLowerCase();
 				const legacyUltra = name === "fast" && arg === "ultra";
@@ -228,16 +256,19 @@ function speedToggle(name: "fast" | "ultrafast", description: string): SlashComm
 					? (!enable && (!model || serviceTierFamily(model) !== "openai")) || session.setUltrafastMode(enable)
 					: session.setFastMode(enable);
 				if (!applied) {
-					let error = `${tier} is unavailable for ${model?.id ?? "the current model"}.`;
+					let error = msg("slash.mode.speedUnavailable", {
+						tier,
+						model: model?.id ?? msg("slash.mode.currentModel"),
+					});
 					if (ultra && model && realizesServiceTierSetting("priority", model)) {
-						error += session.isFastModeActive() ? " Fast is already on." : " Use /fast on.";
+						error += msg(session.isFastModeActive() ? "slash.mode.fastAlready" : "slash.mode.fastHint");
 					}
 					return { error };
 				}
 				if (ultra && enable && model && session.effectiveServiceTier(model) === "priority") {
-					return { result: `Ultrafast is unavailable on ${model.id}; fell back to Fast.` };
+					return { result: msg("slash.mode.fastFallback", { model: model.id }) };
 				}
-				return `${tier} mode ${enable ? "enabled" : "disabled"}.`;
+				return msg(enable ? "slash.mode.speedOn" : "slash.mode.speedOff", { tier });
 			},
 			feedback.state,
 		),
@@ -254,18 +285,16 @@ function runSlowCommand(args: string, session: AgentSession): string | undefined
 	if (enable === undefined) return undefined;
 	const anthropic = session.model?.provider === "anthropic";
 	if (!session.setSlowMode(enable)) {
-		return "The current model has no slow mode: /slow uses the flex tier on OpenAI/Google models and low priority on Anthropic subscriptions.";
+		return msg("slash.mode.slow.unsupported");
 	}
 	if (!session.isSlowModeEnabled()) {
-		return anthropic
-			? "Slow mode off: at your Claude usage limit, requests may get a short wrap-up allowance, then wait for the limit to reset."
-			: "Slow mode off.";
+		return anthropic ? msg("slash.mode.slow.claudeOff") : msg("slash.mode.slow.off");
 	}
-	if (!anthropic) return "Slow mode on: requests use the flex tier (lower cost, higher latency).";
+	if (!anthropic) return msg("slash.mode.slow.flex");
 	const resetsAtSec = session.getAnthropicSlowModeLane()?.activeResetsAtSec();
 	return resetsAtSec !== undefined
-		? `Slow mode on: continuing at low priority until your limit resets at ${formatSlowModeResetClock(resetsAtSec)}. Your weekly limit still applies, and responses may pause while waiting for spare capacity.`
-		: "Slow mode on: when your Claude subscription hits its session limit and Anthropic offers low priority, requests switch to it after any wrap-up allowance.";
+		? msg("slash.mode.slow.until", { clock: formatSlowModeResetClock(resetsAtSec) })
+		: msg("slash.mode.slow.claudeOn");
 }
 
 /** Tools the ratchet loop needs: the eval kernel hosts `ratchet()`, `task` runs its analyzer. */
@@ -278,12 +307,14 @@ const RATCHET_REQUIRED_TOOLS = ["eval", "task"] as const;
 function prepareRatchet(session: AgentSession, request: string): { kickoff: string } | { error: string } {
 	const tools = session.getEnabledToolNames();
 	const missing = RATCHET_REQUIRED_TOOLS.filter(tool => !tools.includes(tool));
-	if (missing.length > 0) return { error: `/ratchet needs the ${missing.join(" and ")} tool active.` };
+	if (missing.length > 0) {
+		return { error: msg("slash.mode.ratchetTools", { tools: missing.join(msg("slash.mode.toolJoin")) }) };
+	}
 	const previous = cfgRatchetEnabled.get(session.settings);
 	if (!previous) cfgRatchetEnabled.override(session.settings, true);
 	if (!session.getEvalPreludes().some(definition => definition.name === "ratchet")) {
 		if (!previous) cfgRatchetEnabled.override(session.settings, previous);
-		return { error: "The ratchet eval prelude is unavailable in this session." };
+		return { error: msg("slash.mode.ratchetUnavailable") };
 	}
 	return { kickoff: prompt.render(ratchetKickoffPrompt, { request: request.trim() || undefined, tools }).trim() };
 }
@@ -315,6 +346,22 @@ const SAMPLING_PARAMETERS = [
 	accepts: (value: number) => boolean;
 }>;
 
+function skillfulHandlers(detailed: boolean) {
+	return replyHandlers("Usage: /skillful [on|off|status]", async (args, session) => {
+		const arg = args.trim().toLowerCase();
+		if (arg === "status") {
+			const enabled = cfgSkillful.get(session.settings);
+			if (detailed) return msg(enabled ? "slash.mode.skillsDetailOn" : "slash.mode.skillsDetailOff");
+			return msg(enabled ? "slash.mode.skillsOn" : "slash.mode.skillsOff");
+		}
+		let enabled: boolean;
+		if (arg === "on" || arg === "off") enabled = await session.setSkillful(arg === "on");
+		else if (!arg || arg === "toggle") enabled = await session.toggleSkillful();
+		else return undefined;
+		return msg(enabled ? "slash.mode.skillsEnabled" : "slash.mode.skillsDisabled");
+	});
+}
+
 export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 	{
 		name: "security",
@@ -338,6 +385,15 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		handle: handleSecurityCommand,
 	},
 	{
+		name: "language",
+		icon: "settings",
+		description: "Choose the interface language or reload language packs",
+		allowArgs: true,
+		allowFileArgs: false,
+		inlineHint: "[auto|en-US|zh-Hans|<locale>|reload]",
+		handleTui: thenClear((ctx, command) => languageCommand(ctx, command.args)),
+	},
+	{
 		name: "settings",
 		inline: true,
 		icon: "settings",
@@ -356,7 +412,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		handleTui: thenClear(async (ctx, command) => {
 			const args = command.args.trim().toLowerCase();
 			if (args === "" || args === "providers") await ctx.showProviderSetup();
-			else ctx.showWarning(`Usage: /${command.name} [providers]`);
+			else ctx.showWarning(msg("slash.mode.setupUsage", { name: command.name }));
 		}),
 	},
 	{
@@ -368,19 +424,19 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		hostFeature: "plan",
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
-			if (!cfgPlanEnabled.get(runtime.ctx.settings)) return "Plan: disabled in settings";
+			if (!cfgPlanEnabled.get(runtime.ctx.settings)) return t("slash.plan.disabled");
 			if (runtime.ctx.planModeEnabled) {
 				const planFile = runtime.ctx.planModePlanFilePath;
-				return `Plan: on${planFile ? ` (${path.basename(planFile)})` : ""}`;
+				return t("slash.plan.on", { file: planFile ? ` (${path.basename(planFile)})` : "" });
 			}
-			if (runtime.ctx.vibeModeEnabled) return "Plan: blocked by vibe mode";
-			if (runtime.ctx.preciseModeEnabled) return "Plan: blocked by precise mode";
-			if (runtime.ctx.goalModeEnabled || runtime.ctx.goalModePaused) return "Plan: blocked by goal mode";
-			return "Plan: off";
+			if (runtime.ctx.vibeModeEnabled) return t("slash.plan.blocked.Vibe");
+			if (runtime.ctx.preciseModeEnabled) return t("slash.plan.blocked.Precise");
+			if (runtime.ctx.goalModeEnabled || runtime.ctx.goalModePaused) return t("slash.plan.blocked.Goal");
+			return t("slash.plan.off");
 		},
 		handle: async (command, runtime) => {
 			const { session, setPlanMode } = runtime;
-			if (!setPlanMode) return usage("Plan mode is not available in this mode.", runtime);
+			if (!setPlanMode) return usage(msg("slash.mode.planUnavailable"), runtime);
 
 			// `on` and `off` set the mode, so a repeated request never flips it back; a bare `/plan` toggles.
 			const args = command.args.trim();
@@ -397,13 +453,13 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 				await setPlanMode(true);
 			} else if (!enable && planning) {
 				// `--plan-yolo` leaves plan mode on its own approval and restores the tools it saved.
-				if (session.planYoloConfigured) return usage(PLAN_YOLO_REFUSAL, runtime);
+				if (session.planYoloConfigured) return usage(msg("approval.plan.yoloConflict"), runtime);
 				await setPlanMode(false);
 			}
 
 			// `/plan <task>` plans that task once plan mode is on.
 			if (args !== "" && verb !== "on" && verb !== "off") return { prompt: args };
-			await runtime.output(enable ? "Plan mode on." : "Plan mode off.");
+			await runtime.output(msg(enable ? "slash.mode.planOn" : "slash.mode.planOff"));
 		},
 		handleTui: draftModeHandler((ctx, prompt, input) => ctx.handlePlanModeCommand(prompt, input)),
 	},
@@ -412,7 +468,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		icon: "plan",
 		description: "Re-open the plan review for the latest plan (plan mode only)",
 		getTuiAutocompleteDescription: runtime =>
-			runtime.ctx.planModeEnabled ? "Plan review: available" : "Plan review: plan mode inactive",
+			runtime.ctx.planModeEnabled ? t("slash.review.ready") : t("slash.review.inactive"),
 		handleTui: thenClear(ctx => ctx.openPlanReview()),
 	},
 	{
@@ -422,11 +478,11 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		inlineHint: "[prompt]",
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
-			if (runtime.ctx.vibeModeEnabled) return "Vibe: on";
-			if (runtime.ctx.planModeEnabled) return "Vibe: blocked by plan mode";
-			if (runtime.ctx.preciseModeEnabled) return "Vibe: blocked by precise mode";
-			if (runtime.ctx.goalModeEnabled || runtime.ctx.goalModePaused) return "Vibe: blocked by goal mode";
-			return "Vibe: off";
+			if (runtime.ctx.vibeModeEnabled) return t("slash.vibe.on");
+			if (runtime.ctx.planModeEnabled) return t("slash.vibe.blocked.Plan");
+			if (runtime.ctx.preciseModeEnabled) return t("slash.vibe.blocked.Precise");
+			if (runtime.ctx.goalModeEnabled || runtime.ctx.goalModePaused) return t("slash.vibe.blocked.Goal");
+			return t("slash.vibe.off");
 		},
 		handleTui: draftModeHandler((ctx, prompt, input) => ctx.handleVibeModeCommand(prompt, input)),
 	},
@@ -437,11 +493,11 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		inlineHint: "[prompt]",
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
-			if (runtime.ctx.preciseModeEnabled) return "Precise: on";
-			if (runtime.ctx.planModeEnabled) return "Precise: blocked by plan mode";
-			if (runtime.ctx.vibeModeEnabled) return "Precise: blocked by vibe mode";
-			if (runtime.ctx.goalModeEnabled || runtime.ctx.goalModePaused) return "Precise: blocked by goal mode";
-			return "Precise: off";
+			if (runtime.ctx.preciseModeEnabled) return t("slash.precise.on");
+			if (runtime.ctx.planModeEnabled) return t("slash.precise.blocked.Plan");
+			if (runtime.ctx.vibeModeEnabled) return t("slash.precise.blocked.Vibe");
+			if (runtime.ctx.goalModeEnabled || runtime.ctx.goalModePaused) return t("slash.precise.blocked.Goal");
+			return t("slash.precise.off");
 		},
 		handleTui: draftModeHandler((ctx, prompt, input) => ctx.handlePreciseModeCommand(prompt, input)),
 	},
@@ -461,16 +517,21 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		hostFeature: "goal",
 		getTuiAutocompleteDescription: runtime => {
-			if (!cfgGoalEnabled.get(runtime.ctx.settings)) return "Goal: disabled in settings";
-			if (runtime.ctx.planModeEnabled) return "Goal: blocked by plan mode";
-			if (runtime.ctx.vibeModeEnabled) return "Goal: blocked by vibe mode";
-			if (runtime.ctx.preciseModeEnabled) return "Goal: blocked by precise mode";
+			if (!cfgGoalEnabled.get(runtime.ctx.settings)) return t("slash.goal.disabled");
+			if (runtime.ctx.planModeEnabled) return t("slash.goal.blocked.Plan");
+			if (runtime.ctx.vibeModeEnabled) return t("slash.goal.blocked.Vibe");
+			if (runtime.ctx.preciseModeEnabled) return t("slash.goal.blocked.Precise");
 			const state = runtime.ctx.session.getGoalModeState();
-			return state ? `Goal: ${state.goal.status} (${shortDetail(state.goal.objective)})` : "Goal: off";
+			return state
+				? t("slash.goal.active", {
+						status: t(`slash.goal.status.${state.goal.status}`),
+						objective: shortDetail(state.goal.objective),
+					})
+				: t("slash.goal.off");
 		},
 		// Hosts with a goal controller (RPC) own the goal; the handler reports and forwards the first turn's prompt.
 		handle: async (command, runtime) => {
-			if (!runtime.runGoalCommand) return usage("Goal mode is not available in this mode.", runtime);
+			if (!runtime.runGoalCommand) return usage(msg("slash.mode.goalUnavailable"), runtime);
 			let result: GoalCommandResult;
 			try {
 				result = await runtime.runGoalCommand(command.args);
@@ -491,7 +552,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		hostFeature: "goal",
 		// The host exposes the goal tool; the kickoff then runs as the prompt, as `/ratchet` does.
 		handle: async (command, runtime) => {
-			if (!runtime.startGuidedGoal) return usage("Goal mode is not available in this mode.", runtime);
+			if (!runtime.startGuidedGoal) return usage(msg("slash.mode.goalUnavailable"), runtime);
 			try {
 				return { prompt: await runtime.startGuidedGoal(command.args) };
 			} catch (error) {
@@ -513,19 +574,19 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		hostFeature: "loop",
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
-			if (!runtime.ctx.loopModeEnabled) return "Loop: off";
-			if (runtime.ctx.loopModePaused) return "Loop: paused";
+			if (!runtime.ctx.loopModeEnabled) return t("slash.loop.off");
+			if (runtime.ctx.loopModePaused) return t("slash.loop.paused");
 			const bounds = [
 				runtime.ctx.loopLimit ? describeLoopLimitRuntime(runtime.ctx.loopLimit) : undefined,
 				runtime.ctx.loopCondition ? describeLoopCondition(runtime.ctx.loopCondition) : undefined,
 			].filter((part): part is string => part !== undefined);
-			if (bounds.length > 0) return `Loop: on (${bounds.join(", ")})`;
-			if (runtime.ctx.loopPrompt) return "Loop: on (repeating prompt)";
-			return "Loop: on (waiting for next prompt)";
+			if (bounds.length > 0) return t("slash.loop.bounds", { bounds: bounds.join(", ") });
+			if (runtime.ctx.loopPrompt) return t("slash.loop.repeating");
+			return t("slash.loop.waiting");
 		},
 		// Hosts that run loops (RPC) own their state; the handler only reports and forwards the first prompt.
 		handle: async (command, runtime) => {
-			if (!runtime.runLoopCommand) return usage("Loop mode is not available in this mode.", runtime);
+			if (!runtime.runLoopCommand) return usage(msg("slash.mode.loopUnavailable"), runtime);
 			const result = runtime.runLoopCommand(command.args);
 			if ("error" in result) return usage(result.error, runtime);
 			if (result.message) await runtime.output(result.message);
@@ -571,18 +632,15 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			const selector = command.args.trim();
 			const { model: match, thinkingLevel, speed } = resolveModelSwitch(selector, runtime.session, runtime.settings);
 			if (!match) {
-				return usage(
-					`Unknown model: ${selector}. Use ACP \`session/setModel\` for picker-driven selection or list available models with /model.`,
-					runtime,
-				);
+				return usage(msg("slash.mode.acpUnknown", { selector }), runtime);
 			}
 			const speedError = speed && modelSpeedError(match, speed);
 			if (speedError) return usage(speedError, runtime);
-			return changeModel(runtime, "Failed to set model", async () => {
+			return changeModel(runtime, "slash.mode.setFailed", async () => {
 				await runtime.session.setModel(match, "default", { resumeRetry: true });
 				if (thinkingLevel !== undefined) runtime.session.setThinkingLevel(thinkingLevel);
 				if (speed) runtime.session.setModelSpeed(speed);
-				return `Model set to ${match.provider}/${match.id}.`;
+				return msg("slash.mode.modelSet", { model: `${match.provider}/${match.id}` });
 			});
 		},
 		handleTui: async (command, runtime) => {
@@ -612,13 +670,13 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 				return;
 			}
 			const { model, thinkingLevel, speed } = resolveModelSwitch(selector, runtime.session, runtime.settings);
-			if (!model) return usage(`Unknown model: ${selector}`, runtime);
+			if (!model) return usage(msg("slash.mode.modelUnknown", { selector }), runtime);
 			const speedError = speed && modelSpeedError(model, speed);
 			if (speedError) return usage(speedError, runtime);
-			return changeModel(runtime, "Failed to switch model", async () => {
+			return changeModel(runtime, "slash.mode.switchFailed", async () => {
 				await runtime.session.setModelTemporary(model, thinkingLevel, { resumeRetry: true });
 				if (speed) runtime.session.setModelSpeed(speed);
-				return `Session-only model: ${formatModelString(model)}.`;
+				return msg("slash.mode.modelTemporary", { model: formatModelString(model) });
 			});
 		},
 		handleTui: async (command, runtime) => {
@@ -638,7 +696,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		description:
 			"Toggle slow mode: flex tier on OpenAI/Google; on Anthropic, continue at low priority after the Claude session limit",
 		allowArgs: true,
-		...replyHandlers("Usage: /slow [on|off]\nCheck status with /session info.", runSlowCommand),
+		...replyHandlers(speedUsage("slow"), runSlowCommand),
 	},
 	{
 		name: "skillful",
@@ -654,19 +712,9 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		}),
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime =>
-			`Skill listing: ${cfgSkillful.get(runtime.ctx.viewSession.settings) ? "on" : "off"}`,
-		...replyHandlers("Usage: /skillful [on|off|status]", async (args, session, _settings, tui) => {
-			const arg = args.trim().toLowerCase();
-			if (arg === "status") {
-				const state = cfgSkillful.get(session.settings) ? "on" : "off";
-				return `Skill listing: ${state}${tui ? "." : " (session override; default from the skillful setting)."}`;
-			}
-			let enabled: boolean;
-			if (arg === "on" || arg === "off") enabled = await session.setSkillful(arg === "on");
-			else if (!arg || arg === "toggle") enabled = await session.toggleSkillful();
-			else return undefined;
-			return `Skill listing ${enabled ? "enabled" : "disabled"} for this session.`;
-		}),
+			cfgSkillful.get(runtime.ctx.viewSession.settings) ? t("slash.skillful.on") : t("slash.skillful.off"),
+		handle: skillfulHandlers(true).handle,
+		handleTui: skillfulHandlers(false).handleTui,
 	},
 	{
 		name: "text-tools",
@@ -685,15 +733,15 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		...replyHandlers("Usage: /text-tools [on|off|reset|status]", async (args, session) => {
 			const arg = args.trim().toLowerCase();
 			const model = session.model;
-			if (!model) return { error: "No model selected." };
+			if (!model) return { error: msg("security.textTools.noModel") };
 			const consent = session.textToolCallConsent;
-			if (arg === "on" && hasKnownNativeToolCalls(model)) return { error: consent.status(model) };
+			if (arg === "on" && hasKnownNativeToolCalls(model)) return { error: consent.status(model, true) };
 			if (arg === "on" || arg === "off" || arg === "reset") {
 				consent.set(model, arg === "reset" ? undefined : arg === "on");
 				// An in-band dialect carries the tools in the prompt.
 				if (session.agent.configuredDialect(model) !== undefined) await session.forceHeadFold();
 			} else if (arg && arg !== "status") return undefined;
-			return { result: consent.status(model) };
+			return { result: consent.status(model, true) };
 		}),
 	},
 	{
@@ -710,16 +758,16 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		}),
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime =>
-			`Extended context: ${cfgExtendedContext.get(runtime.ctx.viewSession.settings) ? "on" : "off"}`,
+			cfgExtendedContext.get(runtime.ctx.viewSession.settings) ? t("slash.extended.on") : t("slash.extended.off"),
 		...replyHandlers("Usage: /extended-context [on|off|status]", (args, _session, settings) => {
 			const arg = args.trim().toLowerCase();
 			const current = cfgExtendedContext.get(settings);
-			if (arg === "status") return `Extended context is ${current ? "on" : "off"}.`;
+			if (arg === "status") return msg(current ? "slash.mode.extendedOn" : "slash.mode.extendedOff");
 			const enabled = toggleTarget(arg === "toggle" ? "" : arg, current);
 			if (enabled === undefined) return undefined;
 			// Session-scoped override: a persisted write would resize every running instance's window.
 			cfgExtendedContext.override(settings, enabled);
-			return `Extended context ${enabled ? "enabled" : "disabled"} for this session.`;
+			return msg(enabled ? "slash.mode.extendedEnabled" : "slash.mode.extendedDisabled");
 		}),
 	},
 	{
@@ -731,11 +779,11 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		// Session-scoped override, never persisted; the session's setting listener reconciles
 		// the prompt without a mid-session cache-busting rebuild.
-		handle: replyHandlers("Usage: /computer [on|off]\nCheck status with /session info.", (args, session) => {
+		handle: replyHandlers(speedUsage("computer"), (args, session) => {
 			const enable = toggleTarget(args.toLowerCase(), cfgComputerEnabled.get(session.settings));
 			if (enable === undefined) return undefined;
-			if (!switchPrelude(session, COMPUTER_PRELUDE, enable)) return "Computer use is unavailable in this session.";
-			return `Computer use ${enable ? "enabled" : "disabled"} for this session.`;
+			if (!switchPrelude(session, COMPUTER_PRELUDE, enable)) return msg("security.computer.unavailable");
+			return msg(enable ? "security.computer.enabled" : "security.computer.disabled");
 		}).handle,
 	},
 	{
@@ -800,11 +848,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if (off) {
 				const armed = session.getPrewalkState() !== undefined;
 				session.disarmPrewalk();
-				await runtime.output(
-					armed
-						? "Prewalk off: canceled this session's pending handoff; keeping the active model."
-						: "Prewalk already off for this session; keeping the active model.",
-				);
+				await runtime.output(msg(armed ? "slash.mode.prewalk.off" : "slash.mode.prewalk.alreadyOff"));
 				return;
 			}
 			const into = (restart ? args[1] : args[0]) ?? cfgPrewalkInto.get(runtime.settings);
@@ -813,7 +857,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if (!restart) {
 				if (session.armPrewalk(target.model, target.thinkingLevel)) {
 					await runtime.output(
-						`Prewalk on: switching to ${target.model.provider}/${target.model.id} at the next edit/write (todo-gated).`,
+						msg("slash.mode.prewalk.on", { model: `${target.model.provider}/${target.model.id}` }),
 					);
 				}
 				return;
@@ -832,8 +876,8 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			const targetLabel = `${into} (${target.model.provider}/${target.model.id})`;
 			await runtime.output(
 				result === "armed"
-					? `Prewalk restarted: using ${sourceLabel} for planning, then switching to ${targetLabel} at the next edit/write (todo-gated).`
-					: `Prewalk reset: using ${sourceLabel}; ${into} resolves to the same model and thinking level, so no handoff was armed.`,
+					? msg("slash.mode.prewalk.restarted", { sourceLabel, targetLabel })
+					: msg("slash.mode.prewalk.reset", { sourceLabel, into }),
 			);
 		},
 	},
@@ -854,7 +898,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		allowArgs: true,
 		getTuiAutocompleteDescription: runtime => {
 			const count = getModelPresetNames(runtime.ctx.settings).length;
-			return count > 0 ? `Presets: ${count} saved` : "Presets: none saved";
+			return count > 0 ? t("slash.presets.saved", { count }) : t("slash.presets.none");
 		},
 		handle: async (command, runtime) => {
 			const outcome = await runPresetsCommand(command.args, runtime.settings, runtime.session);
@@ -870,24 +914,27 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if (!args.trim()) {
 				const names = getModelPresetNames(ctx.settings);
 				if (names.length === 0) {
-					ctx.showStatus(NO_PRESETS_MESSAGE);
+					ctx.showStatus(msg("slash.mode.preset.none"));
 					return;
 				}
 				const active = findActiveModelPreset(ctx.settings);
-				// Preset names never hold spaces or parentheses, so this entry cannot collide with one.
-				const options = ctx.settings.sessionModelPreset ? [...names, NO_PRESET_OPTION] : names;
+				const choices = names.map(name => ({ label: name, command: `switch ${name}` }));
+				if (ctx.settings.sessionModelPreset)
+					choices.push({ label: msg("slash.mode.preset.clear"), command: "clear" });
+				const menu = bindChoiceLabels(choices);
 				// Opens on the preset in use; typing filters, as in the other pickers.
 				const picked = await ctx.showHookSelector(
-					"Switch to model preset",
-					options,
+					msg("slash.mode.preset.pick"),
+					menu.labels,
 					{
 						initialIndex: active === undefined ? undefined : Math.max(0, names.indexOf(active)),
 						searchable: true,
 					},
 					{ kind: "user" },
 				);
-				if (picked === undefined) return;
-				args = picked === NO_PRESET_OPTION ? "clear" : `switch ${picked}`;
+				const action = menu.resolve(picked);
+				if (!action) return;
+				args = action.command;
 			}
 			const outcome = await runPresetsCommand(args, ctx.settings, ctx.session);
 			if (outcome.switched) {
@@ -930,7 +977,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 				} else {
 					const value = Number(rest);
 					if (!DECIMAL.test(rest) || !parameter.accepts(value)) {
-						return usage(`${parameter.name} expects ${parameter.description}, or default.`, runtime);
+						return usage(msg(`slash.mode.sampling.${parameter.key}`), runtime);
 					}
 					await session.setSamplingOverride(parameter.key, value);
 				}
@@ -950,23 +997,28 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			const args = command.args.trim();
 			if (args.toLowerCase() === "off") {
 				await session.setDoses(undefined);
-				await runtime.output("Neuron doses off.");
+				await runtime.output(msg("slash.mode.dose.off"));
 				return;
 			}
 			if (!model?.supportsDoses) {
-				return usage(`${model?.name ?? "The current model"} does not take neuron doses.`, runtime);
+				return usage(
+					model?.name !== undefined
+						? msg("slash.mode.dose.unsupported", { model: model.name })
+						: msg("slash.mode.dose.noModel"),
+					runtime,
+				);
 			}
 			const presets = dosePresets(model);
 			if (args) {
-				const parsed = parseDoses(args, presets);
+				const parsed = parseDoses(args, presets, true);
 				if ("error" in parsed) return usage(parsed.error, runtime);
 				await session.setDoses({ modelId: model.id, neurons: parsed.neurons });
 			}
 			const { doses } = session;
 			await runtime.output(
 				doses?.modelId === model.id
-					? `Dosing ${formatDoses(doses.neurons)}. /dose off stops.`
-					: `No neurons dosed. Presets: ${Object.keys(presets).join(", ")}.`,
+					? msg("slash.mode.dose.active", { doses: formatDoses(doses.neurons) })
+					: msg("slash.mode.dose.none", { presets: Object.keys(presets).join(", ") }),
 			);
 		},
 	},
@@ -987,21 +1039,24 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			description: getConfiguredThinkingLevelMetadata(level).description,
 		})),
 		getTuiAutocompleteDescription: runtime =>
-			`Thinking: ${runtime.ctx.viewSession.configuredThinkingLevel() ?? "model default"}`,
+			t("slash.thinking", { level: runtime.ctx.viewSession.configuredThinkingLevel() ?? t("slash.default") }),
 		handle: async (command, runtime) => {
 			const session = runtime.session;
 			if (!command.args.trim()) {
 				await runtime.output(
 					session.model?.reasoning
-						? `Thinking: ${session.configuredThinkingLevel() ?? "model default"}\nAvailable: ${session.getAvailableEffortSelectors().join(", ")}`
-						: noThinkingMessage(session),
+						? msg("slash.mode.thinkingStatus", {
+								level: session.configuredThinkingLevel() ?? msg("slash.mode.thinkingDefault"),
+								levels: session.getAvailableEffortSelectors().join(", "),
+							})
+						: noThinkingMessage(session, true),
 				);
 				return;
 			}
-			const resolved = resolveThinkingArgument(session, command.args);
+			const resolved = resolveThinkingArgument(session, command.args, true);
 			if ("error" in resolved) return usage(resolved.error, runtime);
 			session.setThinkingLevel(resolved.level);
-			await runtime.output(`Thinking set to ${resolved.level}.`);
+			await runtime.output(msg("slash.mode.thinkingSet", { level: resolved.level }));
 			// `setThinkingLevel` emits `thinking_level_changed`, which hosts with a
 			// session-lifetime subscription (ACP) already turn into a config push.
 			await runtime.notifyConfigChanged?.({ handledBySessionEvent: true });
@@ -1012,27 +1067,24 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			const session = ctx.viewSession;
 			if (!command.args.trim()) {
 				if (session.model?.reasoning) ctx.showThinkingSelector();
-				else ctx.showStatus(noThinkingMessage(session));
+				else ctx.showStatus(noThinkingMessage(session, true));
 				return;
 			}
-			const resolved = resolveThinkingArgument(session, command.args);
+			const resolved = resolveThinkingArgument(session, command.args, true);
 			if ("error" in resolved) {
 				ctx.showError(resolved.error);
 				return;
 			}
 			// thinking_level_changed refreshes the status line and editor border.
 			session.setThinkingLevel(resolved.level);
-			ctx.showStatus(`Thinking set to ${resolved.level}.`, feedback.state);
+			ctx.showStatus(msg("slash.mode.effort.set", { level: resolved.level }), feedback.state);
 		},
 	},
 ];
 
 function formatSamplingParameter(name: string, value: number | undefined): string {
-	return `${name}: ${value ?? "provider default"}`;
+	return `${name}: ${value ?? msg("slash.mode.sampling.default")}`;
 }
-
-const NO_PRESETS_MESSAGE = "No model presets saved. Use /modelpreset save <name> to create one.";
-const NO_PRESET_OPTION = "(no preset: configured role models)";
 
 interface PresetsCommandOutcome {
 	message: string;
@@ -1053,13 +1105,18 @@ async function runPresetsCommand(
 	const name = rest.join(" ");
 	if (sub === "list") {
 		const names = getModelPresetNames(settings);
-		return { message: names.length > 0 ? `Model presets: ${names.join(", ")}` : NO_PRESETS_MESSAGE };
+		return {
+			message:
+				names.length > 0
+					? msg("slash.mode.preset.list", { names: names.join(", ") })
+					: msg("slash.mode.preset.none"),
+		};
 	}
 	if (sub === "clear") {
-		if (name) return { message: "Usage: /modelpreset clear", usage: true };
+		if (name) return { message: msg("slash.mode.preset.usageClear"), usage: true };
 		const result = await applyModelPreset(settings, session, undefined);
 		return {
-			message: formatModelPresetSwitch(undefined, result),
+			message: formatModelPresetSwitch(undefined, result, true),
 			failed: result.kind !== "switched",
 			switched: result.kind === "switched",
 			changedConfig: result.kind === "switched" || result.kind === "failed",
@@ -1067,30 +1124,30 @@ async function runPresetsCommand(
 	}
 	if (sub !== "save" && sub !== "switch" && sub !== "delete") {
 		return {
-			message: "Usage: /modelpreset [list | save <name> | switch <name> | clear | delete <name>]",
+			message: msg("slash.mode.preset.usage"),
 			usage: true,
 		};
 	}
-	if (!name) return { message: `Usage: /modelpreset ${sub} <name>`, usage: true };
+	if (!name) return { message: msg("slash.mode.preset.usageNamed", { sub }), usage: true };
 	if (sub === "save") {
 		if (!isValidModelPresetName(name)) {
-			return { message: `Invalid preset name "${name}": use a letter, then letters, digits, - or _`, usage: true };
+			return { message: msg("slash.mode.preset.invalid", { name }), usage: true };
 		}
-		return { ...saveSessionModelPreset(settings, session, name), changedConfig: true };
+		return { ...saveSessionModelPreset(settings, session, name, true), changedConfig: true };
 	}
 	if (sub === "switch") {
 		const result = await applyModelPreset(settings, session, name);
 		return {
-			message: formatModelPresetSwitch(name, result),
+			message: formatModelPresetSwitch(name, result, true),
 			failed: result.kind !== "switched",
 			switched: result.kind === "switched",
 			changedConfig: result.kind === "switched" || result.kind === "failed",
 		};
 	}
 	const result = deleteModelPreset(settings, name);
-	if (result === "deleted") return { message: `Deleted model preset "${name}"`, changedConfig: true };
+	if (result === "deleted") return { message: msg("slash.mode.preset.deleted", { name }), changedConfig: true };
 	if (result === "project") {
-		return { message: `Preset "${name}" is defined by a project or --config file; remove it there`, failed: true };
+		return { message: msg("slash.mode.preset.project", { name }), failed: true };
 	}
-	return { message: `Preset not found: ${name}`, failed: true };
+	return { message: msg("slash.mode.preset.missing", { name }), failed: true };
 }

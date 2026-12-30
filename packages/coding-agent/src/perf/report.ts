@@ -9,11 +9,21 @@ import { Database } from "bun:sqlite";
 import { formatDuration, formatPercent, getPerfDir, isRecord } from "@oh-my-pi/pi-utils";
 import { aggregatePerfDir, perfDbPath } from "./aggregate";
 import { OTHER_STACK } from "./protocol";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages } from "@oh-my-pi/pi-utils/locale";
+import resultCopy from "./report.messages.json" with { type: "json" };
+
+const tr = defineMessages(resultCopy);
+const english = englishMessages(resultCopy);
 
 /** Default and largest report span, in days (the store keeps 30). */
 export const PERF_REPORT_DAYS = 7;
 const MAX_REPORT_DAYS = 30;
 export const PERF_REPORT_USAGE = `Usage: /perf [days]  (1-${MAX_REPORT_DAYS}, default ${PERF_REPORT_DAYS})`;
+
+export function perfReportUsage(): string {
+	return tr("slashResult.perf.usage", { max: MAX_REPORT_DAYS, days: PERF_REPORT_DAYS });
+}
 /** A stall at least this long is a freeze. */
 export const FREEZE_MS = 1_000;
 const DAY_MS = 86_400_000;
@@ -402,34 +412,51 @@ export function stallTime(at: number): string {
 }
 
 /** One-line summary: sampled time, main-thread load, stall counts. */
-export function perfSummaryLine(report: PerfReport): string {
+export function perfSummaryLine(report: PerfReport, tui = false): string {
+	const say = tui ? tr : english;
 	const main = report.threads.find(row => row.thread === "main");
 	const { stalls } = report;
 	const parts = [
-		`${formatDuration(report.sampledMs)} sampled over ${report.days} UTC day${report.days === 1 ? "" : "s"}`,
+		say("slashResult.perf.sampled", {
+			sampled: formatDuration(report.sampledMs),
+			days: report.days,
+			unit: report.days === 1 ? say("slashResult.perf.day") : say("slashResult.perf.days"),
+		}),
 	];
-	if (main) parts.push(`main thread ${formatPercent(busyShare(main))} busy`);
+	if (main) parts.push(say("slashResult.perf.busy", { share: formatPercent(busyShare(main)) }));
 	parts.push(
-		`${stalls.count} stalls${stalls.freezes > 0 ? ` (${stalls.freezes} freezes ≥ ${formatDuration(FREEZE_MS)})` : ""}`,
+		say("slashResult.perf.stalls", {
+			count: stalls.count,
+			freezes:
+				stalls.freezes > 0
+					? say("slashResult.perf.freezes", { count: stalls.freezes, duration: formatDuration(FREEZE_MS) })
+					: "",
+		}),
 	);
 	if (stalls.count > 0) parts.push(`p95 ${formatDuration(stalls.p95Ms)}`);
 	return parts.join(" · ");
 }
 
 /** Markdown report; `report` undefined renders the empty state, hinting at the setting when it is off. */
-export function renderPerfReportMarkdown(report: PerfReport | undefined, enabled: boolean): string {
-	if (!report) return emptyPerfReportText(enabled);
-	const lines = [`**CPU sampling** · ${perfSummaryLine(report)}`, "", "### Threads", ""];
-	lines.push("| Thread | Windows | Sampled | Busy |", "|---|---:|---:|---:|");
+export function renderPerfReportMarkdown(report: PerfReport | undefined, enabled: boolean, tui = false): string {
+	const say = tui ? tr : english;
+	if (!report) return emptyPerfReportText(enabled, tui);
+	const lines = [
+		`**${say("slashResult.perf.heading")}** · ${perfSummaryLine(report, tui)}`,
+		"",
+		say("slashResult.perf.threads"),
+		"",
+	];
+	lines.push(say("slashResult.perf.threadTable"), "|---|---:|---:|---:|");
 	for (const thread of report.threads) {
 		lines.push(
 			`| ${thread.thread} | ${thread.windows} | ${formatDuration(thread.sampledMs)} | ${formatPercent(busyShare(thread))} |`,
 		);
 	}
-	lines.push("", "### Top CPU eaters (attributed)", "");
-	if (report.eaters.length === 0) lines.push("_No CPU time recorded._");
+	lines.push("", say("slashResult.perf.eaters"), "");
+	if (report.eaters.length === 0) lines.push(say("slashResult.perf.noTime"));
 	else {
-		lines.push("| Callsite | Via | Thread | Own | Total | Share |", "|---|---|---|---:|---:|---:|");
+		lines.push(say("slashResult.perf.eaterTable"), "|---|---|---|---:|---:|---:|");
 		for (const eater of report.eaters) {
 			lines.push(
 				`| ${eater.frame.replaceAll("|", "\\|")} | ${(eater.via ?? "—").replaceAll("|", "\\|")} | ${eater.thread} | ${formatDuration(eater.ownMs)} | ${formatDuration(eater.totalMs)} | ${formatPercent(threadBusyShare(report, eater.thread, eater.ownMs))} |`,
@@ -437,7 +464,7 @@ export function renderPerfReportMarkdown(report: PerfReport | undefined, enabled
 		}
 	}
 	if (report.files.length > 0) {
-		lines.push("", "### By file", "", "| File | Thread | Own | Share |", "|---|---|---:|---:|");
+		lines.push("", say("slashResult.perf.files"), "", say("slashResult.perf.fileTable"), "|---|---|---:|---:|");
 		for (const file of report.files) {
 			lines.push(
 				`| ${file.file.replaceAll("|", "\\|")} | ${file.thread} | ${formatDuration(file.ownMs)} | ${formatPercent(threadBusyShare(report, file.thread, file.ownMs))} |`,
@@ -445,30 +472,32 @@ export function renderPerfReportMarkdown(report: PerfReport | undefined, enabled
 		}
 	}
 	if (report.hotPaths.length > 0) {
-		lines.push("", "### Hot paths", "", "| Path | Thread | Time | Share |", "|---|---|---:|---:|");
+		lines.push("", say("slashResult.perf.paths"), "", say("slashResult.perf.pathTable"), "|---|---|---:|---:|");
 		for (const hotPath of report.hotPaths) {
 			lines.push(
 				`| ${hotPath.path.replaceAll("|", "\\|")} | ${hotPath.thread} | ${formatDuration(hotPath.ms)} | ${formatPercent(threadBusyShare(report, hotPath.thread, hotPath.ms))} |`,
 			);
 		}
 	}
-	lines.push("", "### Worst stalls", "");
-	if (report.stalls.worst.length === 0) lines.push("_No stalls recorded._");
+	lines.push("", say("slashResult.perf.worst"), "");
+	if (report.stalls.worst.length === 0) lines.push(say("slashResult.perf.noStalls"));
 	else {
-		lines.push("| When | Thread | Duration | Cause |", "|---|---|---:|---|");
+		lines.push(say("slashResult.perf.stallTable"), "|---|---|---:|---|");
 		for (const stall of report.stalls.worst) {
 			lines.push(
 				`| ${stallTime(stall.at)} | ${stall.thread} | ${formatDuration(stall.ms)} | ${stall.cause.replaceAll("|", "\\|")} |`,
 			);
 		}
-		lines.push("", `Stall durations: ${report.stalls.buckets.map(b => `${b.label} ${b.count}`).join(" · ")}`);
+		lines.push(
+			"",
+			`${say("slashResult.perf.durations")}${report.stalls.buckets.map(b => `${b.label} ${b.count}`).join(" · ")}`,
+		);
 	}
 	return lines.join("\n");
 }
 
 /** What `/perf` says before anything was recorded. */
-export function emptyPerfReportText(enabled: boolean): string {
-	return enabled
-		? "No CPU samples recorded yet: windows are taken while an agent run is active and aggregated by the daemon."
-		: "No CPU samples recorded. Enable `dev.perfSampling` to sample CPU while agent runs are active.";
+export function emptyPerfReportText(enabled: boolean, tui = false): string {
+	const say = tui ? tr : english;
+	return enabled ? say("slashResult.perf.empty") : say("slashResult.perf.disabled");
 }

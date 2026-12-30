@@ -1,0 +1,22 @@
+{
+	"commandMenu.init": ["Generate AGENTS.md for current codebase", "为当前代码库生成 AGENTS.md"],
+	"commandMenu.autoresearch.off": ["Leave autoresearch mode", "退出自动研究模式"],
+	"approval.autoresearch.clear": [
+		"Reset worktree to baseline and close the active session",
+		"将工作树重置到基线并关闭当前研究会话"
+	],
+	"commandMenu.annotate": [
+		"Annotate a diff or text from a file, prompt, latest reply, or session",
+		"批注代码差异、文件、输入文本、最近回复或会话内容"
+	],
+	"commandMenu.review": ["Launch interactive code review", "启动交互式代码审查"],
+	"commandMenu.green": [
+		"Generate a prompt to iterate on CI failures until the branch is green",
+		"生成提示词，指导智能体逐项修复 CI 失败，直至全部通过"
+	],
+	"commandMenu.source.bundled": ["bundled", "内置"],
+	"commandMenu.source.user": ["user", "用户"],
+	"commandMenu.source.project": ["project", "项目"],
+	"commandMenu.extension": ["(hook command)", "（扩展命令）"],
+	"commandMenu.origin": ["{description} ({source})", "{description}（{source}）"]
+}

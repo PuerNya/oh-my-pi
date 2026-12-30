@@ -1,6 +1,7 @@
 /** @jsxImportSource @oh-my-pi/pi-tui */
 import { expect, test } from "bun:test";
 import { createTestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import type {
 	ExtensionAskDialogQuestion,
 	ExtensionAskDialogResult,
@@ -48,6 +49,31 @@ const CASES: Record<string, () => ExtensionAskDialogQuestion[]> = {
 	"image-draft": questions,
 	esc: questions,
 };
+
+test("a Chinese free-text label collision never changes the selected option echoed to the caller", () =>
+	withLocale("zh-Hans", () => {
+		const sent: ExtensionAskDialogResult[] = [];
+		const label = "其他（自行输入）";
+		const question = {
+			id: "choice",
+			question: "Which?",
+			options: [{ label }, { label: "Other (type your own)" }],
+			recommended: 1,
+		};
+		const model = new AskDialogModel(
+			[question],
+			{ onSubmit: result => void sent.push(result), onCancel() {}, onPrompt: async () => undefined },
+			{ terminalRows: () => 30 },
+		);
+		const rows = model.rows(question);
+		expect(rows[0]?.label).not.toBe(label);
+		expect(rows[1]?.label).toContain("（推荐）");
+		expect(rows[2]?.label).toBe(label);
+		model.key("up", undefined);
+		model.key("enter", undefined);
+		const results = sent[0]?.kind === "submit" ? sent[0].results : [];
+		expect(results[0]?.selectedOptions).toEqual([label]);
+	}));
 
 test("Submit sends with an earlier multi-select left empty instead of reopening it", () => {
 	const sent: ExtensionAskDialogResult[] = [];

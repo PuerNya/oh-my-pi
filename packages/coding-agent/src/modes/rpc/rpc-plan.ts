@@ -18,10 +18,15 @@ import type { AgentSession } from "../../session/agent-session";
 import type { SessionManager } from "../../session/session-manager";
 import type { PlanProposalHandler } from "../../tools/resolve";
 import { ToolError } from "../../tools/tool-errors";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { bindChoiceLabels } from "../../utils/render-utils";
+import messages from "./rpc-plan.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 const DEFAULT_PLAN_FILE_URL = "local://PLAN.md";
-export const RPC_PLAN_APPROVE_OPTION = "Approve and execute";
-export const RPC_PLAN_REFINE_OPTION = "Refine plan";
+export const RPC_PLAN_APPROVE_OPTION = messages["approval.rpcPlan.approve"][0];
+export const RPC_PLAN_REFINE_OPTION = messages["approval.rpcPlan.refine"][0];
 /** Plan lines the approval title previews; the host opens the plan file for the rest. */
 const PREVIEW_LINES = 12;
 
@@ -297,12 +302,16 @@ export class RpcPlanController {
 		const preview = lines.slice(0, PREVIEW_LINES).join("\n") + (lines.length > PREVIEW_LINES ? "\n…" : "");
 		const review = new AbortController();
 		this.#review = review;
+		const menu = bindChoiceLabels([
+			{ id: "approve", label: t("approval.rpcPlan.approve") },
+			{ id: "refine", label: t("approval.rpcPlan.refine") },
+		]);
 		let choice: string | undefined;
 		try {
 			choice = await this.#requestApproval(
 				{
-					title: `Approve plan "${resolvedTitle}" and start implementation?\n\n${preview}`,
-					options: [RPC_PLAN_APPROVE_OPTION, RPC_PLAN_REFINE_OPTION],
+					title: t("approval.rpcPlan.title", { title: resolvedTitle, preview }),
+					options: menu.labels,
 					planFilePath: resolvePlanFilePath(planFilePath, planFileOptions),
 				},
 				signal ? AbortSignal.any([signal, review.signal]) : review.signal,
@@ -313,7 +322,7 @@ export class RpcPlanController {
 
 		// An answer applies only to the plan mode it was asked in: leaving and re-entering replaces the state.
 		if (ended()) return notApproved(replanning());
-		if (choice === RPC_PLAN_APPROVE_OPTION) {
+		if (menu.resolve(choice)?.id === "approve") {
 			// The host may have edited the plan before approving: the agent executes the file as it is now.
 			const approvedContent = (await readPlanFile(planFilePath, planFileOptions)) ?? planContent;
 			// Plan mode may have ended or the call stopped during the read: the approval no longer applies.

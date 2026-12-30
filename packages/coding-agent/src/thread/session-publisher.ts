@@ -60,6 +60,7 @@ import type { OverlayLayers, Settings } from "../config/settings";
 import type { Skill } from "../extensibility/skills";
 import type { AgentSession } from "../session/agent-session";
 import type { AgentSessionEvent } from "../session/agent-session-events";
+import { toThreadNotice } from "../i18n/session-notices";
 import type { AgentViewToolSchema, ToolExecutionUpdateEvent } from "../session/agent-session-handle";
 import {
 	isHiddenUserCompanion,
@@ -482,6 +483,8 @@ export class SessionPublisher {
 	/** `event` as forwarded: a streamed update patches the message main received last. */
 	#wireEvent(event: AgentSessionEvent): WireSessionEvent {
 		switch (event.type) {
+			case "notice":
+				return toThreadNotice(event);
 			case "tool_execution_update":
 				return encodeToolUpdate(this.#toolBases, event);
 			case "tool_execution_start":

@@ -1,0 +1,97 @@
+{
+	"security.command.valueRequired": ["{flag} requires a value", "必须为 {flag} 指定值"],
+	"security.command.credential": ["Invalid credential id: {value}", "凭据 ID 无效：{value}"],
+	"security.command.planOption": ["Unknown security plan option: {token}", "未知的安全扫描计划选项：{token}"],
+	"security.command.validateArgs": [
+		"validate requires a finding URI or <scan-id> <finding-id>",
+		"validate 需要提供问题 URI 或 <scan-id> <finding-id>"
+	],
+	"security.command.showArgs": [
+		"show requires a scan id or security:// URI",
+		"show 需要提供扫描 ID 或 security:// URI"
+	],
+	"security.command.importArgs": [
+		"import requires a SARIF file or Codex Security bundle directory",
+		"import 需要提供 SARIF 文件或 Codex Security 数据包目录"
+	],
+	"security.command.imported": [
+		"Imported {count} finding(s) as security scan {id}.",
+		"已导入 {count} 个问题，保存为安全扫描 {id}。"
+	],
+	"security.command.exportArgs": [
+		"export requires <scan-id> --output <path> [--format bundle|sarif|report]",
+		"export 需要提供 <scan-id> --output <path> [--format bundle|sarif|report]"
+	],
+	"security.command.exportFormat": ["Unknown export format: {value}", "未知的导出格式：{value}"],
+	"security.command.exportOption": ["Unknown export option: {token}", "未知的导出选项：{token}"],
+	"security.command.outputRequired": ["export requires --output <path>", "export 需要指定 --output <path>"],
+	"security.command.unknownScan": ["Unknown security scan: {scanId}", "未知的安全扫描：{scanId}"],
+	"security.command.noSarif": ["Security scan {scanId} has no SARIF result", "安全扫描 {scanId} 没有 SARIF 结果"],
+	"security.command.noReport": ["Security scan {scanId} has no report", "安全扫描 {scanId} 没有报告"],
+	"security.command.exported": ["Exported security scan {scanId} to {path}.", "已将安全扫描 {scanId} 导出到 {path}。"],
+	"security.command.lookback": ["Invalid lookback: {value}", "回溯范围无效：{value}"],
+	"security.command.cloudOption": ["Unknown security cloud option: {token}", "未知的云端安全扫描选项：{token}"],
+	"security.command.cloudEmpty": [
+		"No Codex Security cloud scan configurations are available for this account.",
+		"此账号没有可用的 Codex Security 云端扫描配置。"
+	],
+	"security.command.remaining": ["{count} scan(s) remaining", "剩余 {count} 次扫描"],
+	"security.command.cloudStartArgs": [
+		"cloud start requires --repo-id, --repo-url, and --environment",
+		"cloud start 需要指定 --repo-id、--repo-url 和 --environment"
+	],
+	"security.command.cloudStarted": [
+		"Codex Security cloud scan {id} started for {url}. This consumes cloud scan allowance.",
+		"已为 {url} 启动 Codex Security 云端扫描 {id}。此操作会消耗云端扫描额度。"
+	],
+	"security.command.cloudStatusArgs": ["cloud status requires a configuration id", "cloud status 需要提供配置 ID"],
+	"security.command.cloudPullArgs": ["cloud pull requires a configuration id", "cloud pull 需要提供配置 ID"],
+	"security.command.cloudImported": [
+		"Imported {count} Codex Security cloud finding(s) as security scan {id}.",
+		"已从 Codex Security 云端导入 {count} 个问题，保存为安全扫描 {id}。"
+	],
+	"security.command.cloudUsage": [
+		"Usage: /security cloud <scans|start|status|pull>",
+		"用法：/security cloud <scans|start|status|pull>"
+	],
+	"security.command.dispositionArgs": [
+		"disposition requires <scan-id> <finding-id> <status> [rationale]",
+		"disposition 需要提供 <scan-id> <finding-id> <status> [rationale]"
+	],
+	"security.command.dispositionUnknown": ["Unknown disposition: {status}", "未知的处置状态：{status}"],
+	"security.command.rationale": ["{status} requires a rationale", "{status} 需要说明理由"],
+	"security.command.disposition": [
+		"Finding {id} disposition is now {status}.",
+		"问题 {id} 的处置状态已更新为 {status}。"
+	],
+	"security.command.planReady": [
+		"Security plan {id} is ready. Fingerprint: {fingerprint}.",
+		"安全扫描计划 {id} 已就绪。指纹：{fingerprint}。"
+	],
+	"security.command.started": [
+		"Security scan {scanId} started as {operationId}.",
+		"安全扫描 {scanId} 已启动，操作 ID 为 {operationId}。"
+	],
+	"security.command.unknownOperation": ["Unknown security operation: {operationId}", "未知的安全操作：{operationId}"],
+	"security.command.cancelArgs": ["cancel requires an operation id", "cancel 需要提供操作 ID"],
+	"security.command.cancelling": ["Cancellation requested for {operationId}.", "已请求取消操作 {operationId}。"],
+	"security.command.notCancellable": [
+		"No cancellable security operation {operationId}.",
+		"没有 ID 为 {operationId} 的可取消安全操作。"
+	],
+	"security.command.empty": ["No security scans are stored for this project.", "此项目尚未保存任何安全扫描。"],
+	"security.command.findings": ["{count} finding(s)", "{count} 个问题"],
+	"security.command.compareArgs": [
+		"compare requires <before-scan-id> <after-scan-id>",
+		"compare 需要提供 <before-scan-id> <after-scan-id>"
+	],
+	"security.command.usage": [
+		"Usage: /security <plan|scan|status|cancel|scans|cloud|show|import|export|validate|compare|disposition>",
+		"用法：/security <plan|scan|status|cancel|scans|cloud|show|import|export|validate|compare|disposition>"
+	],
+	"security.command.disabled": [
+		"Security is disabled. Enable security.enabled before using /security.",
+		"安全功能已禁用。请先启用 security.enabled，再使用 /security。"
+	],
+	"security.command.error": ["Security: {error}", "安全：{error}"]
+}

@@ -7,6 +7,7 @@
  * Terminal look: `grep` (`src/ui/styles/tools/grep.ts`): a status-glyph head
  * line and a branch tree of files and their match rows.
  */
+import { cardText } from "./card-text";
 import type { TspText } from "@oh-my-pi/pi-wire";
 import { highlightSpans } from "@oh-my-pi/pi-tui/text/highlight";
 import type { ToolHead, ToolPresenter, ToolView } from "./contract";
@@ -93,11 +94,11 @@ function grepHead(args: GrepArgs | undefined, meta?: readonly (TspText | undefin
 		for (const fact of meta) if (fact !== undefined) facts.push(fact);
 	} else if (args) {
 		const paths = argPaths(args);
-		if (paths.length > 0) facts.push(`in ${paths.join(", ")}`);
+		if (paths.length > 0) facts.push(cardText("toolCard.inScope", { path: paths.join(", ") }));
 		facts.push(...flagMeta(args));
 	}
 	return {
-		title: "Grep",
+		title: cardText("toolCard.grep"),
 		target: pattern ? patternText(pattern) : "?",
 		targetKind: "pattern",
 		meta: facts,
@@ -156,8 +157,8 @@ function notes(details: GrepDetails | undefined): (string | undefined)[] {
 	const missing = details?.missingPaths ?? [];
 	const binary = details?.binaryMatches?.length ?? 0;
 	return [
-		missing.length > 0 ? `skipped missing: ${missing.join(", ")}` : undefined,
-		binary > 0 ? `binary matches: ${countText(binary, "file")}` : undefined,
+		missing.length > 0 ? cardText("toolCard.skippedMissing", { paths: missing.join(", ") }) : undefined,
+		binary > 0 ? cardText("toolCard.binaryMatches", { files: countText(binary, "file") }) : undefined,
 	];
 }
 
@@ -172,6 +173,8 @@ export type GrepTerm = {
 	readonly output?: string;
 	/** The result carried match counts. */
 	readonly detailed?: boolean;
+	readonly counts?: string;
+	readonly truncated?: boolean;
 	readonly matchCount?: number;
 	/** Missing/binary notes, each its own row. */
 	readonly notes?: readonly string[];
@@ -185,13 +188,9 @@ export type GrepTerm = {
 	readonly scopeLink?: string;
 };
 
-function term(args: GrepArgs | undefined, extra: Omit<GrepTerm, "look" | "scope">): GrepTerm {
+function term(args: GrepArgs | undefined, extra: Omit<GrepTerm, "look">): GrepTerm {
 	const paths = argPaths(args);
-	return {
-		look: "grep",
-		scope: paths.length > 0 ? paths.join(", ") : undefined,
-		...extra,
-	};
+	return { look: "grep", scope: paths.length > 0 ? paths.join(", ") : undefined, ...extra };
 }
 
 /** A result's links: its output's paths, and its one searched path (the tool's scope) as the scope's. */
@@ -212,22 +211,22 @@ export const grepPresenter: ToolPresenter<GrepArgs, GrepDetails> = {
 		const details = result.details;
 		const text = details?.displayContent ?? resultText(result);
 		if (result.isError || details?.error) {
-			const message = details?.error || resultText(result) || "Unknown error";
+			const message = details?.error || resultText(result) || cardText("toolCard.unknownError");
 			return inlineErrorView(grepHead(args), message, { term: term(args, { error: message }) });
 		}
 		const detailed = details?.matchCount !== undefined || details?.fileCount !== undefined;
 		const matchCount = details?.matchCount ?? 0;
 		const footNotes = notes(details);
 		const rowNotes = footNotes.filter((note): note is string => note !== undefined);
-		const scope = details?.scopePath ? `in ${details.scopePath}` : undefined;
+		const scope = details?.scopePath ? cardText("toolCard.inScope", { path: details.scopePath }) : undefined;
 		if ((!detailed && (!text || text === "No matches found")) || (detailed && matchCount === 0)) {
 			return {
-				head: grepHead(args, [scope, "0 matches"]),
+				head: grepHead(args, [scope, cardText("toolCard.zeroMatches")]),
 				tone: "warning",
 				body: <StatsFoot notes={footNotes} />,
 				term: detailed
 					? term(args, { detailed, matchCount, notes: rowNotes, ...resultLinks(args, details) })
-					: term(args, { empty: "No matches found" }),
+					: term(args, { empty: cardText("toolCard.nothingFound") }),
 			};
 		}
 		const lines = text.split("\n");
@@ -245,7 +244,7 @@ export const grepPresenter: ToolPresenter<GrepArgs, GrepDetails> = {
 		const hidden = state.expanded ? 0 : Math.max(0, fileCount - COLLAPSED_FILES);
 		const head = grepHead(args, [scope, counts]);
 		return {
-			head: truncated ? { ...head, badges: [{ text: "truncated", tone: "warning" }] } : head,
+			head: truncated ? { ...head, badges: [{ text: cardText("toolCard.truncated"), tone: "warning" }] } : head,
 			preview: { lines: PREVIEW_LINES },
 			body: [
 				groupedOutputNodes(lines, {
@@ -259,7 +258,8 @@ export const grepPresenter: ToolPresenter<GrepArgs, GrepDetails> = {
 			],
 			term: term(args, {
 				output: text,
-				...(detailed && { headerlessFile, detailed, matchCount, notes: rowNotes }),
+				truncated,
+				...(detailed && { headerlessFile, detailed, matchCount, counts, notes: rowNotes }),
 				...resultLinks(args, details),
 			}),
 		};

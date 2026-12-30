@@ -1,0 +1,8 @@
+{
+	"rpc.input.utf8": ["Failed to parse command: line is not valid UTF-8", "命令解析失败：该行不是有效的 UTF-8"],
+	"rpc.input.parse": ["Failed to parse command: {message}", "命令解析失败：{message}"],
+	"rpc.input.limit": [
+		"Failed to parse command: line is over the {maxRecordBytes}-byte cap",
+		"命令解析失败：该行超过 {maxRecordBytes} 字节的上限"
+	]
+}

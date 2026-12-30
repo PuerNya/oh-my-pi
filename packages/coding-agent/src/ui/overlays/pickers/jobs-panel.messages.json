@@ -1,0 +1,33 @@
+{
+	"jobsView.Running": ["Running", "运行中"],
+	"jobsView.Done": ["Done", "已完成"],
+	"jobsView.Failed": ["Failed", "失败"],
+	"jobsView.Cancelled": ["Cancelled", "已取消"],
+	"jobsView.Background_jobs": ["Background jobs", "后台任务"],
+	"jobsView.No_background_jobs": ["No background jobs", "没有后台任务"],
+	"jobsView.Commands_and_subagent_tasks_started_in": [
+		"Commands and subagent tasks started in the background show up here while they run.",
+		"在后台启动的命令和子智能体任务会在运行期间显示在这里。"
+	],
+	"jobsView.Jobs": ["Jobs", "任务"],
+	"jobsView.Agent": ["Agent", "智能体"],
+	"jobsView.Directory": ["Directory", "目录"],
+	"jobsView.PIDs": ["PIDs", "进程 ID"],
+	"jobsView.Exit_code": ["Exit code", "退出码"],
+	"jobsView.Full_output": ["Full output", "完整输出"],
+	"jobsView.Binary_data": ["Binary data", "二进制数据"],
+	"jobsView.No_output_yet": ["No output yet", "暂无输出"],
+	"jobsView.No_output": ["No output", "无输出"],
+	"jobsView.Output_source": ["Output source", "输出来源"],
+	"jobsView.Follow_live": ["Follow live", "跟随实时输出"],
+	"jobsView.Show_what_the_command_writes_now": ["Show what the command writes now", "显示命令的实时输出"],
+	"jobsView.Following": ["Following", "正在跟随"],
+	"jobsView.Shows_what_the_command_writes_now": [
+		"Shows what the command writes now; click a step of the command to show its output",
+		"正在显示命令的实时输出；点击某个步骤可查看其输出"
+	],
+	"jobsView.cancel": ["Cancel job: {title}", "取消任务：{title}"],
+	"jobsView.cwd": ["cwd {value}", "目录 {value}"],
+	"jobsView.pid": ["pid {value}", "进程 {value}"],
+	"jobsView.exit": ["exit {value}", "退出码 {value}"]
+}

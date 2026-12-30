@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `github` — gh CLI dispatch: repo views, PRs, searches, Actions run watch. */
 import type { ReactNode } from "react";
 import { Badge, Kv, Row } from "../parts";
@@ -40,8 +41,19 @@ function Salient({ args }: { args: Record<string, unknown> }): ReactNode {
 	if (op === "run_watch") {
 		const run = str(args.run);
 		const branch = str(args.branch);
-		if (run) return <span>run {truncate(run, 50)}</span>;
-		return <span className="tv-muted">{branch ?? "HEAD"} workflow runs</span>;
+		if (run)
+			return (
+				<span>
+					{webText("collab.card.prefix.run")}
+					{truncate(run, 50)}
+				</span>
+			);
+		return (
+			<span className="tv-muted">
+				{branch ?? "HEAD"}
+				{webText("collab.card.suffix.WorkflowRuns")}
+			</span>
+		);
 	}
 	return <SalientPair primary={repo} muted={str(args.branch)} />;
 }
@@ -76,7 +88,7 @@ function RunBlock({ run }: { run: Record<string, unknown> }): ReactNode {
 			</Row>
 			<CiJobRows
 				jobs={jobs}
-				waiting="waiting for workflow jobs…"
+				waiting={webText("collab.card.waitingForWorkflowJobs")}
 				renderJob={job => {
 					const visual = jobVisual(job);
 					const duration = num(job.durationSeconds);
@@ -99,11 +111,13 @@ function WatchView({ watch }: { watch: Record<string, unknown> }): ReactNode {
 	const runId = run ? num(run.id) : null;
 	let header: string;
 	if (str(watch.mode) === "run" && runId !== null) {
-		header = `${watching ? "watching " : ""}run #${runId} on ${repo}`;
+		header = `${watching ? webText("collab.card.watching") : ""}${webText("collab.card.prefix.run")}#${runId} ${webText("collab.card.onRepo")} ${repo}`;
 	} else {
 		const sha = str(watch.headSha);
-		const target = sha ? shortSha(sha) : "this commit";
-		header = watching ? `watching ${target} on ${repo}` : `workflow runs for ${target} on ${repo}`;
+		const target = sha ? shortSha(sha) : webText("collab.card.thisCommit");
+		header = watching
+			? `${webText("collab.card.watching")}${target} ${webText("collab.card.onRepo")} ${repo}`
+			: `${webText("collab.card.runsFor")} ${target} ${webText("collab.card.onRepo")} ${repo}`;
 	}
 	const note = str(watch.note);
 	const runs: Record<string, unknown>[] = [];
@@ -118,7 +132,7 @@ function WatchView({ watch }: { watch: Record<string, unknown> }): ReactNode {
 		<>
 			<div className="tv-muted">{header}</div>
 			{note && <div className="tv-faint">{note}</div>}
-			{runs.length === 0 && <div className="tv-faint">waiting for workflow runs…</div>}
+			{runs.length === 0 && <div className="tv-faint">{webText("collab.card.waitingForWorkflowRuns")}</div>}
 			{runs.map((item, index) => (
 				<RunBlock run={item} key={num(item.id) ?? index} />
 			))}
@@ -144,7 +158,7 @@ function runIdsRows(details: Record<string, unknown>): ReactNode[] {
 	}
 	if (ids.length === 0) return [];
 	return [
-		<Kv k="runs" key="runs">
+		<Kv k={webText("collab.card.runs")} key="runs">
 			{ids.join(", ")}
 		</Kv>,
 	];

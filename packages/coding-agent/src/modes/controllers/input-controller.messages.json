@@ -1,0 +1,150 @@
+{
+	"security.input.secretPasteFailed": [
+		"The paste could not be protected and was not inserted",
+		"无法保护粘贴内容，未插入"
+	],
+	"security.input.secretReused": ["Reused secret {label}", "已复用密钥 {label}"],
+	"security.input.secretNoStore": ["Can't save here; clear the name", "此处无法保存，请清空名称"],
+	"security.input.secretCharacters": ["Letters, digits, . - _", "仅限字母、数字和 . - _"],
+	"security.input.secretUnsafe": ["Name gives the secret away", "名称会泄露密钥"],
+	"security.input.secretSaved": ["Saved secret @s:{id}", "已保存密钥 @s:{id}"],
+	"security.input.secretEphemeral": [
+		"Protected as ephemeral {label} (this session only)",
+		"已保护为临时密钥 {label}（仅限本次会话）"
+	],
+	"status.input.unsent": [
+		"A message to {id} was not sent. Press Up in an empty editor to recall it.",
+		"发给 {id} 的消息未发送。在空白编辑器中按上箭头键可调回该消息。"
+	],
+	"status.input.noLinks": ["No extension links in the transcript", "对话记录中没有扩展链接"],
+	"status.input.unsupportedImage": ["Unsupported pasted image format: {mimeType}", "不支持粘贴的图像格式：{mimeType}"],
+	"status.input.unavailable": ["Agent is no longer available", "智能体已不可用"],
+	"status.input.bareCommand": [
+		"Press Enter again to run {command}; add a leading space to send \"{text}\" as a message",
+		"再按一次 Enter 执行 {command}；在开头加一个空格可将“{text}”作为消息发送"
+	],
+	"status.input.hostCommand": ["{command} is host-only during a collab session", "协作会话中仅主持人可使用 {command}"],
+	"status.input.hostExecution": [
+		"Local execution is host-only during a collab session",
+		"协作会话中仅主持人可在本地执行命令"
+	],
+	"status.input.readOnly": [
+		"This collab link is read-only — prompting is disabled",
+		"此协作链接为只读，无法发送提示词"
+	],
+	"status.input.bashRunning": [
+		"A bash command is already running. Press {key} to cancel it first.",
+		"已有 bash 命令正在运行。请先按 {key} 取消。"
+	],
+	"status.input.pythonRunning": [
+		"A Python execution is already running. Press {key} to cancel it first.",
+		"已有 Python 程序正在运行。请先按 {key} 取消。"
+	],
+	"status.input.mainOnly": [
+		"That command runs in the main session — press {key} to return first",
+		"该命令只能在主会话中运行，请先按 {key} 返回"
+	],
+	"status.input.clearAgain": ["Press {key} again to clear the prompt", "再按一次 {key} 清空提示词"],
+	"status.input.exitAgain": ["Press {key} again to exit", "再按一次 {key} 退出"],
+	"status.input.noSuspend": ["Suspend ({key}) is not supported on this platform", "此平台不支持挂起（{key}）"],
+	"status.input.suspendFailed": ["Failed to suspend: {reason}", "挂起失败：{reason}"],
+	"status.input.noQueue": ["No queued messages to restore", "没有可恢复的排队消息"],
+	"status.input.restored": ["Restored last queued message to editor", "已将最后一条排队消息恢复到编辑器"],
+	"status.input.noRetry": ["Nothing to retry", "没有可重试的请求"],
+	"status.input.hostRestart": [
+		"Restarting a request is host-only during a collab session",
+		"协作会话中仅主持人可重新启动请求"
+	],
+	"status.input.idle": ["No request in flight", "当前没有正在处理的请求"],
+	"status.input.aborting": ["The request is already being aborted", "正在中止该请求"],
+	"status.input.queueUsage": [
+		"Usage: /queue <message> (or start a prompt with -> / =>)",
+		"用法：/queue <消息>（或以 -> 或 => 开头输入提示词）"
+	],
+	"status.input.compactQueued": ["Queued message for after compaction", "消息已排队，将在压缩完成后发送"],
+	"status.input.compactQueuedMany": [
+		"Queued {count} messages for after compaction",
+		"{count} 条消息已排队，将在压缩完成后发送"
+	],
+	"status.input.sentFirst": [
+		"Sent first message; queued {waiting} for later yields",
+		"已发送第一条消息，其余 {waiting} 条已排队，等待智能体后续让出控制权"
+	],
+	"status.input.yieldQueued": ["Queued message for when the agent yields", "消息已排队，等待智能体让出控制权"],
+	"status.input.yieldQueuedMany": [
+		"Queued {waiting} messages for when the agent yields",
+		"{waiting} 条消息已排队，等待智能体让出控制权"
+	],
+	"status.input.changed": [
+		"Conversation changed: queued input returned to the editor",
+		"会话已更改：排队的输入已返回编辑器"
+	],
+	"status.input.stopped": [
+		"Run stopped: queued compaction returned to the editor",
+		"运行已停止：排队的压缩请求已返回编辑器"
+	],
+	"status.input.videoFormat": ["Unsupported pasted video preview format", "不支持粘贴的视频预览格式"],
+	"status.input.pasteEmpty": ["Clipboard paste was empty", "剪贴板粘贴内容为空"],
+	"status.input.pasteCancelled": ["Paste cancelled", "已取消粘贴"],
+	"status.input.noImage": ["Image paste is not supported in this prompt", "此提示框不支持粘贴图像"],
+	"status.input.clipboardFormat": [
+		"Unsupported clipboard image format: {mimeType}",
+		"不支持剪贴板中的图像格式：{mimeType}"
+	],
+	"status.input.noAudio": ["Audio paste is not supported in this prompt", "此提示框不支持粘贴音频"],
+	"status.input.noVideo": ["Video paste is not supported in this prompt", "此提示框不支持粘贴视频"],
+	"status.input.unsupportedPath": ["Pasted path is not a supported image", "粘贴的路径未指向支持的图像"],
+	"status.input.remoteMissing": [
+		"Image not found at {displayPath}. Over SSH this path is local to your terminal — paste the image directly (clipboard image-paste shortcut) to send its bytes.",
+		"在 {displayPath} 找不到图像。通过 SSH 连接时，此路径位于终端所在的本地计算机上，请使用剪贴板图像粘贴快捷键直接发送图像数据。"
+	],
+	"status.input.missing": ["Image not found at {displayPath}", "在 {displayPath} 找不到图像"],
+	"status.input.readImageFailed": ["Failed to read pasted image path", "无法读取粘贴的图像路径"],
+	"status.input.empty": ["Clipboard is empty", "剪贴板为空"],
+	"status.input.readFailed": ["Failed to read clipboard", "无法读取剪贴板"],
+	"status.input.noRaw": ["No text in clipboard to paste raw", "剪贴板中没有可原样粘贴的文本"],
+	"status.input.rawFailed": ["Failed to paste raw text from clipboard", "无法从剪贴板原样粘贴文本"],
+	"status.input.saved": [
+		"Saved {lineCount} pasted lines to local://{name}",
+		"已将粘贴的 {lineCount} 行保存到 local://{name}"
+	],
+	"status.input.saveFailed": [
+		"Failed to save paste to a file — attached as a text chip instead",
+		"无法将粘贴内容保存到文件，已改为附加文本块"
+	],
+	"security.input.secretForeign": [
+		"Ephemeral secret belongs to another session and was not pasted",
+		"临时密钥属于其他会话，未粘贴"
+	],
+	"status.input.copiedLine": ["Copied line", "已复制当前行"],
+	"status.input.copied": ["Copied", "已复制"],
+	"status.input.copyEmpty": ["Nothing to copy", "没有可复制的内容"],
+	"status.input.copyFailed": ["Failed to copy to clipboard", "无法复制到剪贴板"],
+	"status.input.unsupportedThinking": ["Current model does not support thinking", "当前模型不支持思考"],
+	"status.input.singleRole": ["Only one role model available", "只有一个可用的角色模型"],
+	"status.input.visibilityKey": ["{visibilityKey} or /settings", "{visibilityKey} 或 /settings"],
+	"status.input.toolsHidden": [
+		"Tool activity is hidden — show it with {visibilityHint} before expanding",
+		"工具活动已隐藏，请先用 {visibilityHint} 显示后再展开"
+	],
+	"status.input.thinkingOff": [
+		"Thinking is off — enable thinking to show blocks",
+		"思考功能已关闭，请先启用以显示思考块"
+	],
+	"status.input.noEditor": [
+		"No editor configured. Set $VISUAL or $EDITOR environment variable.",
+		"未配置编辑器。请设置环境变量 $VISUAL 或 $EDITOR。"
+	],
+	"status.input.editorFailed": ["Failed to open external editor: {error}", "无法打开外部编辑器：{error}"],
+	"status.input.remoteClipboard": [
+		"Clipboard here belongs to the SSH host — use your terminal's paste shortcut to paste from your machine",
+		"此处使用的是 SSH 主机的剪贴板，请使用终端的粘贴快捷键从本机粘贴"
+	],
+	"status.input.blank": ["Left out 1 blank placeholder image", "已忽略 1 张空白占位图"],
+	"status.input.blanks": ["Left out {blank} blank placeholder images", "已忽略 {blank} 张空白占位图"],
+	"status.input.expanded": ["Tool output expansion: enabled", "已启用工具输出展开"],
+	"status.input.collapsed": ["Tool output expansion: disabled", "已停用工具输出展开"],
+	"status.input.thinkingHidden": ["Thinking blocks: hidden", "思考块：已隐藏"],
+	"status.input.thinkingVisible": ["Thinking blocks: visible", "思考块：可见"],
+	"status.input.activity": ["Tool activity: {next}", "工具活动：{next}"]
+}

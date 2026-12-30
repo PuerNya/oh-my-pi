@@ -1,0 +1,25 @@
+{
+	"onboarding.signin.title": ["Sign in to your providers", "登录服务商"],
+	"onboarding.signin.step": ["Sign in", "登录"],
+	"onboarding.signin.another": [" Add another provider or continue.", " 可继续添加服务商或进入下一步。"],
+	"onboarding.signin.subtitle": ["You can connect more than one.", "可连接多个服务商。"],
+	"onboarding.signin.continue": ["Continue", "继续"],
+	"onboarding.signin.skip": ["Skip", "跳过"],
+	"onboarding.signin.success": ["{icon} Signed in to {provider}", "{icon} 已登录 {provider}"],
+	"onboarding.signin.credentials": ["Credentials saved to {path}", "凭据已保存到 {path}"],
+	"onboarding.signin.failure": ["Login failed: {message}", "登录失败：{message}"],
+	"onboarding.signin.retry": [
+		"Choose another provider or press {key} to continue.",
+		"选择其他服务商，或按 {key} 继续。"
+	],
+	"onboarding.signin.intro": [
+		"Sign in to one or more providers. Press {key} when you're done.",
+		"登录一个或多个服务商。完成后按 {key}。"
+	],
+	"onboarding.signin.signedIn": ["Signed in to {provider}.", "已登录 {provider}。"],
+	"onboarding.signin.failed": ["Couldn't sign in to {provider}: {message}", "无法登录 {provider}：{message}"],
+	"onboarding.signin.paste": [
+		"Paste the address from your browser (or the code it shows), then press {key}:",
+		"粘贴浏览器中的地址或显示的代码，然后按 {key}："
+	]
+}

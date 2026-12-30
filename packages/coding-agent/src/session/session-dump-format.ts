@@ -25,10 +25,13 @@ import {
 	type PythonExecutionMessage,
 	pythonExecutionToText,
 } from "./messages";
-import { ANONYMIZED_REVIEW_NOTE } from "./session-anonymizer";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import archiveMessages from "./session-dump-format.messages.json" with { type: "json" };
 import { compactionLabel, compactionSummaryLabel, IDLE_COMPACTION_MARKER_MESSAGE_TYPE } from "./compaction/labels";
 import { compactionMarkerLabel } from "./compaction/transcript-label";
 import { portableCompactionSymbols } from "./compaction/portable-symbols";
+
+const tr = defineMessages(archiveMessages);
 
 /** Minimal tool shape for dump output (matches AgentTool fields used by formatSessionDumpText). */
 export interface SessionDumpToolInfo {
@@ -401,20 +404,26 @@ export interface SessionDumpArchive {
 export function formatDumpArchiveReport(archive: SessionDumpArchive): string[] {
 	const fileCount = archive.files.length;
 	const subCount = archive.subagentCount;
+	const transcripts =
+		subCount === 1
+			? tr("security.dumpArchive.oneTranscript", { count: subCount })
+			: tr("security.dumpArchive.transcripts", { count: subCount });
 	const lines = [
-		`Session dump archive: ${archive.path}`,
-		`Contains ${fileCount} file${fileCount === 1 ? "" : "s"} (${subCount} subagent transcript${subCount === 1 ? "" : "s"}):`,
+		tr("security.dumpArchive.path", { path: archive.path }),
+		fileCount === 1
+			? tr("security.dumpArchive.oneFile", { count: fileCount, transcripts })
+			: tr("security.dumpArchive.files", { count: fileCount, transcripts }),
 		...archive.files.map(file => `  ${file}`),
 	];
-	if (archive.subagentError) lines.push(`Subagent transcripts unavailable: ${archive.subagentError}`);
+	if (archive.subagentError) lines.push(tr("security.dumpArchive.unavailable", { error: archive.subagentError }));
 	for (const [member, skipped] of archive.malformed ?? []) {
-		lines.push(`Skipped ${skipped} malformed record${skipped === 1 ? "" : "s"} in ${member}`);
+		lines.push(
+			skipped === 1
+				? tr("security.dumpArchive.skippedOne", { member, count: skipped })
+				: tr("security.dumpArchive.skipped", { member, count: skipped }),
+		);
 	}
-	for (const member of archive.unreadable ?? []) lines.push(`Not exported (no readable session header): ${member}`);
-	lines.push(
-		archive.anonymized
-			? ANONYMIZED_REVIEW_NOTE
-			: "This archive persists on disk and may contain raw context/secrets — treat accordingly.",
-	);
+	for (const member of archive.unreadable ?? []) lines.push(tr("security.dumpArchive.unreadable", { member }));
+	lines.push(archive.anonymized ? tr("security.dumpArchive.review") : tr("security.dumpArchive.warning"));
 	return lines;
 }

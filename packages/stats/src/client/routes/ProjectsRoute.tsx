@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { useDeferredValue, useMemo, useState } from "react";
 import { getFolderStats } from "../api";
 import { BarList } from "../charts";
@@ -68,7 +69,11 @@ export function ProjectsRoute({ active, range }: ProjectsRouteProps) {
 	);
 	const topEmpty = (
 		<EmptyState
-			title={view.rows.length === 0 ? "No project folders in this range" : "Only temporary folders in this range"}
+			title={
+				view.rows.length === 0
+					? statsText("stats.Projects.NoProjectFoldersInThisRange")
+					: statsText("stats.Projects.OnlyTemporaryFoldersInThisRange")
+			}
 		/>
 	);
 	// Meter scales follow the whole range so a bar's length does not change while filtering.
@@ -76,38 +81,47 @@ export function ProjectsRoute({ active, range }: ProjectsRouteProps) {
 
 	return (
 		<div className="page">
-			<PageHeader title="Projects" description={`Usage by session folder in ${meta.windowLabel}.`} />
+			<PageHeader
+				title={statsText("stats.nav.Projects")}
+				description={statsText("stats.Projects.UsageBySessionFolderIn", { v0: meta.windowLabel })}
+			/>
 
 			<QueryView query={folders} skeleton={<ChartSkeleton height={96} />}>
 				{() => (
 					<div data-stale={folders.stale}>
 						<StatGrid min={180}>
 							<Stat
-								label="Folders"
+								label={statsText("stats.Projects.Folders")}
 								value={formatInteger(view.rows.length)}
-								hint={view.temporaryCount > 0 ? `${formatInteger(view.temporaryCount)} temporary` : undefined}
-							/>
-							<Stat
-								label="Requests"
-								value={formatInteger(view.totalRequests)}
-								hint={`${formatInteger(view.failedRequests)} failed`}
-							/>
-							<Stat
-								label="API-equivalent cost"
-								title="What this usage would cost at public API rates"
-								value={formatEstimatedCost(view.totalCost, view.unpricedRequests)}
 								hint={
-									view.unpricedRequests > 0 ? `${formatInteger(view.unpricedRequests)} unpriced` : undefined
+									view.temporaryCount > 0
+										? statsText("stats.Projects.Temporary", { v0: formatInteger(view.temporaryCount) })
+										: undefined
 								}
 							/>
 							<Stat
-								label="Conversation tokens"
-								title="Uncached input + cache reads + cache writes + output"
+								label={statsText("stats.nav.Requests")}
+								value={formatInteger(view.totalRequests)}
+								hint={statsText("stats.Models.Failed", { v0: formatInteger(view.failedRequests) })}
+							/>
+							<Stat
+								label={statsText("stats.Models.APIEquivalentCost")}
+								title={statsText("stats.Costs.WhatThisUsageWouldCostAtPublic")}
+								value={formatEstimatedCost(view.totalCost, view.unpricedRequests)}
+								hint={
+									view.unpricedRequests > 0
+										? statsText("stats.Models.Unpriced", { v0: formatInteger(view.unpricedRequests) })
+										: undefined
+								}
+							/>
+							<Stat
+								label={statsText("stats.Overview.ConversationTokens")}
+								title={statsText("stats.Models.UncachedInputCacheReadsCacheWritesOutput")}
 								value={formatCompact(view.conversationTokens)}
 							/>
 							<Stat
-								label="Cache rate"
-								title="Cache reads ÷ (uncached input + cache reads), across every folder"
+								label={statsText("stats.Models.CacheRate")}
+								title={statsText("stats.Projects.CacheReadsUncachedInputCacheReadsAcross")}
 								value={formatPercent(view.cacheRate)}
 							/>
 						</StatGrid>
@@ -116,7 +130,12 @@ export function ProjectsRoute({ active, range }: ProjectsRouteProps) {
 			</QueryView>
 
 			<div className="grid grid-2">
-				<Card index={1} title="Top by cost" description="Share of API-equivalent cost" stale={folders.stale}>
+				<Card
+					index={1}
+					title={statsText("stats.Projects.TopByCost")}
+					description={statsText("stats.Projects.ShareOfAPIEquivalentCost")}
+					stale={folders.stale}
+				>
 					<QueryView
 						query={folders}
 						skeleton={<ChartSkeleton height={236} />}
@@ -137,7 +156,12 @@ export function ProjectsRoute({ active, range }: ProjectsRouteProps) {
 						)}
 					</QueryView>
 				</Card>
-				<Card index={2} title="Top by requests" description="Share of all requests" stale={folders.stale}>
+				<Card
+					index={2}
+					title={statsText("stats.Projects.TopByRequests")}
+					description={statsText("stats.Projects.ShareOfAllRequests")}
+					stale={folders.stale}
+				>
 					<QueryView
 						query={folders}
 						skeleton={<ChartSkeleton height={236} />}
@@ -161,27 +185,36 @@ export function ProjectsRoute({ active, range }: ProjectsRouteProps) {
 
 			<Card
 				index={3}
-				title="Folders"
+				title={statsText("stats.Projects.Folders")}
 				description={
 					folders.data
 						? matching.length === view.rows.length
-							? `${formatInteger(view.rows.length)} folders`
-							: `${formatInteger(matching.length)} of ${formatInteger(view.rows.length)} folders`
+							? statsText("stats.Projects.FoldersLabel", { v0: formatInteger(view.rows.length) })
+							: statsText("stats.Projects.OfFolders", {
+									v0: formatInteger(matching.length),
+									v1: formatInteger(view.rows.length),
+								})
 						: undefined
 				}
 				actions={
 					<>
 						{view.temporaryCount > 0 && (
-							<label className="check" title="Session folders under /tmp or /var/folders">
+							<label className="check" title={statsText("stats.Projects.SessionFoldersUnderTmpOrVarFolders")}>
 								<input
 									type="checkbox"
 									checked={hideTemporary}
 									onChange={e => setHideTemporary(e.target.checked)}
 								/>
-								Hide temporary ({formatInteger(view.temporaryCount)})
+								{statsText("stats.Projects.HideTemporary")}
+								{formatInteger(view.temporaryCount)})
 							</label>
 						)}
-						<SearchInput value={search} onChange={setSearch} placeholder="Filter folders…" width={240} />
+						<SearchInput
+							value={search}
+							onChange={setSearch}
+							placeholder={statsText("stats.Projects.FilterFolders")}
+							width={240}
+						/>
 					</>
 				}
 				flush
@@ -198,12 +231,16 @@ export function ProjectsRoute({ active, range }: ProjectsRouteProps) {
 							dense
 							empty={
 								<EmptyState
-									title={view.rows.length === 0 ? "No project folders in this range" : "No folders match"}
+									title={
+										view.rows.length === 0
+											? statsText("stats.Projects.NoProjectFoldersInThisRange")
+											: statsText("stats.Projects.NoFoldersMatch")
+									}
 									hint={
 										view.rows.length === 0
-											? "Try a longer range."
+											? statsText("stats.Frustration.TryALongerRange")
 											: hideTemporary && view.temporaryCount > 0
-												? "Temporary folders are hidden."
+												? statsText("stats.Projects.TemporaryFoldersAreHidden")
 												: undefined
 									}
 								/>
@@ -220,34 +257,34 @@ function folderColumns(maxRequests: number, maxCost: number): Column<FolderRowVi
 	return [
 		{
 			key: "folder",
-			header: "Folder",
+			header: statsText("stats.Projects.Folder"),
 			sort: row => row.folder,
 			render: row => (
-				<span className="row projects-folder" title={row.folder || "(root)"}>
+				<span className="row projects-folder" title={row.folder || statsText("stats.formatters.Root")}>
 					<span className="mono truncate">{formatFolder(row.folder)}</span>
-					{row.temporary && <Badge>temp</Badge>}
+					{row.temporary && <Badge>{statsText("stats.Projects.Temp")}</Badge>}
 				</span>
 			),
 		},
 		{
 			key: "requests",
-			header: "Requests",
+			header: statsText("stats.nav.Requests"),
 			align: "right",
 			sort: row => row.totalRequests,
 			render: row => (
-				<span title={`${formatPercent(row.requestShare)} of all requests`}>
+				<span title={statsText("stats.Projects.OfAllRequests", { v0: formatPercent(row.requestShare) })}>
 					<MeterCell value={row.totalRequests} max={maxRequests} display={formatInteger(row.totalRequests)} />
 				</span>
 			),
 		},
 		{
 			key: "cost",
-			header: "Cost",
-			title: "API-equivalent cost at public API rates",
+			header: statsText("stats.Models.Cost"),
+			title: statsText("stats.Projects.APIEquivalentCostAtPublicAPIRates"),
 			align: "right",
 			sort: row => row.totalCost,
 			render: row => (
-				<span title={`${formatPercent(row.costShare)} of all cost`}>
+				<span title={statsText("stats.Projects.OfAllCost", { v0: formatPercent(row.costShare) })}>
 					<MeterCell
 						value={row.totalCost}
 						max={maxCost}
@@ -259,8 +296,8 @@ function folderColumns(maxRequests: number, maxCost: number): Column<FolderRowVi
 		},
 		{
 			key: "tokens",
-			header: "Tokens",
-			title: "Uncached input + cache reads + cache writes + output",
+			header: statsText("stats.Errors.Tokens"),
+			title: statsText("stats.Models.UncachedInputCacheReadsCacheWritesOutput"),
 			align: "right",
 			sort: row => row.conversationTokens,
 			render: row => (
@@ -271,16 +308,16 @@ function folderColumns(maxRequests: number, maxCost: number): Column<FolderRowVi
 		},
 		{
 			key: "cacheRate",
-			header: "Cache rate",
-			title: "Cache reads ÷ (uncached input + cache reads)",
+			header: statsText("stats.Models.CacheRate"),
+			title: statsText("stats.Models.CacheReadsUncachedInputCacheReads"),
 			align: "right",
 			sort: row => row.cacheRate,
 			render: row => <span className="num">{formatPercent(row.cacheRate)}</span>,
 		},
 		{
 			key: "cacheSavings",
-			header: "Cache savings",
-			title: "Prompt-input cost saved versus billing the same tokens uncached",
+			header: statsText("stats.Models.CacheSavings"),
+			title: statsText("stats.Projects.PromptInputCostSavedVersusBillingThe"),
 			align: "right",
 			sort: row => row.cacheSavings,
 			render: row => (
@@ -291,11 +328,11 @@ function folderColumns(maxRequests: number, maxCost: number): Column<FolderRowVi
 		},
 		{
 			key: "errorRate",
-			header: "Errors",
+			header: statsText("stats.nav.Errors"),
 			align: "right",
 			sort: row => row.errorRate,
 			render: row => (
-				<span title={`${formatInteger(row.failedRequests)} failed`}>
+				<span title={statsText("stats.Models.Failed", { v0: formatInteger(row.failedRequests) })}>
 					<Badge tone={row.failedRequests > 0 ? errorRateTone(row.errorRate) : "neutral"} mono>
 						{formatErrorRate(row.errorRate)}
 					</Badge>
@@ -304,14 +341,14 @@ function folderColumns(maxRequests: number, maxCost: number): Column<FolderRowVi
 		},
 		{
 			key: "duration",
-			header: "Avg duration",
+			header: statsText("stats.Models.AvgDuration"),
 			align: "right",
 			sort: row => row.avgDuration ?? -1,
 			render: row => <span className="num">{formatDurationMs(row.avgDuration)}</span>,
 		},
 		{
 			key: "last",
-			header: "Last active",
+			header: statsText("stats.Projects.LastActive"),
 			align: "right",
 			sort: row => row.lastTimestamp,
 			render: row => <span className="dim">{formatRelativeTime(row.lastTimestamp)}</span>,

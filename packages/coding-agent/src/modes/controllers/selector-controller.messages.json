@@ -1,0 +1,228 @@
+{
+	"selector.picker.choosePicture": ["Choose a picture", "选择图片"],
+	"selector.picker.pictures": ["Pictures", "图片"],
+	"selector.error.noSessionFile": [
+		"No session file to delete (in-memory session)",
+		"没有可删除的会话文件（内存会话）"
+	],
+	"selector.error.sessionNotSaved": ["Session has not been saved yet", "会话尚未保存"],
+	"security.selector.confirm.deleteSession": ["Delete Session", "删除会话"],
+	"security.selector.confirm.deleteSessionDescription": [
+		"This will permanently delete the current session.\nYou will be returned to the session selector.",
+		"这将永久删除当前会话。\n你将返回会话选择器。"
+	],
+	"selector.status.deleteCancelled": ["Delete cancelled", "已取消删除"],
+	"selector.status.sessionDeleted": ["Session deleted", "会话已删除"],
+	"selector.history.loading": ["Loading the session history…", "正在加载会话历史…"],
+	"selector.usage.empty": ["No usage data available.", "暂无用量数据。"],
+	"selector.todo.description": ["Keep the todo list in the session only", "仅在会话中保留待办列表"],
+	"selector.todo.native": ["Native", "内置"],
+	"selector.model.tier": [
+		"A :{speed} suffix sets the main session's service tier; unfocus the subagent first.",
+		":{speed} 后缀用于设置主会话的服务等级；请先取消聚焦子智能体。"
+	],
+	"selector.model.agent": ["Agent {focusedAgentId} model: {selector}", "智能体 {focusedAgentId} 的模型：{selector}"],
+	"selector.model.session": [
+		"Session-only model: {selector}. Use {roleSelectorHint} or /model for roles.",
+		"仅本会话使用的模型：{selector}。使用 {roleSelectorHint} 或 /model 设置角色。"
+	],
+	"selector.model.agentError": ["Agent {id}: {error}", "智能体 {id}：{error}"],
+	"selector.model.task": [
+		"Task subagent model (session-only): {selector}. Use /agents to persist.",
+		"任务子智能体模型（仅本会话）：{selector}。使用 /agents 持久保存。"
+	],
+	"selector.model.roleSession": ["{role} model: {model} (this session)", "{role} 模型：{model}（仅本会话）"],
+	"selector.model.default": ["{label} model: {model}", "{label}模型：{model}"],
+	"selector.model.role": ["{scopeLabel}{role} model: {model}", "{scopeLabel}{role} 模型：{model}"],
+	"selector.model.roleCleared": ["{role} role cleared (this session)", "已清除 {role} 角色设置（仅本会话）"],
+	"selector.model.auto": [
+		"{scopeLabel}{role} role cleared — auto-selection applies",
+		"已清除{scopeLabel}{role} 角色设置，将自动选择模型"
+	],
+	"selector.model.fallback": ["Default model: {provider}/{id}", "默认模型：{provider}/{id}"],
+	"selector.model.clearFallbacks": ["{label} fallbacks cleared", "已清除 {label} 的备用模型"],
+	"selector.model.fallbacks": ["{label} fallbacks: {chain}", "{label} 的备用模型：{chain}"],
+	"selector.model.clearCycle": ["Quick-switch cycle cleared", "已清除快速切换顺序"],
+	"selector.model.cycle": ["Quick-switch cycle: {order}", "快速切换顺序：{order}"],
+	"selector.icon.saved": ["{name} icon saved", "已保存 {name} 图标"],
+	"selector.icon.reset": ["{name} icon reset", "已重置 {name} 图标"],
+	"selector.icon.error": ["Could not set the {name} icon: {error}", "无法设置 {name} 图标：{error}"],
+	"selector.plugin.uninstalling": ["Uninstalling {pluginId}…", "正在卸载 {pluginId}…"],
+	"selector.plugin.uninstalled": ["Uninstalled {pluginId}", "已卸载 {pluginId}"],
+	"selector.plugin.uninstallError": ["Uninstall failed: {error}", "卸载失败：{error}"],
+	"selector.plugin.installing": ["Installing {name} from {marketplace}…", "正在安装 {name}（来源：{marketplace}）…"],
+	"selector.plugin.installed": ["Installed {name} from {marketplace}", "已安装 {name}（来源：{marketplace}）"],
+	"selector.plugin.installError": ["Install failed: {error}", "安装失败：{error}"],
+	"selector.branch.empty": ["No messages to branch from", "没有可用于创建分支的消息"],
+	"selector.branch.current": ["Already at this point", "已在此位置"],
+	"selector.branch.question": ["Summarize branch?", "要总结此分支吗？"],
+	"selector.branch.instructions": ["Custom summarization instructions", "自定义总结指令"],
+	"selector.branch.summarizing": ["Summarizing branch…", "正在总结分支…"],
+	"selector.turn.retry": ["Send or clear the draft to retry this turn", "请先发送或清空草稿，再重试此轮对话"],
+	"selector.turn.gone": ["That message is no longer on this branch", "此消息已不在当前分支上"],
+	"selector.turn.noPrompt": ["No prompt to resend before this answer", "此回答之前没有可重新发送的提示词"],
+	"selector.turn.forkError": [
+		"Fork failed (session not persisted or cancelled)",
+		"派生会话失败（会话未保存或操作已取消）"
+	],
+	"selector.turn.forked": ["Forked into a new session", "已派生新会话"],
+	"selector.turn.forkedReturn": [
+		"Forked into a new session · /resume {previous} returns",
+		"已派生新会话 · 使用 /resume {previous} 返回"
+	],
+	"selector.copy.empty": ["Nothing to copy yet.", "暂无可复制的内容。"],
+	"selector.copy.emptyItem": ["Nothing to copy in that item", "此项中没有可复制的内容"],
+	"selector.copy.done": ["Copied {label} to clipboard", "已将{label}复制到剪贴板"],
+	"selector.copy.open": ["Opening {label}: {href}", "正在打开{label}：{href}"],
+	"selector.history.empty": ["No entries in session", "会话中没有条目"],
+	"selector.ask.notReady": ["Ask tool UI is not ready", "提问工具界面尚未就绪"],
+	"selector.session.listError": [
+		"Failed to list {sourceName} sessions: {error}",
+		"列出 {sourceName} 会话失败：{error}"
+	],
+	"selector.session.none": ["No {sourceName} sessions found", "未找到 {sourceName} 会话"],
+	"selector.session.settingsError": ["Failed to save pending settings: {error}", "保存待处理的设置失败：{error}"],
+	"selector.session.unavailable": [
+		"Selected {sourceName} session is no longer available",
+		"所选的 {sourceName} 会话已不可用"
+	],
+	"selector.session.persistError": ["Failed to persist {sourceName} session", "保存 {sourceName} 会话失败"],
+	"selector.session.import": ["Import {sourceName} Session", "导入 {sourceName} 会话"],
+	"selector.session.deleteError": ["Failed to delete session: {error}", "删除会话失败：{error}"],
+	"selector.session.renameBusy": [
+		"Failed to rename session: it is currently in use by another omp process",
+		"重命名会话失败：其他 omp 进程正在使用此会话"
+	],
+	"selector.session.renameUnavailable": [
+		"Failed to rename session: it is currently in use or no longer available",
+		"重命名会话失败：会话正在使用中或已不可用"
+	],
+	"selector.session.moved": [
+		"Resumed session, moved here from missing {path}",
+		"已恢复会话，原目录 {path} 不存在，已移至此处"
+	],
+	"selector.session.resumed": ["Resumed session in {path}", "已在 {path} 恢复会话"],
+	"selector.session.missing": [
+		"Session directory {directory} is missing or cannot be entered; continuing in {cwd}",
+		"会话目录 {directory} 不存在或无法进入，将在 {cwd} 继续"
+	],
+	"selector.session.moveError": [
+		"Could not move the session here from missing {path}: {error}",
+		"无法从缺失的目录 {path} 将会话移至此处：{error}"
+	],
+	"selector.login.start": ["Starting sign-in…", "正在启动登录…"],
+	"selector.login.provider": ["Starting sign-in: {provider}…", "正在启动登录：{provider}…"],
+	"security.selector.manualLogin": [
+		"If sign-in didn’t finish, paste the address from your browser (or the code it shows), then press {key}:",
+		"如果登录未完成，请粘贴浏览器中的地址（或页面显示的代码），然后按 {key}："
+	],
+	"selector.login.saved": ["Credentials saved to {destination}", "凭据已保存至 {destination}"],
+	"selector.login.error": ["Login failed: {error}", "登录失败：{error}"],
+	"selector.logout.missing": [
+		"Logout skipped: {account} is no longer stored for {providerName}.",
+		"已跳过退出登录：{account} 已不在 {providerName} 的已保存账户中。"
+	],
+	"selector.logout.device": ["Signed out {account} on this device", "已在此设备上退出 {account}"],
+	"selector.logout.disconnected": [
+		"Disconnected {account} from {providerName}",
+		"已断开 {account} 与 {providerName} 的连接"
+	],
+	"selector.logout.success": [
+		"Successfully logged out {account} from {providerName}",
+		"已成功将 {account} 从 {providerName} 退出登录"
+	],
+	"selector.logout.removed": ["Credential removed from {source}", "已从 {source} 删除凭据"],
+	"selector.logout.manage": [
+		"Could not disconnect the account. Finish at {label}: {url}",
+		"无法断开账户连接。请前往 {label} 完成操作：{url}"
+	],
+	"selector.logout.available": [
+		"{providerName} is still available through another sign-in or key.",
+		"仍可通过其他登录方式或密钥使用 {providerName}。"
+	],
+	"selector.logout.authenticated": [
+		"{providerName} is still authenticated via {remainingSource}",
+		"{providerName} 仍通过 {remainingSource} 进行身份验证"
+	],
+	"selector.logout.error": ["Logout failed: {error}", "退出登录失败：{error}"],
+	"selector.logout.loadError": ["Could not load stored credentials: {error}", "无法加载已保存的凭据：{error}"],
+	"selector.logout.source": [
+		" Current auth comes from {source}; remove that source to log out.",
+		" 当前凭据来自 {source}；请移除该来源以退出登录。"
+	],
+	"selector.logout.skipped": [
+		"Logout skipped: no stored credentials for {providerName}.{suffix}",
+		"已跳过退出登录：没有为 {providerName} 保存凭据。{suffix}"
+	],
+	"selector.logout.empty": [
+		"No stored provider credentials to log out. Remove env or config auth at its source.",
+		"没有可退出登录的已保存提供商凭据。请在来源处移除环境变量或配置中的凭据。"
+	],
+	"selector.pin.streaming": [
+		"Cannot pin an account while the session is streaming.",
+		"会话正在流式输出，无法固定账户。"
+	],
+	"selector.pin.loading": ["Loading provider accounts…", "正在加载提供商账户…"],
+	"selector.pin.error": ["Could not load provider accounts: {error}", "无法加载提供商账户：{error}"],
+	"selector.pin.model": ["Select a model before pinning a provider account.", "请先选择模型，再固定提供商账户。"],
+	"selector.pin.source": [
+		"No stored OAuth accounts for {providerName}. Current auth comes from {source}.",
+		"没有为 {providerName} 保存 OAuth 账户。当前凭据来自 {source}。"
+	],
+	"selector.pin.empty": [
+		"No stored OAuth accounts for {providerName}. Use /login to add one.",
+		"没有为 {providerName} 保存 OAuth 账户。请使用 /login 添加账户。"
+	],
+	"selector.pin.unavailable": ["{account} is no longer available to pin.", "已无法固定账户 {account}。"],
+	"selector.pin.done": [
+		"Pinned {account} to this session for {providerName}.",
+		"已为当前会话固定账户 {account}（{providerName}）。"
+	],
+	"selector.reset.check": ["Checking saved rate-limit resets…", "正在检查已保存的限额重置次数…"],
+	"selector.reset.loadError": ["Could not load saved resets: {error}", "无法加载已保存的重置次数：{error}"],
+	"selector.reset.noAccounts": [
+		"No provider accounts found. Use /login to add one.",
+		"未找到提供商账户。请使用 /login 添加账户。"
+	],
+	"selector.reset.unreachable": [
+		"No saved resets available — some accounts couldn't be reached (try /login).",
+		"没有可用的重置次数，部分账户无法连接（请尝试 /login）。"
+	],
+	"selector.reset.empty": [
+		"No saved rate-limit resets available to spend right now.",
+		"目前没有可用的已保存限额重置次数。"
+	],
+	"selector.reset.spend": [
+		"Spending 1 saved reset for {account} ({provider})…",
+		"正在为 {account}（{provider}）使用 1 次已保存的重置机会…"
+	],
+	"selector.reset.error": ["Reset failed for {account}: {error}", "为 {account} 重置失败：{error}"],
+	"selector.debug.unknown": [
+		"Unknown debug tool \"{id}\"; /debug lists them",
+		"未知调试工具“{id}”；使用 /debug 查看列表"
+	],
+	"selector.advisor.project": ["project", "项目"],
+	"selector.advisor.user": ["user", "用户"],
+	"selector.advisor.one": [
+		"Saved {scope} WATCHDOG.yml — {count} advisor active.",
+		"已保存{scope} WATCHDOG.yml，{count} 个顾问已启用。"
+	],
+	"selector.advisor.active": [
+		"Saved {scope} WATCHDOG.yml — {count} advisors active.",
+		"已保存{scope} WATCHDOG.yml，{count} 个顾问已启用。"
+	],
+	"selector.advisor.saved": [
+		"Saved {scope} WATCHDOG.yml. Run /advisor on to activate the configured advisors.",
+		"已保存{scope} WATCHDOG.yml。运行 /advisor on 启用已配置的顾问。"
+	],
+	"selector.model.project": ["Project ", "项目"],
+	"selector.model.global": ["Global ", "全局"],
+	"selector.model.scopedDefault": ["{scopeLabel}default", "{scopeLabel}默认"],
+	"selector.model.defaultLabel": ["Default", "默认"],
+	"selector.model.compaction": ["Compaction limit for {model}: {limit}", "{model} 的压缩上限：{limit}"],
+	"selector.login.identity": ["Successfully logged in to {provider} as {who}", "已成功登录 {provider}，身份为 {who}"],
+	"selector.login.success": ["Successfully logged in to {provider}", "已成功登录 {provider}"],
+	"security.selector.skip": ["No summary", "不总结"],
+	"security.selector.summarize": ["Summarize", "总结"],
+	"security.selector.custom": ["Summarize with custom prompt", "使用自定义提示词总结"]
+}

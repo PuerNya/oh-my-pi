@@ -1,7 +1,13 @@
 import type { StreamFn } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessageEventStream } from "@oh-my-pi/pi-ai";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { browserMessages } from "@oh-my-pi/pi-utils/locale";
 import type { Settings } from "../config/settings";
+import copy from "./cost-gate.messages.json" with { type: "json" };
 import { cfgSessionMaxCost, cfgSessionWarnCost } from "./settings";
+
+const msg = defineMessages(copy);
+const english = browserMessages(copy, "en-US");
 
 /** `notice` source of cost-gate warnings and refusals. */
 export const COST_GATE_NOTICE_SOURCE = "cost-gate";
@@ -25,6 +31,14 @@ export class CostCapError extends Error {
 
 function usd(amount: number): string {
 	return `$${amount.toFixed(amount < 0.01 ? 4 : 2)}`;
+}
+
+const builtInRefusals = new WeakSet<CostCapRefusal>();
+
+export function formatCostCapRefusal(refusal: CostCapRefusal): string {
+	return builtInRefusals.has(refusal)
+		? msg("security.costGate.capReached", { spent: usd(refusal.spent), cap: usd(refusal.cap) })
+		: refusal.message;
 }
 
 /**
@@ -105,11 +119,13 @@ export class CostGate implements CostGateApi {
 	check(): CostCapRefusal | undefined {
 		const cap = cfgSessionMaxCost.get(this.#settings);
 		if (cap === undefined || this.#spent < cap) return undefined;
-		return {
+		const refusal = {
 			spent: this.#spent,
 			cap,
-			message: `Cost cap reached: this session spent ${usd(this.#spent)} of its ${usd(cap)} cap (--max-cost / session.maxCost), so the next model request was not sent.`,
+			message: english("security.costGate.capReached", { spent: usd(this.#spent), cap: usd(cap) }),
 		};
+		builtInRefusals.add(refusal);
+		return refusal;
 	}
 
 	/** Throws {@link CostCapError} when the next model request must not be sent. */
@@ -124,9 +140,7 @@ export class CostGate implements CostGateApi {
 		const warnCost = cfgSessionWarnCost.get(this.#settings);
 		if (this.#warned || warnCost === undefined || this.#spent < warnCost) return;
 		this.#warned = true;
-		this.#warn(
-			`Cost warning: this session has spent ${usd(this.#spent)}, past its ${usd(warnCost)} warning threshold (--warn-cost / session.warnCost).`,
-		);
+		this.#warn(msg("security.costGate.warning", { spent: usd(this.#spent), threshold: usd(warnCost) }));
 	}
 
 	/** Records the response's cost once the provider finishes producing it. */

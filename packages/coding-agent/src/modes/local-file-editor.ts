@@ -6,8 +6,10 @@ import { InternalUrlRouter, type LocalFileEntry, type LocalProtocolOptions, list
 import { getEditorCommand, openEditorOnPath } from "../utils/external-editor";
 import { sessionLocalProtocolOptions } from "../internal-urls/context";
 import type { InteractiveModeContext } from "./types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./local-file-editor.messages.json" with { type: "json" };
 
-const PICKER_TITLE = "Open local:// file in external editor";
+const t = defineMessages(messages);
 
 /** Error text safe for the UI: strips ANSI/C0 bytes and tabs, shortens home paths. */
 function showErrorMessage(error: unknown): string {
@@ -29,10 +31,10 @@ async function locateAndValidateTarget(
 ): Promise<{ url: string; path: string }> {
 	// Non-creating locate: realpath + root containment, so traversal and escaping symlinks throw.
 	const located = await InternalUrlRouter.instance().locate(url, { localProtocolOptions: options });
-	if (located === null) throw new Error(`Local file not found: ${displayUrl}`);
+	if (located === null) throw new Error(t("localEditor.error.notFound", { displayUrl }));
 	const stat = await fs.stat(located);
-	if (stat.isDirectory()) throw new Error(`${displayUrl} is a directory; name a file inside it.`);
-	if (!stat.isFile()) throw new Error(`${displayUrl} is not a regular file.`);
+	if (stat.isDirectory()) throw new Error(t("localEditor.error.directory", { displayUrl }));
+	if (!stat.isFile()) throw new Error(t("localEditor.error.notRegularFile", { displayUrl }));
 	return { url: displayUrl, path: located };
 }
 
@@ -42,7 +44,7 @@ export async function resolveLocalEditorTarget(
 	options: LocalProtocolOptions,
 ): Promise<{ url: string; path: string }> {
 	const trimmed = target.trim();
-	if (!trimmed) throw new Error("Enter a local:// file name.");
+	if (!trimmed) throw new Error(t("localEditor.error.emptyTarget"));
 	// Only `local://` / `local:/` are explicit URLs: an opaque `local:` prefix can be a
 	// literal POSIX filename (`local:notes.md`) and must be encoded like any other name.
 	// A bare filesystem name (what the completer inserts) must be encoded or `%` / `#` / `?`
@@ -71,11 +73,11 @@ async function pickLocalFile(
 	try {
 		files = await listLocalFiles(options);
 	} catch (error) {
-		ctx.showError(`Failed to list local:// files: ${showErrorMessage(error)}`);
+		ctx.showError(t("localEditor.error.listFailed", { error: showErrorMessage(error) }));
 		return undefined;
 	}
 	if (files.length === 0) {
-		ctx.showStatus("No local:// files in this session yet.");
+		ctx.showStatus(t("localEditor.status.noFiles"));
 		return undefined;
 	}
 	// Sanitize labels so filenames with ANSI/C0 escapes or tabs cannot corrupt the picker,
@@ -85,7 +87,7 @@ async function pickLocalFile(
 		[],
 	);
 	const choice = await ctx.showHookSelector(
-		PICKER_TITLE,
+		t("localEditor.picker.title"),
 		files.map((file, i) => ({ label: displayLabels[i]!, description: formatBytes(file.size) })),
 		undefined,
 		{ kind: "user" },
@@ -98,12 +100,12 @@ async function pickLocalFile(
 /** `/local [target]` and the `app.local.open` key: picker when target is blank, else open target directly. */
 export async function openLocalFileInEditor(ctx: InteractiveModeContext, target?: string): Promise<void> {
 	if (ctx.collabGuest) {
-		ctx.showStatus("/local is host-only during a collab session");
+		ctx.showStatus(t("localEditor.status.hostOnly"));
 		return;
 	}
 	const editorCmd = getEditorCommand();
 	if (!editorCmd) {
-		ctx.showWarning("No editor configured. Set $VISUAL or $EDITOR environment variable.");
+		ctx.showWarning(t("localEditor.warning.noEditor"));
 		return;
 	}
 	const options = sessionLocalProtocolOptions(ctx.sessionManager);
@@ -133,13 +135,13 @@ export async function openLocalFileInEditor(ctx: InteractiveModeContext, target?
 	try {
 		exitCode = await ctx.suspend(() => openEditorOnPath(editorCmd, chosen.path));
 	} catch (error) {
-		ctx.showWarning(`Failed to open external editor: ${showErrorMessage(error)}`);
+		ctx.showWarning(t("localEditor.warning.open", { error: showErrorMessage(error) }));
 		return;
 	}
 
 	if (exitCode !== 0) {
-		ctx.showWarning(`Editor exited with code ${exitCode}; ${sanitizeText(chosen.url)} keeps whatever it saved.`);
+		ctx.showWarning(t("localEditor.warning.exit", { code: exitCode, url: sanitizeText(chosen.url) }));
 		return;
 	}
-	ctx.showStatus(`Closed ${sanitizeText(chosen.url)} in editor.`);
+	ctx.showStatus(t("localEditor.status.closed", { url: sanitizeText(chosen.url) }));
 }

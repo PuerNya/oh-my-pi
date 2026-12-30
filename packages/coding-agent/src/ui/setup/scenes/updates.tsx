@@ -3,14 +3,24 @@
 import "../../styles/setup";
 import type { SetupScene } from "../types";
 import { ChoiceList, ChoiceModel } from "./choice";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./updates.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 type UpdateMode = "auto" | "notify";
 
 export const updatesScene: SetupScene = {
 	id: "auto-update",
-	title: "Keep omp up to date",
-	subtitle: "Choose how new releases reach you.",
-	step: "Updates",
+	get title() {
+		return t("onboarding.updates.title");
+	},
+	get subtitle() {
+		return t("onboarding.updates.subtitle");
+	},
+	get step() {
+		return t("onboarding.updates.step");
+	},
 	minVersion: 3,
 	mount(context) {
 		const model = new ChoiceModel<UpdateMode>({
@@ -18,10 +28,10 @@ export const updatesScene: SetupScene = {
 			choices: [
 				{
 					value: "auto",
-					label: "1 Update automatically",
-					detail: "Installs in the background; the next launch runs it",
+					label: t("onboarding.updates.auto"),
+					detail: t("onboarding.updates.install"),
 				},
-				{ value: "notify", label: "2 Notify me", detail: "Show a notice on startup; run omp update yourself" },
+				{ value: "notify", label: t("onboarding.updates.notify"), detail: t("onboarding.updates.manual") },
 			],
 			initial: context.host.autoUpdate ? "auto" : "notify",
 			commit: mode => context.host.saveAutoUpdate(mode === "auto"),
@@ -39,7 +49,7 @@ export const updatesScene: SetupScene = {
 						spans={[
 							{
 								s: "muted",
-								t: "Updates install through whatever installed omp: the standalone binary, Homebrew, mise, bun, or npm. Change this later in /settings.",
+								t: t("onboarding.updates.later"),
 							},
 						]}
 					/>

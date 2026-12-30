@@ -1,6 +1,8 @@
 /** Context maintenance for an active coding-agent session. */
 
 import { scheduler } from "node:timers/promises";
+import { sessionText } from "../i18n/session-feedback";
+import { emitLocalizedNotice, emitSessionNotice, renderNotice, type NoticePresentation } from "../i18n/session-notices";
 import {
 	type Agent,
 	type AgentMessage,
@@ -237,10 +239,7 @@ const COMPACTION_CHECK_BLOCK_AUTOMATIC_CONTINUATION: CompactionCheckResult = {
 	automaticContinuationBlocked: true,
 };
 
-const FIXED_CONTEXT_DEAD_END_WARNING =
-	"Compaction cannot create headroom. " +
-	"The system prompt and always-sent tool schemas alone exceed the recovery band; " +
-	"reduce fixed context or adjust compaction.modelThresholds.";
+const FIXED_CONTEXT_DEAD_END_WARNING: NoticePresentation = { key: "sessionNotice.compaction.fixed" };
 
 /**
  * Consecutive `response.incomplete` (length-stop) recoveries that deliver no
@@ -417,23 +416,22 @@ function branchUsageAnchor(
 }
 
 /** A terminal payload rejection may be byte-sized history or irreducible media, not necessarily token overflow. */
-function payloadRejectionNotice(storedTokens: number, contextWindow: number): string {
-	const remedies =
-		"Reduce or remove oversized media from the live request, shrink older history, or raise the provider/proxy body limit.";
-	if (contextWindow <= 0) {
-		return `The provider rejected the request size or media budget (HTTP 413), and this model has no known context window to compare against — this is NOT necessarily a token-context problem. ${remedies}`;
-	}
+function payloadRejectionNotice(storedTokens: number, contextWindow: number): NoticePresentation {
+	if (contextWindow <= 0) return { key: "sessionNotice.compaction.mediaUnknown" };
 	const headroom = Math.max(0, Math.floor(contextWindow - storedTokens));
-	return `The provider rejected the request size or media budget (HTTP 413), but ~${headroom.toLocaleString("en-US")} tokens of headroom remain locally — this is NOT necessarily a token-context problem. ${remedies}`;
+	return { key: "sessionNotice.compaction.media", values: { headroom: headroom.toLocaleString("en-US") } };
 }
 
 /** Dead-end notice when provider-reported usage proves context overflow but no recovery exists (#9235). */
-function usageOverflowDeadEndNotice(reportedInputTokens: number, contextWindow: number): string {
-	const windowLabel = contextWindow > 0 ? contextWindow.toLocaleString("en-US") : "unknown";
-	return (
-		`The provider reports ~${reportedInputTokens.toLocaleString("en-US")} input tokens against a ${windowLabel}-token context window — this IS a token-context problem, but automatic compaction is unavailable to shrink it. ` +
-		"Enable a compaction method (compaction.enabled with a configured methodOrder), reduce the conversation's token usage, or switch to a larger-context model."
-	);
+function usageOverflowDeadEndNotice(reportedInputTokens: number, contextWindow: number): NoticePresentation {
+	const tokens = reportedInputTokens.toLocaleString("en-US");
+	return contextWindow > 0
+		? { key: "sessionNotice.compaction.overflow", values: { tokens, window: contextWindow.toLocaleString("en-US") } }
+		: {
+				key: "sessionNotice.compaction.overflow",
+				values: { tokens },
+				parts: { window: [{ key: "sessionNotice.compaction.unknown" }] },
+			};
 }
 
 /** Creates one provider-scoped compaction lifecycle descriptor. */
@@ -1482,7 +1480,7 @@ export class SessionMaintenance {
 		try {
 			reservedArtifact = await this.#host.sessionManager.allocateArtifactPath();
 		} catch {
-			if (opts.requireArtifact) throw new Error("shake could not save a recovery artifact");
+			if (opts.requireArtifact) throw new Error(sessionText("sessionUI.compaction.artifact"));
 		}
 		let artifactId = reservedArtifact.id;
 		const buildPlan = (id: string | undefined) =>
@@ -1505,7 +1503,7 @@ export class SessionMaintenance {
 					await writeArtifact(reservedArtifact.path, this.#shakeArtifactText(plan.artifactRegions));
 					reservationFilled = true;
 				} catch {
-					if (opts.requireArtifact) throw new Error("shake could not save a recovery artifact");
+					if (opts.requireArtifact) throw new Error(sessionText("sessionUI.compaction.artifact"));
 					artifactId = undefined;
 					plan = buildPlan(artifactId);
 				}
@@ -1513,7 +1511,7 @@ export class SessionMaintenance {
 				artifactId = await this.#saveShakeArtifact(plan.artifactRegions);
 				assertCurrent();
 				if (opts.requireArtifact && !artifactId) {
-					throw new Error("shake could not save a recovery artifact");
+					throw new Error(sessionText("sessionUI.compaction.artifact"));
 				}
 				plan = buildPlan(artifactId);
 				if (plan.items.length === 0) {
@@ -1730,7 +1728,7 @@ export class SessionMaintenance {
 			);
 		} catch (error) {
 			if (!(error instanceof CompactionCancelledError)) {
-				this.#host.emitNotice("warning", "Could not safely reduce this request before retrying it.", "compaction");
+				emitLocalizedNotice(this.#host, "warning", "sessionNotice.compaction.reduce", undefined, "compaction");
 			}
 			return false;
 		}
@@ -1779,11 +1777,11 @@ export class SessionMaintenance {
 			(this.#compactionAbortController && this.#compactionAbortController !== retryController) ||
 			(background && (this.isCompacting || this.#idleCompactionCleanup))
 		) {
-			throw new Error("Compaction already in progress");
+			throw new Error(sessionText("sessionUI.compaction.busy"));
 		}
 		this.clearCompactionFailure();
 		if (background && (this.#host.isSessionTransitioning() || this.#host.isDisposed())) {
-			throw new ManualCompactionNoOpError("Conversation is changing; cannot compact");
+			throw new ManualCompactionNoOpError(sessionText("sessionUI.compaction.transition"));
 		}
 		// Modes that produce no LLM summary (snapcompact) have nothing to focus.
 		// Reject focus text loudly so programmatic callers don't silently lose
@@ -1794,7 +1792,7 @@ export class SessionMaintenance {
 		// wires it up so we don't silently drop the directive on the snapcompact
 		// fallback (issue #4359).
 		if (compactMode?.rejectsFocus && (customInstructions || options?.internalGuidance)) {
-			throw new Error(`/compact ${compactMode.name} does not take focus instructions.`);
+			throw new Error(sessionText("sessionUI.compaction.focus", { mode: compactMode.name }));
 		}
 		const manager = this.#host.sessionManager;
 		const snapshot = background
@@ -1888,7 +1886,7 @@ export class SessionMaintenance {
 			}
 			const activeModel = this.#model;
 			if (!activeModel) {
-				throw new Error("No model selected");
+				throw new Error(sessionText("sessionUI.compaction.noModel"));
 			}
 			if (
 				this.#usesExperimentalContextManagement() &&
@@ -2004,7 +2002,9 @@ export class SessionMaintenance {
 				}
 				if (countShakenItems(result) === 0 || result.tokensFreed === 0) {
 					throw new ManualCompactionNoOpError(
-						selectedMethod === "spotlight" ? "Nothing to compact with Spotlight" : "Nothing to shake",
+						selectedMethod === "spotlight"
+							? sessionText("sessionUI.compaction.spotlight")
+							: sessionText("sessionUI.compaction.shake"),
 					);
 				}
 				const compactionResult: CompactionResult = {
@@ -2043,7 +2043,7 @@ export class SessionMaintenance {
 					throw new CompactionCancelledError(undefined, { cause: compactionSignal.reason });
 				}
 				if (!smolResult) {
-					throw new ManualCompactionNoOpError("Nothing to compact with smolscan (fewer than 2 turns)");
+					throw new ManualCompactionNoOpError(sessionText("sessionUI.compaction.smolscan"));
 				}
 				markCommitted();
 				await this.#commitCompactionEntry({
@@ -2081,11 +2081,13 @@ export class SessionMaintenance {
 			if ((requireProviderRemote || remoteReader) && compactionCandidates.length === 0) {
 				// Reached only after an earlier soft pass failed; its warning already named the cause.
 				if (fallbackMethodIndex === -1) {
-					throw new Error(`remote compaction is unavailable for ${activeModel.id}`);
+					throw new Error(sessionText("sessionUI.compaction.remote", { model: activeModel.id }));
 				}
-				this.#host.emitNotice(
+				emitLocalizedNotice(
+					this.#host,
 					"warning",
-					`remote compaction is unavailable for ${activeModel.id}; trying the next preferred method`,
+					"sessionNotice.compaction.remote",
+					{ model: String(activeModel.id) },
 					"compaction",
 				);
 				// The nested call runs on this controller, so it never owns the resume;
@@ -2106,9 +2108,9 @@ export class SessionMaintenance {
 				// Check why we can't compact
 				const lastEntry = pathEntries[pathEntries.length - 1];
 				if (lastEntry?.type === "compaction") {
-					throw new ManualCompactionNoOpError("Already compacted");
+					throw new ManualCompactionNoOpError(sessionText("sessionUI.compaction.already"));
 				}
-				throw new ManualCompactionNoOpError("Nothing to compact (session too small)");
+				throw new ManualCompactionNoOpError(sessionText("sessionUI.compaction.small"));
 			}
 
 			let hookCompaction: CompactionResult | undefined;
@@ -2266,7 +2268,7 @@ export class SessionMaintenance {
 					messages: snapshot?.messages,
 					signal: compactionSignal,
 				});
-				if (document === undefined) throw new Error("Handoff generation returned no document");
+				if (document === undefined) throw new Error(sessionText("sessionUI.compaction.noDocument"));
 				({ summary, details } = handoffSummaryFromDocument(document, preparation));
 				shortSummary = undefined;
 				firstKeptEntryId = preparation.firstKeptEntryId;
@@ -2343,7 +2345,7 @@ export class SessionMaintenance {
 						firstKept < 0 ||
 						firstKept > last
 					) {
-						throw new Error("Conversation changed while compacting; discarded the summary");
+						throw new Error(sessionText("sessionUI.compaction.changed"));
 					}
 				}
 				markCommitted();
@@ -2390,9 +2392,11 @@ export class SessionMaintenance {
 				!(error instanceof ManualCompactionNoOpError) &&
 				fallbackMethodIndex !== -1
 			) {
-				this.#host.emitNotice(
+				emitLocalizedNotice(
+					this.#host,
 					"warning",
-					`${methods[selectedMethodIndex]} compaction failed (${err.message}); trying the next preferred method`,
+					"sessionNotice.compaction.failed",
+					{ method: String(methods[selectedMethodIndex]), error: String(err.message) },
 					"compaction",
 				);
 				try {
@@ -2521,8 +2525,7 @@ export class SessionMaintenance {
 		const entries = this.#host.sessionManager.getModelBranch();
 		const settings = this.#compactionSettings;
 		const preparation = prepareCompaction(entries, settings, model, this.#tokenizer);
-		if (!preparation)
-			throw new ManualCompactionNoOpError("Nothing to compact (session too small or already rolled over)");
+		if (!preparation) throw new ManualCompactionNoOpError(sessionText("sessionUI.compaction.rolled"));
 
 		const sourceLeafId = entries.at(-1)?.id;
 		const sourceSessionId = this.#host.sessionId();
@@ -2729,9 +2732,11 @@ export class SessionMaintenance {
 					branchRewritten &&
 					options.explicitNewContextRequest === true
 				) {
-					this.#host.emitNotice(
+					emitLocalizedNotice(
+						this.#host,
 						"warning",
-						"The requested context rollover was skipped because the session branch changed while it was prepared; run /compact or ask again for a fresh window.",
+						"sessionNotice.compaction.branchChanged",
+						undefined,
 						"compaction",
 					);
 				}
@@ -2788,13 +2793,13 @@ export class SessionMaintenance {
 				detachPostCommit,
 			);
 			if (!safeToContinue) {
-				const warning = this.#compactionDeadEndWarning("clear large tool output");
+				const warning = this.#compactionDeadEndWarning();
 				const entry = this.#host.sessionManager.getLatestCompaction();
 				if (entry) {
-					entry.warning = warning;
+					entry.warning = renderNotice(warning);
 					await this.#host.sessionManager.rewriteEntries();
 				}
-				this.#host.emitNotice("warning", warning, "compaction");
+				emitSessionNotice(this.#host, "warning", warning, "compaction");
 				return { ...COMPACTION_CHECK_BLOCK_AUTOMATIC_CONTINUATION, historyRewritten: true };
 			}
 			if (willRetry) {
@@ -3990,10 +3995,11 @@ export class SessionMaintenance {
 			ceiling,
 			methods: resolveCompactionMethodOrder(settings.methodOrder),
 		});
-		this.#host.emitNotice(
+		emitLocalizedNotice(
+			this.#host,
 			"warning",
-			`Compaction failed: context is still ~${formatNumber(tokens)} tokens, over the ${formatNumber(ceiling)}-token ceiling. ` +
-				"omp tries again at the end of each turn, and starts no goal or other follow-up turns until it succeeds.",
+			"sessionNotice.compaction.ceiling",
+			{ tokens: formatNumber(tokens), ceiling: formatNumber(ceiling) },
 			"compaction",
 		);
 		return result;
@@ -4222,14 +4228,23 @@ export class SessionMaintenance {
 		}
 		if (after > pass.limit) {
 			if (repeated) return { ...result, automaticContinuationBlocked: true };
-			this.#host.emitNotice(
+			emitLocalizedNotice(
+				this.#host,
 				"error",
-				`Compaction left ${after} input items (maxMessages: ${pass.limit}). Reduce the input or raise the limit.`,
+				"sessionNotice.compaction.itemLimit",
+				{ count: String(after), limit: String(pass.limit) },
 				"compaction",
 			);
 			return { ...result, automaticContinuationBlocked: true };
 		}
-		if (pass.notice) this.#host.emitNotice("info", `Compacted input: ${pass.before} → ${after} items.`, "compaction");
+		if (pass.notice)
+			emitLocalizedNotice(
+				this.#host,
+				"info",
+				"sessionNotice.compaction.items",
+				{ before: String(pass.before), after },
+				"compaction",
+			);
 		if (after > pass.maximum) return { ...result, automaticContinuationBlocked: true };
 		return result;
 	}
@@ -4791,7 +4806,7 @@ export class SessionMaintenance {
 			// provider's byte/media limit can still be hit with local token headroom.
 			this.#host.removeAssistantMessageFromActiveContext(assistantMessage);
 			this.#host.retainTerminalFailure(assistantMessage);
-			this.#host.emitNotice("warning", payloadRejectionNotice(storedTokens, contextWindow), "compaction");
+			emitSessionNotice(this.#host, "warning", payloadRejectionNotice(storedTokens, contextWindow), "compaction");
 			logger.debug("Payload-shaped 413 withheld from token compaction", {
 				provider: assistantMessage.provider,
 				model: assistantMessage.model,
@@ -4829,9 +4844,11 @@ export class SessionMaintenance {
 				const attempts = this.#providerCompactRecoveryAttempts;
 				this.#providerCompactRecoveryAttempts = 0;
 				this.#host.retainTerminalFailure(assistantMessage);
-				this.#host.emitNotice(
+				emitLocalizedNotice(
+					this.#host,
 					"warning",
-					`Stopped automatic compaction recovery after ${attempts} attempts: the provider still requires a shorter history. Run /compact, /shake, or /new, or raise the provider's rebuild limit before retrying.`,
+					"sessionNotice.compaction.attempts",
+					{ count: String(attempts) },
 					"compaction",
 				);
 				return COMPACTION_CHECK_BLOCK_AUTOMATIC_CONTINUATION;
@@ -4853,11 +4870,7 @@ export class SessionMaintenance {
 					this.#providerCompactRecoveryAttempts = 0;
 					this.#host.retainTerminalFailure(assistantMessage);
 					if (compactionResult.automaticContinuationBlocked === true) return compactionResult;
-					this.#host.emitNotice(
-						"warning",
-						"This provider needs a shorter history, but automatic compaction could not shrink it further. Use /compact, /shake, or /new before retrying.",
-						"compaction",
-					);
+					emitLocalizedNotice(this.#host, "warning", "sessionNotice.compaction.shorter", undefined, "compaction");
 					return COMPACTION_CHECK_BLOCK_AUTOMATIC_CONTINUATION;
 				}
 				// A statically usable method (per `hasUsableCompactionMethod`) can still
@@ -4902,7 +4915,8 @@ export class SessionMaintenance {
 					// token-context problem even though compaction (attempted here,
 					// unsuccessfully) couldn't resolve it — say so accurately instead
 					// of always claiming "not a token problem" (#11482).
-					this.#host.emitNotice(
+					emitSessionNotice(
+						this.#host,
 						"warning",
 						usageBackedOverflow
 							? usageOverflowDeadEndNotice(reportedInputTokens, contextWindow)
@@ -4928,7 +4942,8 @@ export class SessionMaintenance {
 			}
 			if (payloadRejection) {
 				this.#host.retainTerminalFailure(assistantMessage);
-				this.#host.emitNotice(
+				emitSessionNotice(
+					this.#host,
 					"warning",
 					usageBackedOverflow
 						? usageOverflowDeadEndNotice(reportedInputTokens, contextWindow)
@@ -4947,9 +4962,11 @@ export class SessionMaintenance {
 			if (providerRequiresCompaction) {
 				this.#providerCompactRecoveryAttempts = 0;
 				this.#host.retainTerminalFailure(assistantMessage);
-				this.#host.emitNotice(
+				emitLocalizedNotice(
+					this.#host,
 					"warning",
-					"This provider needs a shorter history. Use /compact before retrying.",
+					"sessionNotice.compaction.compactFirst",
+					undefined,
 					"compaction",
 				);
 				return COMPACTION_CHECK_BLOCK_AUTOMATIC_CONTINUATION;
@@ -5038,9 +5055,15 @@ export class SessionMaintenance {
 					promptTokens: incompletePromptTokens,
 					outputTokens: assistantMessage.usage.output,
 				});
-				this.#host.emitNotice(
+				emitLocalizedNotice(
+					this.#host,
 					"warning",
-					`Response hit the ${assistantMessage.provider}/${assistantMessage.model} output limit (${assistantMessage.usage.output} tokens) and was truncated.`,
+					"sessionNotice.compaction.truncated",
+					{
+						provider: String(assistantMessage.provider),
+						model: String(assistantMessage.model),
+						count: String(assistantMessage.usage.output),
+					},
 					"compaction",
 				);
 				return COMPACTION_CHECK_NONE;
@@ -5087,12 +5110,15 @@ export class SessionMaintenance {
 					// journal entry and revives the discarded length turn. Persist the branch
 					// marker/rewrite before blocking further continuation.
 					if (droppedEntryId) await this.#host.sessionManager.discardEntryDurably(droppedEntryId);
-					const finalError = `Length-stop recovery gave up after ${attempts} consecutive \`length\` responses from ${assistantMessage.provider}/${assistantMessage.model} with no text or tool call. Try switching models or raising the model's max output tokens.`;
+					const failure: NoticePresentation = {
+						key: "sessionNotice.compaction.length",
+						values: { attempts, provider: assistantMessage.provider, model: assistantMessage.model },
+					};
 					logger.warn("response.incomplete recovery cap reached; halting retries", {
 						model: `${assistantMessage.provider}/${assistantMessage.model}`,
 						attempts,
 					});
-					this.#host.emitNotice("error", finalError, "compaction");
+					const finalError = emitSessionNotice(this.#host, "error", failure, "compaction");
 					// Without this the dropped turn leaves no error behind, so the task
 					// executor reads the run as idle and re-prompts it into the same loop.
 					this.#host.retainTerminalFailure({ ...assistantMessage, stopReason: "error", errorMessage: finalError });
@@ -5949,11 +5975,6 @@ export class SessionMaintenance {
 		return projectedTokens > Math.floor(resolveThresholdTokens(ctxWindow, settings) * COMPACTION_RECOVERY_BAND);
 	}
 
-	#deadEndRemedies(defaultRemedies: string, implicatedFrames: number): string {
-		if (implicatedFrames <= 0) return defaultRemedies;
-		return `reduce archived image frames (${implicatedFrames} held) — providers often bill vision media separately from tokens; ${defaultRemedies}`;
-	}
-
 	/**
 	 * Project the post-compaction context size of a snapcompact result: kept
 	 * recent messages + the summary message as the active model reads it (with
@@ -6198,18 +6219,18 @@ export class SessionMaintenance {
 		}
 		const sessionId = this.#host.sessionManager.getSessionId();
 		if (this.#fixedContextDeadEndNotifiedSessionId !== sessionId) {
-			this.#host.emitNotice("warning", FIXED_CONTEXT_DEAD_END_WARNING, "compaction");
+			emitSessionNotice(this.#host, "warning", FIXED_CONTEXT_DEAD_END_WARNING, "compaction");
 			this.#fixedContextDeadEndNotifiedSessionId = sessionId;
 		}
 		return COMPACTION_CHECK_BLOCK_AUTOMATIC_CONTINUATION;
 	}
 
-	#compactionDeadEndWarning(remedies: string): string {
+	#compactionDeadEndWarning(implicatedFrames?: number): NoticePresentation {
 		if (this.#fixedContextExceedsRecoveryBand()) return FIXED_CONTEXT_DEAD_END_WARNING;
-		return (
-			"Compaction freed too little context to make progress. " +
-			`The most recent turn alone is too large to reduce further; ${remedies} or switch to a larger-context model.`
-		);
+		if (implicatedFrames === undefined) return { key: "sessionNotice.compaction.dead" };
+		return implicatedFrames > 0
+			? { key: "sessionNotice.compaction.deadFrames", values: { count: implicatedFrames } }
+			: { key: "sessionNotice.compaction.deadShrink" };
 	}
 
 	/**
@@ -6489,12 +6510,12 @@ export class SessionMaintenance {
 		if (frameRescue !== undefined && options.hasProgress()) return true;
 		let elided = 0;
 		let elidedTokens = 0;
-		let elideSink = "placeholders";
+		let savedArtifact = false;
 		try {
 			const result = await this.#host.shake("elide", { config: RESCUE_SHAKE_CONFIG, signal });
 			elided = countShakenItems(result);
 			elidedTokens = result.tokensFreed;
-			if (result.artifactId) elideSink = "an artifact";
+			savedArtifact = !!result.artifactId;
 			if (elided > 0) {
 				// The elide pass rewrote history; re-anchor the in-flight snapshot
 				// so the caller's headroom/retry-fit re-test measures the shaken
@@ -6507,9 +6528,13 @@ export class SessionMaintenance {
 			});
 		}
 		if (elided > 0 && options.hasProgress()) {
-			this.#host.emitNotice(
+			emitSessionNotice(
+				this.#host,
 				"info",
-				`Compaction dead-end recovery: ${this.#describeElideRescue(elided, elidedTokens, elideSink)} so maintenance could make progress.`,
+				{
+					key: "sessionNotice.compaction.rescue",
+					parts: { action: [this.#describeElideRescue(elided, elidedTokens, savedArtifact)] },
+				},
 				"compaction",
 			);
 			return true;
@@ -6525,10 +6550,22 @@ export class SessionMaintenance {
 			});
 		}
 		if (imagesDropped > 0 && options.hasProgress()) {
-			const elidedPart = elided > 0 ? `${this.#describeElideRescue(elided, elidedTokens, elideSink)} and ` : "";
-			this.#host.emitNotice(
+			const images: NoticePresentation = {
+				key: imagesDropped === 1 ? "sessionNotice.compaction.drop.one" : "sessionNotice.compaction.drop.many",
+				values: { count: imagesDropped },
+			};
+			emitSessionNotice(
+				this.#host,
 				"info",
-				`Compaction dead-end recovery: ${elidedPart}dropped ${imagesDropped} attached image${imagesDropped === 1 ? "" : "s"} so maintenance could make progress.`,
+				elided > 0
+					? {
+							key: "sessionNotice.compaction.rescueBoth",
+							parts: {
+								action: [this.#describeElideRescue(elided, elidedTokens, savedArtifact)],
+								images: [images],
+							},
+						}
+					: { key: "sessionNotice.compaction.rescue", parts: { action: [images] } },
 				"compaction",
 			);
 			return true;
@@ -6571,8 +6608,20 @@ export class SessionMaintenance {
 	}
 
 	/** Notice fragment for a dead-end elide tier: what was freed and where it went. */
-	#describeElideRescue(elided: number, tokensFreed: number, sink: string): string {
-		return `elided ${elided} heavy block${elided === 1 ? "" : "s"} (~${tokensFreed.toLocaleString()} tokens) to ${sink}`;
+	#describeElideRescue(elided: number, tokensFreed: number, savedArtifact: boolean): NoticePresentation {
+		return {
+			key: elided === 1 ? "sessionNotice.compaction.elide.one" : "sessionNotice.compaction.elide.many",
+			values: { count: elided, tokens: tokensFreed.toLocaleString() },
+			parts: {
+				sink: [
+					{
+						key: savedArtifact
+							? "sessionNotice.compaction.sink.artifact"
+							: "sessionNotice.compaction.sink.placeholder",
+					},
+				],
+			},
+		};
 	}
 
 	/**
@@ -6784,9 +6833,11 @@ export class SessionMaintenance {
 				fromExtension: false,
 			});
 		}
-		this.#host.emitNotice(
+		emitLocalizedNotice(
+			this.#host,
 			"info",
-			`Compaction dead-end recovery: rebuilt the trailing snapcompact archive at a smaller frame budget (${archive.frames.length} → ${rebuilt.frames.length} frames) so maintenance could make progress.`,
+			"sessionNotice.compaction.rebuilt",
+			{ before: String(archive.frames.length), after: String(rebuilt.frames.length) },
 			"compaction",
 		);
 		return result;
@@ -7875,11 +7926,7 @@ export class SessionMaintenance {
 						frameRescueResult && !frameRescueCreatedHeadroom
 							? (snapcompact.getPreservedArchive(frameRescueResult.preserveData)?.frames.length ?? 0)
 							: 0;
-					const deadEndWarning = noProgressDeadEnd
-						? this.#compactionDeadEndWarning(
-								this.#deadEndRemedies("shrink it (e.g. clear large tool output)", implicatedFrames),
-							)
-						: undefined;
+					const deadEndWarning = noProgressDeadEnd ? this.#compactionDeadEndWarning(implicatedFrames) : undefined;
 					// A rescue that appended a rebuilt archive without creating
 					// headroom must carry the dead-end badge on the entry the
 					// transcript actually shows (the rebuilt one), or the pause
@@ -7891,7 +7938,7 @@ export class SessionMaintenance {
 					if (deadEndWarning && frameRescueResult) {
 						const stampEntry = this.#host.sessionManager.getLatestCompaction();
 						if (stampEntry) {
-							stampEntry.warning = deadEndWarning;
+							stampEntry.warning = renderNotice(deadEndWarning);
 							await this.#host.sessionManager.rewriteEntries();
 						}
 					}
@@ -7934,7 +7981,7 @@ export class SessionMaintenance {
 						continuationScheduled = true;
 					}
 					if (deadEndWarning) {
-						this.#host.emitNotice("warning", deadEndWarning, "compaction");
+						emitSessionNotice(this.#host, "warning", deadEndWarning, "compaction");
 					}
 					// A rescue that offloaded content but still could not produce a
 					// preparation rewrote the branch; flag it so the overflow-recovery
@@ -8002,7 +8049,7 @@ export class SessionMaintenance {
 			let handoffDocument: string | undefined;
 			if (action === "handoff" && compactionPrep.kind !== "fromHook") {
 				const model = this.#model;
-				if (!model) throw new Error("No model selected for handoff");
+				if (!model) throw new Error(sessionText("sessionUI.compaction.handoffModel"));
 				handoffDocument = await this.#host.generateHandoffDocument(AUTO_HANDOFF_THRESHOLD_FOCUS, {
 					model,
 					autoTriggered: true,
@@ -8059,7 +8106,7 @@ export class SessionMaintenance {
 			// `/compact snapcompact` remains local-only because its one-method override
 			// leaves no fallback.
 			let snapcompactResult: snapcompact.CompactionResult | undefined;
-			let snapcompactBlocker: string | undefined;
+			let snapcompactBlocker: NoticePresentation | undefined;
 			if (action === "snapcompact" && compactionPrep.kind !== "fromHook") {
 				const snapcompactIncludeThinking = snapcompact.readerIncludesThinking(this.#model);
 				// The scanned shape and frame cap belong to the model they were sized for; the preflight's
@@ -8075,8 +8122,7 @@ export class SessionMaintenance {
 					logger.warn("Snapcompact disabled: no installed font covers the whole transcript", {
 						model: this.#model?.id,
 					});
-					snapcompactBlocker =
-						"snapcompact disabled: no installed font covers the whole transcript; trying the next preferred compaction method.";
+					snapcompactBlocker = { key: "sessionNotice.compaction.snap.font" };
 				} else {
 					const pendingTokens = options.pendingContextTokens ?? 0;
 					const maxFrames = this.#computeSnapcompactMaxFrames(preparation, effectiveSettings, pendingTokens);
@@ -8084,8 +8130,7 @@ export class SessionMaintenance {
 						logger.warn("Snapcompact skipped: kept history alone exceeds the context budget", {
 							model: this.#model?.id,
 						});
-						snapcompactBlocker =
-							"snapcompact: kept history alone exceeds the context budget; trying the next preferred compaction method.";
+						snapcompactBlocker = { key: "sessionNotice.compaction.snap.history" };
 					} else {
 						// The preflight and the render each block the loop for a long history; let it breathe between them.
 						await Bun.sleep(0);
@@ -8094,8 +8139,7 @@ export class SessionMaintenance {
 								from: scannedModel?.id,
 								to: this.#model?.id,
 							});
-							snapcompactBlocker =
-								"snapcompact: the active model changed during preflight; trying the next preferred compaction method.";
+							snapcompactBlocker = { key: "sessionNotice.compaction.snap.model" };
 						}
 					}
 					if (!snapcompactBlocker) {
@@ -8112,8 +8156,7 @@ export class SessionMaintenance {
 							pendingTokens,
 						);
 						if (!snapcompactResult) {
-							snapcompactBlocker =
-								"snapcompact produced too much standing image payload; trying the next preferred compaction method.";
+							snapcompactBlocker = { key: "sessionNotice.compaction.snap.payload" };
 						}
 						if (snapcompactResult) {
 							const budget = this.#contextTokenBudget(effectiveSettings);
@@ -8169,8 +8212,7 @@ export class SessionMaintenance {
 									projected: projectedForReduction,
 									reductionBaseline: preparedReductionBaseline,
 								});
-								snapcompactBlocker =
-									"snapcompact would not reduce context; trying the next preferred compaction method.";
+								snapcompactBlocker = { key: "sessionNotice.compaction.snap.reduction" };
 								snapcompactResult = undefined;
 							} else if (projected > budget) {
 								logger.warn("Snapcompact still overflows the window after frame-budget sizing", {
@@ -8178,8 +8220,7 @@ export class SessionMaintenance {
 									projected,
 									budget,
 								});
-								snapcompactBlocker =
-									"snapcompact could not bring the context under the limit; trying the next preferred compaction method.";
+								snapcompactBlocker = { key: "sessionNotice.compaction.snap.limit" };
 								snapcompactResult = undefined;
 							} else if (
 								!willRetry &&
@@ -8196,13 +8237,14 @@ export class SessionMaintenance {
 								// not count: it only elides what it finds and may drop nothing.
 								const laterSummaryUsable = laterMethodUsable(methodIndex, "shake");
 								if (laterSummaryUsable || projected + pendingTokens > budget) {
-									snapcompactBlocker =
-										"snapcompact could not leave room under the compaction trigger; trying the next preferred compaction method.";
+									snapcompactBlocker = { key: "sessionNotice.compaction.snap.headroom" };
 									snapcompactResult = undefined;
 								} else {
-									this.#host.emitNotice(
+									emitLocalizedNotice(
+										this.#host,
 										"warning",
-										"snapcompact could not leave room under the compaction trigger; keeping its archive because no later summarizing compaction method is usable.",
+										"sessionNotice.compaction.archive",
+										undefined,
 										"compaction",
 									);
 								}
@@ -8211,7 +8253,7 @@ export class SessionMaintenance {
 					}
 				}
 				if (snapcompactBlocker) {
-					this.#host.emitNotice("warning", snapcompactBlocker, "compaction");
+					const errorMessage = emitSessionNotice(this.#host, "warning", snapcompactBlocker, "compaction");
 					await emitAuto(
 						{
 							type: "auto_compaction_end",
@@ -8219,7 +8261,7 @@ export class SessionMaintenance {
 							result: undefined,
 							aborted: false,
 							willRetry: false,
-							errorMessage: snapcompactBlocker,
+							errorMessage,
 						},
 						options.detachPostCommit === true,
 					);
@@ -8482,7 +8524,7 @@ export class SessionMaintenance {
 					if (lastError) {
 						throw lastError;
 					}
-					throw new Error("Compaction failed: no available model");
+					throw new Error(sessionText("sessionUI.compaction.failed"));
 				}
 
 				summary = compactResult.summary;
@@ -8565,10 +8607,17 @@ export class SessionMaintenance {
 					effectiveTokensBefore,
 				});
 				const laterUsable = laterMethodUsable(methodIndex);
-				const noReductionMessage = laterUsable
-					? `${action} compaction would not reduce context; trying the next preferred compaction method.`
-					: `${action} compaction would not reduce context.`;
-				this.#host.emitNotice("warning", noReductionMessage, "compaction");
+				const noReductionMessage = emitSessionNotice(
+					this.#host,
+					"warning",
+					{
+						key: laterUsable
+							? "sessionNotice.compaction.ineffectiveRetry"
+							: "sessionNotice.compaction.ineffective",
+						values: { action },
+					},
+					"compaction",
+				);
 				await emitAuto(
 					{
 						type: "auto_compaction_end",
@@ -8646,7 +8695,7 @@ export class SessionMaintenance {
 				);
 				return COMPACTION_CHECK_NONE;
 			}
-			const errorMessage = error instanceof Error ? error.message : "compaction failed";
+			const errorMessage = error instanceof Error ? error.message : sessionText("sessionUI.compaction.unknown");
 			const contextErrorMessage =
 				reason === "overflow"
 					? `Context overflow recovery failed: ${errorMessage}`
@@ -8853,7 +8902,7 @@ export class SessionMaintenance {
 				await this.#host.sessionManager.rewriteEntries();
 			}
 		}
-		const deadEndWarning = noProgressDeadEnd ? this.#compactionDeadEndWarning("clear large tool output") : undefined;
+		const deadEndWarning = noProgressDeadEnd ? this.#compactionDeadEndWarning() : undefined;
 		if (deadEndWarning) {
 			// Stamp the divider: the compaction bar badges the dead-end and
 			// carries the full warning in its ctrl+o detail, so the pause
@@ -8863,7 +8912,7 @@ export class SessionMaintenance {
 			// collapsed transcript badges only the active entry.
 			const stampEntry = this.#host.sessionManager.getLatestCompaction() ?? savedCompactionEntry;
 			if (stampEntry) {
-				stampEntry.warning = deadEndWarning;
+				stampEntry.warning = renderNotice(deadEndWarning);
 				await this.#host.sessionManager.rewriteEntries();
 			}
 		}
@@ -8887,7 +8936,7 @@ export class SessionMaintenance {
 		}
 
 		if (deadEndWarning) {
-			this.#host.emitNotice("warning", deadEndWarning, "compaction");
+			emitSessionNotice(this.#host, "warning", deadEndWarning, "compaction");
 		}
 		return {
 			continuationScheduled,
@@ -8933,12 +8982,14 @@ export class SessionMaintenance {
 		const resolved = resolveRoleModelFull(this.#host.settings, "smol", available, activeModel);
 		const smolModel = resolved.model;
 		if (!smolModel) {
-			throw new Error("smolscan requires a configured @smol model");
+			throw new Error(sessionText("sessionUI.compaction.smallModel"));
 		}
 		const sessionId = this.#host.sessionId();
 		const apiKey = await this.#host.modelRegistry.getApiKey(smolModel, sessionId);
 		if (!apiKey) {
-			throw new Error(`smolscan: no API key available for ${smolModel.provider}/${smolModel.id}`);
+			throw new Error(
+				sessionText("sessionUI.compaction.noAuth", { provider: smolModel.provider, model: smolModel.id }),
+			);
 		}
 		const journal = journalCompletion(this.#host.sessionManager, {
 			purpose: "compaction:smolscan",
@@ -9300,7 +9351,7 @@ export class SessionMaintenance {
 				);
 				return COMPACTION_CHECK_NONE;
 			}
-			const message = error instanceof Error ? error.message : "shake failed";
+			const message = error instanceof Error ? error.message : sessionText("sessionUI.compaction.shakeFailed");
 			await emitAuto(
 				{
 					type: "auto_compaction_end",

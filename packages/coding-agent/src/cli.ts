@@ -45,6 +45,8 @@ import { AOT_BUN_SERIES, BUILD_MODE } from "./cli/build-mode";
 import { isNativeShell, runNativeShell } from "./cli/native-shell";
 import { isSessionPathArg } from "./cli/flag-tables";
 import { extractProfileFlags } from "./cli/profile-bootstrap";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
+import { invocationLanguage } from "./i18n/loader";
 import { scanPrepaintArgv } from "./cli/prepaint";
 import { attachRestartSupervisor, superviseRestarts } from "./cli/restart-supervisor";
 import {
@@ -546,9 +548,11 @@ export async function runCli(argv: string[]): Promise<void> {
 		const { runShellProcess } = await import("./exec/shell-process-worker");
 		await runShellProcess(argv.slice(1));
 	}
+	let language: string | undefined;
 	let resolvedArgv = argv;
 	try {
 		const extracted = extractProfileFlags(resolvedArgv);
+		language = extracted.language;
 		resolvedArgv = extracted.argv;
 		// A session file under a named profile's root resumes in that profile: its models and
 		// credentials live there (#22120). An ID prefix names no file and picks nothing.
@@ -677,6 +681,12 @@ export async function runCli(argv: string[]): Promise<void> {
 		process.stdout.write(`${JSON.stringify(info)}\n`);
 		return;
 	}
+	if (versionRequested) return dispatchCommand(resolvedArgv, true);
+	const locale = await invocationLanguage(language);
+	return withLocale(locale, () => dispatchCommand(resolvedArgv, false));
+}
+
+async function dispatchCommand(resolvedArgv: string[], versionRequested: boolean): Promise<void> {
 	const helpOrVersion =
 		versionRequested || resolvedArgv[0] === "--help" || resolvedArgv[0] === "-h" || resolvedArgv[0] === "help";
 	// Before any store opens (the prepaint composer's cache included): SQLite's POSIX

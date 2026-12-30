@@ -2,6 +2,7 @@
  * The composer card: error strip, attachment tray, tab chips, editor (or the agent's pending question), footer
  * with Actions, queued pill, model chip and Send/Stop, plus the slash menu that opens above it.
  */
+import { t } from "./locale";
 import { AskOptions } from "@oh-my-pi/collab-web/src/components/shell/AskOptions";
 import { slashCommandName } from "@oh-my-pi/pi-utils/slash-command";
 import type { CollabUiRequest, ImageContent } from "@oh-my-pi/pi-wire";
@@ -117,8 +118,8 @@ type TabMode = { kind: "follow" } | { kind: "pinned"; tab: TabContext } | { kind
 const DEFAULT_CONTINUE_SHORTCUTS: readonly string[] = [".", "c"];
 
 const SPEED_COMMANDS = [
-	{ name: "fast", label: "Toggle Fast mode", icon: Zap },
-	{ name: "ultrafast", label: "Toggle Ultrafast mode", icon: Rocket },
+	{ name: "fast", get label() { return t("relay.toggleFastMode"); }, icon: Zap },
+	{ name: "ultrafast", get label() { return t("relay.toggleUltrafastMode"); }, icon: Rocket },
 ];
 
 /** What the composer needs from the app. */
@@ -155,14 +156,14 @@ function TabChip(props: {
 	onRemove?(): void;
 }): ReactNode {
 	const { tab, state } = props;
-	const label = tab === null ? (state === "none" ? "No tab" : "No active tab") : hostOf(tab.url) || tab.title || "tab";
+	const label = tab === null ? (state === "none" ? t("relay.noTab") : t("relay.noActiveTab")) : hostOf(tab.url) || tab.title || t("relay.tab");
 	const title =
 		state === "following"
-			? `Following the active tab${tab === null ? "" : `: ${tab.title}`}`
+			? tab === null ? t("relay.followingTheActiveTab") : t("relay.followingTheActiveTabTitle", { title: tab.title })
 			: state === "pinned"
-				? `Pinned: ${tab?.title ?? ""}`
+				? t("relay.pinnedTitle", { title: tab?.title ?? "" })
 				: state === "none"
-					? "No tab attached"
+					? t("relay.noTabAttached")
 					: (tab?.title ?? "");
 	return (
 		<span className={`pn-tab-chip pn-tab-chip--${state}`} title={title}>
@@ -181,7 +182,7 @@ function TabChip(props: {
 				<button
 					type="button"
 					className="pn-tab-chip-remove"
-					aria-label={`Remove ${label}`}
+					aria-label={t("relay.removeLabel", { label })}
 					onClick={props.onRemove}
 				>
 					<X size={10} />
@@ -204,7 +205,7 @@ function AskCard(props: { request: CollabUiRequest; onAnswer(value: string | und
 					className="pn-field pn-ask-editor"
 					value={draft}
 					rows={3}
-					placeholder="Type your answer…"
+					placeholder={t("relay.typeYourAnswer")}
 					onChange={event => setDraft(event.target.value)}
 					onKeyDown={event => {
 						if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -216,11 +217,11 @@ function AskCard(props: { request: CollabUiRequest; onAnswer(value: string | und
 			)}
 			<div className="pn-ask-actions">
 				<button type="button" className="sh-btn" onClick={() => props.onAnswer(undefined)}>
-					Cancel
+					{t("relay.cancel")}
 				</button>
 				{request.kind === "editor" && (
 					<button type="button" className="sh-btn sh-btn-primary" onClick={() => props.onAnswer(draft)}>
-						Answer
+						{t("relay.answer")}
 					</button>
 				)}
 			</div>
@@ -310,7 +311,7 @@ export function Composer(props: ComposerProps): ReactNode {
 				prepareImage(file).then(
 					prepared => patch(id, { status: "ready", image: prepared.image }),
 					error =>
-						patch(id, { status: "error", error: error instanceof NotAnImageError ? "Not an image" : "Failed" }),
+						patch(id, { status: "error", error: error instanceof NotAnImageError ? t("relay.notAnImage") : t("relay.failed") }),
 				);
 			}
 		},
@@ -320,7 +321,7 @@ export function Composer(props: ComposerProps): ReactNode {
 	const capture = useCallback(
 		(mode: "region" | "viewport" | "element"): void => {
 			if (captureTab === null) {
-				props.onNotify("error", "There is no tab to capture");
+				props.onNotify("error", t("relay.thereIsNoTabToCapture"));
 				return;
 			}
 			const id = ++nextId.current;
@@ -345,7 +346,7 @@ export function Composer(props: ComposerProps): ReactNode {
 				})
 				.catch(error => {
 					patch(id, null);
-					props.onNotify("error", `Capture failed: ${error instanceof Error ? error.message : String(error)}`);
+					props.onNotify("error", t("relay.captureFailedError", { error: error instanceof Error ? error.message : String(error) }));
 				});
 		},
 		[captureTab, patch, props.onNotify, worker],
@@ -408,7 +409,7 @@ export function Composer(props: ComposerProps): ReactNode {
 				.map(tab => ({
 					kind: "item" as const,
 					id: `tab-${tab.id}`,
-					label: tab.title || tab.url || "Untitled",
+					label: tab.title || tab.url || t("relay.untitled"),
 					meta: tab.url === undefined ? undefined : hostOf(tab.url),
 					icon: <Favicon src={tab.favIconUrl} size={14} />,
 					onSelect: () => {
@@ -421,7 +422,7 @@ export function Composer(props: ComposerProps): ReactNode {
 				entries.push({
 					kind: "item",
 					id: "pin",
-					label: "Pin this tab",
+					label: t("relay.pinThisTab"),
 					icon: <Pin size={14} />,
 					onSelect: () => setTabMode({ kind: "pinned", tab: activeTab }),
 				});
@@ -429,7 +430,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			entries.push({
 				kind: "item",
 				id: "follow",
-				label: "Follow the active tab",
+				label: t("relay.followTheActiveTab"),
 				icon: tabMode.kind === "pinned" ? <PinOff size={14} /> : <CircleDot size={14} />,
 				onSelect: () => setTabMode({ kind: "follow" }),
 			});
@@ -438,7 +439,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			{
 				kind: "item",
 				id: "pick",
-				label: "Pick another tab",
+				label: t("relay.pickAnotherTab"),
 				icon: <AppWindow size={14} />,
 				submenu: rows(
 					tabId => void pinTab(tabId),
@@ -448,7 +449,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			{
 				kind: "item",
 				id: "add",
-				label: "Add another tab",
+				label: t("relay.addAnotherTab"),
 				icon: <Plus size={14} />,
 				submenu: rows(
 					tabId => void addExtraTab(tabId),
@@ -460,7 +461,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			entries.push({
 				kind: "item",
 				id: "none",
-				label: "Don’t attach a tab",
+				label: t("relay.donTAttachATab"),
 				icon: <Unlink size={14} />,
 				onSelect: () => setTabMode({ kind: "none" }),
 			});
@@ -470,7 +471,7 @@ export function Composer(props: ComposerProps): ReactNode {
 				{
 					kind: "item",
 					id: "group",
-					label: "Open the conversation’s tab group",
+					label: t("relay.openTheConversationSTabGroup"),
 					icon: <Layers size={14} />,
 					onSelect: () => props.onCommand({ kind: "open-tab-group" }),
 				},
@@ -548,7 +549,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			commands.push({
 				kind: "item",
 				id: "cmd-new",
-				label: "New chat",
+				label: t("relay.newChat"),
 				meta: "/new",
 				icon: <SquarePen size={16} />,
 				onSelect: run({ kind: "new" }),
@@ -557,7 +558,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			commands.push({
 				kind: "item",
 				id: "cmd-compact",
-				label: "Compact the conversation",
+				label: t("relay.compactTheConversation"),
 				meta: "/compact",
 				icon: <Shrink size={16} />,
 				onSelect: run({ kind: "compact" }),
@@ -579,7 +580,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			commands.push({
 				kind: "item",
 				id: "cmd-model",
-				label: "Switch model",
+				label: t("relay.switchModel"),
 				meta: "/model",
 				icon: <Sparkles size={16} />,
 				onSelect: () => {
@@ -592,7 +593,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			commands.push({
 				kind: "item",
 				id: "cmd-thinking",
-				label: "Thinking level",
+				label: t("relay.thinkingLevel"),
 				meta: "/thinking",
 				icon: <Brain size={16} />,
 				onSelect: () => {
@@ -604,21 +605,21 @@ export function Composer(props: ComposerProps): ReactNode {
 			commands.push({
 				kind: "item",
 				id: "cmd-export",
-				label: "Export",
+				label: t("relay.export"),
 				meta: "/export",
 				icon: <Download size={16} />,
 				submenu: [
 					{
 						kind: "item",
 						id: "export-md",
-						label: "Copy transcript as Markdown",
+						label: t("relay.copyTranscriptAsMarkdown"),
 						icon: <FileText size={14} />,
 						onSelect: run({ kind: "export-markdown" }),
 					},
 					{
 						kind: "item",
 						id: "export-gif",
-						label: "Export GIF of this run",
+						label: t("relay.exportGIFOfThisRun"),
 						icon: <Film size={14} />,
 						onSelect: run({ kind: "export-gif" }),
 					},
@@ -634,7 +635,7 @@ export function Composer(props: ComposerProps): ReactNode {
 				meta: shortcut.schedule === undefined ? undefined : scheduleCaption(shortcut.schedule),
 				icon: <Zap size={16} />,
 				trailing: {
-					label: `Edit /${shortcut.name}`,
+					label: t("relay.editName", { name: shortcut.name }),
 					icon: <Pencil size={13} />,
 					onClick: run({ kind: "edit-shortcut", shortcut }),
 				},
@@ -645,7 +646,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			actions.push({
 				kind: "item",
 				id: "act-teach",
-				label: "Record workflow",
+				label: t("relay.recordWorkflow"),
 				icon: <CircleDot size={16} />,
 				onSelect: run({ kind: "teach" }),
 			});
@@ -653,7 +654,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			actions.push({
 				kind: "item",
 				id: "act-schedule",
-				label: "Schedule…",
+				label: t("relay.schedule"),
 				icon: <CalendarClock size={16} />,
 				onSelect: () => {
 					editorRef.current?.resolveSlash(null);
@@ -664,7 +665,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			actions.push({
 				kind: "item",
 				id: "act-region",
-				label: "Capture region",
+				label: t("relay.captureRegion"),
 				meta: "⌘⇧S",
 				icon: <Crop size={16} />,
 				onSelect: () => {
@@ -676,7 +677,7 @@ export function Composer(props: ComposerProps): ReactNode {
 			actions.push({
 				kind: "item",
 				id: "act-element",
-				label: "Pick element",
+				label: t("relay.pickElement"),
 				meta: "⌘⇧X",
 				icon: <MousePointerClick size={16} />,
 				onSelect: () => {
@@ -698,7 +699,7 @@ export function Composer(props: ComposerProps): ReactNode {
 		{
 			kind: "item",
 			id: "region",
-			label: "Capture region",
+			label: t("relay.captureRegion"),
 			meta: "⌘⇧S",
 			icon: <Crop size={14} />,
 			onSelect: () => capture("region"),
@@ -706,14 +707,14 @@ export function Composer(props: ComposerProps): ReactNode {
 		{
 			kind: "item",
 			id: "viewport",
-			label: "Capture visible tab",
+			label: t("relay.captureVisibleTab"),
 			icon: <AppWindow size={14} />,
 			onSelect: () => capture("viewport"),
 		},
 		{
 			kind: "item",
 			id: "element",
-			label: "Pick element",
+			label: t("relay.pickElement"),
 			meta: "⌘⇧X",
 			icon: <MousePointerClick size={14} />,
 			onSelect: () => capture("element"),
@@ -721,14 +722,14 @@ export function Composer(props: ComposerProps): ReactNode {
 		{
 			kind: "item",
 			id: "image",
-			label: "Add image",
+			label: t("relay.addImage"),
 			icon: <ImagePlus size={14} />,
 			onSelect: () => fileInputRef.current?.click(),
 		},
 		{
 			kind: "item",
 			id: "tab",
-			label: "Add tab",
+			label: t("relay.addTab"),
 			icon: <FolderOpen size={14} />,
 			// Opens after this menu's own close has run.
 			onSelect: () => window.setTimeout(() => setMenu("tab"), 0),
@@ -736,7 +737,7 @@ export function Composer(props: ComposerProps): ReactNode {
 	];
 
 	const strip = props.strip;
-	const placeholder = readOnly ? "Read-only session — watching only" : !live ? "Waiting for the session…" : undefined;
+	const placeholder = readOnly ? t("relay.readOnlySessionWatchingOnly") : !live ? t("relay.waitingForTheSession") : undefined;
 
 	return (
 		<div className="pn-composer">
@@ -764,7 +765,7 @@ export function Composer(props: ComposerProps): ReactNode {
 								</>
 							)}
 						</span>
-						<button type="button" className="pn-strip-close" aria-label="Dismiss" onClick={props.onDismissStrip}>
+						<button type="button" className="pn-strip-close" aria-label={t("relay.dismiss")} onClick={props.onDismissStrip}>
 							<X size={12} />
 						</button>
 					</div>
@@ -778,12 +779,12 @@ export function Composer(props: ComposerProps): ReactNode {
 										<button
 											type="button"
 											className="pn-tile-image"
-											aria-label="Preview attachment"
+											aria-label={t("relay.previewAttachment")}
 											onClick={() => {
 												if (attachment.image !== undefined)
 													setPreview({
 														src: imageSrc(attachment.image),
-														alt: attachment.caption ?? "attachment",
+														alt: attachment.caption ?? t("relay.attachment"),
 													});
 											}}
 										>
@@ -797,7 +798,7 @@ export function Composer(props: ComposerProps): ReactNode {
 									<button
 										type="button"
 										className="pn-tile-remove"
-										aria-label="Remove attachment"
+										aria-label={t("relay.removeAttachment")}
 										onClick={() => patch(attachment.id, null)}
 									>
 										<X size={10} />
@@ -864,7 +865,7 @@ export function Composer(props: ComposerProps): ReactNode {
 				<div className="pn-footer">
 					<span className="pn-pop-anchor">
 						<IconButton
-							label="Actions"
+							label={t("relay.actions")}
 							tip={menu === "actions" ? "none" : "above"}
 							active={menu === "actions"}
 							disabled={!canPrompt}
@@ -886,10 +887,10 @@ export function Composer(props: ComposerProps): ReactNode {
 					{queued > 0 && (
 						<span
 							className="sh-queued pn-queued"
-							data-tip={working ? "Enter with an empty message sends it now; Esc stops and returns it" : undefined}
+							data-tip={working ? t("relay.enterWithAnEmptyMessageSendsItNowEscStopsAndReturnsIt") : undefined}
 							data-tip-side="above"
 						>
-							queued ×{queued}
+							{t("relay.queuedCount", { count: queued })}
 						</span>
 					)}
 					<span className="pn-footer-spacer" />
@@ -900,8 +901,8 @@ export function Composer(props: ComposerProps): ReactNode {
 								className="pn-model-chip"
 								aria-haspopup="menu"
 								aria-expanded={menu === "thinking"}
-								aria-label={`Thinking: ${levelLabel(thinking.level)}`}
-								data-tip={menu === "thinking" ? undefined : "Thinking level"}
+								aria-label={t("relay.thinkingCurrent", { level: levelLabel(thinking.level) })}
+								data-tip={menu === "thinking" ? undefined : t("relay.thinkingLevel")}
 								data-tip-side="above"
 								onClick={() => setMenu(open => (open === "thinking" ? null : "thinking"))}
 							>
@@ -916,7 +917,7 @@ export function Composer(props: ComposerProps): ReactNode {
 										session?.setThinkingLevel?.(level).catch(error => {
 											props.onNotify(
 												"error",
-												`Couldn’t set thinking: ${error instanceof Error ? error.message : String(error)}`,
+												t("relay.couldnTSetThinkingError", { error: error instanceof Error ? error.message : String(error) }),
 											);
 										});
 									}}
@@ -944,7 +945,7 @@ export function Composer(props: ComposerProps): ReactNode {
 										session.setModel?.(model, options).catch(error => {
 											props.onNotify(
 												"error",
-												`Couldn’t switch model: ${error instanceof Error ? error.message : String(error)}`,
+												t("relay.couldnTSwitchModelError", { error: error instanceof Error ? error.message : String(error) }),
 											);
 										});
 									}}
@@ -957,8 +958,8 @@ export function Composer(props: ComposerProps): ReactNode {
 						<button
 							type="button"
 							className="pn-stop"
-							aria-label="Stop omp"
-							data-tip="Stop"
+							aria-label={t("relay.stopOmp")}
+							data-tip={t("relay.stop")}
 							data-tip-side="above"
 							onClick={props.onStop}
 						>
@@ -969,7 +970,7 @@ export function Composer(props: ComposerProps): ReactNode {
 						<button
 							type="button"
 							className="pn-send"
-							aria-label={working ? "Queue message" : "Send"}
+							aria-label={working ? t("relay.queueMessage") : t("relay.send")}
 							disabled={!canSend}
 							onClick={() => send()}
 						>

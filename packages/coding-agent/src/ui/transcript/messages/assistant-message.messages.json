@@ -1,0 +1,27 @@
+{
+	"transcript.reply.unknown": ["Unknown error", "未知错误"],
+	"transcript.reply.thought": ["Thought", "已思考"],
+	"transcript.reply.svg": ["SVG figure · `/copy` for source", "SVG 图形 · 用 `/copy` 复制源码"],
+	"transcript.reply.copyReply": ["Copy reply", "复制回复"],
+	"transcript.reply.rewound": ["↺ rewound", "↺ 已回退"],
+	"transcript.reply.thinking": ["Thinking…", "思考中…"],
+	"transcript.reply.failed": ["Request failed", "请求失败"],
+	"transcript.reply.retry": ["Retry", "重试"],
+	"transcript.reply.retryHelp": ["Retry the failed turn", "重试失败的这一轮"],
+	"transcript.reply.copyError": ["Copy error", "复制错误"],
+	"transcript.reply.copyErrorHelp": ["Copy the error message", "复制错误消息"],
+	"transcript.reply.switch": ["Switch model", "切换模型"],
+	"transcript.reply.switchHelp": ["Pick another model for this session", "为本会话选择其他模型"],
+	"transcript.reply.copyAnswer": ["Copy answer", "复制回答"],
+	"transcript.reply.shortTokens": ["{tokens} tok", "{tokens} 词元"],
+	"transcript.reply.tokens": [
+		"{total} tokens ({input} in · {output} out)",
+		"{total} 个词元（输入 {input} · 输出 {output}）"
+	],
+	"transcript.reply.summary": ["{text} this turn", "本轮 {text}"],
+	"transcript.reply.thinkingTokens": ["{tokens} tokens", "{tokens} 个词元"],
+	"transcript.reply.summaryTitle": ["This turn: {title}", "本轮：{title}"],
+	"transcript.reply.elapsed": ["Thought for {duration}", "已思考 {duration}"],
+	"transcript.reply.recoveredOne": ["↻ Recovered after {attempt} retry", "↻ 重试 {attempt} 次后已恢复"],
+	"transcript.reply.recoveredMany": ["↻ Recovered after {attempt} retries", "↻ 重试 {attempt} 次后已恢复"]
+}

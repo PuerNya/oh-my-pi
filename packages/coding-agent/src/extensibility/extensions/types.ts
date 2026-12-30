@@ -437,6 +437,11 @@ export type ExtensionApprovalAnswer =
 // and may be invoked from event handlers that have already taken the agent
 // loop's lock — hooks intentionally cannot.
 export interface ExtensionUIContext {
+	/** Local interface only. Use extension-owned keys such as `my-addon.refresh`; keep returned data unchanged. */
+	readonly language?: {
+		readonly locale: string;
+		translate(key: string, english: string, values?: Readonly<Record<string, string | number>>): string;
+	};
 	/** True when selector timeouts start only after the dialog is presented. */
 	timeoutStartsOnPresentation?: boolean;
 	/** True when pasteToEditor updates a local or remote composer; absent means unsupported. */
@@ -2143,6 +2148,8 @@ export interface RegisteredCommand {
 	/** Path of the extension that registered the command. */
 	extensionPath: string;
 	description?: string;
+	/** Descriptions for the command menu and command listings, keyed by canonical UI locale. */
+	descriptionTranslations?: Readonly<Record<string, string>>;
 	getArgumentCompletions?: (argumentPrefix: string) => AutocompleteItem[] | null;
 	handler: (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 }
@@ -2415,6 +2422,7 @@ export interface ExtensionAPI {
 		name: string,
 		options: {
 			description?: string;
+			descriptionTranslations?: RegisteredCommand["descriptionTranslations"];
 			getArgumentCompletions?: RegisteredCommand["getArgumentCompletions"];
 			handler: RegisteredCommand["handler"];
 		},

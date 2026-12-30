@@ -11,17 +11,19 @@
  *
  * Terminal look: `read` (`src/ui/styles/tools/read.ts`), fed by {@link ReadTerm}.
  */
+import {
+	cardText,
+	cardCount,
+	formatArtifactErrorNotice,
+	formatFullOutputReference,
+	formatTruncationMetaNotice,
+} from "./card-text";
 import { formatBytes, sanitizeText, splitPathAndSel, splitUrlScheme } from "@oh-my-pi/pi-utils";
 import { type JSXNode, nativeSupports } from "@oh-my-pi/pi-tui";
 import { registerBlob } from "@oh-my-pi/pi-tui/native/blobs";
 import { languageFromPath } from "@oh-my-pi/pi-tui/text/lang";
 import { type ReadToolDetails, readSelectorRangeStart } from "../../tools/details/read";
-import {
-	formatArtifactErrorNotice,
-	formatFullOutputReference,
-	formatTruncationMetaNotice,
-	stripOutputNotice,
-} from "../../tools/output-meta-format";
+import { stripOutputNotice } from "../../tools/output-meta-format";
 import { shortenPath } from "../../utils/render-utils";
 import type { ToolActivity, ToolHead, ToolPresenter, ToolResult, ToolView, ToolViewState } from "./contract";
 import { resultText } from "./default";
@@ -196,13 +198,13 @@ function readHead(rawPath: string, args: ReadArgs | undefined, details?: ReadToo
 	if (split.sel) target += `:${split.sel}`;
 	target += legacyRange(args, split.sel);
 	const meta: string[] = [];
-	if (suffix) meta.push(`corrected from ${shortenPath(suffix.from)}`);
+	if (suffix) meta.push(cardText("toolCard.corrected", { path: shortenPath(suffix.from) }));
 	const summary = (details as { summary?: { elidedSpans: number } } | undefined)?.summary;
-	if (summary) meta.push(`summary: ${summary.elidedSpans} elided span${summary.elidedSpans === 1 ? "" : "s"}`);
+	if (summary) meta.push(cardText("toolCard.summary", { spans: cardCount(summary.elidedSpans, "elided span") }));
 	const conflicts = (details as { conflictCount?: number } | undefined)?.conflictCount ?? 0;
 	const href = fileHref(readLinkPath(details));
 	return {
-		title: "Read",
+		title: cardText("toolCard.read"),
 		target: sanitizeText(target) || "…",
 		targetKind: "path",
 		...(href ? { href } : {}),
@@ -211,7 +213,7 @@ function readHead(rawPath: string, args: ReadArgs | undefined, details?: ReadToo
 			? {
 					badges: [
 						{
-							text: `${conflicts} conflict${conflicts === 1 ? "" : "s"}`,
+							text: cardCount(conflicts, "conflict"),
 							tone: "warning" as const,
 						},
 					],
@@ -321,14 +323,16 @@ function readWarnings(details: ReadToolDetails | undefined): { text: string; col
 	const warnings: { text: string; color: string }[] = [];
 	if (details?.resolvedPath)
 		warnings.push({
-			text: `Resolved path: ${shortenPath(details.resolvedPath)}`,
+			text: cardText("toolCard.resolvedPath", { path: shortenPath(details.resolvedPath) }),
 			color: "dim",
 		});
 	const truncation = details?.meta?.truncation;
 	const fallback = details?.truncation;
 	if (truncation) {
 		if (fallback?.firstLineExceedsLimit) {
-			let warning = `First line exceeds ${formatBytes(fallback.outputBytes ?? fallback.totalBytes)} limit`;
+			let warning = cardText("toolCard.firstLimit", {
+				size: formatBytes(fallback.outputBytes ?? fallback.totalBytes),
+			});
 			if (truncation.artifactId) warning += `. ${formatFullOutputReference(truncation.artifactId)}`;
 			warnings.push({ text: warning, color: "warning" });
 		} else {
@@ -348,7 +352,7 @@ function readActivity(args: ReadArgs): ToolActivity {
 			label: routed.scheme.label,
 			detail: routed.target || routed.scheme.rootDetail,
 		};
-	return { label: "Read", detail: sanitizeText(shortenPath(rawPath)) };
+	return { label: cardText("toolCard.read"), detail: sanitizeText(shortenPath(rawPath)) };
 }
 
 /** The `image` node of a read image (decoded only when no native media node shows it). */
@@ -381,7 +385,7 @@ function readResult(result: ToolResult<ReadToolDetails>, state: ToolViewState, a
 		});
 	const head = readHead(rawPath, args, details);
 	if (result.isError) {
-		const message = (resultText(result) || "Unknown error").replace(/^Error:\s*/, "");
+		const message = (resultText(result) || cardText("toolCard.unknownError")).replace(/^Error:\s*/, "");
 		const full = sanitizeText(message).trim() || "failed";
 		const first = full.split("\n", 1)[0]!.trim();
 		const gist = first.length > ERROR_GIST_CHARS ? `${first.slice(0, ERROR_GIST_CHARS - 1)}…` : first;
@@ -398,10 +402,9 @@ function readResult(result: ToolResult<ReadToolDetails>, state: ToolViewState, a
 				phase: "error",
 				display: displayPath(rawPath, args, details, ""),
 				...readTermLink(rawPath, args, details, ""),
-				error: (result.content.find(block => block.type === "text")?.text || "Unknown error").replace(
-					/^Error:\s*/,
-					"",
-				),
+				error: (
+					result.content.find(block => block.type === "text")?.text || cardText("toolCard.unknownError")
+				).replace(/^Error:\s*/, ""),
 			} satisfies ReadTerm,
 		};
 	}
@@ -412,9 +415,11 @@ function readResult(result: ToolResult<ReadToolDetails>, state: ToolViewState, a
 	const foot = (
 		<StatsFoot
 			notes={[
-				details?.resolvedPath !== undefined ? `resolved ${shortenPath(details.resolvedPath)}` : "",
+				details?.resolvedPath !== undefined
+					? cardText("toolCard.resolvedShort", { path: shortenPath(details.resolvedPath) })
+					: "",
 				firstLineTooLong
-					? `First line exceeds ${formatBytes(fallback!.outputBytes ?? fallback!.totalBytes)} limit${truncation!.artifactId ? `. ${formatFullOutputReference(truncation!.artifactId)}` : ""}`
+					? `${cardText("toolCard.firstLimit", { size: formatBytes(fallback!.outputBytes ?? fallback!.totalBytes) })}${truncation!.artifactId ? `. ${formatFullOutputReference(truncation!.artifactId)}` : ""}`
 					: "",
 			]}
 			meta={firstLineTooLong ? { artifactError: details?.meta?.artifactError } : details?.meta}

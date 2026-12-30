@@ -7,6 +7,7 @@
  *
  * Terminal look: `find` (`src/ui/styles/tools/find.ts`).
  */
+import { cardText } from "./card-text";
 import * as nodePath from "node:path";
 import type { TspText, TspTone } from "@oh-my-pi/pi-wire";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
@@ -119,7 +120,7 @@ function formatTokens(count: number): string {
 }
 
 function findHead(query: string | undefined, meta: readonly TspText[]): ToolHead {
-	return { title: "Find", target: query ?? "", targetKind: "query", meta };
+	return { title: cardText("toolCard.find"), target: query ?? "", targetKind: "query", meta };
 }
 
 function callView(args: FindArgs | undefined, meta?: readonly TspText[]): ToolView {
@@ -128,7 +129,7 @@ function callView(args: FindArgs | undefined, meta?: readonly TspText[]): ToolVi
 	if (Array.isArray(keywords) && keywords.length > 0 && keywords.every(keyword => typeof keyword === "string")) {
 		facts.push(keywords.join(" "));
 	}
-	if (args?.path) facts.push(`in ${args.path}`);
+	if (args?.path) facts.push(cardText("toolCard.inScope", { path: args.path }));
 	return {
 		head: findHead(args?.query, meta ?? facts),
 		term: { look: "find", query: args?.query, facts } satisfies FindTerm,
@@ -148,14 +149,21 @@ function Hit(props: { readonly hit: FindHit; readonly cwd?: string; readonly ran
 	return (
 		<col key={hit.rel} role="omp.tool.find.hit" gap="xs">
 			<row key="hit" role="omp.tool.file">
-				<progress value={hit.contentScore} tone={tone} title={`score ${score}`} max={{ w: 40 }} />
+				<progress
+					value={hit.contentScore}
+					tone={tone}
+					title={cardText("toolCard.score", { score })}
+					max={{ w: 40 }}
+				/>
 				<text spans={spans} title={hit.rel} truncate="middle" lines={1} shrink={1} />
 				<text
 					spans={[
 						{ s: tone, t: score },
 						{
 							s: "muted",
-							t: ` · ${hit.linesSeen} lines judged${hit.truncated ? ", partial" : ""}`,
+							t: hit.truncated
+								? cardText("toolCard.partialJudged", { count: hit.linesSeen })
+								: cardText("toolCard.judged", { count: hit.linesSeen }),
 						},
 					]}
 					truncate="end"
@@ -185,7 +193,7 @@ export const findPresenter: ToolPresenter<FindArgs, FindDetails> = {
 		const details = result.details;
 		const lexical = details?.lexicalFallback ?? [];
 		if (result.isError && lexical.length === 0) {
-			const message = resultText(result) || "Unknown error";
+			const message = resultText(result) || cardText("toolCard.unknownError");
 			return inlineErrorView(findHead(args?.query, []), message, {
 				term: { look: "find", result: true, error: message } satisfies FindTerm,
 			});
@@ -201,10 +209,14 @@ export const findPresenter: ToolPresenter<FindArgs, FindDetails> = {
 		const hits = details.hits;
 		const stats = details.stats;
 		const warnings: string[] = [];
-		if (stats && stats.failed > 0) warnings.push(`${stats.failed}/${stats.requests} requests failed`);
-		if (stats?.expired) warnings.push(`${stats.expired}/${stats.requests} requests ran out of time`);
+		if (stats && stats.failed > 0)
+			warnings.push(cardText("toolCard.requestsFailed", { count: stats.failed, total: stats.requests }));
+		if (stats?.expired)
+			warnings.push(cardText("toolCard.requestsExpired", { count: stats.expired, total: stats.requests }));
 		if (details.timeout)
-			warnings.push(`timed out, ${details.timeout.verified}/${details.timeout.passages} passages verified`);
+			warnings.push(
+				cardText("toolCard.passages", { count: details.timeout.verified, total: details.timeout.passages }),
+			);
 		const warningMeta = warnings.map((text): TspText => [{ s: "warning", t: text }]);
 		const reason = result.isError ? resultText(result).split("\n", 1)[0] : undefined;
 		const errors = stats?.failures ?? [];
@@ -214,7 +226,9 @@ export const findPresenter: ToolPresenter<FindArgs, FindDetails> = {
 		));
 		const cost = stats ? `$${stats.cost.toFixed(4)}` : undefined;
 		const took = details.elapsedMs !== undefined ? `${(details.elapsedMs / 1000).toFixed(1)}s` : undefined;
-		const keywords = details.keywords?.length ? `keywords: ${details.keywords.join(", ")}` : undefined;
+		const keywords = details.keywords?.length
+			? cardText("toolCard.keywords", { keywords: details.keywords.join(", ") })
+			: undefined;
 		const base = {
 			look: "find" as const,
 			result: true,
@@ -224,10 +238,7 @@ export const findPresenter: ToolPresenter<FindArgs, FindDetails> = {
 		};
 		if (hits.length === 0) {
 			const status = details.coverage === "unavailable" ? "unavailable" : countText(0, "hit");
-			const empty =
-				lexical.length > 0
-					? "Unranked literal keyword matches (not semantically judged)"
-					: "No relevant passages found";
+			const empty = lexical.length > 0 ? cardText("toolCard.literalMatches") : cardText("toolCard.noPassages");
 			return {
 				head: findHead(args?.query, [status, ...warningMeta]),
 				tone: result.isError ? "error" : "warning",
@@ -256,17 +267,21 @@ export const findPresenter: ToolPresenter<FindArgs, FindDetails> = {
 			};
 		}
 		const statsText = [
-			stats ? `${countText(stats.filesRead, "file")} read` : undefined,
+			stats ? cardText("toolCard.filesRead", { files: countText(stats.filesRead, "file") }) : undefined,
 			details.threshold !== undefined ? `τ ${details.threshold.toFixed(2)}` : undefined,
-			stats ? `${formatTokens(stats.inputTokens + stats.outputTokens)} tokens` : undefined,
+			stats
+				? cardText("toolCard.tokens", { count: formatTokens(stats.inputTokens + stats.outputTokens) })
+				: undefined,
 			cost,
 			took,
 		].filter((fact): fact is string => fact !== undefined);
 		const expanded = state.expanded;
 		const shown = expanded ? hits : hits.slice(0, COLLAPSED_HITS);
 		const more = hits.length - shown.length;
-		const footText = [more > 0 ? `${more} more hits` : undefined, keywords].filter(Boolean).join(" · ");
-		const scope = details.scopePath ? `in ${details.scopePath}` : undefined;
+		const footText = [more > 0 ? cardText("toolCard.moreHits", { count: more }) : undefined, keywords]
+			.filter(Boolean)
+			.join(" · ");
+		const scope = details.scopePath ? cardText("toolCard.inScope", { path: details.scopePath }) : undefined;
 		const meta: TspText[] = [`${countText(hits.length, "hit")} · ${countText(stats?.filesRead ?? 0, "file")}`];
 		if (scope) meta.push(scope);
 		return {

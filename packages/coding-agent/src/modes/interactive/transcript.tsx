@@ -50,6 +50,7 @@ import { capturePage } from "../../tools/browser/page-shot";
 import { type SpotlightDetails, spotlightDetails } from "../../tools/details/spotlight";
 import { TODO_STRIKE_FRAME_MS, TODO_STRIKE_TOTAL_FRAMES } from "../../tools/details/todo";
 import { isOpenWaitDetails } from "../../tools/details/wait";
+import type { ToolCommandState } from "../../tools/tool-commands";
 import { presentShellInspector } from "../../ui/apps/shell-visualizer";
 import "../../ui/tools";
 // The terminal looks of what the presenter mounts (tool presenters register their own).
@@ -814,13 +815,14 @@ export class TranscriptPresenter {
 		// generic card, never the built-in's presenter.
 		const registered = toolPresenter(spec.name);
 		const presenter = renderer
-			? legacyPresenter(renderer, registered ?? defaultPresenter)
+			? legacyPresenter(renderer, defaultPresenter)
 			: !builtIn && registered
 				? defaultPresenter
 				: undefined;
 		const call = new ToolCall({
 			id: spec.id,
 			name: spec.name,
+			builtIn,
 			...(spec.tool?.label ? { label: spec.tool.label } : {}),
 			args: spec.args,
 			obfuscator: this.#obfuscator,
@@ -1377,16 +1379,17 @@ function legacyRenderer(tool: AgentTool | undefined): LegacyToolRenderer | undef
 function toolCommandResolver(
 	tool: AgentTool | undefined,
 ): ((name: string) => ToolCommandMounted | undefined) | undefined {
-	const session = (tool as { session?: { toolCommands?: { resolve?: (name: string) => unknown } } } | undefined)
-		?.session;
-	const resolve = session?.toolCommands?.resolve;
+	const commands = (tool as { session?: { toolCommands?: ToolCommandState } } | undefined)?.session?.toolCommands;
+	const resolve = commands?.resolve;
 	if (!resolve) return undefined;
 	return name => {
-		const mounted = resolve(name) as (Partial<LegacyToolRenderer> & { label?: string }) | undefined;
+		const mounted = resolve(name);
 		if (!mounted) return undefined;
-		const legacy = mounted.renderCall || mounted.renderResult ? legacyRenderer(mounted as AgentTool) : undefined;
-		const presenter = toolPresenter(name);
+		const builtIn = commands.builtInNames.has(mounted.name);
+		const legacy = builtIn ? undefined : legacyRenderer(mounted);
+		const presenter = builtIn ? toolPresenter(mounted.name) : undefined;
 		return {
+			builtIn,
 			...(mounted.label ? { label: mounted.label } : {}),
 			...(presenter ? { presenter } : {}),
 			...(legacy ? { legacy } : {}),

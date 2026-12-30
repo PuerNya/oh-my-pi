@@ -682,6 +682,8 @@ jobs:
          - uses: ./.github/actions/native-artifacts
            with:
               targets: linux-x64
+         - name: Check interface translations and embedded installer messages
+           run: bun run check:i18n
          - name: Test coding-agent UI/TUI bucket
            env:
               OMP_TEST_CONCURRENCY: "2"

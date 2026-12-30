@@ -6,6 +6,7 @@
  * - `omp --mode json "prompt"` - JSON event stream
  */
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
+import { activityText } from "../i18n/activity";
 import type { AudioContent, ImageContent } from "@oh-my-pi/pi-ai";
 import { presentNarrationAsAnswer } from "@oh-my-pi/pi-ai/utils/narration";
 import { $flag, isRecord, logger, postmortem, sanitizeText, stringifyJsonLine } from "@oh-my-pi/pi-utils";
@@ -257,11 +258,14 @@ async function runPrintModeCore(
 		mode: mode === "json" ? "json" : "print",
 		reportSendError: (action, err) => {
 			process.stderr.write(
-				`Extension ${action === "extension_send" ? "sendMessage" : "sendUserMessage"} failed: ${err.message}\n`,
+				activityText("activity.extensionAction", {
+					action: action === "extension_send" ? "sendMessage" : "sendUserMessage",
+					error: err.message,
+				}),
 			);
 		},
 		reportRuntimeError: err => {
-			process.stderr.write(`Extension error (${err.extensionPath}): ${err.error}\n`);
+			process.stderr.write(activityText("activity.extension", { path: err.extensionPath, error: err.error }));
 		},
 	});
 
@@ -280,9 +284,7 @@ async function runPrintModeCore(
 		!session.sessionManager.getEntries().some(entry => entry.type === "mode_change") &&
 		!planYolo;
 	if (planStartupIgnored) {
-		process.stderr.write(
-			"Note: plan.defaultOnStartup is ignored in print mode (no interactive surface to review the plan). Use --plan-yolo for a headless plan flow.\n",
-		);
+		process.stderr.write(activityText("activity.startupPlan"));
 	}
 
 	// process.stderr.write is fire-and-forget as well: a diagnostic buffered
@@ -415,10 +417,10 @@ async function runPrintModeCore(
 	let persistenceFailure: Error | undefined;
 	session.sessionManager.onPersistenceError(error => {
 		persistenceFailure = error;
-		writeStderrLine(formatPersistenceFailure(error.message));
+		writeStderrLine(formatPersistenceFailure(error.message, true));
 	});
 	session.sessionManager.onPersistenceNotice(notice => {
-		writeStderrLine(`Warning: ${formatPersistenceNotice(notice)}`);
+		writeStderrLine(activityText("activity.warning", { message: formatPersistenceNotice(notice, true) }));
 	});
 
 	const schemaRun = options.outputSchema !== undefined;
@@ -483,7 +485,10 @@ async function runPrintModeCore(
 			else if (invalidYieldLoop === undefined && !cancelled && ++consecutiveYieldErrors >= MAX_YIELD_TOOL_ERRORS) {
 				// Rejected calls spend no schema retry and no reminder, so only this cutoff ends the loop.
 				const lastError = toolResultText(event.result);
-				invalidYieldLoop = `the model submitted invalid yield results ${consecutiveYieldErrors} times; stopped to avoid an infinite submit loop.${lastError ? ` Last yield error: ${singleLine(lastError)}` : ""}`;
+				invalidYieldLoop = activityText("activity.invalidYield", {
+					count: consecutiveYieldErrors,
+					detail: lastError ? activityText("activity.lastYield", { error: singleLine(lastError) }) : "",
+				});
 				// A user-interrupt abort also folds a background result into context instead of waking a paid turn.
 				session.abort({ reason: USER_INTERRUPT_LABEL }).catch(() => {});
 			}
@@ -519,11 +524,21 @@ async function runPrintModeCore(
 			// say when it crossed its cost thresholds, a memory failure must not pass
 			// as an answer that used memories, and Spotlight must say when it lost its
 			// credential or Cloud access and fell back to unranked cuts.
-			writeStderrLine(event.source === COST_GATE_NOTICE_SOURCE ? event.message : `Warning: ${event.message}`);
+			writeStderrLine(
+				event.source === COST_GATE_NOTICE_SOURCE
+					? event.message
+					: activityText("activity.warning", { message: event.message }),
+			);
 		} else if (event.type === "auto_retry_start") {
 			// Text mode shows only `Working...` while a turn runs; a turn stuck retrying
 			// (offline, an outage) must say why instead of looking like a slow answer.
-			writeStderrLine(`Retrying (${event.attempt}/${event.maxAttempts}): ${singleLine(event.errorMessage)}`);
+			writeStderrLine(
+				activityText("activity.printRetry", {
+					attempt: event.attempt,
+					max: event.maxAttempts,
+					error: singleLine(event.errorMessage),
+				}),
+			);
 		}
 	});
 
@@ -548,17 +563,15 @@ async function runPrintModeCore(
 			unavailable.push(server);
 			if (warnedUnavailable.has(server)) continue;
 			warnedUnavailable.add(server);
-			const after = timeoutMs > 0 ? ` after ${timeoutMs}ms` : "";
-			writeStderrLine(`Warning: MCP server "${server}" not ready${after}; its tools are unavailable for this run.`);
+			const after = timeoutMs > 0 ? activityText("activity.after", { timeout: timeoutMs }) : "";
+			writeStderrLine(activityText("activity.mcpWait", { server, after }));
 		}
 		for (const { name, error } of readiness.failed) {
 			const server = singleLine(name);
 			unavailable.push(server);
 			if (warnedUnavailable.has(server)) continue;
 			warnedUnavailable.add(server);
-			writeStderrLine(
-				`Warning: MCP server "${server}" failed to connect: ${singleLine(error)}; its tools are unavailable for this run.`,
-			);
+			writeStderrLine(activityText("activity.mcpFailed", { server, error: singleLine(error) }));
 		}
 		return unavailable;
 	};
@@ -575,14 +588,14 @@ async function runPrintModeCore(
 	};
 	const reportStrictFailure = (): void => {
 		if (strictMCPFailure) return;
-		writeStderrLine(`Error: MCP servers not ready: ${unavailable.join(", ")}`);
+		writeStderrLine(activityText("activity.mcpUnavailable", { servers: unavailable.join(", ") }));
 		strictMCPFailure = true;
 	};
 
 	let wroteTextWorkingIndicator = false;
 	const writeTextWorkingIndicator = (): void => {
 		if (mode !== "text" || wroteTextWorkingIndicator) return;
-		process.stderr.write("Working...\n");
+		process.stderr.write(`${activityText("activity.workingPlain")}\n`);
 		wroteTextWorkingIndicator = true;
 	};
 	/**
@@ -707,7 +720,7 @@ async function runPrintModeCore(
 			clearTimeout(deadlineTimer);
 		}
 		if (asyncWaitExpired) {
-			writeStderrLine("Error: --max-time reached before the run ended; unfinished holding jobs were cancelled.");
+			writeStderrLine(activityText("activity.timeout"));
 		}
 	};
 	await waitForRunEnd();
@@ -783,33 +796,29 @@ async function runPrintModeCore(
 			: undefined;
 		if (invalidYieldLoop !== undefined) {
 			schemaFailed = true;
-			writeStderrLine(`Error: ${invalidYieldLoop}`);
+			writeStderrLine(activityText("activity.error", { message: invalidYieldLoop }));
 		} else if (finalized?.abortedViaYield) {
 			// With printWake off nothing waits for the background work, so the model's own stated blocker is the report.
 			schemaFailed = true;
-			writeStderrLine(`Error: ${singleLine(finalized.stderr)}`);
+			writeStderrLine(activityText("activity.error", { message: singleLine(finalized.stderr) }));
 		} else if (!printWake && session.isRunActive) {
 			// A background result may still supersede the recorded yield, and nothing waits for it.
 			schemaFailed = true;
-			writeStderrLine(
-				"Error: the run still has background work (jobs, subagents or pending results) and async.printWake is off; pass --wait-async to wait for it.",
-			);
+			writeStderrLine(activityText("activity.asyncWork"));
 		} else if (!finalized && nativeResult) {
 			schemaResult = JSON.stringify(nativeResult.data);
 		} else if (!finalized) {
 			schemaFailed = true;
-			writeStderrLine("Error: the run ended without a yield result.");
+			writeStderrLine(activityText("activity.noResult"));
 		} else {
 			const structured = finalized.structuredOutput;
 			if (finalized.exitCode !== 0) {
 				schemaFailed = true;
-				writeStderrLine(`Error: ${singleLine(finalized.stderr)}`);
+				writeStderrLine(activityText("activity.error", { message: singleLine(finalized.stderr) }));
 			} else {
 				schemaResult = JSON.stringify(structured?.data);
 				if (structured?.status === "invalid") {
-					writeStderrLine(
-						`Warning: the result does not match --output-schema: ${singleLine(structured.error ?? "")}`,
-					);
+					writeStderrLine(activityText("activity.schema", { error: singleLine(structured.error ?? "") }));
 				}
 			}
 		}
@@ -879,7 +888,7 @@ async function runPrintModeCore(
 		durabilityFailure = true;
 		// The store is still failing at teardown, so this is the moment the
 		// transcript stops being retryable and becomes lost.
-		writeStderrLine(formatPersistenceDurabilityFailure(persistenceFailure.message));
+		writeStderrLine(formatPersistenceDurabilityFailure(persistenceFailure.message, true));
 		await stderrTail;
 	}
 
@@ -889,7 +898,9 @@ async function runPrintModeCore(
 	// Text mode reports the terminal failure on stderr exactly as before: same
 	// line, same ordering after dispose, without terminating the process here.
 	if (mode === "text" && terminalFailure && assistantMsg) {
-		const errorLine = sanitizeText(assistantMsg.errorMessage || `Request ${assistantMsg.stopReason}`);
+		const errorLine = sanitizeText(
+			assistantMsg.errorMessage || activityText("activity.request", { reason: assistantMsg.stopReason }),
+		);
 		if (!process.stderr.write(`${errorLine}\n`)) {
 			const { promise, resolve } = Promise.withResolvers<void>();
 			process.stderr.once("drain", resolve);

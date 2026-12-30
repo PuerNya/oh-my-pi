@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import {
 	PRINT_MODE_ADVISOR_DRAIN_TIMEOUT_MS,
@@ -164,6 +165,24 @@ describe("print mode working indicator", () => {
 		await runDelayed(delayed, { mode: "text", planYolo: true }, () => {
 			expect(stdio.err()).not.toContain("plan.defaultOnStartup");
 		});
+	});
+
+	it("localizes admission and retry labels on stderr without translating answers or provider details", async () => {
+		const delayed = createDelayedSession("original answer");
+		await withLocale("zh-Hans", () =>
+			runDelayed(delayed, { mode: "text" }, () => {
+				expect(stdio.err()).toBe("处理中…\n");
+				delayed.emit({
+					type: "auto_retry_start",
+					attempt: 2,
+					maxAttempts: 10,
+					delayMs: 100,
+					errorMessage: "HTTP 503: wait",
+				});
+			}),
+		);
+		expect(stdio.err()).toContain("正在重试（第 2/10 次）：HTTP 503: wait");
+		expect(stdio.out()).toContain("original answer");
 	});
 
 	it("writes the text-mode working indicator once, before the prompt resolves, then prints the final answer", async () => {

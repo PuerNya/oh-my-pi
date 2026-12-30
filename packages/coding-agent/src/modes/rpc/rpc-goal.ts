@@ -15,13 +15,17 @@ import { cfgGoalContinuationModes, cfgGoalEnabled } from "../../goals/settings";
 import { type GoalModeState, goalContinuationActivity, goalFromModeData } from "../../goals/state";
 import {
 	formatGoalDetails,
-	GOAL_ALREADY_ACTIVE,
-	GOAL_RESUME_FIRST,
+	goalAlreadyActive,
+	goalResumeFirst,
 	parseGoalBudget,
 	parseGoalSubcommand,
 } from "../../slash-commands/helpers/goal";
 import type { AgentSession, AgentSessionEvent } from "../../session/agent-session";
 import type { GoalCommandResult } from "../../slash-commands/types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-goal.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** `goal.continuationModes` value that enables automatic continuation for RPC hosts. */
 export const RPC_GOAL_CONTINUATION_MODE = "rpc";
@@ -44,8 +48,6 @@ interface GoalCommandScope {
 	transcript: string;
 	abortGeneration: number;
 }
-
-const SESSION_CHANGED = "The session changed while the goal was being updated.";
 
 export type RpcGoalSession = Pick<
 	AgentSession,
@@ -250,7 +252,7 @@ export class RpcGoalController {
 				return this.#state;
 			default: {
 				const op: never = command.op;
-				throw new Error(`Unknown goal op: ${String(op)}`);
+				throw new Error(t("rpc.goal.unknownOp", { op: String(op) }));
 			}
 		}
 	}
@@ -282,42 +284,40 @@ export class RpcGoalController {
 			case undefined:
 				if (!rest) {
 					if (current) return { message: formatGoalDetails(current) };
-					throw new Error(
-						"Usage: /goal <objective> | set <objective> | show | pause | resume | drop | budget <N|off>",
-					);
+					throw new Error(t("rpc.goal.usage"));
 				}
-				if (active) throw new Error(GOAL_ALREADY_ACTIVE);
-				if (paused) throw new Error(GOAL_RESUME_FIRST);
+				if (active) throw new Error(goalAlreadyActive());
+				if (paused) throw new Error(goalResumeFirst());
 				this.#assertNotExiting(current);
 				this.#assertCanSubmit(options);
 				return await this.#withFirstTurnReserved(options, () => this.#startFromCommand(rest, scope));
 			case "set":
-				if (!rest) throw new Error("Usage: /goal set <objective>");
-				if (paused) throw new Error(GOAL_RESUME_FIRST);
+				if (!rest) throw new Error(t("rpc.goal.setUsage"));
+				if (paused) throw new Error(goalResumeFirst());
 				this.#assertNotExiting(current);
 				this.#assertCanSubmit(options);
 				return await this.#withFirstTurnReserved(options, () =>
 					active ? this.#replace(rest, scope) : this.#startFromCommand(rest, scope),
 				);
 			case "show":
-				return { message: current ? formatGoalDetails(current) : "No goal set." };
+				return { message: current ? formatGoalDetails(current) : t("rpc.goal.unset") };
 			case "pause":
-				if (!active) throw new Error("No active goal to pause.");
+				if (!active) throw new Error(t("rpc.goal.cannotPause"));
 				await this.#pause(scope);
-				return { message: "Goal paused." };
+				return { message: t("rpc.goal.paused") };
 			case "resume":
-				if (!paused) throw new Error("No paused goal to resume.");
+				if (!paused) throw new Error(t("rpc.goal.cannotResume"));
 				await this.#resume(scope);
-				return { message: "Goal mode resumed." };
+				return { message: t("rpc.goal.resumed") };
 			case "drop":
-				if (!current) throw new Error("No goal to drop.");
+				if (!current) throw new Error(t("rpc.goal.cannotDrop"));
 				await this.#drop(scope);
-				return { message: "Goal dropped." };
+				return { message: t("rpc.goal.dropped") };
 			case "budget":
 				return await this.#budget(current, rest, scope);
 			default: {
 				const unknown: never = sub;
-				throw new Error(`Unknown goal subcommand: ${String(unknown)}`);
+				throw new Error(t("rpc.goal.unknownSubcommand", { command: String(unknown) }));
 			}
 		}
 	}
@@ -335,8 +335,8 @@ export class RpcGoalController {
 		this.#assertInScope(scope);
 		this.#assertCanEnter();
 		const current = this.#session.getGoalModeState();
-		if (current?.enabled) throw new Error(GOAL_ALREADY_ACTIVE);
-		if (current?.goal.status === "paused") throw new Error(GOAL_RESUME_FIRST);
+		if (current?.enabled) throw new Error(goalAlreadyActive());
+		if (current?.goal.status === "paused") throw new Error(goalResumeFirst());
 		this.#assertNotExiting(current);
 		this.#assertCanSubmit(options);
 
@@ -383,7 +383,7 @@ export class RpcGoalController {
 	 * @param scope where the command started
 	 */
 	#assertSameTranscript(scope: GoalCommandScope): void {
-		if (this.#transcriptChanged(scope)) throw new Error(SESSION_CHANGED);
+		if (this.#transcriptChanged(scope)) throw new Error(t("rpc.goal.changed"));
 	}
 
 	/**
@@ -392,7 +392,7 @@ export class RpcGoalController {
 	 */
 	#assertInScope(scope: GoalCommandScope): void {
 		this.#assertSameTranscript(scope);
-		if (this.#aborted(scope)) throw new Error("The goal command was aborted.");
+		if (this.#aborted(scope)) throw new Error(t("rpc.goal.aborted"));
 	}
 
 	/**
@@ -403,7 +403,7 @@ export class RpcGoalController {
 	 */
 	#assertNotExiting(current: GoalModeState | undefined): void {
 		if (current?.mode === "exiting") {
-			throw new Error("The previous goal is still finishing. Try again when the current turn ends.");
+			throw new Error(t("rpc.goal.finishing"));
 		}
 	}
 
@@ -414,7 +414,7 @@ export class RpcGoalController {
 	 */
 	#assertCanSubmit(options: { queued?: boolean } | undefined): void {
 		if (this.#session.isStreaming && !options?.queued) {
-			throw new Error("The agent is busy. Send the command with a streamingBehavior, or wait for the turn to end.");
+			throw new Error(t("rpc.goal.busy"));
 		}
 	}
 
@@ -481,12 +481,10 @@ export class RpcGoalController {
 	/** Change the active goal's token budget; a raised budget may reactivate a budget-limited goal. */
 	async #budget(current: GoalModeState | undefined, raw: string, scope: GoalCommandScope): Promise<GoalCommandResult> {
 		if (!current?.enabled) {
-			throw new Error(
-				current?.goal.status === "paused" ? "Resume the goal before adjusting the budget." : "No active goal.",
-			);
+			throw new Error(current?.goal.status === "paused" ? t("rpc.goal.resumeForBudget") : t("rpc.goal.inactive"));
 		}
-		if (current.goal.status === "complete") throw new Error("Goal is already complete.");
-		if (!raw) throw new Error("Usage: /goal budget <N|off>");
+		if (current.goal.status === "complete") throw new Error(t("rpc.goal.complete"));
+		if (!raw) throw new Error(t("rpc.goal.budgetUsage"));
 		const budget = parseGoalBudget(raw);
 		if (typeof budget === "object") throw new Error(budget.error);
 		await this.#session.goalRuntime.onBudgetMutated(budget, {
@@ -497,7 +495,7 @@ export class RpcGoalController {
 			this.#resetContinuation();
 			this.#scheduleContinuation();
 		}
-		return { message: budget === undefined ? "Goal budget cleared." : `Goal budget set to ${budget}.` };
+		return { message: budget === undefined ? t("rpc.goal.cleared") : t("rpc.goal.budget", { budget }) };
 	}
 
 	/**
@@ -528,28 +526,28 @@ export class RpcGoalController {
 
 	#assertCanEnter(): void {
 		if (!cfgGoalEnabled.get(this.#session.settings)) {
-			throw new Error("Goal mode is disabled (goal.enabled).");
+			throw new Error(t("rpc.goal.disabled"));
 		}
 		if (this.#session.getPlanModeState()?.enabled) {
-			throw new Error("Exit plan mode before starting a goal.");
+			throw new Error(t("rpc.goal.exitPlan"));
 		}
 		if (this.#session.restrictToolNames) {
-			throw new Error("Goal mode is unavailable in a --no-tools session.");
+			throw new Error(t("rpc.goal.noTools"));
 		}
 	}
 
 	async #create(command: RpcGoalCommand): Promise<RpcGoalResult> {
 		this.#assertCanEnter();
 		const objective = command.objective?.trim();
-		if (!objective) throw new Error("objective is required when op=create");
+		if (!objective) throw new Error(t("rpc.goal.required"));
 		const tokenBudget = command.token_budget;
 		if (tokenBudget !== undefined && (!Number.isInteger(tokenBudget) || tokenBudget <= 0)) {
-			throw new Error("token_budget must be a positive integer when provided");
+			throw new Error(t("rpc.goal.invalidBudget"));
 		}
 		const current = this.#session.getGoalModeState();
-		if (current?.enabled) throw new Error("A goal is already active. Drop it before creating another.");
+		if (current?.enabled) throw new Error(t("rpc.goal.alreadyActive"));
 		if (current?.goal.status === "paused") {
-			throw new Error("Resume or drop the paused goal before creating another.");
+			throw new Error(t("rpc.goal.resumeOrDrop"));
 		}
 		await this.#enter(() => this.#session.goalRuntime.createGoal({ objective, tokenBudget }));
 		return this.#state;
@@ -559,7 +557,7 @@ export class RpcGoalController {
 		this.#assertCanEnter();
 		const current = this.#session.getGoalModeState();
 		if (current?.enabled) return this.#state;
-		if (current?.goal.status !== "paused") throw new Error("No paused goal to resume.");
+		if (current?.goal.status !== "paused") throw new Error(t("rpc.goal.cannotResume"));
 		await this.#enter(
 			() => this.#session.goalRuntime.resumeGoal({ assertCurrent: () => this.#assertSameTranscript(scope) }),
 			{ scope },
@@ -591,12 +589,12 @@ export class RpcGoalController {
 		await this.#session.setActiveToolsByName([...new Set([...enabledTools, "goal"])], { modeSwitch: addsTool });
 		if (this.#transcriptChanged(scope)) {
 			await this.#takeBackGoalTool(addsTool);
-			throw new Error(SESSION_CHANGED);
+			throw new Error(t("rpc.goal.changed"));
 		}
 		// A concurrent drop ended the goal while the tool was pending; its exit could not remove a tool not yet on.
 		if (!this.#session.getGoalModeState()?.goal) {
 			await this.#takeBackGoalTool(addsTool);
-			throw new Error("The goal was dropped while it was being set up.");
+			throw new Error(t("rpc.goal.droppedDuringSetup"));
 		}
 		// A host abort during setup paused the goal and stopped continuation: leave both as the abort left them.
 		if (this.#aborted(scope)) return;

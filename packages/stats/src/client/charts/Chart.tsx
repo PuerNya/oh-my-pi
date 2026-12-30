@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * Core SVG chart: categorical x slots, stacked or grouped bars, stacked areas,
  * lines and dots, an optional right axis, a hover cursor and a floating tooltip.
@@ -72,7 +73,7 @@ export function Chart({
 	references,
 	markers,
 	onSelect,
-	emptyLabel = "No data in this range",
+	emptyLabel = statsText("stats.Chart.NoDataInThisRange"),
 	tooltipExtra,
 }: ChartProps) {
 	const [ref, width] = useWidth<HTMLDivElement>();
@@ -410,7 +411,7 @@ export function Chart({
 					))}
 					{withTotal && hoverRows.length > 1 && (
 						<div className="chart-tooltip-row chart-tooltip-total">
-							<span className="chart-tooltip-label">Total</span>
+							<span className="chart-tooltip-label">{statsText("stats.Chart.Total")}</span>
 							<span className="chart-tooltip-value">{(formatTooltip ?? format)(total)}</span>
 						</div>
 					)}

@@ -31,6 +31,11 @@ import type { TspSpan, TspTrayMain, TspTrayStatus } from "@oh-my-pi/pi-wire";
 import "../styles/dock";
 import { kbdKeys } from "@oh-my-pi/pi-tui/theme/keys";
 import type { TapeView } from "./tape";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { toolDisplayName } from "../../i18n/tool-names";
+import messages from "./tray.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Fields every card face has. */
 interface TrayFace {
@@ -216,15 +221,20 @@ export function cardActs(item: TrayItem): readonly TrayAct[] {
 	const thread = (text: string): TrayAct => ({ key: "thread", text, act: `tray.thread=${ref}` });
 	if (item.item === "done") return [];
 	const under: TrayAct[] = [
-		{ key: "steer", text: "Steer", act: `agent.steer=${ref}`, menu: true },
-		...(item.runsElsewhere ? [] : [{ key: "stop", text: "Stop turn", act: `tray.stop=${ref}`, menu: true }]),
-		{ key: "kill", text: "Kill", act: `tray.kill=${ref}`, tone: "error", menu: true },
+		{ key: "steer", text: t("dock.tray.steer"), act: `agent.steer=${ref}`, menu: true },
+		...(item.runsElsewhere
+			? []
+			: [{ key: "stop", text: t("security.dock.stopTurn"), act: `tray.stop=${ref}`, menu: true }]),
+		{ key: "kill", text: t("security.dock.killAgent"), act: `tray.kill=${ref}`, tone: "error", menu: true },
 	];
 	switch (item.status) {
 		case "failed":
-			return [{ key: "retry", text: "Retry", act: `tray.retry=${ref}`, tone: "primary" }, thread("Log")];
+			return [
+				{ key: "retry", text: t("dock.tray.retry"), act: `tray.retry=${ref}`, tone: "primary" },
+				thread(t("dock.tray.log")),
+			];
 		case "done":
-			return [thread("Result")];
+			return [thread(t("dock.tray.result"))];
 		case "queued":
 		case "running":
 			return under;
@@ -295,7 +305,7 @@ function cardProps(item: TrayItem, acts: readonly TrayAct[]) {
 		.filter(act => act.menu)
 		.map(act => ({ id: act.act, label: act.text, danger: act.tone === "error" }));
 	const switchModel = item.item === "agent" && item.switchModel;
-	if (switchModel) menu.unshift({ id: `tray.model=${item.ref}`, label: "Switch model", danger: false });
+	if (switchModel) menu.unshift({ id: `tray.model=${item.ref}`, label: t("dock.tray.switchModel"), danger: false });
 	return {
 		role: "omp.tray.card",
 		item: item.item,
@@ -332,7 +342,7 @@ function callSpans(doing: TrayDoing): TspSpan[] {
 
 /** `+42 −12`, or `failed`: what the finished call changed, or that it failed; empty for neither. */
 function outcomeSpans(doing: TrayDoing): TspSpan[] {
-	if (doing.callFailed) return [{ t: "failed", s: "error" }];
+	if (doing.callFailed) return [{ t: t("dock.tray.failed"), s: "error" }];
 	const spans: TspSpan[] = [];
 	if (doing.added > 0) spans.push({ t: `+${doing.added}`, s: "success mono" });
 	if (doing.removed > 0) {
@@ -444,21 +454,23 @@ function Button(props: {
 
 /** The closer look's actions: Open, Stop turn while live (Kill for an agent that runs elsewhere) or Dismiss once settled, then close. */
 function peekButtons(item: TrayItem): JSXNode[] {
-	const close = <Button nodeKey="close" text="" act="tray.peek=" icon="x" label="Close" />;
+	const close = <Button nodeKey="close" text="" act="tray.peek=" icon="x" label={t("dock.tray.close")} />;
 	if (item.item === "done") return [close];
 	const buttons: JSXNode[] = [];
 	if (item.openable)
-		buttons.push(<Button nodeKey="open" text="Open" act={`tray.open=${item.ref}`} keys={kbdKeys("enter")} />);
+		buttons.push(
+			<Button nodeKey="open" text={t("dock.tray.open")} act={`tray.open=${item.ref}`} keys={kbdKeys("enter")} />,
+		);
 	if (isActive(item.status)) {
 		buttons.push(
 			item.runsElsewhere ? (
-				<Button nodeKey="kill" text="Kill" act={`tray.kill=${item.ref}`} tone="error" />
+				<Button nodeKey="kill" text={t("security.dock.killAgent")} act={`tray.kill=${item.ref}`} tone="error" />
 			) : (
-				<Button nodeKey="stop" text="Stop turn" act={`tray.stop=${item.ref}`} tone="error" />
+				<Button nodeKey="stop" text={t("security.dock.stopTurn")} act={`tray.stop=${item.ref}`} tone="error" />
 			),
 		);
 	} else {
-		buttons.push(<Button nodeKey="dismiss" text="Dismiss" act={`tray.dismiss=${item.ref}`} />);
+		buttons.push(<Button nodeKey="dismiss" text={t("dock.tray.dismiss")} act={`tray.dismiss=${item.ref}`} />);
 	}
 	buttons.push(close);
 	return buttons;
@@ -466,13 +478,18 @@ function peekButtons(item: TrayItem): JSXNode[] {
 
 function peekMeta(item: TrayItem): string {
 	if (item.item !== "agent") return "";
-	const tools = item.tools === undefined ? "" : `${item.tools} ${item.tools === 1 ? "tool" : "tools"}`;
+	const tools =
+		item.tools === undefined
+			? ""
+			: item.tools === 1
+				? t("dock.tray.tool")
+				: t("dock.tray.tools", { count: item.tools });
 	return [item.type, item.model, tools, item.stats].filter(Boolean).join(" · ");
 }
 
 function DoneEntry(props: { readonly entry: TrayDoneEntry }): JSXNode {
 	const entry = props.entry;
-	const aria = [entry.name, entry.status, entry.meta, entry.line].filter(Boolean).join(", ");
+	const aria = [entry.name, t(`dock.tray.${entry.status}`), entry.meta, entry.line].filter(Boolean).join(", ");
 	return (
 		<row
 			key={trayKey(entry.id)}
@@ -511,7 +528,7 @@ function Peek(props: {
 				<col key="tail" role="omp.tray.tail">
 					{detail.tail.map((event, index) => (
 						<row key={String(index)} role="omp.tray.ev" state={event.state} gap="xs" align="center">
-							<text key="tool" role="omp.tray.ev.tool" text={event.tool} wrap="none" />
+							<text key="tool" role="omp.tray.ev.tool" text={toolDisplayName(event.tool)} wrap="none" />
 							<text key="text" role="omp.tray.ev.text" text={event.text} wrap="none" truncate="end" grow={1} />
 							{event.age !== undefined && (
 								<elapsed key="time" role="omp.tray.time" age={Math.round(event.age)} format="short" />
@@ -528,7 +545,14 @@ function Peek(props: {
 				{item.entries.map(entry => (
 					<DoneEntry entry={entry} />
 				))}
-				{earlier > 0 && <text key="more" role="omp.tray.done.more" text={`+${earlier} earlier`} wrap="none" />}
+				{earlier > 0 && (
+					<text
+						key="more"
+						role="omp.tray.done.more"
+						text={t("dock.tray.earlier", { count: earlier })}
+						wrap="none"
+					/>
+				)}
 			</col>
 		);
 	}

@@ -2,6 +2,7 @@
  * The panel transcript: right-aligned user cards with tab chips, full-width replies, Claude-style step groups,
  * the working row, compaction progress and jump-to-latest. Laid out for a narrow column at every width.
  */
+import { t } from "./locale";
 import { Markdown, StreamingMarkdown } from "@oh-my-pi/collab-web/src/components/transcript/Markdown";
 import { ThinkingBlock } from "@oh-my-pi/collab-web/src/components/transcript/ThinkingBlock";
 import type { Notice } from "@oh-my-pi/collab-web/src/lib/client";
@@ -123,15 +124,15 @@ function CopyAction({ text }: { text: string }): ReactNode {
 		<button
 			type="button"
 			className="pn-rail-btn"
-			aria-label="Copy"
-			data-tip={copied ? undefined : "Copy"}
+			aria-label={t("relay.copy")}
+			data-tip={copied ? undefined : t("relay.copy")}
 			data-tip-side="above"
 			onClick={() => {
 				void navigator.clipboard.writeText(text).then(() => setCopied(true));
 			}}
 		>
 			{copied ? <Check size={14} /> : <Copy size={14} />}
-			{copied && <span>Copied</span>}
+			{copied && <span>{t("relay.copied")}</span>}
 		</button>
 	);
 }
@@ -143,8 +144,8 @@ function MessageRail(props: { text: string; align: "left" | "right"; pinned?: bo
 			<button
 				type="button"
 				className="pn-rail-btn"
-				aria-label="Save as shortcut"
-				data-tip="Save as shortcut"
+				aria-label={t("relay.saveAsShortcut")}
+				data-tip={t("relay.saveAsShortcut")}
 				data-tip-side="above"
 				onClick={props.onSave}
 			>
@@ -194,8 +195,8 @@ const UserTurn = memo(function UserTurn(props: {
 							key={index}
 							type="button"
 							className="pn-user-image"
-							aria-label="Preview attachment"
-							onClick={() => props.onOpenImage({ src: imageSrc(image), alt: "attachment" })}
+							aria-label={t("relay.previewAttachment")}
+							onClick={() => props.onOpenImage({ src: imageSrc(image), alt: t("relay.attachment") })}
 						>
 							<img src={imageSrc(image)} alt="" draggable={false} />
 						</button>
@@ -222,7 +223,7 @@ const UserTurn = memo(function UserTurn(props: {
 					)}
 					{long && (
 						<button type="button" className="pn-show-more" onClick={() => setExpanded(open => !open)}>
-							{expanded ? "Show less" : "Show more"}
+							{expanded ? t("relay.showLess") : t("relay.showMore")}
 						</button>
 					)}
 				</div>
@@ -254,7 +255,7 @@ function dressCodeBlocks(root: HTMLElement): void {
 		const button = document.createElement("button");
 		button.type = "button";
 		button.className = "pn-code-copy";
-		button.setAttribute("aria-label", "Copy code");
+		button.setAttribute("aria-label", t("relay.copyCode"));
 		button.innerHTML = COPY_GLYPH;
 		head.append(button);
 		const label = document.createElement("div");
@@ -381,7 +382,7 @@ function ThoughtRow({ thought }: { thought: Thought }): ReactNode {
 				<span className="pn-step-icon">
 					<Sparkle size={14} />
 				</span>
-				<span className="pn-step-label">{thought.redacted ? "Thought · redacted" : "Thought"}</span>
+				<span className="pn-step-label">{thought.redacted ? t("relay.thoughtRedacted") : t("relay.thought")}</span>
 			</button>
 			{open && (
 				<div className="pn-step-card tr-think-body">
@@ -407,8 +408,8 @@ const StepGroup = memo(function StepGroup(props: {
 		<div className="pn-steps" data-open={open || undefined}>
 			<button type="button" className="pn-steps-head" aria-expanded={open} onClick={() => setChoice(!open)}>
 				<ChevronRight size={12} className="pn-steps-chev" />
-				{item.stepCount} {item.stepCount === 1 ? "step" : "steps"}
-				{failed > 0 && <span className="pn-steps-failed">· {failed} failed</span>}
+				{item.stepCount === 1 ? t("relay.countStep", { count: item.stepCount }) : t("relay.countSteps", { count: item.stepCount })}
+				{failed > 0 && <span className="pn-steps-failed">· {t("relay.failedFailed", { failed })}</span>}
 			</button>
 			<div className="pn-collapse" data-open={open || undefined}>
 				<div className="pn-collapse-inner" inert={!open}>
@@ -647,7 +648,7 @@ export function Transcript(props: TranscriptProps): ReactNode {
 					{isEmpty && props.empty}
 					{start > 0 && (
 						<button type="button" className="tr-earlier" onClick={() => setExtra(count => count + WINDOW)}>
-							show {start.toLocaleString("en-US")} earlier
+							{t("relay.showCountEarlier", { count: start.toLocaleString("en-US") })}
 						</button>
 					)}
 					{visible.map((item, index) => {
@@ -689,7 +690,7 @@ export function Transcript(props: TranscriptProps): ReactNode {
 								return (
 									<div key={item.key} className="tr-stop pn-stopped">
 										<span className={`tr-chip ${item.reason === "error" ? "tr-chip--err" : "tr-chip--warn"}`}>
-											{item.reason === "aborted" ? "stopped" : "error"}
+											{item.reason === "aborted" ? t("relay.stopped") : t("relay.error")}
 										</span>
 										{item.message !== undefined && item.message !== "" && (
 											<span className="tr-stop-msg">{item.message}</span>
@@ -733,7 +734,7 @@ export function Transcript(props: TranscriptProps): ReactNode {
 				<button
 					type="button"
 					className={`pn-jump${working ? " pn-jump--live" : ""}`}
-					aria-label="Jump to latest"
+					aria-label={t("relay.jumpToLatest")}
 					onClick={() => {
 						following.current = true;
 						toBottom();

@@ -19,10 +19,14 @@ import * as AIError from "@oh-my-pi/pi-ai/error";
 import { stripRawHttpRequestDiagnostics } from "@oh-my-pi/pi-ai/utils/http-inspector";
 import { toError } from "@oh-my-pi/pi-utils";
 import { type AgentSessionEvent, PromptDroppedError } from "../../session/agent-session";
-import type { CostCapRefusal } from "../../session/cost-gate";
+import { type CostCapRefusal, formatCostCapRefusal } from "../../session/cost-gate";
 import { isSessionSettled, type SessionSettleState } from "../../session/session-settle";
 import type { RpcScheduledTurnProbe } from "./rpc-session-settle";
 import type { RpcPromptError, RpcPromptResultFrame, RpcPromptStatus } from "./rpc-types";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./rpc-prompt-results.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** A prompt accepted by RPC mode whose `prompt_result` is still owed; see {@link RpcPromptResults.begin}. */
 export interface RpcPromptTicket {
@@ -298,7 +302,7 @@ export class RpcPromptResults {
 }
 
 function costCapOutcome(refusal: CostCapRefusal): RunOutcome {
-	return { status: "error", error: { message: refusal.message, retryable: false, code: "cost_cap" } };
+	return { status: "error", error: { message: formatCostCapRefusal(refusal), retryable: false, code: "cost_cap" } };
 }
 
 /** Outcome of a run, read from its final assistant message. */
@@ -325,7 +329,9 @@ function promptError(message: AssistantMessage): RpcPromptError {
 		errorRequiresCompaction: message.errorRequiresCompaction,
 	});
 	const error: RpcPromptError = {
-		message: message.errorMessage ? stripRawHttpRequestDiagnostics(message.errorMessage) : "Provider request failed",
+		message: message.errorMessage
+			? stripRawHttpRequestDiagnostics(message.errorMessage)
+			: t("rpc.promptResult.providerFailed"),
 		provider: message.provider,
 		model: message.model,
 		retryable: AIError.is(errorId, AIError.Flag.Transient),

@@ -1,3 +1,4 @@
+import { webText } from "../locale";
 import type { AgentEvent } from "@oh-my-pi/pi-wire";
 import type {
 	ManualCompactionEndEvent,
@@ -29,8 +30,18 @@ export function compactionNotice(
 		committed?.method ?? (details && typeof details === "object" && "method" in details ? details.method : action);
 	const label = compactionLabel(method, "pending", portableCompactionSymbols, committed?.trigger);
 	const diagnostic = event.errorMessage ? `: ${event.errorMessage}` : "";
-	if (event.aborted) return { compaction: "ended", level: "info", message: `${label} cancelled${diagnostic}` };
-	if (event.skipped) return { compaction: "ended", level: "info", message: `${label} skipped${diagnostic}` };
+	if (event.aborted)
+		return {
+			compaction: "ended",
+			level: "info",
+			message: `${label} ${webText("collab.compaction.cancelled")}${diagnostic}`,
+		};
+	if (event.skipped)
+		return {
+			compaction: "ended",
+			level: "info",
+			message: `${label} ${webText("collab.compaction.skipped")}${diagnostic}`,
+		};
 	// Model-only shake/spotlight and legacy handoffs can succeed without returning a summary.
 	const modelOnly = action === "shake" || action === "spotlight" || action === "handoff";
 	if (committed || event.result || (modelOnly && !event.errorMessage)) {
@@ -41,5 +52,5 @@ export function compactionNotice(
 		// A shake can reclaim some tokens and still warn that a fallback is needed.
 		return { compaction: "ended", level: modelOnly ? "warning" : "error", message: label + diagnostic };
 	}
-	return { compaction: "ended", level: "info", message: `${label} ended` };
+	return { compaction: "ended", level: "info", message: `${label} ${webText("collab.compaction.ended")}` };
 }

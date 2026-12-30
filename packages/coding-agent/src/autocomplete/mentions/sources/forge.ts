@@ -24,6 +24,7 @@ import {
 } from "../../../tools/github-cache";
 import { FuzzyQuery, FuzzyText } from "../../../utils/fuzzy";
 import { github } from "../../../utils/github";
+import { mentionText as t } from "../labels";
 import {
 	MATCH_TIER,
 	type MatchTier,
@@ -57,11 +58,11 @@ interface GhListRow {
 
 function stateBadge(kind: "pr" | "issue", rawState: string): { text: string; tone: TspTone } {
 	const state = rawState.toLowerCase();
-	if (state === "open") return { text: "open", tone: "success" };
-	if (state === "merged") return { text: "merged", tone: "accent" };
-	if (state === "draft") return { text: "draft", tone: "muted" };
-	if (state === "closed") return { text: "closed", tone: kind === "pr" ? "error" : "muted" };
-	return { text: state || "open", tone: "muted" };
+	if (state === "open") return { text: t("mention.git.open"), tone: "success" };
+	if (state === "merged") return { text: t("mention.git.merged"), tone: "accent" };
+	if (state === "draft") return { text: t("mention.git.draft"), tone: "muted" };
+	if (state === "closed") return { text: t("mention.git.closed"), tone: kind === "pr" ? "error" : "muted" };
+	return { text: state || t("mention.git.open"), tone: "muted" };
 }
 
 function formatAuthor(raw: GhListRow["author"]): string {
@@ -95,7 +96,7 @@ function buildIndexedItem(entry: ForgeIndexEntry, tier: MatchTier): MentionItem 
 		label: `#${entry.number}`,
 		description: entry.title,
 		nativeDetail: entry.title,
-		state: [badge.text, author].filter(Boolean).join(" · "),
+		state: [entry.state.toLowerCase() || "open", author].filter(Boolean).join(" · "),
 		icon: glyph,
 		iconName,
 		pickerItem: {
@@ -115,6 +116,7 @@ function buildSyntheticItem(kind: "pr" | "issue", number: string, tier: MatchTie
 	const url = `${kind}://${number}`;
 	const label = `${kind === "pr" ? "PR" : "Issue"} #${number}`;
 	const description = kind === "pr" ? "GitHub pull request" : "GitHub issue";
+	const detail = kind === "pr" ? t("mention.git.pullRequest") : t("mention.git.issue");
 	const iconName = kind === "pr" ? "pr" : "info";
 	return {
 		category: "vcs",
@@ -124,13 +126,13 @@ function buildSyntheticItem(kind: "pr" | "issue", number: string, tier: MatchTie
 		appendSpace: true,
 		label,
 		description,
-		nativeDetail: description,
+		nativeDetail: detail,
 		icon: forgeGlyph(kind),
 		iconName,
 		pickerItem: {
 			id: `vcs:${url}`,
-			label,
-			detail: description,
+			label: kind === "pr" ? label : t("mention.git.issueNumber", { number }),
+			detail,
 			icon: iconName,
 			mono: true,
 		},

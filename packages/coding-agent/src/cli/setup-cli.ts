@@ -20,6 +20,10 @@ import { selectStandaloneItem } from "../ui/apps/standalone-picker";
 
 import { cfgPythonInterpreter } from "../eval/settings";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./setup-cli.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 export type SetupComponent = "python" | "speech";
 
@@ -94,22 +98,26 @@ async function handlePythonSetup(flags: { json?: boolean; check?: boolean }): Pr
 	}
 
 	if (!check.pythonPath) {
-		console.error(chalk.red(`${currentTheme().symbols.symbol("status.error")} Python not found`));
-		console.error(chalk.dim("Install Python 3.8+ or set python.interpreter to its executable path"));
+		console.error(chalk.red(t("onboarding.cli.missing", { symbol: currentTheme().symbols.symbol("status.error") })));
+		console.error(chalk.dim(t("onboarding.cli.install")));
 		process.exit(1);
 	}
 
 	console.log(chalk.dim(`Python: ${check.pythonPath}`));
-	if (check.usingManagedEnv) {
-		console.log(chalk.dim(`Using managed environment: ${check.managedEnvPath}`));
+	if (check.usingManagedEnv && check.managedEnvPath) {
+		console.log(chalk.dim(t("onboarding.cli.environment", { path: check.managedEnvPath })));
 	}
 
 	if (check.available) {
-		console.log(chalk.green(`\n${currentTheme().symbols.symbol("status.success")} Python execution is ready`));
+		console.log(
+			chalk.green(t("onboarding.cli.pythonReady", { symbol: currentTheme().symbols.symbol("status.success") })),
+		);
 		return;
 	}
 
-	console.error(chalk.red(`\n${currentTheme().symbols.symbol("status.error")} Python interpreter reported failure`));
+	console.error(
+		chalk.red(t("onboarding.cli.pythonFailed", { symbol: currentTheme().symbols.symbol("status.error") })),
+	);
 	process.exit(1);
 }
 
@@ -119,6 +127,8 @@ async function handlePythonSetup(flags: { json?: boolean; check?: boolean }): Pr
  * performs the download, streaming a normalized progress event.
  */
 interface SpeechComponent {
+	/** Existing JSON property name, independent of the localized CLI caption. */
+	id: "Speech-to-Text model" | "Text-to-Speech model";
 	name: string;
 	isReady(): Promise<boolean>;
 	status(): Promise<string>;
@@ -130,7 +140,7 @@ function resolveLocalSpeechModelId(role: "speech" | "dictation", settings: Setti
 	const candidate = resolveRoleChain(role, settings, roleCandidatePool(role, settings, registry)).find(
 		entry => entry.model.provider === "local",
 	);
-	if (!candidate) throw new Error(`No local model is available for the ${role} role.`);
+	if (!candidate) throw new Error(t("onboarding.cli.noModel", { role }));
 	return candidate.model.id;
 }
 
@@ -148,15 +158,16 @@ function buildSpeechComponents(settings: Settings, registry: ModelRegistry): Spe
 
 	return [
 		{
-			name: "Speech-to-Text model",
+			id: "Speech-to-Text model",
+			name: t("onboarding.cli.stt"),
 			isReady: () => isSttModelCached(resolveLocalSpeechModelId("dictation", settings, registry)),
 			status: async () => {
 				const key = resolveLocalSpeechModelId("dictation", settings, registry);
-				return (await isSttModelCached(key)) ? key : `${key} — not downloaded`;
+				return (await isSttModelCached(key)) ? key : t("onboarding.cli.uncached", { key });
 			},
 			pick: async () => {
 				const current = resolveLocalSpeechModelId("dictation", settings, registry);
-				const chosen = await selectStandaloneItem("Speech-to-Text model", sttOptions, {
+				const chosen = await selectStandaloneItem(t("onboarding.cli.stt"), sttOptions, {
 					currentValue: current,
 					noun: "models",
 				});
@@ -169,19 +180,23 @@ function buildSpeechComponents(settings: Settings, registry: ModelRegistry): Spe
 			},
 			ensure: onProgress =>
 				downloadSttModel(resolveLocalSpeechModelId("dictation", settings, registry), progress =>
-					onProgress({ stage: `Downloading ${progress.label} model`, percent: progress.percent }),
+					onProgress({
+						stage: t("onboarding.cli.downloading", { model: progress.label }),
+						percent: progress.percent,
+					}),
 				),
 		},
 		{
-			name: "Text-to-Speech model",
+			id: "Text-to-Speech model",
+			name: t("onboarding.cli.tts"),
 			isReady: () => isTtsModelCached(resolveLocalSpeechModelId("speech", settings, registry)),
 			status: async () => {
 				const key = resolveLocalSpeechModelId("speech", settings, registry);
-				return (await isTtsModelCached(key)) ? key : `${key} — not downloaded`;
+				return (await isTtsModelCached(key)) ? key : t("onboarding.cli.uncached", { key });
 			},
 			pick: async () => {
 				const current = resolveLocalSpeechModelId("speech", settings, registry);
-				const chosen = await selectStandaloneItem("Text-to-Speech model", ttsOptions, {
+				const chosen = await selectStandaloneItem(t("onboarding.cli.tts"), ttsOptions, {
 					currentValue: current,
 					noun: "models",
 				});
@@ -196,7 +211,7 @@ function buildSpeechComponents(settings: Settings, registry: ModelRegistry): Spe
 				const ok = await downloadTtsModel(resolveLocalSpeechModelId("speech", settings, registry), progress =>
 					onProgress({ stage: progress.stage, percent: progress.percent }),
 				);
-				if (!ok) throw new Error("Failed to download the local text-to-speech model.");
+				if (!ok) throw new Error(t("onboarding.cli.failed"));
 			},
 		},
 	];
@@ -220,7 +235,7 @@ async function handleSpeechSetup(flags: { json?: boolean; check?: boolean }): Pr
 		for (const component of components) {
 			const ready = await component.isReady();
 			if (!ready) allReady = false;
-			report[component.name] = { ready, status: await component.status() };
+			report[component.id] = { ready, status: await component.status() };
 		}
 		console.log(JSON.stringify(report, null, 2));
 		if (!allReady) process.exit(1);
@@ -228,7 +243,7 @@ async function handleSpeechSetup(flags: { json?: boolean; check?: boolean }): Pr
 	}
 
 	if (flags.check) {
-		console.log(chalk.bold("Speech dependencies:"));
+		console.log(chalk.bold(t("onboarding.cli.speech")));
 		let allReady = true;
 		for (const component of components) {
 			const ready = await component.isReady();
@@ -246,10 +261,17 @@ async function handleSpeechSetup(flags: { json?: boolean; check?: boolean }): Pr
 			await component.pick();
 		}
 		if (await component.isReady()) {
-			console.log(chalk.green(`${currentTheme().symbols.symbol("status.success")} ${component.name} ready`));
+			console.log(
+				chalk.green(
+					t("onboarding.cli.ready", {
+						symbol: currentTheme().symbols.symbol("status.success"),
+						name: component.name,
+					}),
+				),
+			);
 			continue;
 		}
-		console.log(chalk.dim(`Preparing ${component.name}...`));
+		console.log(chalk.dim(t("onboarding.cli.preparing", { name: component.name })));
 		try {
 			await component.ensure(progress => {
 				const percent = typeof progress.percent === "number" ? ` (${progress.percent}%)` : "";
@@ -258,16 +280,14 @@ async function handleSpeechSetup(flags: { json?: boolean; check?: boolean }): Pr
 			process.stdout.write("\n");
 		} catch (err) {
 			process.stdout.write("\n");
-			const msg = err instanceof Error ? err.message : `Failed to set up ${component.name}`;
+			const msg = err instanceof Error ? err.message : t("onboarding.cli.setupFailure", { name: component.name });
 			console.error(chalk.red(`${currentTheme().symbols.symbol("status.error")} ${msg}`));
 			process.exit(1);
 		}
 	}
 
-	console.log(chalk.green(`\n${currentTheme().symbols.symbol("status.success")} Speech is ready`));
 	console.log(
-		chalk.dim(
-			`Enable speech-to-text via stt.enabled, then hold ${formatKeyHint("space")} by default to talk (remap or disable it with app.stt.pushToTalk, or bind app.stt.toggle separately); ask omp to write speech to audio files (media.enabled); speak replies aloud via speech.enabled.`,
-		),
+		chalk.green(t("onboarding.cli.speechReady", { symbol: currentTheme().symbols.symbol("status.success") })),
 	);
+	console.log(chalk.dim(t("onboarding.cli.help", { key: formatKeyHint("space") })));
 }

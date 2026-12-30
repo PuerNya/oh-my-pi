@@ -1,11 +1,18 @@
 /**
- * Dependency-free leaf types for the unified compaction subsystem.
+ * Leaf types and summaries for the unified compaction subsystem.
  *
  * Kept free of `AgentSession` and `SessionMaintenance` so slash-command
  * registries, interactive controllers, settings schemas, and session storage
  * can all import method metadata, `/compact` modes, and shake summaries
  * without creating circular dependencies.
  */
+
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages } from "@oh-my-pi/pi-utils/locale";
+import messages from "./shake-summary.messages.json" with { type: "json" };
+
+const display = defineMessages(messages);
+const persisted = englishMessages(messages);
 
 /** Persisted sparse shake journal discriminator shared by replay and display. */
 export const SHAKE_DELTA_TYPE = "shake-delta-v1";
@@ -155,49 +162,63 @@ export function countShakenItems(result: ShakeResult): number {
 	);
 }
 
-/** Use a display heading for human output; the unadorned summary is also persisted in session results. */
-export function formatShakeSummary(result: ShakeResult, doneLabel?: string): string {
-	if (result.mode === "images") {
-		const n = result.imagesDropped ?? 0;
-		return n === 0
-			? "No images in the model context."
-			: `${doneLabel ? `${doneLabel}: dropped` : "Dropped"} ${n} image${n === 1 ? "" : "s"} from the model context.`;
-	}
-	if (result.mode === "thinking") {
-		const dropped = result.thinkingBlocksDropped ?? 0;
-		const kept = result.thinkingBlocksKept ?? 0;
-		const notes = result.interruptedThinkingNotesDropped ?? 0;
-		if (dropped === 0 && kept === 0 && notes === 0) return "No thinking blocks in the model context.";
-		const keptText = `${kept} thinking block${kept === 1 ? "" : "s"} ${kept === 1 ? "was" : "were"} kept because removing ${
-			kept === 1 ? "it" : "them"
-		} would not change what the model receives`;
-		if (dropped === 0 && notes === 0) return `${keptText}.`;
-		const parts = [];
-		if (dropped > 0) parts.push(`${dropped} thinking block${dropped === 1 ? "" : "s"}`);
-		if (notes > 0) parts.push(`${notes} interrupted-thinking note${notes === 1 ? "" : "s"}`);
-		const droppedText = `${doneLabel ? `${doneLabel}: dropped` : "Dropped"} ${parts.join(" and ")} from the model context${result.tokensFreed > 0 ? ` (~${result.tokensFreed} tokens freed)` : ""}`;
-		return kept === 0 ? `${droppedText}.` : `${droppedText}; ${keptText}.`;
+/** Unlabelled summaries default to English for session storage. Pass `localized` for heading-free display. */
+export function formatShakeSummary(
+	result: ShakeResult,
+	doneLabel?: string,
+	localized = doneLabel !== undefined,
+): string {
+	const t = localized ? display : persisted;
+	if (result.mode === "images" || result.mode === "thinking") {
+		const parts: string[] = [];
+		let kept = "";
+		let freed = "";
+		if (result.mode === "images") {
+			const count = result.imagesDropped ?? 0;
+			if (count === 0) return t("shakeSummary.noImages");
+			parts.push(t(count === 1 ? "shakeSummary.image" : "shakeSummary.images", { count }));
+		} else {
+			const dropped = result.thinkingBlocksDropped ?? 0;
+			const remaining = result.thinkingBlocksKept ?? 0;
+			const notes = result.interruptedThinkingNotesDropped ?? 0;
+			if (remaining > 0) {
+				kept = t(remaining === 1 ? "shakeSummary.keptOne" : "shakeSummary.keptMany", { count: remaining });
+			}
+			if (dropped === 0 && notes === 0) {
+				return kept ? t("shakeSummary.finished", { detail: kept }) : t("shakeSummary.noThinking");
+			}
+			if (dropped > 0)
+				parts.push(t(dropped === 1 ? "shakeSummary.thought" : "shakeSummary.thoughts", { count: dropped }));
+			if (notes > 0) parts.push(t(notes === 1 ? "shakeSummary.note" : "shakeSummary.notes", { count: notes }));
+			if (result.tokensFreed > 0) freed = t("shakeSummary.freed", { tokens: result.tokensFreed });
+		}
+		const items = parts.length === 1 ? parts[0]! : parts.join(t("shakeSummary.and"));
+		const detail = doneLabel
+			? t("shakeSummary.labelledDrop", { label: doneLabel, items, freed })
+			: t("shakeSummary.dropped", { items, freed });
+		return kept ? t("shakeSummary.partial", { detail, kept }) : t("shakeSummary.finished", { detail });
 	}
 	const parts: string[] = [];
 	const toolResults = result.toolResultsDropped + (result.toolResultsCompacted ?? 0);
 	const blocks = result.blocksDropped + (result.blocksCompacted ?? 0);
 	const prose = (result.proseDropped ?? 0) + (result.proseCompacted ?? 0);
-	if (toolResults > 0) {
-		parts.push(`${toolResults} tool result${toolResults === 1 ? "" : "s"}`);
-	}
-	if (blocks > 0) {
-		parts.push(`${blocks} block${blocks === 1 ? "" : "s"}`);
-	}
-	if (prose > 0) {
-		parts.push(`${prose} prose block${prose === 1 ? "" : "s"}`);
-	}
+	if (toolResults > 0)
+		parts.push(t(toolResults === 1 ? "shakeSummary.tool" : "shakeSummary.tools", { count: toolResults }));
+	if (blocks > 0) parts.push(t(blocks === 1 ? "shakeSummary.block" : "shakeSummary.blocks", { count: blocks }));
+	if (prose > 0) parts.push(t(prose === 1 ? "shakeSummary.prose" : "shakeSummary.proses", { count: prose }));
 	const thinking = result.thinkingBlocksDropped ?? 0;
-	if (thinking > 0) {
-		parts.push(`${thinking} thinking block${thinking === 1 ? "" : "s"}`);
-	}
-	if (parts.length === 0) return "Nothing to shake.";
+	if (thinking > 0)
+		parts.push(t(thinking === 1 ? "shakeSummary.thought" : "shakeSummary.thoughts", { count: thinking }));
+	if (parts.length === 0) return t("shakeSummary.empty");
 	const compacted = (result.toolResultsCompacted ?? 0) + (result.blocksCompacted ?? 0) + (result.proseCompacted ?? 0);
-	const detail = compacted > 0 ? ` (${compacted} compacted)` : "";
-	const prefix = doneLabel ? `${doneLabel}:` : result.usedSpotlight ? "Spotlight-compacted" : "Shook";
-	return `${prefix} ${parts.join(" + ")}${detail} (~${result.tokensFreed} tokens freed).`;
+	const detail = compacted > 0 ? t("shakeSummary.compacted", { count: compacted }) : "";
+	const prefix = doneLabel
+		? t("shakeSummary.heading", { label: doneLabel })
+		: t(result.usedSpotlight ? "shakeSummary.spotlight" : "shakeSummary.shook");
+	return t("shakeSummary.result", {
+		prefix,
+		items: parts.join(" + "),
+		detail,
+		freed: t("shakeSummary.freed", { tokens: result.tokensFreed }),
+	});
 }

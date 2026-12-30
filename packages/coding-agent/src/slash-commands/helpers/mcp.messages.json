@@ -1,0 +1,110 @@
+{
+	"security.mcp.command.addUsage": [
+		"Usage: /mcp add <name> [--scope project|user] [--url <url> --transport http|sse] [--token <token>] [-- <command...>]",
+		"用法：/mcp add <name> [--scope project|user] [--url <url> --transport http|sse] [--token <token>] [-- <command...>]"
+	],
+	"security.mcp.command.invalidScope": [
+		"Invalid --scope value. Use project or user.",
+		"--scope 值无效。请使用 project 或 user。"
+	],
+	"security.mcp.command.missingValue": ["Missing value for {arg}.", "缺少 {arg} 的值。"],
+	"security.mcp.command.transport": [
+		"Invalid --transport value. Use http or sse.",
+		"--transport 值无效。请使用 http 或 sse。"
+	],
+	"security.mcp.command.unknownOption": ["Unknown option: {arg}", "未知选项：{arg}"],
+	"security.mcp.command.target": [
+		"Provide --url or -- <command...> for non-interactive add. {usage}",
+		"以非交互方式添加服务器时，请指定 --url 或 -- <command...>。{usage}"
+	],
+	"security.mcp.command.name": [
+		"Server name required. Usage: /mcp add <name> ...",
+		"必须指定服务器名称。用法：/mcp add <name> ..."
+	],
+	"security.mcp.command.conflict": [
+		"Use either --url or -- <command...>, not both.",
+		"--url 和 -- <command...> 只能指定其中一项。"
+	],
+	"security.mcp.command.token": [
+		"--token requires --url (HTTP/SSE transport).",
+		"使用 --token 时必须指定 --url（HTTP/SSE 传输）。"
+	],
+	"slash.mcp.empty": ["No MCP servers configured.", "尚未配置 MCP 服务器。"],
+	"slash.mcp.noResources": ["No resources available on connected servers.", "已连接的服务器上没有可用资源。"],
+	"slash.mcp.noPrompts": ["No prompts available on connected servers.", "已连接的服务器上没有可用提示词。"],
+	"slash.mcp.testUsage": ["Usage: /mcp test <name>", "用法：/mcp test <name>"],
+	"security.mcp.command.notFound": [
+		"Server \"{name}\" not found. Run /mcp list to see configured servers.",
+		"找不到服务器“{name}”。运行 /mcp list 查看已配置的服务器。"
+	],
+	"slash.mcp.connected": ["Server \"{name}\" connected ({count} tools).", "已连接服务器“{name}”（{count} 个工具）。"],
+	"slash.mcp.connectionFailed": ["Connection to \"{name}\" failed: {error}", "连接“{name}”失败：{error}"],
+	"security.mcp.command.added": ["Added MCP server \"{name}\" ({scope}).", "已添加 MCP 服务器“{name}”（{scope}）。"],
+	"security.mcp.command.addFailed": ["Failed to add server: {error}", "添加服务器失败：{error}"],
+	"slash.mcp.listFailed": ["Failed to list MCP servers: {error}", "无法列出 MCP 服务器：{error}"],
+	"security.mcp.command.toggleUsage": ["Usage: /mcp {verb} <name>", "用法：/mcp {verb} <name>"],
+	"security.mcp.command.notConfigured": [
+		"Server \"{name}\" not found in user or project config.",
+		"在用户和项目配置中均未找到服务器“{name}”。"
+	],
+	"security.mcp.command.enabled": ["Server \"{name}\" enabled{config}.", "已启用服务器“{name}”{config}。"],
+	"security.mcp.command.disabled": ["Server \"{name}\" disabled{config}.", "已禁用服务器“{name}”{config}。"],
+	"security.mcp.command.config": [" ({scope} config)", "（{scope} 配置）"],
+	"security.mcp.command.enableFailed": ["Failed to enable MCP server: {error}", "启用 MCP 服务器失败：{error}"],
+	"security.mcp.command.disableFailed": ["Failed to disable MCP server: {error}", "禁用 MCP 服务器失败：{error}"],
+	"security.mcp.command.removeUsage": [
+		"Usage: /mcp remove <name> [--scope project|user]",
+		"用法：/mcp remove <name> [--scope project|user]"
+	],
+	"security.mcp.command.removed": [
+		"Removed server \"{name}\" from {scope} config.",
+		"已从 {scope} 配置中移除服务器“{name}”。"
+	],
+	"security.mcp.command.removeFailed": ["Failed to remove MCP server: {error}", "移除 MCP 服务器失败：{error}"],
+	"security.mcp.command.reconnected": [" Server reconnected.", "服务器已重新连接。"],
+	"security.mcp.command.reconnecting": [" Server reconnecting…", "服务器正在重新连接…"],
+	"security.mcp.command.disconnected": [
+		" Server still disconnected; restart the session (or reconnect it interactively) to use the fresh credential.",
+		"服务器仍未连接；请重启会话或以交互方式重新连接，以使用新凭据。"
+	],
+	"security.mcp.command.reauthUsage": ["Usage: /mcp reauth <name>", "用法：/mcp reauth <name>"],
+	"security.mcp.command.reauthorizing": [
+		"Reauthorizing \"{name}\"… opening your browser (5 minute timeout).",
+		"正在为“{name}”重新授权…正在打开浏览器（5 分钟后超时）。"
+	],
+	"security.mcp.command.oauthTitle": ["━━━ OAuth Authorization Required ━━━", "━━━ 需要 OAuth 授权 ━━━"],
+	"security.mcp.command.oauthBrowser": [
+		"Opening your browser to authorize. If it did not open:",
+		"正在打开浏览器以完成授权。如果浏览器未打开，请访问："
+	],
+	"security.mcp.command.nextConnection": [
+		" Credentials apply on the next connection; restart the session if the server stays disconnected.",
+		"凭据将在下次连接时生效；如果服务器仍未连接，请重启会话。"
+	],
+	"security.mcp.command.reauthorized": [
+		"✓ Reauthorized \"{name}\" ({scope} config).{suffix}",
+		"✓ 已为“{name}”重新授权（{scope} 配置）。{suffix}"
+	],
+	"security.mcp.command.cancelled": ["Reauthorization cancelled for \"{name}\".", "已取消为“{name}”重新授权。"],
+	"security.mcp.command.reauthFailed": [
+		"Failed to reauthorize server \"{name}\": {error}",
+		"为服务器“{name}”重新授权失败：{error}"
+	],
+	"slash.mcp.notifications": [
+		"MCP notifications require the TUI client (live MCPManager). Use /mcp list to see server status.",
+		"MCP 通知需要 TUI 客户端（运行中的 MCPManager）。使用 /mcp list 查看服务器状态。"
+	],
+	"security.mcp.command.tuiOnly": [
+		"/mcp {verb} requires OAuth or browser flows only available in the TUI client.",
+		"/mcp {verb} 需要仅在 TUI 客户端中可用的 OAuth 或浏览器流程。"
+	],
+	"slash.mcp.reload": ["MCP runtime reload requested.", "已请求重新加载 MCP 运行时。"],
+	"slash.mcp.unknown": [
+		"Unknown /mcp subcommand: {verb}. Use /mcp help for available subcommands.",
+		"未知的 /mcp 子命令：{verb}。使用 /mcp help 查看可用子命令。"
+	],
+	"security.mcp.command.help": [
+		"MCP server management (ACP mode)\n  /mcp list                                               List configured servers\n  /mcp enable <name>                                      Enable a server\n  /mcp disable <name>                                     Disable a server\n  /mcp remove <name> [--scope project|user]               Remove a server\n  /mcp reload                                             Reload MCP runtime\n  /mcp resources                                          List resources from all servers\n  /mcp prompts                                            List prompts from all servers\n  /mcp test <name>                                        Test connection to a server\n  /mcp reauth <name>                                      Reauthorize OAuth for a server (opens browser)\n  /mcp add <name> [--scope project|user] [--url <url>]    Add a server (non-interactive)\n  /mcp add <name> [-- <command...>]                       Add a stdio server\n  /mcp help                                               Show this help",
+		"MCP 服务器管理（ACP 模式）\n  /mcp list                                               列出已配置的服务器\n  /mcp enable <name>                                      启用服务器\n  /mcp disable <name>                                     禁用服务器\n  /mcp remove <name> [--scope project|user]               移除服务器\n  /mcp reload                                             重新加载 MCP 运行时\n  /mcp resources                                          列出所有服务器的资源\n  /mcp prompts                                            列出所有服务器的提示词\n  /mcp test <name>                                        测试服务器连接\n  /mcp reauth <name>                                      为服务器重新进行 OAuth 授权（打开浏览器）\n  /mcp add <name> [--scope project|user] [--url <url>]    添加服务器（非交互式）\n  /mcp add <name> [-- <command...>]                       添加 stdio 服务器\n  /mcp help                                               显示此帮助"
+	]
+}

@@ -15,6 +15,14 @@ import { parseCommandArgs } from "../../utils/command-args";
 import type { InteractiveModeContext } from "../types";
 import { groupBySource, readScopeFlag, type ScopeValue, showCommandMessage } from "./command-controller-shared";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./ssh-command-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
+
+function scopeLabel(scope: string): string {
+	return scope === "user" ? t("status.sshCommand.userScope") : t("status.sshCommand.projectScope");
+}
 
 export class SSHCommandController {
 	constructor(private ctx: InteractiveModeContext) {}
@@ -43,7 +51,7 @@ export class SSHCommandController {
 				await this.#handleRemove(text);
 				break;
 			default:
-				this.ctx.showError(`Unknown subcommand: ${subcommand}. Type /ssh help for usage.`);
+				this.ctx.showError(t("status.sshCommand.unknown", { subcommand }));
 		}
 	}
 
@@ -52,17 +60,17 @@ export class SSHCommandController {
 	 */
 	#showHelp(): void {
 		const helpText = [
-			"Manage SSH host configurations for remote command execution.",
+			t("status.sshCommand.intro"),
 			"",
-			currentTheme().fg("accent", "Commands:"),
+			currentTheme().fg("accent", t("status.sshCommand.commands")),
 			"  /ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--desc <description>] [--compat] [--scope project|user]",
-			"  /ssh list             List all configured SSH hosts",
-			"  /ssh remove <name> [--scope project|user]    Remove an SSH host (default: project)",
-			"  /ssh help             Show this help message",
+			t("status.sshCommand.helpList"),
+			t("status.sshCommand.helpRemove"),
+			t("status.sshCommand.helpHelp"),
 			"",
 		].join("\n");
 
-		this.#showReport("SSH Host Management", helpText);
+		this.#showReport(t("status.sshCommand.management"), helpText);
 	}
 
 	/**
@@ -72,17 +80,13 @@ export class SSHCommandController {
 		const prefixMatch = text.match(/^\/ssh\s+add\b\s*(.*)$/i);
 		const rest = prefixMatch?.[1]?.trim() ?? "";
 		if (!rest) {
-			this.ctx.showError(
-				"Usage: /ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--desc <description>] [--compat] [--scope project|user]",
-			);
+			this.ctx.showError(t("status.sshCommand.addUsage"));
 			return;
 		}
 
 		const tokens = parseCommandArgs(rest);
 		if (tokens.length === 0) {
-			this.ctx.showError(
-				"Usage: /ssh add <name> --host <host> [--user <user>] [--port <port>] [--key <keyPath>] [--desc <description>] [--compat] [--scope project|user]",
-			);
+			this.ctx.showError(t("status.sshCommand.addUsage"));
 			return;
 		}
 
@@ -106,7 +110,7 @@ export class SSHCommandController {
 			if (argToken === "--host") {
 				const value = tokens[i + 1];
 				if (!value) {
-					this.ctx.showError("Missing value for --host.");
+					this.ctx.showError(t("status.sshCommand.missingValue", { flag: "--host" }));
 					return;
 				}
 				host = value;
@@ -116,7 +120,7 @@ export class SSHCommandController {
 			if (argToken === "--user") {
 				const value = tokens[i + 1];
 				if (!value) {
-					this.ctx.showError("Missing value for --user.");
+					this.ctx.showError(t("status.sshCommand.missingValue", { flag: "--user" }));
 					return;
 				}
 				username = value;
@@ -126,12 +130,12 @@ export class SSHCommandController {
 			if (argToken === "--port") {
 				const value = tokens[i + 1];
 				if (!value) {
-					this.ctx.showError("Missing value for --port.");
+					this.ctx.showError(t("status.sshCommand.missingValue", { flag: "--port" }));
 					return;
 				}
 				const parsed = Number.parseInt(value, 10);
 				if (Number.isNaN(parsed) || parsed < 1 || parsed > 65535) {
-					this.ctx.showError("Invalid --port value. Must be an integer between 1 and 65535.");
+					this.ctx.showError(t("status.sshCommand.portInvalid"));
 					return;
 				}
 				port = parsed;
@@ -141,7 +145,7 @@ export class SSHCommandController {
 			if (argToken === "--key") {
 				const value = tokens[i + 1];
 				if (!value) {
-					this.ctx.showError("Missing value for --key.");
+					this.ctx.showError(t("status.sshCommand.missingValue", { flag: "--key" }));
 					return;
 				}
 				keyPath = value;
@@ -151,7 +155,7 @@ export class SSHCommandController {
 			if (argToken === "--desc") {
 				const value = tokens[i + 1];
 				if (!value) {
-					this.ctx.showError("Missing value for --desc.");
+					this.ctx.showError(t("status.sshCommand.missingValue", { flag: "--desc" }));
 					return;
 				}
 				description = value;
@@ -166,24 +170,24 @@ export class SSHCommandController {
 			if (argToken === "--scope") {
 				const r = readScopeFlag(tokens[i + 1]);
 				if (!r.ok) {
-					this.ctx.showError(r.error);
+					this.ctx.showError(t("status.sshCommand.invalidScope"));
 					return;
 				}
 				scope = r.scope;
 				i += 2;
 				continue;
 			}
-			this.ctx.showError(`Unknown option: ${argToken}`);
+			this.ctx.showError(t("status.sshCommand.unknownOption", { argToken }));
 			return;
 		}
 
 		if (!name) {
-			this.ctx.showError("Host name required. Usage: /ssh add <name> --host <host> ...");
+			this.ctx.showError(t("status.sshCommand.nameRequired"));
 			return;
 		}
 
 		if (!host) {
-			this.ctx.showError("--host is required. Usage: /ssh add <name> --host <host> ...");
+			this.ctx.showError(t("status.sshCommand.hostRequired"));
 			return;
 		}
 
@@ -201,21 +205,23 @@ export class SSHCommandController {
 			await addSSHHost(filePath, name, hostConfig);
 			resetCapabilities();
 
-			const scopeLabel = scope === "user" ? "user" : "project";
 			const lines = [
 				"",
-				currentTheme().fg("success", `+ Added SSH host "${name}" to ${scopeLabel} config`),
+				currentTheme().fg("success", t("status.sshCommand.added", { name, scopeLabel: scopeLabel(scope) })),
 				"",
-				`  Host: ${host}`,
+				t("status.sshCommand.host", { host }),
 			];
-			if (username) lines.push(`  User: ${username}`);
-			if (port) lines.push(`  Port: ${port}`);
-			if (keyPath) lines.push(`  Key:  ${keyPath}`);
-			if (description) lines.push(`  Desc: ${description}`);
-			if (compat) lines.push(`  Compat: true`);
+			if (username) lines.push(t("status.sshCommand.user", { username }));
+			if (port) lines.push(t("status.sshCommand.port", { port }));
+			if (keyPath) lines.push(t("status.sshCommand.key", { keyPath }));
+			if (description) lines.push(t("status.sshCommand.description", { description }));
+			if (compat) lines.push(t("status.sshCommand.compat"));
 			lines.push("");
 			lines.push(
-				currentTheme().fg("muted", `Run ${currentTheme().fg("accent", "/ssh list")} to see all configured hosts.`),
+				currentTheme().fg(
+					"muted",
+					t("status.sshCommand.listHint", { command: currentTheme().fg("accent", "/ssh list") }),
+				),
 			);
 			lines.push("");
 
@@ -225,10 +231,10 @@ export class SSHCommandController {
 
 			let helpText = "";
 			if (errorMsg.includes("already exists")) {
-				helpText = `\n\nTip: Use ${currentTheme().fg("accent", "/ssh remove")} first, or choose a different name.`;
+				helpText = t("status.sshCommand.removeHint", { command: currentTheme().fg("accent", "/ssh remove") });
 			}
 
-			this.ctx.showError(`Failed to add host: ${errorMsg}${helpText}`);
+			this.ctx.showError(t("status.sshCommand.addFailed", { errorMsg, helpText }));
 		}
 	}
 
@@ -263,11 +269,11 @@ export class SSHCommandController {
 
 			if (userHosts.length === 0 && projectHosts.length === 0 && discoveredHosts.length === 0) {
 				this.#showReport(
-					"SSH Hosts",
+					t("status.sshCommand.hosts"),
 					[
-						currentTheme().fg("muted", "No SSH hosts configured."),
+						currentTheme().fg("muted", t("status.sshCommand.empty")),
 						"",
-						`Use ${currentTheme().fg("accent", "/ssh add")} to add a host.`,
+						t("status.sshCommand.addHint", { command: currentTheme().fg("accent", "/ssh add") }),
 					].join("\n"),
 				);
 				return;
@@ -278,7 +284,8 @@ export class SSHCommandController {
 			// Show user-level hosts
 			if (userHosts.length > 0) {
 				lines.push(
-					currentTheme().fg("accent", "User level") + currentTheme().fg("muted", ` (${shortenPath(userPath)}):`),
+					currentTheme().fg("accent", t("status.sshCommand.userLevel")) +
+						currentTheme().fg("muted", ` (${shortenPath(userPath)}):`),
 				);
 				for (const name of userHosts) {
 					const config = userConfig.hosts![name];
@@ -291,7 +298,7 @@ export class SSHCommandController {
 			// Show project-level hosts
 			if (projectHosts.length > 0) {
 				lines.push(
-					currentTheme().fg("accent", "Project level") +
+					currentTheme().fg("accent", t("status.sshCommand.projectLevel")) +
 						currentTheme().fg("muted", ` (${shortenPath(projectPath)}):`),
 				);
 				for (const name of projectHosts) {
@@ -306,9 +313,9 @@ export class SSHCommandController {
 			if (discoveredHosts.length > 0) {
 				for (const { providerName, shortPath, items: hosts } of groupBySource(discoveredHosts, h => h._source)) {
 					lines.push(
-						currentTheme().fg("accent", "Discovered") +
+						currentTheme().fg("accent", t("status.sshCommand.discovered")) +
 							currentTheme().fg("muted", ` (${providerName}: ${shortPath}):`) +
-							currentTheme().fg("dim", " read-only"),
+							currentTheme().fg("dim", t("status.sshCommand.readOnly")),
 					);
 					for (const host of hosts) {
 						const details = this.#formatHostDetails({
@@ -322,9 +329,11 @@ export class SSHCommandController {
 				}
 			}
 
-			this.#showReport("Configured SSH Hosts", lines.join("\n"));
+			this.#showReport(t("status.sshCommand.configured"), lines.join("\n"));
 		} catch (error) {
-			this.ctx.showError(`Failed to list hosts: ${error instanceof Error ? error.message : String(error)}`);
+			this.ctx.showError(
+				t("status.sshCommand.listFailed", { error: error instanceof Error ? error.message : String(error) }),
+			);
 		}
 	}
 
@@ -351,7 +360,7 @@ export class SSHCommandController {
 			return;
 		}
 		if (!name) {
-			this.ctx.showError("Host name required. Usage: /ssh remove <name> [--scope project|user]");
+			this.ctx.showError(t("status.sshCommand.removeUsage"));
 			return;
 		}
 
@@ -360,7 +369,7 @@ export class SSHCommandController {
 			const filePath = getSSHConfigPath(scope, cwd);
 			const config = await readSSHConfigFile(filePath);
 			if (!config.hosts?.[name]) {
-				this.ctx.showError(`Host "${name}" not found in ${scope} config.`);
+				this.ctx.showError(t("status.sshCommand.notFound", { name, scope: scopeLabel(scope) }));
 				return;
 			}
 
@@ -368,10 +377,16 @@ export class SSHCommandController {
 			resetCapabilities();
 
 			this.#showMessage(
-				["", currentTheme().fg("success", `- Removed SSH host "${name}" from ${scope} config`), ""].join("\n"),
+				[
+					"",
+					currentTheme().fg("success", t("status.sshCommand.removed", { name, scope: scopeLabel(scope) })),
+					"",
+				].join("\n"),
 			);
 		} catch (error) {
-			this.ctx.showError(`Failed to remove host: ${error instanceof Error ? error.message : String(error)}`);
+			this.ctx.showError(
+				t("status.sshCommand.removeFailed", { error: error instanceof Error ? error.message : String(error) }),
+			);
 		}
 	}
 

@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 /**
  * Windowed transcript list under the timeline: all spans + markers flattened
  * chronologically across tracks, bidirectionally synced with the canvas
@@ -114,7 +115,9 @@ export const TranscriptList = memo(function TranscriptList({
 								<span className="traces-row-label truncate">{label}</span>
 								{detail && <span className="traces-row-detail truncate">{detail}</span>}
 								<span className="traces-row-meta num">
-									{row.span?.isError && <span className="tone-bad">error</span>}
+									{row.span?.isError && (
+										<span className="tone-bad">{statsText("stats.TranscriptList.Error")}</span>
+									)}
 									<span>{duration}</span>
 									<span>{formatOffset(row.time - traceStart)}</span>
 								</span>
@@ -140,7 +143,7 @@ export const TranscriptList = memo(function TranscriptList({
 					})}
 				</div>
 			</div>
-			{rows.length === 0 && <EmptyState title="No matching events" />}
+			{rows.length === 0 && <EmptyState title={statsText("stats.TranscriptList.NoMatchingEvents")} />}
 		</div>
 	);
 });

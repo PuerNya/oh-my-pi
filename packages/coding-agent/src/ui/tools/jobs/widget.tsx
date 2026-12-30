@@ -15,6 +15,7 @@
  * The terminal draws both from the data the root nodes carry on `term`
  * (`widget`, `tile`); see `src/ui/styles/tools/jobs/widget.ts`.
  */
+import { cardText } from "../card-text";
 import { sanitizeText } from "@oh-my-pi/pi-utils";
 import type { TspChartMark, TspSpan, TspTone } from "@oh-my-pi/pi-wire";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
@@ -176,7 +177,7 @@ function sparkChart(block: JobWidgetSparkBlock) {
 // ─── Whole widget ───────────────────────────────────────────────────────────
 
 function Waiting(): JSXNode {
-	return <text spans={[{ s: "dim", t: "waiting for data" }]} wrap="none" />;
+	return <text spans={[{ s: "dim", t: cardText("toolCard.waitingData") }]} wrap="none" />;
 }
 
 /** A ≈12-cell muted label column before `children`. */
@@ -433,7 +434,11 @@ function tileVisual(block: JobWidgetBlock | undefined): JSXNode {
 						</row>
 					))}
 					{rest > 0 ? (
-						<text role="omp.job.tile.more" spans={[{ s: "dim", t: `+${rest} more` }]} wrap="none" />
+						<text
+							role="omp.job.tile.more"
+							spans={[{ s: "dim", t: cardText("toolCard.moreBare", { count: rest }) }]}
+							wrap="none"
+						/>
 					) : undefined}
 				</col>
 			);
@@ -459,7 +464,8 @@ function tileVisual(block: JobWidgetBlock | undefined): JSXNode {
 /** A live widget's stats and text lines, and the stage (with a failed exit ahead of it): a quiet last line, or the body when nothing charts. */
 function tileNotes(tile: JobTile, view: JobWidgetView | undefined, lead: boolean): JSXNode[] {
 	const stage = plainLine(tile.widget?.stage ?? tile.stage ?? "");
-	const failed = tile.exitCode !== undefined && tile.exitCode !== 0 ? `exit ${tile.exitCode}` : "";
+	const failed =
+		tile.exitCode !== undefined && tile.exitCode !== 0 ? cardText("toolCard.exit", { code: tile.exitCode }) : "";
 	const notes: { role: string; spans: TspSpan[]; wrap: "none" | "word" }[] = [];
 	for (const block of view?.blocks ?? []) {
 		if (block.kind === "stat" && block.items.length > 0)
@@ -549,7 +555,7 @@ export function JobTileNode(props: {
 						size="sm"
 						value={fraction(percent, 100)}
 						label={`${percent}%`}
-						title={`The agent's own completion estimate: ${percent}%`}
+						title={cardText("toolCard.estimated", { percent })}
 					/>
 				)}
 				{clock === undefined ? undefined : tile.live ? (

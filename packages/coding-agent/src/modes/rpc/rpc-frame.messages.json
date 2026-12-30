@@ -1,0 +1,15 @@
+{
+	"rpc.frame.chunkLimit": ["RPC chunk exceeded the transport limit", "RPC 分块超出传输限制"],
+	"rpc.frame.data": ["invalid rpc chunk data", "RPC 分块数据无效"],
+	"rpc.frame.interrupted": ["rpc chunk sequence interrupted", "RPC 分块序列中断"],
+	"rpc.frame.object": ["rpc frame must be an object", "RPC 帧必须为对象"],
+	"rpc.frame.metadata": ["invalid rpc chunk metadata", "RPC 分块元数据无效"],
+	"rpc.frame.payload": ["rpc chunk payload exceeds the transport limit", "RPC 分块载荷超出传输限制"],
+	"rpc.frame.index": ["rpc chunk sequence must start at index 0", "RPC 分块序列必须从索引 0 开始"],
+	"rpc.frame.mismatch": ["rpc chunk sequence mismatch", "RPC 分块序列不匹配"],
+	"rpc.frame.exceeds": ["rpc chunk sequence exceeds declared length", "RPC 分块序列超出声明的长度"],
+	"rpc.frame.length": ["rpc chunk sequence length mismatch", "RPC 分块序列长度不匹配"],
+	"rpc.frame.overflow": ["RPC frame exceeded the transport limit", "RPC 帧超出传输限制"],
+	"rpc.frame.response": ["RPC response exceeded the transport limit", "RPC 响应超出传输限制"],
+	"rpc.frame.version": ["Unsupported RPC protocol version: {version}", "不支持的 RPC 协议版本：{version}"]
+}

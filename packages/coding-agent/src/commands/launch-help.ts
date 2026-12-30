@@ -16,6 +16,7 @@ export const launchHelp = {
 		}),
 	},
 	flags: {
+		lang: Flags.string({ description: "Interface language (e.g. en-US or zh-Hans)" }),
 		model: Flags.string({
 			description: 'Model to use (fuzzy match: "opus", "gpt-5.2"; exact with a provider: "openai/gpt-5.2")',
 		}),

@@ -9,6 +9,7 @@
  * Terminal look: `ast_edit` (`src/ui/styles/tools/ast-edit.ts`), fed by {@link AstEditTerm}.
  */
 
+import { cardText } from "./card-text";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import type { OutputMeta } from "../../tools/output-meta-format";
@@ -101,7 +102,7 @@ function pathsOf(args: AstEditArgs | undefined): readonly string[] {
 function rewriteLabel(args: AstEditArgs | undefined): string | undefined {
 	const ops = opsOf(args);
 	if (ops.length === 1) return patternPreview(ops[0]?.pat);
-	return ops.length > 1 ? `${ops.length} rewrites` : undefined;
+	return ops.length > 1 ? cardText("toolCard.rewrites", { count: ops.length }) : undefined;
 }
 
 function patternHead(args: AstEditArgs | undefined): Pick<ToolHead, "target" | "targetKind"> {
@@ -167,9 +168,10 @@ function FileSection(props: { readonly file: FileChanges; readonly stream?: bool
 function ScopeStats(props: { readonly details: AstEditDetails | undefined }): JSXNode {
 	const { details } = props;
 	const parts: string[] = [];
-	if (details?.scopePath) parts.push(`in ${details.scopePath}`);
-	if (details?.filesSearched) parts.push(`searched ${countText(details.filesSearched, "file")}`);
-	if (details?.limitReached) parts.push("limit reached; narrow path");
+	if (details?.scopePath) parts.push(cardText("toolCard.inScope", { path: details.scopePath }));
+	if (details?.filesSearched)
+		parts.push(cardText("toolCard.searched", { count: countText(details.filesSearched, "file") }));
+	if (details?.limitReached) parts.push(cardText("toolCard.scopeLimit"));
 	if (parts.length === 0) return undefined;
 	return <text spans={[{ s: "muted", t: parts.join(" · ") }]} wrap="word" role="omp.tool.stats" />;
 }
@@ -182,9 +184,11 @@ export const astEditPresenter: ToolPresenter<AstEditArgs, AstEditDetails> = {
 		const scope = paths.join(", ");
 		return {
 			head: {
-				title: "AST Edit",
+				title: cardText("toolCard.astEdit"),
 				...patternHead(args),
-				...(paths.length ? { meta: [`in ${paths.map(displayPath).join(", ")}`] } : {}),
+				...(paths.length
+					? { meta: [cardText("toolCard.inScope", { path: paths.map(displayPath).join(", ") })] }
+					: {}),
 			},
 			term: {
 				look: "ast_edit",
@@ -204,13 +208,13 @@ export const astEditPresenter: ToolPresenter<AstEditArgs, AstEditDetails> = {
 			...(scope ? { scope } : {}),
 		};
 		if (result.isError) {
-			const message = resultText(result) || "Unknown error";
+			const message = resultText(result) || cardText("toolCard.unknownError");
 			const headScope = details?.scopePath || pathsOf(args).map(displayPath).join(", ");
 			return {
 				head: {
-					title: "AST Edit",
+					title: cardText("toolCard.astEdit"),
 					...patternHead(args),
-					...(headScope ? { meta: [`in ${headScope}`] } : {}),
+					...(headScope ? { meta: [cardText("toolCard.inScope", { path: headScope })] } : {}),
 				},
 				tone: "error",
 				body: <ErrorText message={message} />,
@@ -240,9 +244,9 @@ export const astEditPresenter: ToolPresenter<AstEditArgs, AstEditDetails> = {
 		if (replacements === 0) {
 			return {
 				head: {
-					title: "AST Edit",
+					title: cardText("toolCard.astEdit"),
 					...patternHead(args),
-					meta: ["0 replacements"],
+					meta: [cardText("toolCard.zeroReplacements")],
 				},
 				tone: "warning",
 				body: [issues, <ScopeStats details={details} />],
@@ -271,11 +275,13 @@ export const astEditPresenter: ToolPresenter<AstEditArgs, AstEditDetails> = {
 		if (removed > 0) stats.push(`\u2212${removed}`);
 		return {
 			head: {
-				title: "AST Edit",
+				title: cardText("toolCard.astEdit"),
 				target: single ? displayPath(single.path) : countText(fileCount, "file"),
 				targetKind: single ? "path" : "text",
 				meta: [...(stats.length > 0 ? [stats.join(" ")] : []), countText(replacements, "replacement")],
-				...(details?.applied ? {} : { badges: [{ text: "proposed", tone: "warning" as const }] }),
+				...(details?.applied
+					? {}
+					: { badges: [{ text: cardText("toolCard.proposed"), tone: "warning" as const }] }),
 			},
 			...(limitReached ? { tone: "warning" as const } : {}),
 			body: [

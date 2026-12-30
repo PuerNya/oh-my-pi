@@ -1,4 +1,6 @@
 import * as path from "node:path";
+import { sessionText } from "./i18n/session-feedback";
+import { emitLocalizedNotice, emitSessionNotice, type NoticePresentation } from "./i18n/session-notices";
 import { ChangeJournal } from "./commit/selective/journal";
 import { createCommitPrelude } from "./commit/selective/prelude-definition";
 import { cfgDisasmBackend } from "./disasm/active";
@@ -117,6 +119,8 @@ import {
 	serviceTierSettingToTier,
 } from "./config/service-tier";
 import { Settings } from "./config/settings";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
+import { sdkLanguage, languageText } from "./i18n/service";
 import type { CursorMcpResourceAdapter } from "./cursor";
 import type * as CursorBridgeTools from "./cursor-bridge-tools";
 import { daemonMutex } from "./daemon/modules/mutex";
@@ -167,7 +171,7 @@ import {
 	wrapRegisteredTools,
 } from "./extensibility/extensions";
 import { importExtensionModule } from "./extensibility/extensions/loader";
-import { formatExtensionLoadNotifications } from "./extensibility/extensions/load-errors";
+import { emitExtensionLoadNotifications } from "./extensibility/extensions/load-errors";
 import type { UserWaitTracker } from "./extensibility/extensions/user-wait";
 import {
 	discoverSessionExtensionPaths,
@@ -726,6 +730,8 @@ function logMCPLoadErrors(errors: MCPLoadResult["errors"]): void {
 
 // Types
 export interface CreateAgentSessionOptions {
+	/** Interface language for SDK notifications and diagnostics. Does not alter model instructions or responses. */
+	language?: string;
 	/** Working directory for project-local discovery. Default: getProjectDir() */
 	cwd?: string;
 	/** Additional workspace directories beyond cwd (multi-root), absolute or cwd-relative. */
@@ -1804,7 +1810,7 @@ function buildMCPPromptCommands(manager: MCPManager): LoadedCustomCommand[] {
 				source: "bundled",
 				command: {
 					name: commandName,
-					description: prompt.description ?? `MCP prompt from ${serverName}`,
+					description: prompt.description ?? sessionText("sessionUI.mcp.prompt", { server: serverName }),
 					async execute(args, ctx) {
 						const promptArgs = mapPromptArguments(prompt.arguments, args);
 						const missing = missingRequiredPromptArguments(prompt.arguments, promptArgs);
@@ -1813,8 +1819,11 @@ function buildMCPPromptCommands(manager: MCPManager): LoadedCustomCommand[] {
 								.map(argument => (argument.required ? `<${argument.name}>` : `[${argument.name}=value]`))
 								.join(" ");
 							throw new Error(
-								`Missing required argument(s) for /${commandName}: ${missing.join(", ")}` +
-									` — usage: /${commandName} ${usage} (positional values or name=value; quote values containing spaces)`,
+								sessionText("sessionUI.mcp.missing", {
+									command: commandName,
+									missing: missing.join(", "),
+									usage,
+								}),
 							);
 						}
 						// The server may ask the user while it builds the prompt.
@@ -2199,15 +2208,26 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	const extensionRoots = options.extensionRoots?.();
 	const explicit = extensionRoots?.explicit ?? options.additionalExtensionPaths ?? [];
 	const mode = extensionRoots?.mode ?? (options.disableExtensionDiscovery ? "explicit-only" : "merge");
-	return await withOmpExtensionRootScope(explicit, mode, () => createAgentSessionScoped(options));
+	return withOmpExtensionRootScope(explicit, mode, async () => {
+		const cwd = options.cwd ?? getProjectDir();
+		const agentDir = options.agentDir ?? getAgentDir();
+		const settings = await (options.settings ??
+			options.settingsManager ??
+			logger.time("settings", async () => (await Settings.init({ cwd, agentDir })).cloneForCwd(cwd)));
+		const scope = await sdkLanguage(settings, options.language);
+		return withLocale(scope, () => createAgentSessionScoped(options, settings));
+	});
 }
 
-async function createAgentSessionScoped(options: CreateAgentSessionOptions): Promise<CreateAgentSessionResult> {
+async function createAgentSessionScoped(
+	options: CreateAgentSessionOptions,
+	settings: Settings,
+): Promise<CreateAgentSessionResult> {
 	if (
 		(options.systemPromptTemplate !== undefined || options.promptFiles?.systemPromptTemplateFile !== undefined) &&
 		(options.customSystemPrompt !== undefined || options.promptFiles?.systemPromptFile !== undefined)
 	) {
-		throw new Error("systemPromptTemplate cannot be combined with a literal custom system prompt");
+		throw new Error(sessionText("sessionUI.startup.conflictingPrompt"));
 	}
 	const agentRegistry = options.agentRegistry ?? AgentRegistry.global();
 	const resolvedAgentId = options.agentId ?? options.parentTaskPrefix ?? MAIN_AGENT_ID;
@@ -2225,9 +2245,6 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	registerSshCleanup();
 	registerEvalCleanup();
 
-	const settings = await (options.settings ??
-		options.settingsManager ??
-		logger.time("settings", async () => (await Settings.init({ cwd, agentDir })).cloneForCwd(cwd)));
 	// Discovery provider toggles and process-wide setting effects (theme, request limits, …)
 	// follow the newest holder: each top-level session holds both on its settings until disposed,
 	// then hands them back to the previous holder. Subagents and helper sessions never take them,
@@ -2278,9 +2295,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	const ownsAuthStorage = !options.authStorage && !options.modelRegistry;
 	const authStorage = modelRegistry.authStorage;
 	if (options.authStorage && options.authStorage !== authStorage) {
-		throw new Error(
-			"options.authStorage and options.modelRegistry.authStorage must be the same instance when both are provided",
-		);
+		throw new Error(sessionText("sessionUI.startup.authConflict"));
 	}
 	// Subscribe before any getApiKey() call so startup model probes can't fire a
 	// credential_disabled event past us. An embedder's constructor handler makes the
@@ -2735,7 +2750,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				failedSessionModel ??= sessionModelStr;
 			}
 			if (failedSessionModel) {
-				modelFallbackMessage = `Could not restore model ${failedSessionModel}`;
+				modelFallbackMessage = sessionText("sessionUI.model.restore", { model: failedSessionModel });
 			}
 		});
 	}
@@ -4067,7 +4082,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					if (usageHealth?.state === "depleted") {
 						if (usageReservePolicy === "fail-closed") {
 							throw new Error(
-								`Usage depleted for ${primary.model.provider}/${primary.model.id}; reserve policy is fail-closed.`,
+								sessionText("sessionUI.model.depleted", {
+									provider: primary.model.provider,
+									model: primary.model.id,
+								}),
 							);
 						}
 						if (modelFallbackEnabled) {
@@ -4078,7 +4096,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					if (usageHealth?.state === "reserve") {
 						if (usageReservePolicy === "fail-closed") {
 							throw new Error(
-								`Usage reserve reached for ${primary.model.provider}/${primary.model.id}; reserve policy is fail-closed.`,
+								sessionText("sessionUI.model.reserve", {
+									provider: primary.model.provider,
+									model: primary.model.id,
+								}),
 							);
 						}
 						if (
@@ -4182,8 +4203,13 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						usageFallbackReason.health,
 						cfgRetryUsageReservePct.get(settings),
 						primarySkip !== undefined && getRetryFallbackRevertPolicy(settings) === "cooldown-expiry",
+						true,
 					);
-					modelFallbackMessage = `Fallback: ${usageFallbackReason.from} -> ${target}\n${reason}`;
+					modelFallbackMessage = sessionText("sessionUI.model.fallback", {
+						from: usageFallbackReason.from,
+						target,
+						reason,
+					});
 				}
 				void prewarmModelConnection(selectedModel);
 				break;
@@ -4192,12 +4218,17 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				const requested =
 					deferredModelPatterns.length === 1
 						? `"${deferredModelPatterns[0]}"`
-						: `one of ${deferredModelPatterns.map(pattern => `"${pattern}"`).join(", ")}`;
+						: sessionText("sessionUI.model.oneOf", {
+								names: deferredModelPatterns.map(pattern => `"${pattern}"`).join(", "),
+							});
 				// A single provider-qualified selector names its closest siblings, the same
 				// hint `resolveCliModel` gives before the selector was deferred here.
 				const hint =
 					deferredModelPatterns.length === 1 ? providerModelHint(deferredModelPatterns[0], allEnabledModels) : "";
-				modelFallbackMessage = `Model ${requested} not found${hint ? `.${hint}` : ""}`;
+				modelFallbackMessage = sessionText("sessionUI.model.missing", {
+					requested,
+					hint: hint ? sessionText("sessionUI.model.hint", { hint }) : "",
+				});
 				// A subagent whose own patterns match nothing runs on its parent's model
 				// rather than starting with none; the message names the substitution.
 				const parentFallback = options.modelPatternParentFallback
@@ -4208,7 +4239,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					if (parentFallback.explicitThinkingLevel) restoredSessionThinkingLevel = parentFallback.thinkingLevel;
 					adoptThinkingForModel(parentFallback.model);
 					void prewarmModelConnection(parentFallback.model);
-					modelFallbackMessage += `. Using parent model ${parentFallback.model.provider}/${parentFallback.model.id}`;
+					modelFallbackMessage += sessionText("sessionUI.model.parent", {
+						provider: parentFallback.model.provider,
+						model: parentFallback.model.id,
+					});
 				}
 			}
 		}
@@ -4372,25 +4406,28 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 							matchPreferences: modelMatchPreferences,
 						}).model;
 						const defaultReason = inCatalog
-							? `Default model ${configuredDefault} is unavailable (no credentials, or not in enabledModels)`
-							: `Default model ${configuredDefault} not found`;
+							? sessionText("sessionUI.model.fallbackDefault", { model: configuredDefault })
+							: sessionText("sessionUI.model.defaultMissing", { model: configuredDefault });
 						// Keep an earlier diagnostic (a saved session model that could not be restored).
 						modelFallbackMessage = modelFallbackMessage
-							? `${modelFallbackMessage}. ${defaultReason}`
+							? sessionText("sessionUI.model.also", { previous: modelFallbackMessage, reason: defaultReason })
 							: defaultReason;
 					}
 				}
 			}
 			if (model) {
 				if (modelFallbackMessage) {
-					modelFallbackMessage += `. Using ${model.provider}/${model.id}`;
+					modelFallbackMessage += sessionText("sessionUI.model.using", {
+						provider: model.provider,
+						model: model.id,
+					});
 				}
 			} else {
 				const patterns = cfgEnabledModels.get(settings);
 				modelFallbackMessage =
 					patterns && patterns.length > 0
-						? `No model available matching enabledModels (${patterns.join(", ")}) with usable credentials. Configure auth for an allowed provider or adjust enabledModels.`
-						: "No default model selected. Use /login, set an API key environment variable, or select a local model with /model or --model.";
+						? sessionText("sessionUI.model.scoped", { models: patterns.join(", ") })
+						: languageText("security.startup.noModel");
 			}
 		}
 
@@ -6619,7 +6656,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			try {
 				await session.reconcileBuiltinTools(options);
 			} catch (error) {
-				session.emitNotice("error", `Failed to apply tool settings: ${error}`);
+				emitLocalizedNotice(session, "error", "sessionNotice.settings.toolsFailed", { error: String(error) });
 			}
 		};
 		// Security settings apply at once, warm cache or not: Hide Secrets re-keys the obfuscator,
@@ -6637,7 +6674,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			try {
 				await session.forceHeadFold();
 			} catch (error) {
-				session.emitNotice("error", `Failed to apply security settings: ${error}`);
+				emitLocalizedNotice(session, "error", "security.settings.applyFailed", { error: String(error) });
 			}
 		});
 		if (!restrictToolNames) {
@@ -6698,13 +6735,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						const alreadyHeld = session.headChangeHeld;
 						await session.proposeHeadRefresh();
 						if (!alreadyHeld && session.headChangeHeld) {
-							session.emitNotice(
-								"info",
-								"Settings change applies to the model's context at the next refresh (cold cache or compaction); /reload applies it now (one prompt-cache break).",
-							);
+							emitLocalizedNotice(session, "info", "sessionNotice.settings.deferred");
 						}
 					} catch (error) {
-						session.emitNotice("error", `Failed to rebuild the system prompt after a settings change: ${error}`);
+						emitLocalizedNotice(session, "error", "sessionNotice.settings.promptFailed", {
+							error: String(error),
+						});
 					}
 				});
 			}),
@@ -6717,9 +6753,14 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		if (spotlightExperiment) {
 			session.registerSessionChangeCallback(() => spotlightExperiment.onSessionChange());
 			spotlightExperiment.client.onCredentialMissing = () =>
-				session.emitNotice("warning", NO_CREDENTIAL_NOTICE, SPOTLIGHT_NOTICE_SOURCE);
+				session.emitNotice("warning", NO_CREDENTIAL_NOTICE, SPOTLIGHT_NOTICE_SOURCE, {
+					key: "security.spotlight.credential",
+				});
 			spotlightExperiment.client.onAccessDenied = reason =>
-				session.emitNotice("warning", accessDeniedNotice(reason), SPOTLIGHT_NOTICE_SOURCE);
+				session.emitNotice("warning", accessDeniedNotice(reason), SPOTLIGHT_NOTICE_SOURCE, {
+					key: "security.spotlight.denied",
+					values: { reason },
+				});
 		}
 		// Extension factories normally register tools before session construction,
 		// but Pi-compatible extensions may discover them asynchronously from a
@@ -7074,9 +7115,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						for (const { path: extensionPath, error } of loaded.errors) {
 							logger.error("Failed to load extension", { path: extensionPath, error });
 						}
-						for (const message of formatExtensionLoadNotifications(loaded.errors)) {
-							session.emitNotice("warning", message, "extensions");
-						}
+						emitExtensionLoadNotifications(session, loaded.errors);
 						for (const { name, config, sourceId } of runtime.pendingProviderRegistrations.splice(0)) {
 							modelRegistry.registerProvider(name, config, sourceId);
 						}
@@ -7099,9 +7138,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 							)
 							.map(extension => extension.path);
 						if (needsRestart.length > 0) {
-							session.emitNotice(
+							emitLocalizedNotice(
+								session,
 								"warning",
-								`Loaded extensions that register shortcuts or renderers; restart omp to enable those parts: ${needsRestart.join(", ")}`,
+								"sessionNotice.extensions.restart",
+								{ names: String(needsRestart.join(", ")) },
 								"extensions",
 							);
 						}
@@ -7191,7 +7232,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			) ||
 			!agentRegistry.setStatus(resolvedAgentId, "running", registeredAgentRef)
 		) {
-			throw new Error(`Agent "${resolvedAgentId}" was replaced during session initialization.`);
+			throw new Error(sessionText("sessionUI.startup.replaced", { agent: resolvedAgentId }));
 		}
 		hasRegistered = true;
 		// MCP notification bridge cleanup — assigned when the bridge is wired below,
@@ -7449,7 +7490,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		};
 		// Skill mutations the auto-learn capture reports, batched into one notice per run: the capture
 		// is detached from the UI, so without this a mint writes to disk with nothing visible.
-		const skillMutations: string[] = [];
+		const skillMutations: NoticePresentation[] = [];
 		let skillNoticeTimer: NodeJS.Timeout | undefined;
 		const scheduleSkillNotice = () => {
 			clearTimeout(skillNoticeTimer);
@@ -7457,8 +7498,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			skillNoticeTimer = setTimeout(() => {
 				skillNoticeTimer = undefined;
 				if (skillMutations.length === 0) return;
-				const summary = skillMutations.splice(0);
-				session.emitNotice("info", `${summary.join(", ")}.`, "auto-learn");
+				emitSessionNotice(
+					session,
+					"info",
+					{ key: "sessionNotice.learn.summary", parts: { actions: skillMutations.splice(0) } },
+					"auto-learn",
+				);
 			}, 200);
 		};
 
@@ -7474,11 +7519,22 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			onResponse,
 			// A stopped capture spent requests nobody saw; say why it ended.
 			onCaptureStopped: stop => {
-				const message =
-					stop.reason === "turn-limit"
-						? `Auto-learn capture stopped after ${stop.turns} model requests (autolearn.maxTurns).`
-						: `Auto-learn capture stopped: it repeated ${stop.toolName} ${stop.count} times.`;
-				session.emitNotice("info", message, "auto-learn");
+				if (stop.reason === "turn-limit")
+					emitLocalizedNotice(
+						session,
+						"info",
+						"sessionNotice.learn.turnLimit",
+						{ turns: stop.turns },
+						"auto-learn",
+					);
+				else
+					emitLocalizedNotice(
+						session,
+						"info",
+						"sessionNotice.learn.repeat",
+						{ tool: stop.toolName, count: stop.count },
+						"auto-learn",
+					);
 			},
 			// Auto-learn mints run on the detached capture agent, so their tool cards never reach the
 			// UI. Surface the mutation as a session notice, the same out-of-band signal the TUI shows
@@ -7486,9 +7542,16 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			onSkillMutated: mutation => {
 				// One capture can mint several skills; collect them and announce once, so the single
 				// status line lists every mutation instead of collapsing to the last.
-				const verb =
-					mutation.action === "create" ? "Created" : mutation.action === "update" ? "Updated" : "Deleted";
-				skillMutations.push(`${verb} "${mutation.name}"`);
+				if (skillMutations.length) skillMutations.push({ key: "sessionNotice.learn.separator" });
+				skillMutations.push({
+					key:
+						mutation.action === "create"
+							? "sessionNotice.learn.created"
+							: mutation.action === "update"
+								? "sessionNotice.learn.updated"
+								: "sessionNotice.learn.deleted",
+					values: { name: mutation.name },
+				});
 				scheduleSkillNotice();
 			},
 			createAgent: captureOptions => {
@@ -7702,9 +7765,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				const storage = settings.getStorage();
 				if (storage) await recordStartupVerdicts(storage, loaded.extensions);
 				for (const { path, error } of loaded.errors) logger.error("Failed to load extension", { path, error });
-				for (const message of formatExtensionLoadNotifications(loaded.errors)) {
-					session.emitNotice("warning", message, "extensions");
-				}
+				emitExtensionLoadNotifications(session, loaded.errors);
 				if (session.isDisposed) return;
 				// Providers queue until the runner is initialized; drain them as session creation does.
 				for (const { name, config, sourceId } of runtime.pendingProviderRegistrations.splice(0)) {

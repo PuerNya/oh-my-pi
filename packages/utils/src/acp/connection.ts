@@ -1,3 +1,5 @@
+import { defineMessages } from "../i18n";
+import copy from "./connection.messages.json" with { type: "json" };
 import type {
 	Agent,
 	AuthenticateRequest,
@@ -41,6 +43,8 @@ import type {
 import type { Stream } from "./stream";
 import { RequestError, RpcConnection } from "./transport";
 
+const t = defineMessages(copy);
+
 /** Terminal creation response returned by a client. */
 export interface CreateTerminalResponse {
 	terminalId: string;
@@ -77,7 +81,7 @@ export class AgentSideConnection {
 
 	constructor(toAgent: (connection: AgentSideConnection) => Agent, stream: Stream) {
 		this.#connection = new RpcConnection(stream, async (method, params, notification) => {
-			if (!agent) throw RequestError.internalError(undefined, "Agent is not initialized");
+			if (!agent) throw RequestError.internalError(undefined, t("acp.connection.agentNotReady"));
 			return dispatchAgent(agent, method, params, notification);
 		});
 		const agent = toAgent(this);
@@ -195,7 +199,7 @@ export class ClientSideConnection {
 		this.#connection = new RpcConnection(
 			stream,
 			async (method, params, notification, signal) => {
-				if (!client) throw RequestError.internalError(undefined, "Client is not initialized");
+				if (!client) throw RequestError.internalError(undefined, t("acp.connection.clientNotReady"));
 				return dispatchClient(client, method, params, notification, signal);
 			},
 			{ honorsInboundCancellation: true },

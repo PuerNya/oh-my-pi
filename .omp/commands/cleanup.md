@@ -1,3 +1,8 @@
+---
+description-translations:
+  zh-Hans: 清理一处代码，保持行为不变并验证结果
+---
+
 # Cleanup Command
 
 Autonomous cleanup-loop iteration: discover ONE target → complete execution → verify → report. Runs stateless: derive from current tree; assume prior runs left it consistent.

@@ -36,6 +36,7 @@ import { InternalUrlRouter } from "../../internal-urls/router";
 import { EventBus } from "../../utils/event-bus";
 import * as TypeBox from "../legacy-typebox";
 import { resolveExtensionDirectory } from "./directory-resolution";
+import { recordExtensionCause, importedExtensionFailure } from "./load-errors";
 import { installLegacyPiSpecifierShim, loadLegacyPiModule } from "../plugins/legacy-pi-compat";
 import { getEnabledPlugins, resolvePluginExtensionPaths } from "../plugins/loader";
 
@@ -327,6 +328,7 @@ class ConcreteExtensionAPI implements ExtensionAPI, IExtensionRuntime {
 		name: string,
 		options: {
 			description?: string;
+			descriptionTranslations?: RegisteredCommand["descriptionTranslations"];
 			getArgumentCompletions?: RegisteredCommand["getArgumentCompletions"];
 			handler: RegisteredCommand["handler"];
 		},
@@ -600,18 +602,24 @@ export async function importExtensionModule(extensionPath: string, cwd: string):
 		const factory = getExtensionFactory(module);
 
 		if (typeof factory !== "function") {
-			return {
-				path: extensionPath,
-				factory: null,
-				resolvedPath,
-				error: `Extension does not export a valid factory function: ${extensionPath}`,
-			};
+			return recordExtensionCause(
+				{
+					path: extensionPath,
+					factory: null,
+					resolvedPath,
+					error: `Extension does not export a valid factory function: ${extensionPath}`,
+				},
+				null,
+			);
 		}
 
 		return { path: extensionPath, factory, resolvedPath, error: null };
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
-		return { path: extensionPath, factory: null, resolvedPath, error: `Failed to load extension: ${message}` };
+		return recordExtensionCause(
+			{ path: extensionPath, factory: null, resolvedPath, error: `Failed to load extension: ${message}` },
+			message,
+		);
 	}
 }
 
@@ -621,10 +629,10 @@ async function bindExtension(
 	cwd: string,
 	eventBus: EventBus,
 	binding: { runtime: IExtensionRuntime },
-): Promise<{ extension: Extension | null; error: string | null }> {
+): Promise<{ extension: Extension | null; error: LoadExtensionsResult["errors"][number] | null }> {
 	const factory = imported.factory;
 	if (imported.error !== null || factory === null) {
-		return { extension: null, error: imported.error };
+		return { extension: null, error: imported.error ? importedExtensionFailure(imported, imported.error) : null };
 	}
 	try {
 		const extension = createExtension(extensionPath, imported.resolvedPath);
@@ -632,7 +640,10 @@ async function bindExtension(
 		return { extension, error: null };
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
-		return { extension: null, error: `Failed to load extension: ${message}` };
+		return {
+			extension: null,
+			error: recordExtensionCause({ path: extensionPath, error: `Failed to load extension: ${message}` }, message),
+		};
 	}
 }
 
@@ -693,7 +704,7 @@ export async function bindPreparedExtensions(
 	for (let prepared of preparedExtensions) {
 		let result = await bindExtension(prepared.path, prepared, cwd, resolvedEventBus, binding);
 		if (result.error) {
-			errors.push({ path: prepared.path, error: result.error });
+			errors.push(result.error);
 			const fallback = running?.get(prepared.resolvedPath);
 			if (fallback) {
 				prepared = fallback;

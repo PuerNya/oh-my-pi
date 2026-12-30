@@ -1,6 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { settings } from "@oh-my-pi/pi-coding-agent/config/settings";
-import { cfgComposerPredictions } from "@oh-my-pi/pi-coding-agent/modes/settings";
+import { createSettingsHost } from "@oh-my-pi/pi-coding-agent/config/settings-ui";
 import { currentTheme, setCurrentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import type { TestTerminal } from "@oh-my-pi/pi-tui/testing/terminal";
 import { settingsScreen, setupSettingsWindow } from "../../helpers/settings-window";
@@ -30,13 +29,34 @@ function highlightedTab(term: TestTerminal): string {
 describe("settings search selection", () => {
 	const mountSettingsWindow = setupSettingsWindow();
 
-	it("ends on the last match of the query, and its tab, as the released build does", () => {
-		// The measured case: with prediction alternatives off, `composer` has six
-		// matches (four under Appearance, two under Interaction).
-		cfgComposerPredictions.set(settings, false);
-		const term = mountSettingsWindow();
-		term.type("composer");
-		expect(selectedRow(term)).toContain("Recall Cleared Drafts");
+	function composerWindow() {
+		const entry = (path: string, tab: "appearance" | "interaction", label: string) => ({
+			path,
+			type: "boolean" as const,
+			defaultValue: false,
+			ui: { tab, label, description: "" },
+		});
+		return mountSettingsWindow({
+			context: {
+				settings: {
+					...createSettingsHost(),
+					entries: [
+						entry("compact", "interaction", "C"),
+						entry("composer", "appearance", "Composer"),
+						entry("preview", "interaction", "Preview composer"),
+					],
+					get: () => false,
+				},
+			},
+		});
+	}
+
+	it("keeps the last match and highlights its tab as the previous selection drops out", () => {
+		const term = composerWindow();
+		term.type("c");
+		expect(selectedRow(term)).toContain("C");
+		term.type("omposer");
+		expect(selectedRow(term)).toContain("Preview composer");
 		expect(highlightedTab(term)).toContain("Interaction");
 	});
 
@@ -52,10 +72,10 @@ describe("settings search selection", () => {
 	});
 
 	it("keeps the selected row when deleting a character, while it still matches", () => {
-		const term = mountSettingsWindow();
+		const term = composerWindow();
 		term.type("composer");
 		const before = selectedRow(term);
-		expect(before).toContain("Prediction Alternatives");
+		expect(before).toContain("Preview composer");
 		term.press("backspace");
 		expect(selectedRow(term)).toBe(before);
 		expect(highlightedTab(term)).toContain("Interaction");

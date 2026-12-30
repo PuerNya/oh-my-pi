@@ -1,0 +1,10 @@
+{
+	"rpc.paging.busy": ["Cannot page messages while the session is changing", "会话正在切换，无法分页读取消息"],
+	"rpc.paging.stale": ["RPC message cursor is stale", "RPC 消息游标已失效"],
+	"rpc.paging.invalid": ["Invalid RPC message cursor", "RPC 消息游标无效"],
+	"rpc.paging.snapshot": ["RPC message snapshot does not match current messages", "RPC 消息快照与当前消息不匹配"],
+	"rpc.paging.limit": [
+		"RPC message page limit must be between 1 and {max}",
+		"RPC 消息每页条数必须介于 1 和 {max} 之间"
+	]
+}

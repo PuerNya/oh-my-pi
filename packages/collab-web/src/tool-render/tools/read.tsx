@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `read` — file/URL/archive reads: path + selector summary, highlighted content, image thumbnails. */
 import type { ReactNode } from "react";
 import { Badge, Badges, Kv, KvGrid, PathText, ResultImages, ResultText } from "../parts";
@@ -71,26 +72,30 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 	const d = readDetails(detailsRecord(result));
 	const conflictBadge = d.conflictCount !== null && d.conflictCount > 0 && (
 		<Badge tone="warn">
-			{d.conflictCount} conflict{d.conflictCount === 1 ? "" : "s"}
+			{webText(d.conflictCount === 1 ? "collab.card.count.conflict" : "collab.card.count.conflicts", {
+				count: d.conflictCount,
+			})}
 		</Badge>
 	);
 	const elidedBadge = d.elidedSpans !== null && d.elidedSpans > 0 && (
 		<Badge>
-			{d.elidedSpans} elided span{d.elidedSpans === 1 ? "" : "s"}
+			{webText(d.elidedSpans === 1 ? "collab.card.count.elidedSpan" : "collab.card.count.elidedSpans", {
+				count: d.elidedSpans,
+			})}
 		</Badge>
 	);
-	const truncatedBadge = d.truncated && <Badge tone="warn">truncated</Badge>;
+	const truncatedBadge = d.truncated && <Badge tone="warn">{webText("collab.card.truncated")}</Badge>;
 	const resolved = d.suffixTo ?? d.resolvedPath;
 	return (
 		<>
 			{(resolved !== null || d.suffixFrom !== null) && (
 				<KvGrid>
 					{resolved !== null && (
-						<Kv k="resolved">
+						<Kv k={webText("collab.card.resolved")}>
 							<PathText path={resolved} />
 						</Kv>
 					)}
-					{d.suffixFrom !== null && <Kv k="corrected from">{shortenPath(d.suffixFrom)}</Kv>}
+					{d.suffixFrom !== null && <Kv k={webText("collab.card.correctedFrom")}>{shortenPath(d.suffixFrom)}</Kv>}
 				</KvGrid>
 			)}
 			<Badges items={[conflictBadge, elidedBadge, truncatedBadge]} />

@@ -1,5 +1,9 @@
+import { defineMessages } from "../i18n";
 import type { MaybePromise } from "./protocol";
 import type { Stream } from "./stream";
+import copy from "./transport.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** JSON-RPC request identifier. */
 export type JsonRpcId = string | number | null;
@@ -43,29 +47,29 @@ export class RequestError extends Error {
 
 	/** Creates a JSON parse error. */
 	static parseError(data?: unknown, additionalMessage?: string): RequestError {
-		return createStandardError(-32700, "Parse error", data, additionalMessage);
+		return createStandardError(-32700, t("acp.transport.parse"), data, additionalMessage);
 	}
 	/** Creates a method-not-found error. */
 	static methodNotFound(method: string): RequestError {
-		return new RequestError(-32601, `"Method not found": ${method}`, { method });
+		return new RequestError(-32601, t("acp.transport.method", { method }), { method });
 	}
 	/** Creates an invalid-parameters error. */
 	static invalidParams(data?: unknown, additionalMessage?: string): RequestError {
-		return createStandardError(-32602, "Invalid params", data, additionalMessage);
+		return createStandardError(-32602, t("acp.transport.params"), data, additionalMessage);
 	}
 	/** Creates an internal error. */
 	static internalError(data?: unknown, additionalMessage?: string): RequestError {
-		return createStandardError(-32603, "Internal error", data, additionalMessage);
+		return createStandardError(-32603, t("acp.transport.internal"), data, additionalMessage);
 	}
 	/** Creates a cancellation error. */
 	static requestCancelled(data?: unknown, additionalMessage?: string): RequestError {
-		return createStandardError(-32800, "Request cancelled", data, additionalMessage);
+		return createStandardError(-32800, t("acp.transport.cancelled"), data, additionalMessage);
 	}
 	/** Creates a resource-not-found error. */
 	static resourceNotFound(uri?: string): RequestError {
 		return new RequestError(
 			-32002,
-			uri === undefined ? "Resource not found" : `Resource not found: ${uri}`,
+			uri === undefined ? t("acp.transport.missing") : t("acp.transport.uri", { uri }),
 			uri === undefined ? undefined : { uri },
 		);
 	}
@@ -94,7 +98,11 @@ function createStandardError(
 	data: unknown,
 	additionalMessage: string | undefined,
 ): RequestError {
-	return new RequestError(code, additionalMessage ? `${message}: ${additionalMessage}` : message, data);
+	return new RequestError(
+		code,
+		additionalMessage ? t("acp.transport.detail", { message, detail: additionalMessage }) : message,
+		data,
+	);
 }
 
 type Dispatcher = (
@@ -153,7 +161,7 @@ export class RpcConnection {
 
 	/** Sends a correlated JSON-RPC request. */
 	request<Response>(method: string, params?: unknown): Promise<Response> {
-		if (this.signal.aborted) return Promise.reject(new Error("Connection closed"));
+		if (this.signal.aborted) return Promise.reject(new Error(t("acp.transport.closed")));
 		return this.#beginRequest(method, params).deferred.promise as Promise<Response>;
 	}
 
@@ -173,7 +181,7 @@ export class RpcConnection {
 	} {
 		if (this.signal.aborted) {
 			return {
-				promise: Promise.reject(new Error("Connection closed")),
+				promise: Promise.reject(new Error(t("acp.transport.closed"))),
 				cancel: () => {},
 			};
 		}
@@ -215,7 +223,7 @@ export class RpcConnection {
 	close(error?: unknown): void {
 		if (this.signal.aborted) return;
 		this.#abort.abort(error);
-		for (const pending of this.#pending.values()) pending.reject(error ?? new Error("Connection closed"));
+		for (const pending of this.#pending.values()) pending.reject(error ?? new Error(t("acp.transport.closed")));
 		this.#pending.clear();
 		this.#closed.resolve();
 	}
@@ -269,7 +277,7 @@ export class RpcConnection {
 		]);
 		if (timer !== undefined) clearTimeout(timer);
 		if (!timedOut) return;
-		const error = RequestError.internalError(undefined, "Inbound request drain timed out").toErrorResponse();
+		const error = RequestError.internalError(undefined, t("acp.transport.drainTimeout")).toErrorResponse();
 		await Promise.allSettled([...this.#openInboundIds].map(id => this.#respond(id, { error })));
 	}
 

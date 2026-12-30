@@ -1,8 +1,12 @@
 import type { EmbeddingRequestFailure } from "@oh-my-pi/pi-mnemopi/core/runtime-options";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import { memoryNoticeErrorText } from "../memory-backend/messages";
 import { redactMemorySecrets } from "../memory-backend/redact";
 import type { AgentSession } from "../session/agent-session";
 import { redactUrlForLog } from "../utils/redact-url";
+import copy from "./notices.messages.json" with { type: "json" };
+
+const text = defineMessages(copy);
 
 /** `notice` source of Mnemopi embedding failures; print mode writes these to stderr. */
 export const MNEMOPI_NOTICE_SOURCE = "Mnemopi";
@@ -21,14 +25,16 @@ export function embeddingFailureNotifier(
 		const key = `${failure.baseUrl}\n${failure.model}\n${failure.status ?? failure.message}`;
 		if (reported.has(key)) return;
 		reported.add(key);
-		const status = failure.status === undefined ? "" : `HTTP ${failure.status} from `;
+		const { status } = failure;
 		// Every field can carry configured or provider text; print mode writes the notice straight to stderr.
 		const baseUrl = memoryNoticeErrorText(redactUrlForLog(failure.baseUrl));
 		const model = memoryNoticeErrorText(failure.model);
-		const detail = memoryNoticeErrorText(redactMemorySecrets(failure.message)) || "no response body";
+		const detail = memoryNoticeErrorText(redactMemorySecrets(failure.message)) || text("mnemopi.embedding.noBody");
 		session.emitNotice(
 			"warning",
-			`Memory embeddings failed (${status}${baseUrl}, model ${model}); recall falls back to keyword search: ${detail}`,
+			status === undefined
+				? text("mnemopi.embedding.failed", { url: baseUrl, model, detail })
+				: text("mnemopi.embedding.httpFailed", { status, url: baseUrl, model, detail }),
 			MNEMOPI_NOTICE_SOURCE,
 		);
 	};

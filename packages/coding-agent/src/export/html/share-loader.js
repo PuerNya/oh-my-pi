@@ -1,5 +1,6 @@
     (function() {
       'use strict';
+      var webText = globalThis.ompViewerMessage;
 
       // ============================================================
       // SHARE VIEWER BOOTSTRAP
@@ -32,16 +33,16 @@
         var res = await fetch('https://api.github.com/gists/' + id, {
           headers: { Accept: 'application/vnd.github+json' },
         });
-        if (res.status === 404) throw new Error('This share no longer exists (gist deleted?).');
-        if (!res.ok) throw new Error('Gist fetch failed: HTTP ' + res.status);
+        if (res.status === 404) throw new Error(webText("collab.export.ThisShareNoLongerExistsGistDeleted"));
+        if (!res.ok) throw new Error(webText("collab.export.GistFetchFailedHTTP") + res.status);
         var gist = await res.json();
         var files = Object.values(gist.files || {});
         var file = files.find(function(f) { return /\.ompshare\.txt$/.test(f.filename); }) || files[0];
-        if (!file) throw new Error('Gist has no files.');
+        if (!file) throw new Error(webText("collab.export.GistHasNoFiles"));
         var text = file.content;
         if (!text || file.truncated) {
           var raw = await fetch(file.raw_url);
-          if (!raw.ok) throw new Error('Gist raw fetch failed: HTTP ' + raw.status);
+          if (!raw.ok) throw new Error(webText("collab.export.GistRawFetchFailedHTTP") + raw.status);
           text = await raw.text();
         }
         return decodeBase64(text.replace(/\s+/g, ''));
@@ -50,28 +51,28 @@
       async function fetchServerBlob(id) {
         var res = await fetch('/s/' + id + '/raw');
         if (res.status === 404 || res.status === 410) {
-          throw new Error('This share no longer exists (expired or deleted).');
+          throw new Error(webText("collab.export.ThisShareNoLongerExistsExpiredOrDeleted"));
         }
-        if (!res.ok) throw new Error('Share fetch failed: HTTP ' + res.status);
+        if (!res.ok) throw new Error(webText("collab.export.ShareFetchFailedHTTP") + res.status);
         return new Uint8Array(await res.arrayBuffer());
       }
 
       async function load() {
         var match = SHARE_PATH_RE.exec(location.pathname);
-        if (!match) throw new Error('Bad share URL; expected /s/<id>.');
+        if (!match) throw new Error(webText("collab.export.BadShareURLExpectedSId"));
         var keyText = location.hash.replace(/^#/, '');
-        if (!keyText) throw new Error('Share link is missing its #key fragment; paste the full link.');
+        if (!keyText) throw new Error(webText("security.collab.ShareLinkIsMissingItsKeyFragmentPasteTheFullLink"));
         var keyBytes;
         try {
           keyBytes = decodeBase64Url(keyText);
         } catch (_err) {
-          throw new Error('Share key is not valid base64url.');
+          throw new Error(webText("security.collab.ShareKeyIsNotValidBase64url"));
         }
-        if (keyBytes.length !== 32) throw new Error('Share key must decode to 32 bytes.');
+        if (keyBytes.length !== 32) throw new Error(webText("security.collab.ShareKeyMustDecodeTo32Bytes"));
 
         var id = match[1];
         var sealed = await (GIST_ID_RE.test(id) ? fetchGistBlob(id) : fetchServerBlob(id));
-        if (sealed.length <= 12) throw new Error('Sealed session blob is truncated.');
+        if (sealed.length <= 12) throw new Error(webText("security.collab.SealedSessionBlobIsTruncated"));
 
         var key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
         var plain;
@@ -82,14 +83,14 @@
             sealed.subarray(12)
           );
         } catch (_err) {
-          throw new Error('Decryption failed: wrong or corrupted #key.');
+          throw new Error(webText("security.collab.DecryptionFailedWrongOrCorruptedKey"));
         }
 
         var data = await new Response(
           new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))
         ).json();
         if (data && data.header && data.header.title) {
-          document.title = data.header.title + ' — omp session';
+          document.title = data.header.title + webText("collab.export.OmpSession");
         }
         return data;
       }

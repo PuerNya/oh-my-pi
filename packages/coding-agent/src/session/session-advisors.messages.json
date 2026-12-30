@@ -1,0 +1,37 @@
+{
+	"advisorReport.missingRole": ["no model is assigned to the 'advisor' role", "未给 'advisor' 角色分配模型"],
+	"advisorReport.missing": [
+		"Advisor setting is enabled, but no model is assigned to the 'advisor' role.",
+		"顾问设置已启用，但未给 'advisor' 角色分配模型。"
+	],
+	"advisorReport.disabled": ["Advisor is disabled.", "顾问已禁用。"],
+	"advisorReport.unavailable": ["configured model \"{model}\" is unavailable", "配置的模型“{model}”不可用"],
+	"advisorReport.issue": ["Advisor \"{name}\": {reason}.", "顾问“{name}”：{reason}。"],
+	"advisorReport.running": ["running", "运行中"],
+	"advisorReport.paused": ["paused", "已暂停"],
+	"advisorReport.error": ["error", "出错"],
+	"advisorReport.quota": ["quota exhausted", "额度已用尽"],
+	"advisorReport.state": ["Advisor \"{name}\" is {state}.", "顾问“{name}”的状态：{state}。"],
+	"advisorReport.context": [
+		"Context: {used} / {window} tokens ({percent}%)",
+		"上下文：{used} / {window} 个令牌（{percent}%）"
+	],
+	"advisorReport.tokens": ["Context: {used} tokens", "上下文：{used} 个令牌"],
+	"advisorReport.input": ["{tokens} input", "输入 {tokens}"],
+	"advisorReport.output": ["{tokens} output", "输出 {tokens}"],
+	"advisorReport.read": ["{tokens} cache read", "缓存读取 {tokens}"],
+	"advisorReport.write": ["{tokens} cache write", "缓存写入 {tokens}"],
+	"advisorReport.enabled": [
+		"Advisor is enabled ({model}). {context}. Spend: {usage}, ${cost}.",
+		"顾问已启用（{model}）。{context}。消耗：{usage}，费用 ${cost}。"
+	],
+	"advisorReport.heading": ["Advisors enabled ({count}):", "已启用的顾问（{count}）："],
+	"advisorReport.row": [
+		"  • {name}{detail} — context {context} tokens, ${cost}",
+		"  • {name}{detail} — 上下文 {context} 个令牌，费用 ${cost}"
+	],
+	"advisorReport.totals": [
+		"Totals: {input} input, {output} output, ${cost}.",
+		"合计：输入 {input}，输出 {output}，费用 ${cost}。"
+	]
+}

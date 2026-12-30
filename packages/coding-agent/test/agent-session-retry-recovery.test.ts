@@ -11,6 +11,7 @@ import { retryProjections } from "../src/session/retry-state";
 import type { AgentSessionEvent } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { SILENT_ABORT_MARKER, USER_INTERRUPT_LABEL } from "@oh-my-pi/pi-coding-agent/session/messages";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { assistantMessage, type SessionOptions, sonnet, useSessionHarness } from "./helpers/agent-session-9";
 import { mockSchedulerWaitWithClock } from "./helpers/mock-scheduler-clock";
 
@@ -265,7 +266,6 @@ describe("AgentSession retry recovery", () => {
 		]);
 		expect(session.retryProgress).toBeUndefined();
 	});
-
 	it("waitForIdle waits for retry recovery event delivery", async () => {
 		const { session, sessionManager, retryEndEvents } = start({
 			mock: { responses: [{ throw: RETRIABLE_SERVER_ERROR }, { content: ["Recovered after retry."] }] },
@@ -581,6 +581,35 @@ describe("AgentSession retry recovery", () => {
 		expect(retryEndEvents).toEqual([]);
 	});
 
+	it("repaints a recovered retry after switching language without rewriting the saved turn or provider reason", async () => {
+		const { sessionManager, retryEndEvents, prompt } = withLocale("zh-Hans", () =>
+			start({
+				mock: { responses: [{ throw: RETRIABLE_SERVER_ERROR }, { content: ["answer"] }] },
+			}),
+		);
+		await prompt("Recover before changing language");
+		const [saved] = errorEntries(sessionManager);
+		const update = retryEndEvents[0].retryErrors![0];
+		expect(update.note).toBe("出错；已重试");
+		expect(update.retryRecovery).toEqual(saved.message.retryRecovery!);
+		const live = { ...saved.message, retryRecovery: structuredClone(update.retryRecovery) };
+		expect(withLocale("en-US", () => resolveAssistantErrorPresentation(live))).toMatchObject({
+			kind: "compact-recovered",
+			outcome: "error; retried",
+			detail: RETRIABLE_SERVER_ERROR,
+		});
+		expect(withLocale("zh-Hans", () => resolveAssistantErrorPresentation(saved.message))).toMatchObject({
+			kind: "compact-recovered",
+			outcome: update.note,
+			detail: RETRIABLE_SERVER_ERROR,
+		});
+		const englishPack = {
+			current: { locale: "en-US", messages: new Map([["sessionUI.retry.retried", "retry completed"]]) },
+		};
+		expect(withLocale(englishPack, () => resolveAssistantErrorPresentation(live))).toMatchObject({
+			outcome: "error; retry completed",
+		});
+	});
 	it("collapses exhausted retries into one terminal error naming the spent budget", async () => {
 		const { sessionManager, mock, retryEndEvents, prompt } = start({
 			mock: { responses: [{ throw: RETRIABLE_SERVER_ERROR }, { throw: RETRIABLE_SERVER_ERROR }] },

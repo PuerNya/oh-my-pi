@@ -1,5 +1,39 @@
     (function() {
       'use strict';
+      const webText = globalThis.ompViewerMessage;
+      function setControl(id, { text, ...attributes }) {
+        const control = document.getElementById(id);
+        if (text !== undefined) control.textContent = text;
+        for (const [name, value] of Object.entries(attributes)) control.setAttribute(name, value);
+      }
+      setControl('viewer-SkipToTranscript', { text: webText("collab.export.SkipToTranscript") });
+      setControl('hamburger', { "title": webText("collab.export.OpenSidebar"), "aria-label": webText("collab.export.OpenSidebar") });
+      setControl('viewer-Session', { text: webText("collab.export.Session") });
+      setControl('viewer-SessionExport', { text: webText("collab.export.SessionExport") });
+      setControl('viewer-SessionView', { "aria-label": webText("collab.export.SessionView") });
+      setControl('transcript-tab', { text: webText("collab.export.Transcript") });
+      setControl('trace-tab', { text: webText("collab.export.Trace") });
+      setControl('theme-select', { "title": webText("collab.export.ColorTheme"), "aria-label": webText("collab.export.ColorTheme") });
+      setControl('viewer-Auto', { text: webText("collab.export.Auto") });
+      setControl('viewer-Light', { text: webText("collab.export.Light") });
+      setControl('viewer-Dark', { text: webText("collab.export.Dark") });
+      setControl('sidebar', { "aria-label": webText("collab.export.SessionNavigation") });
+      document.getElementById('label-Sessions').textContent = webText("collab.export.Sessions");
+      setControl('sidebar-close', { "title": webText("collab.export.Close"), "aria-label": webText("collab.export.CloseSidebar") });
+      setControl('session-list', { "aria-label": webText("collab.export.SessionsAndSubagents") });
+      setControl('viewer-Conversation', { text: webText("collab.export.Conversation") });
+      setControl('tree-search', { "aria-label": webText("collab.export.SearchEntries"), "placeholder": webText("collab.export.searchPlaceholder") });
+      setControl('viewer-Default', { "title": webText("collab.export.HideSettingsEntries"), text: webText("collab.export.Default") });
+      setControl('viewer-NoTools', { "title": webText("collab.export.DefaultMinusToolResults"), text: webText("collab.export.NoTools") });
+      setControl('viewer-User', { "title": webText("collab.export.OnlyUserMessages"), text: webText("collab.export.User") });
+      setControl('viewer-Labeled', { "title": webText("collab.export.OnlyLabeledEntries"), text: webText("collab.export.Labeled") });
+      setControl('viewer-All', { "title": webText("collab.export.ShowEverything"), text: webText("collab.export.All") });
+      setControl('sidebar-resizer', { "aria-label": webText("collab.export.ResizeSessionTreeSidebar") });
+      setControl('workspace', { "aria-label": webText("collab.export.SessionWorkspace") });
+      setControl('trace-panel', { "aria-label": webText("collab.export.SessionTrace") });
+      setControl('trace-expand', { text: webText("collab.export.OpenTraceView") });
+      setControl('modal-image', { "alt": webText("collab.export.ExpandedAttachment") });
+      setControl('label-Timeline', { text: webText("collab.export.Timeline") });
 
       const marked = new globalThis.ompMarkdown.Marked();
       const compactionEntryLabel = globalThis.ompCompactionEntryLabel;
@@ -519,31 +553,31 @@
             const msg = entry.message;
             if (msg.role === 'user') {
               const content = truncate(normalizeTreeText(extractContent(msg.content)));
-              return labelHtml + `<span class="tree-role-user">user:</span> ${escapeHtml(content)}`;
+              return labelHtml + `<span class="tree-role-user">${webText("collab.export.labeluser")}</span> ${escapeHtml(content)}`;
             }
             if (msg.role === 'developer') {
               const content = truncate(normalizeTreeText(extractContent(msg.content)));
-              return labelHtml + `<span class="tree-role-developer">developer:</span> ${escapeHtml(content)}`;
+              return labelHtml + `<span class="tree-role-developer">${webText("collab.export.labeldeveloper")}</span> ${escapeHtml(content)}`;
             }
             if (msg.role === 'assistant') {
               const textContent = truncate(normalizeTreeText(extractContent(msg.content)));
               if (textContent) {
-                return labelHtml + `<span class="tree-role-assistant">assistant:</span> ${escapeHtml(textContent)}`;
+                return labelHtml + `<span class="tree-role-assistant">${webText("collab.export.labelassistant")}</span> ${escapeHtml(textContent)}`;
               }
               if (msg.stopReason === 'aborted') {
-                return labelHtml + `<span class="tree-role-assistant">assistant:</span> <span class="tree-muted">(aborted)</span>`;
+                return labelHtml + `<span class="tree-role-assistant">${webText("collab.export.labelassistant")}</span> <span class="tree-muted">${webText("collab.export.labelAborted")}</span>`;
               }
               if (msg.errorMessage) {
-                return labelHtml + `<span class="tree-role-assistant">assistant:</span> <span class="tree-error">${escapeHtml(truncate(msg.errorMessage))}</span>`;
+                return labelHtml + `<span class="tree-role-assistant">${webText("collab.export.labelassistant")}</span> <span class="tree-error">${escapeHtml(truncate(msg.errorMessage))}</span>`;
               }
-              return labelHtml + `<span class="tree-role-assistant">assistant:</span> <span class="tree-muted">(no text)</span>`;
+              return labelHtml + `<span class="tree-role-assistant">${webText("collab.export.labelassistant")}</span> <span class="tree-muted">${webText("collab.export.labelNoText")}</span>`;
             }
             if (msg.role === 'toolResult') {
               const toolCall = msg.toolCallId ? toolCallMap.get(msg.toolCallId) : null;
               if (toolCall) {
                 return labelHtml + `<span class="tree-role-tool">${escapeHtml(formatToolCall(toolCall.name, toolCall.arguments))}</span>`;
               }
-              return labelHtml + `<span class="tree-role-tool">[${msg.toolName || 'tool'}]</span>`;
+              return labelHtml + `<span class="tree-role-tool">[${msg.toolName || webText("collab.export.tool")}]</span>`;
             }
             if (msg.role === 'bashExecution') {
               const cmd = truncate(normalizeTreeText(msg.command || ''));
@@ -557,21 +591,21 @@
             return labelHtml + `<span class="tree-muted">[${msg.role}]</span>`;
           }
           case 'compaction':
-            return labelHtml + `<span class="tree-compaction">[${escapeHtml(action)}: ${Math.round(entry.tokensBefore/1000)}k tokens]</span>`;
+            return labelHtml + `<span class="tree-compaction">[${escapeHtml(action)}: ${Math.round(entry.tokensBefore/1000)}k ${webText("collab.export.tokens")}]</span>`;
           case 'branch_summary': {
             const summary = truncate(normalizeTreeText(entry.summary || ''));
-            return labelHtml + `<span class="tree-branch-summary">[branch summary]:</span> ${escapeHtml(summary)}`;
+            return labelHtml + `<span class="tree-branch-summary">${webText("collab.export.labelBranchSummary")}:</span> ${escapeHtml(summary)}`;
           }
           case 'custom_message': {
             const content = typeof entry.content === 'string' ? entry.content : extractContent(entry.content);
             return labelHtml + `<span class="tree-custom">[${escapeHtml(action || entry.customType)}]:</span> ${escapeHtml(truncate(normalizeTreeText(content)))}`;
           }
           case 'model_change':
-            return labelHtml + `<span class="tree-muted">[model: ${escapeHtml(entry.model)}]</span>`;
+            return labelHtml + `<span class="tree-muted">${webText("collab.export.labelModel")}${escapeHtml(entry.model)}]</span>`;
           case 'thinking_level_change':
-            return labelHtml + `<span class="tree-muted">[thinking: ${entry.thinkingLevel}]</span>`;
+            return labelHtml + `<span class="tree-muted">${webText("collab.export.labelThinking")}${entry.thinkingLevel}]</span>`;
           case 'mode_change':
-            return labelHtml + `<span class="tree-muted">[mode: ${escapeHtml(entry.mode)}]</span>`;
+            return labelHtml + `<span class="tree-muted">${webText("collab.export.labelMode")}${escapeHtml(entry.mode)}]</span>`;
           default:
             return labelHtml + `<span class="tree-muted">[${entry.type}]</span>`;
         }
@@ -772,7 +806,7 @@
             if (row.assistantText !== undefined) {
               const label = row.showLabel ? flatNode.node.label : undefined;
               const labelHtml = label ? `<span class="tree-label">[${escapeHtml(label)}]</span> ` : '';
-              content.innerHTML = labelHtml + `<span class="tree-role-assistant">assistant:</span> ${escapeHtml(truncate(normalizeTreeText(row.assistantText)))}`;
+              content.innerHTML = labelHtml + `<span class="tree-role-assistant">${webText("collab.export.labelassistant")}</span> ${escapeHtml(truncate(normalizeTreeText(row.assistantText)))}`;
             } else if (row.assistantToolCall) {
               const call = row.assistantToolCall;
               content.innerHTML = `<span class="tree-role-tool">${escapeHtml(formatToolCall(call.name, call.arguments || {}))}</span>`;
@@ -812,7 +846,7 @@
           }
         }
 
-        document.getElementById('tree-status').textContent = `${sidebarRows.length} / ${allSidebarRows.length} rows`;
+        document.getElementById('tree-status').textContent = `${sidebarRows.length} / ${allSidebarRows.length} ${webText("collab.export.rows")}`;
 
         // Scroll active node into view after layout
         setTimeout(() => {
@@ -889,7 +923,7 @@
 
             return `<div class="tool-output expandable" onclick="this.classList.toggle('expanded')">
               <div class="output-preview"><pre><code class="hljs">${previewHighlighted}</code></pre>
-              <div class="expand-hint">... (${remaining} more lines)</div></div>
+              <div class="expand-hint">... (${webText("collab.export.moreLines", { count: remaining })})</div></div>
               <div class="output-full"><pre><code class="hljs">${highlighted}</code></pre></div></div>`;
           }
 
@@ -903,7 +937,7 @@
           for (const line of displayLines) {
             out += `<div>${escapeHtml(replaceTabs(line))}</div>`;
           }
-          out += `<div class="expand-hint">... (${remaining} more lines)</div></div>`;
+          out += `<div class="expand-hint">... (${webText("collab.export.moreLines", { count: remaining })})</div></div>`;
           out += '<div class="output-full">';
           for (const line of lines) {
             out += `<div>${escapeHtml(replaceTabs(line))}</div>`;
@@ -984,7 +1018,7 @@
       function renderSessionList() {
         const list = document.getElementById('session-list');
         list.replaceChildren();
-        const sessions = [['', { agentId: 'Main session', entries: data.entries }], ...Object.entries(subSessions || {})];
+        const sessions = [['', { agentId: webText("collab.export.MainSession"), entries: data.entries }], ...Object.entries(subSessions || {})];
         document.getElementById('session-count').textContent = sessions.length;
         for (const [key, session] of sessions) {
           const link = document.createElement('a');
@@ -992,13 +1026,13 @@
           link.href = sessionUrl(key).href;
           link.dataset.session = key;
           link.style.setProperty('--depth', Math.min(key ? key.split('/').length : 0, 6));
-          link.title = key || 'Main session';
+          link.title = key || webText("collab.export.MainSession");
           const name = document.createElement('span');
           name.className = 'session-name';
           name.textContent = session.agentId;
           const meta = document.createElement('span');
           meta.className = 'session-meta';
-          meta.textContent = session.aborted ? 'Stopped' : String(session.entries.filter(e => e.type === 'message').length);
+          meta.textContent = session.aborted ? webText("collab.export.Stopped") : String(session.entries.filter(e => e.type === 'message').length);
           link.append(name, meta);
           link.addEventListener('click', event => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -1128,7 +1162,7 @@
        * Render the copy-link button HTML for a message.
        */
       function renderCopyLinkButton(entryId) {
-        return `<button class="copy-link-btn" data-entry-id="${entryId}" title="Copy link to this message">
+        return `<button class="copy-link-btn" data-entry-id="${entryId}" title="${webText("collab.export.headerCopyLinkToThisMessage")}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
@@ -1204,7 +1238,7 @@
                 if (!thinking) continue;
                 html += `<div class="thinking-block" id="${blockId}">
                   <div class="thinking-text">${escapeHtml(thinking)}</div>
-                  <div class="thinking-collapsed">Thinking ...</div>
+                  <div class="thinking-collapsed">${webText("collab.export.headerThinking")}</div>
                 </div>`;
               } else if (block.type === 'image') {
                 html += `<div class="message-images" id="${blockId}"><img src="data:${block.mimeType};base64,${block.data}" class="message-image" /></div>`;
@@ -1214,9 +1248,9 @@
             }
 
             if (msg.stopReason === 'aborted') {
-              html += '<div class="error-text">Aborted</div>';
+              html += `<div class="error-text">${webText("collab.export.resultAborted")}</div>`;
             } else if (msg.stopReason === 'error') {
-              html += `<div class="error-text">Error: ${escapeHtml(msg.errorMessage || 'Unknown error')}</div>`;
+              html += `<div class="error-text">${webText("collab.export.headerError")}${escapeHtml(msg.errorMessage || webText("collab.export.UnknownError"))}</div>`;
             }
 
             html += '</div>';
@@ -1229,9 +1263,9 @@
             html += `<div class="tool-command">$ ${escapeHtml(msg.command)}</div>`;
             if (msg.output) html += formatExpandableOutput(msg.output, 10);
             if (msg.cancelled) {
-              html += '<div style="color: var(--warning)">(cancelled)</div>';
+              html += `<div style="color: var(--warning)">${webText("collab.export.resultCancelled")}</div>`;
             } else if (msg.exitCode !== 0 && msg.exitCode !== null) {
-              html += `<div style="color: var(--error)">(exit ${msg.exitCode})</div>`;
+              html += `<div style="color: var(--error)">(${webText("collab.export.exit")} ${msg.exitCode})</div>`;
             }
             html += '</div>';
             return html;
@@ -1244,9 +1278,9 @@
             html += `<div class="tool-command">$ ${escapeHtml(msg.code)}</div>`;
             if (msg.output) html += formatExpandableOutput(msg.output, 10);
             if (msg.cancelled) {
-              html += '<div style="color: var(--warning)">(cancelled)</div>';
+              html += `<div style="color: var(--warning)">${webText("collab.export.resultCancelled")}</div>`;
             } else if (hasFailed) {
-              html += `<div style="color: var(--error)">(exit ${msg.exitCode})</div>`;
+              html += `<div style="color: var(--error)">(${webText("collab.export.exit")} ${msg.exitCode})</div>`;
             }
             html += '</div>';
             return html;
@@ -1256,19 +1290,19 @@
         }
 
         if (entry.type === 'model_change') {
-          const html = `<div class="model-change" id="${entryId}">${tsHtml}Switched to model: <span class="model-name">${escapeHtml(entry.model)}</span></div>`;
+          const html = `<div class="model-change" id="${entryId}">${tsHtml}${webText("collab.export.headerSwitchedToModel")}<span class="model-name">${escapeHtml(entry.model)}</span></div>`;
           return html;
         }
 
         if (entry.type === 'thinking_level_change') {
-          const html = `<div class="thinking-change" id="${entryId}">${tsHtml}Thinking level: <span class="thinking-level">${escapeHtml(entry.thinkingLevel)}</span></div>`;
+          const html = `<div class="thinking-change" id="${entryId}">${tsHtml}${webText("collab.export.headerThinkingLevel")}<span class="thinking-level">${escapeHtml(entry.thinkingLevel)}</span></div>`;
           return html;
         }
 
 
         const action = compactionEntryLabel(entry);
         if (entry.type === 'compaction') {
-          const before = `${entry.tokensBefore.toLocaleString()} tokens before compaction`;
+          const before = `${entry.tokensBefore.toLocaleString()} ${webText("collab.export.tokensBeforeCompaction")}`;
           return `<div class="compaction" id="${entryId}" onclick="this.classList.toggle('expanded')">
             <div class="compaction-label">[${escapeHtml(action)}]</div>
             <div class="compaction-collapsed">${before}</div>
@@ -1278,7 +1312,7 @@
 
         if (entry.type === 'branch_summary') {
           return `<div class="branch-summary" id="${entryId}">${tsHtml}
-            <div class="branch-summary-header">Branch Summary</div>
+            <div class="branch-summary-header">${webText("collab.export.headerBranchSummary")}</div>
             <div class="markdown-content">${safeMarkedParse(entry.summary)}</div>
           </div>`;
         }
@@ -1347,7 +1381,7 @@
       let globalStats = computeStats(entries);
 
       function renderHeader() {
-        const title = header?.title || (activeSessionKey ? subSessions[activeSessionKey].agentId : 'Session transcript');
+        const title = header?.title || (activeSessionKey ? subSessions[activeSessionKey].agentId : webText("collab.export.SessionTranscript"));
         document.title = `${title} · omp`;
         const totalCost = globalStats.cost.input + globalStats.cost.output + globalStats.cost.cacheRead + globalStats.cost.cacheWrite;
 
@@ -1358,32 +1392,32 @@
         if (globalStats.tokens.cacheWrite) tokenParts.push(`W${formatTokens(globalStats.tokens.cacheWrite)}`);
 
         const msgParts = [];
-        if (globalStats.userMessages) msgParts.push(`${globalStats.userMessages} user`);
-        if (globalStats.developerMessages) msgParts.push(`${globalStats.developerMessages} developer`);
-        if (globalStats.assistantMessages) msgParts.push(`${globalStats.assistantMessages} assistant`);
-        if (globalStats.toolResults) msgParts.push(`${globalStats.toolResults} tool results`);
-        if (globalStats.customMessages) msgParts.push(`${globalStats.customMessages} custom`);
-        if (globalStats.compactions) msgParts.push(`${globalStats.compactions} compactions`);
-        if (globalStats.branchSummaries) msgParts.push(`${globalStats.branchSummaries} branch summaries`);
+        if (globalStats.userMessages) msgParts.push(`${globalStats.userMessages} ${webText("collab.export.countuser")}`);
+        if (globalStats.developerMessages) msgParts.push(`${globalStats.developerMessages} ${webText("collab.export.countdeveloper")}`);
+        if (globalStats.assistantMessages) msgParts.push(`${globalStats.assistantMessages} ${webText("collab.export.countassistant")}`);
+        if (globalStats.toolResults) msgParts.push(`${globalStats.toolResults} ${webText("collab.export.counttoolResults")}`);
+        if (globalStats.customMessages) msgParts.push(`${globalStats.customMessages} ${webText("collab.export.countcustom")}`);
+        if (globalStats.compactions) msgParts.push(`${globalStats.compactions} ${webText("collab.export.countcompactions")}`);
+        if (globalStats.branchSummaries) msgParts.push(`${globalStats.branchSummaries} ${webText("collab.export.countbranchSummaries")}`);
 
         let html = `
           <div class="header">
-            <div class="session-eyebrow">${escapeHtml(activeSessionKey || 'Main session')}</div>
+            <div class="session-eyebrow">${escapeHtml(activeSessionKey || webText("collab.export.MainSession"))}</div>
             <h1>${escapeHtml(title)}</h1>
-            <div class="help-bar">${escapeHtml(shortenPath(header?.cwd || ''))} · T thinking · O tool output</div>
+            <div class="help-bar">${escapeHtml(shortenPath(header?.cwd || ''))} · ${webText("collab.export.headerTThinkingOToolOutput")}</div>
             <div class="header-info">
-              <div class="info-item"><span class="info-label">Date:</span><span class="info-value">${header?.timestamp ? new Date(header.timestamp).toLocaleString() : 'unknown'}</span></div>
-              <div class="info-item"><span class="info-label">Models:</span><span class="info-value">${escapeHtml(globalStats.models.join(', ') || 'unknown')}</span></div>
-              <div class="info-item"><span class="info-label">Messages:</span><span class="info-value">${msgParts.join(', ') || '0'}</span></div>
-              <div class="info-item"><span class="info-label">Tool Calls:</span><span class="info-value">${globalStats.toolCalls}</span></div>
-              <div class="info-item"><span class="info-label">Tokens:</span><span class="info-value">${tokenParts.join(' ') || '0'}</span></div>
-              <div class="info-item"><span class="info-label">Cost:</span><span class="info-value">$${totalCost.toFixed(3)}</span></div>
+              <div class="info-item"><span class="info-label">${webText("collab.export.headerDate")}</span><span class="info-value">${header?.timestamp ? new Date(header.timestamp).toLocaleString() : webText("collab.export.unknown")}</span></div>
+              <div class="info-item"><span class="info-label">${webText("collab.export.headerModels")}</span><span class="info-value">${escapeHtml(globalStats.models.join(', ') || webText("collab.export.unknown"))}</span></div>
+              <div class="info-item"><span class="info-label">${webText("collab.export.headerMessages")}</span><span class="info-value">${msgParts.join(', ') || '0'}</span></div>
+              <div class="info-item"><span class="info-label">${webText("collab.export.headerToolCalls")}</span><span class="info-value">${globalStats.toolCalls}</span></div>
+              <div class="info-item"><span class="info-label">${webText("collab.export.headerTokens")}</span><span class="info-value">${tokenParts.join(' ') || '0'}</span></div>
+              <div class="info-item"><span class="info-label">${webText("collab.export.headerCost")}</span><span class="info-value">$${totalCost.toFixed(3)}</span></div>
             </div>
           </div>`;
 
         if (!activeSessionKey && systemPrompt) {
           html += `<div class="system-prompt">
-            <div class="system-prompt-header">System Prompt</div>
+            <div class="system-prompt-header">${webText("collab.export.headerSystemPrompt")}</div>
             <div class="system-prompt-content">${escapeHtml(systemPrompt)}</div>
           </div>`;
         }
@@ -1392,7 +1426,7 @@
           const namesHtml = tools.map(t => `<span class="tool-name-chip">${escapeHtml(t.name)}</span>`).join('');
           const fullHtml = tools.map(t => `<div class="tool-item"><span class="tool-item-name">${escapeHtml(t.name)}</span> - <span class="tool-item-desc">${escapeHtml(t.description)}</span></div>`).join('');
           html += `<div class="tools-list collapsed" onclick="this.classList.toggle('collapsed')">
-            <div class="tools-header">Available Tools (${tools.length})</div>
+            <div class="tools-header">${webText("collab.export.headerAvailableTools")} (${tools.length})</div>
             <div class="tools-collapsed">${namesHtml}</div>
             <div class="tools-content">${fullHtml}</div>
           </div>`;
@@ -1462,7 +1496,7 @@
         if (!messagesEl.firstChild) {
           const empty = document.createElement('p');
           empty.className = 'empty-session';
-          empty.textContent = 'This session has no transcript messages.';
+          empty.textContent = webText("collab.export.ThisSessionHasNoTranscriptMessages");
           messagesEl.appendChild(empty);
         }
 
@@ -1775,7 +1809,7 @@
         document.getElementById('transcript-tab').setAttribute('aria-pressed', String(!full));
         document.getElementById('trace-tab').setAttribute('aria-pressed', String(full));
         traceElement.setAttribute('view', full ? 'full' : 'timeline');
-        traceExpand.textContent = full ? 'Back to transcript' : 'Open trace view';
+        traceExpand.textContent = full ? webText("collab.export.BackToTranscript") : webText("collab.export.OpenTraceView");
         timelineToggle.disabled = full;
         setTimelineOpen(timelineOpen);
       }
@@ -1785,7 +1819,7 @@
         tracePanel.hidden = false;
         document.getElementById('trace-tab').hidden = false;
         document.getElementById('trace-summary').textContent =
-          `${trace.summary.requests} calls · ${trace.summary.toolCalls} tools · ${trace.summary.subagents} agents`;
+          webText("collab.export.traceSummary", { requests: trace.summary.requests, tools: trace.summary.toolCalls, agents: trace.summary.subagents });
       }
       timelineToggle.addEventListener('click', () => setTimelineOpen(!timelineOpen));
       traceExpand.addEventListener('click', () => setView(currentView === 'trace' ? 'transcript' : 'trace'));
@@ -1812,7 +1846,7 @@
         if (!messages) return;
         const div = document.createElement('div');
         div.className = 'share-load-error';
-        div.textContent = 'Failed to load session: ' + (err && err.message ? err.message : String(err));
+        div.textContent = webText("collab.export.FailedToLoadSession") + (err && err.message ? err.message : String(err));
         messages.appendChild(div);
       }
 

@@ -2,6 +2,7 @@
  * The side panel: owns which session is showing, turns composer output into prompts with the tab context block,
  * keeps each conversation's tabs grouped and their page overlays in step with the session, and hosts the sheets.
  */
+import { t } from "./locale";
 import { OmpMark } from "@oh-my-pi/collab-web/src/components/shell/OmpMark";
 import type { Notice } from "@oh-my-pi/collab-web/src/lib/client";
 import { errorMessage, isRecord } from "@oh-my-pi/pi-utils/type-guards";
@@ -124,7 +125,7 @@ function replyAfter(session: PanelSession, from: number): Promise<string> {
 		const check = (): void => {
 			const snapshot = session.getSnapshot();
 			if (snapshot.phase === "ended")
-				return finish(() => reject(new Error(snapshot.endedReason ?? "The session ended")));
+				return finish(() => reject(new Error(snapshot.endedReason ?? t("relay.theSessionEnded"))));
 			if (snapshot.working) {
 				sawWork = true;
 				return;
@@ -135,14 +136,14 @@ function replyAfter(session: PanelSession, from: number): Promise<string> {
 				if (entry.type !== "message" || entry.message.role !== "assistant") continue;
 				const message = entry.message;
 				if (message.stopReason === "error" || message.stopReason === "aborted")
-					return finish(() => reject(new Error(message.errorMessage ?? "The turn was stopped")));
+					return finish(() => reject(new Error(message.errorMessage ?? t("relay.theTurnWasStopped"))));
 				for (const block of message.content)
 					if (block.type === "text" && block.text.trim() !== "") text = block.text;
 			}
 			// The turn's entries can land a beat after `working` clears; wait for them.
 			if (text !== "") finish(() => resolve(text));
 		};
-		const timer = window.setTimeout(() => finish(() => reject(new Error("omp did not answer in time"))), 300_000);
+		const timer = window.setTimeout(() => finish(() => reject(new Error(t("relay.ompDidNotAnswerInTime")))), 300_000);
 		const unsubscribe = session.subscribe(check);
 	});
 }
@@ -176,7 +177,7 @@ function Toasts({ notices, onDismiss }: { notices: readonly Notice[]; onDismiss(
 					<button
 						type="button"
 						className="sh-toast-close"
-						aria-label="Dismiss"
+						aria-label={t("relay.dismiss")}
 						onClick={() => onDismiss(notice.id)}
 					>
 						<X size={12} />
@@ -199,11 +200,11 @@ function EmptyState(props: {
 			<div className="pn-empty-tile">
 				{tab === null ? <OmpMark size={20} /> : <Favicon src={tab.favIconUrl} size={20} />}
 			</div>
-			<div className="pn-empty-title">{tab === null ? "No tab attached" : tab.title || hostOf(tab.url)}</div>
+			<div className="pn-empty-title">{tab === null ? t("relay.noTabAttached") : tab.title || hostOf(tab.url)}</div>
 			<div className="pn-empty-pills">
-				{prompts.slice(0, 3).map(prompt => (
+				{prompts.slice(0, 3).map((prompt, index) => (
 					<button key={prompt} type="button" className="pn-pill" onClick={() => props.onPick(prompt)}>
-						<span>{prompt}</span>
+						<span>{prompts === DEFAULT_SUGGESTIONS ? t((["relay.suggestion.summary", "relay.suggestion.changes", "relay.suggestion.fill"] as const)[index]) : prompt}</span>
 					</button>
 				))}
 			</div>
@@ -218,14 +219,14 @@ function SecondaryTab(props: { session: RpcSessionInfo; onOpen(): void; onNewHer
 				<div className="pn-empty-tile">
 					<OmpMark size={22} />
 				</div>
-				<div className="pn-secondary-title">This tab is in another chat</div>
+				<div className="pn-secondary-title">{t("relay.thisTabIsInAnotherChat")}</div>
 				<div className="pn-secondary-name">{props.session.title}</div>
 				<div className="pn-secondary-actions">
 					<button type="button" className="sh-btn pn-btn pn-btn--open" onClick={props.onNewHere}>
-						New chat here
+						{t("relay.newChatHere")}
 					</button>
 					<button type="button" className="sh-btn sh-btn-primary pn-btn pn-btn--open" onClick={props.onOpen}>
-						Open chat
+						{t("relay.openChat")}
 					</button>
 				</div>
 			</div>
@@ -280,7 +281,7 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 	const view = snapshot ?? EMPTY_SNAPSHOT;
 	const working = view.working;
 	const title =
-		session === null ? "New chat" : (view.state?.sessionName ?? view.header?.title ?? session.title) || "omp";
+		session === null ? t("relay.newChat") : (view.state?.sessionName ?? view.header?.title ?? session.title) || "omp";
 	const conversation = session === null ? undefined : conversations[session.id];
 
 	const notify = useCallback((level: Notice["level"], message: string): void => {
@@ -393,8 +394,8 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 			} catch (error) {
 				setStrip({
 					tone: "error",
-					message: `Couldn’t attach to ${hostTitle(host)}: ${errorMessage(error)}`,
-					action: { label: "Retry", run: () => void attachHost(host) },
+					message: t("relay.couldnTAttachToHostError", { host: hostTitle(host), error: errorMessage(error) }),
+					action: { label: t("relay.retry"), run: () => void attachHost(host) },
 				});
 				focusIdleComposer();
 				return false;
@@ -454,7 +455,7 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 			}
 			const title = pastTitle(past);
 			startRpc(past.cwd, title, activeTab === null ? [] : [activeTab.tabId], past.path).catch(error => {
-				setStrip({ tone: "error", message: `Couldn’t continue “${title}”: ${errorMessage(error)}` });
+				setStrip({ tone: "error", message: t("relay.couldnTContinueTitleError", { title, error: errorMessage(error) }) });
 				focusIdleComposer();
 			});
 		},
@@ -533,8 +534,8 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 			error => {
 				setStrip({
 					tone: "error",
-					message: `Stop didn’t reach omp: ${errorMessage(error)}`,
-					action: { label: "Retry", run: stop },
+					message: t("relay.stopDidnTReachOmpError", { error: errorMessage(error) }),
+					action: { label: t("relay.retry"), run: stop },
 				});
 			},
 		);
@@ -687,12 +688,12 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 					const groupTitle = `omp · ${target.getSnapshot().state?.sessionName ?? target.title}`;
 					worker.request("groupTabs", { tabIds, title: groupTitle, groupId: before?.groupId }).then(
 						({ groupId }) => updateConversation(target.id, { tabIds, groupId }),
-						error => notify("warning", `Couldn’t group the conversation’s tabs: ${errorMessage(error)}`),
+						error => notify("warning", t("relay.couldnTGroupTheConversationSTabsError", { error: errorMessage(error) })),
 					);
 				}
 			} catch (error) {
 				composerRef.current?.restore(outgoing);
-				setStrip({ tone: "error", message: `Couldn’t send: ${errorMessage(error)}` });
+				setStrip({ tone: "error", message: t("relay.couldnTSendError", { error: errorMessage(error) }) });
 			}
 		},
 		[worker, openChatForInput, shortcuts.set, updateConversation, notify],
@@ -701,7 +702,7 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 	const resume = useCallback((): void => {
 		const target = sessionRef.current;
 		if (target === null) {
-			setStrip({ tone: "error", message: "Nothing to resume" });
+			setStrip({ tone: "error", message: t("relay.nothingToResume") });
 			return;
 		}
 		setFollowSignal(count => count + 1);
@@ -721,18 +722,18 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 
 	const copyMarkdown = useCallback((): void => {
 		void navigator.clipboard.writeText(transcriptMarkdown(timeline())).then(
-			() => notify("info", "Transcript copied as Markdown"),
-			error => notify("error", `Couldn’t copy: ${errorMessage(error)}`),
+			() => notify("info", t("relay.transcriptCopiedAsMarkdown")),
+			error => notify("error", t("relay.couldnTCopyError", { error: errorMessage(error) })),
 		);
 	}, [timeline, notify]);
 
 	const exportGif = useCallback(async (): Promise<void> => {
 		const shots = latestRunShots(timeline());
 		if (shots.length === 0) {
-			notify("warning", "This run has no screenshots to export");
+			notify("warning", t("relay.thisRunHasNoScreenshotsToExport"));
 			return;
 		}
-		notify("info", `Rendering a GIF of ${shots.length} ${shots.length === 1 ? "frame" : "frames"}…`);
+		notify("info", shots.length === 1 ? t("relay.renderingAGIFOfCountFrame", { count: shots.length }) : t("relay.renderingAGIFOfCountFrames", { count: shots.length }));
 		try {
 			const frames = await Promise.all(
 				shots.map(async ({ image, step }): Promise<GifFrame> => {
@@ -750,9 +751,9 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 				}),
 			);
 			const { filename } = await worker.request("exportGif", { frames });
-			notify("info", `Saved ${filename}`);
+			notify("info", t("relay.savedFilename", { filename }));
 		} catch (error) {
-			notify("error", `GIF export failed: ${errorMessage(error)}`);
+			notify("error", t("relay.gifExportFailedError", { error: errorMessage(error) }));
 		}
 	}, [timeline, worker, notify]);
 
@@ -762,7 +763,7 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 		setCompacting(true);
 		target
 			.compact()
-			.catch(error => notify("error", `Compaction failed: ${errorMessage(error)}`))
+			.catch(error => notify("error", t("relay.compactionFailedError", { error: errorMessage(error) })))
 			.finally(() => setCompacting(false));
 	}, [notify]);
 
@@ -801,13 +802,13 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 			try {
 				const target = sessionRef.current ?? (await openChatForInput("New chat", tabs.map(tab => tab.tabId)));
 				if (target.kind !== "rpc") {
-					notify("warning", "Change speed in the terminal hosting this session.");
+					notify("warning", t("relay.changeSpeedInTheTerminalHostingThisSession"));
 					return;
 				}
 				// Tab context would turn the RPC builtin into a message for the model.
 				target.prompt(text, []);
 			} catch (error) {
-				setStrip({ tone: "error", message: `Couldn’t change speed: ${errorMessage(error)}` });
+				setStrip({ tone: "error", message: t("relay.couldnTChangeSpeedError", { error: errorMessage(error) }) });
 			}
 		},
 		[openChatForInput, notify],
@@ -953,23 +954,23 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 			return {
 				key: `exit-${session.id}`,
 				tone: "error",
-				message: `omp exited${exited.code === null ? "" : ` (code ${exited.code})`}${detail === "" ? "." : `: ${detail}`}`,
-				action: { label: "New chat", run: () => show(null, null) },
+				message: t("relay.ompExitedCodeDetail", { code: exited.code === null ? "" : t("relay.codeCode", { code: exited.code }), detail: detail === "" ? "." : `: ${detail}` }),
+				action: { label: t("relay.newChat"), run: () => show(null, null) },
 			};
 		}
 		if (view.phase === "ended")
 			return {
 				key: `ended-${session.id}`,
 				tone: "error",
-				message: `Session ended${view.endedReason ? `: ${view.endedReason}` : "."}`,
-				action: { label: "New chat", run: () => show(null, null) },
+				message: view.endedReason ? t("relay.sessionEndedReason", { reason: view.endedReason }) : t("relay.sessionEnded"),
+				action: { label: t("relay.newChat"), run: () => show(null, null) },
 			};
 		if (contextPercent !== null && contextPercent >= 85 && !compacting)
 			return {
 				key: `context-${session.id}`,
 				tone: "neutral",
-				message: `Context window ${Math.round(contextPercent)}% full.`,
-				action: session.compact === undefined ? undefined : { label: "Compact", run: compact },
+				message: t("relay.contextWindowPercentFull", { percent: Math.round(contextPercent) }),
+				action: session.compact === undefined ? undefined : { label: t("relay.compact"), run: compact },
 			};
 		return null;
 	}, [session, exited, view.phase, view.endedReason, contextPercent, compacting, compact, show]);
@@ -978,9 +979,9 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 	// No relay banner: chat runs over the native host, and the relay is down whenever no omp is driving a tab.
 	const banner =
 		session !== null && (view.phase === "connecting" || view.phase === "waiting")
-			? "Joining session…"
+			? t("relay.joiningSession")
 			: session !== null && view.phase === "reconnecting"
-				? "Reconnecting…"
+				? t("relay.reconnecting")
 				: null;
 
 	const allToasts = useMemo(
@@ -1005,43 +1006,43 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 
 	const sessionId = view.header?.id;
 	const moreEntries: MenuEntry[] = [
-		{ kind: "item", id: "settings", label: "Settings", onSelect: () => setSheet({ kind: "settings" }) },
+		{ kind: "item", id: "settings", label: t("relay.settings"), onSelect: () => setSheet({ kind: "settings" }) },
 		{
 			kind: "item",
 			id: "markdown",
-			label: "Copy transcript as Markdown",
+			label: t("relay.copyTranscriptAsMarkdown"),
 			disabled: view.entries.length === 0,
 			onSelect: copyMarkdown,
 		},
 		{
 			kind: "item",
 			id: "gif",
-			label: "Export GIF of this run",
+			label: t("relay.exportGIFOfThisRun"),
 			disabled: view.entries.length === 0,
 			onSelect: () => void exportGif(),
 		},
 		{
 			kind: "item",
 			id: "terminal",
-			label: "Open in terminal",
-			meta: "copy command",
+			label: t("relay.openInTerminal"),
+			meta: t("relay.copyCommand"),
 			disabled: sessionId === undefined,
 			onSelect: () => {
 				const command = `omp --resume ${sessionId}`;
 				void navigator.clipboard.writeText(command).then(
-					() => notify("info", `Copied “${command}”. Paste it in a terminal.`),
-					error => notify("error", `Couldn’t copy: ${errorMessage(error)}`),
+					() => notify("info", t("relay.copiedCommandPasteItInATerminal", { command })),
+					error => notify("error", t("relay.couldnTCopyError", { error: errorMessage(error) })),
 				);
 			},
 		},
 		{
 			kind: "item",
 			id: "theme",
-			label: "Theme",
+			label: t("relay.theme"),
 			submenu: (["system", "light", "dark"] as const).map(theme => ({
 				kind: "item" as const,
 				id: `theme-${theme}`,
-				label: theme === "system" ? "System" : theme === "light" ? "Light" : "Dark",
+				label: theme === "system" ? t("relay.system") : theme === "light" ? t("relay.light") : t("relay.dark"),
 				checked: settings.value.theme === theme,
 				onSelect: () => settings.set({ ...settings.value, theme }),
 			})),
@@ -1053,7 +1054,7 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 			{
 				kind: "item",
 				id: "end",
-				label: "End session",
+				label: t("relay.endSession"),
 				danger: true,
 				onSelect: () => {
 					const ending = session;
@@ -1083,7 +1084,7 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 				onOpenRpc={openRpc}
 				onNewIn={cwd => {
 					startRpc(cwd, basename(cwd), activeTab === null ? [] : [activeTab.tabId]).catch(error => {
-						setStrip({ tone: "error", message: `Couldn’t start omp in ${cwd}: ${errorMessage(error)}` });
+						setStrip({ tone: "error", message: t("relay.couldnTStartOmpInCwdError", { cwd, error: errorMessage(error) }) });
 						focusIdleComposer();
 					});
 				}}
@@ -1168,8 +1169,8 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 					}
 					onRunShortcut={shortcut => {
 						worker.request("runShortcut", { shortcutId: shortcut.id }).then(
-							() => notify("info", `Started /${shortcut.name}`),
-							error => notify("error", `Couldn’t run /${shortcut.name}: ${errorMessage(error)}`),
+							() => notify("info", t("relay.startedName", { name: shortcut.name })),
+							error => notify("error", t("relay.couldnTRunNameError", { name: shortcut.name, error: errorMessage(error) })),
 						);
 					}}
 					onClose={() => setSheet(null)}
@@ -1189,12 +1190,12 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 								? list.map(shortcut => (shortcut.id === saved.id ? saved : shortcut))
 								: [...list, saved],
 						);
-						notify("info", `Saved /${saved.name}`);
+						notify("info", t("relay.savedName", { name: saved.name }));
 						closeSheet();
 					}}
 					onDelete={removed => {
 						shortcuts.set(list => list.filter(shortcut => shortcut.id !== removed.id));
-						notify("info", `Deleted /${removed.name}`);
+						notify("info", t("relay.deletedName", { name: removed.name }));
 						closeSheet();
 					}}
 					onClose={closeSheet}
@@ -1221,7 +1222,7 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 			{drop !== "idle" && (
 				<div className={`pn-drop${drop === "bad" ? " pn-drop--bad" : ""}`}>
 					<ImagePlus size={48} strokeWidth={1.25} />
-					<span>{drop === "bad" ? "Not an image" : "Drop to attach"}</span>
+					<span>{drop === "bad" ? t("relay.notAnImage") : t("relay.dropToAttach")}</span>
 				</div>
 			)}
 		</div>

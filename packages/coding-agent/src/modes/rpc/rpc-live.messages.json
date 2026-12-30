@@ -1,0 +1,8 @@
+{
+	"rpc.live.active": ["A live session is already active", "已有实时会话正在进行"],
+	"rpc.live.stopped": [
+		"The live session stopped before its SDP answer was available",
+		"收到 SDP 应答前实时会话已停止"
+	],
+	"rpc.live.inactive": ["No live session is active", "没有正在进行的实时会话"]
+}

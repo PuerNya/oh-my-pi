@@ -1,3 +1,4 @@
+import { statsText } from "./i18n";
 import type {
 	CostDashboardStats,
 	FolderStats,
@@ -45,7 +46,7 @@ async function readErrorMessage(res: Response, endpoint: string): Promise<string
 	} catch {
 		// Non-JSON error body: fall through to the status line.
 	}
-	return `HTTP error ${res.status} on ${endpoint}`;
+	return statsText("stats.api.HTTPErrorOn", { v0: res.status, v1: endpoint });
 }
 
 /**

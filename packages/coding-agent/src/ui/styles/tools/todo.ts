@@ -13,6 +13,7 @@
  * scrollback) and the still look strike them at once. Errors use the error
  * frame and tint.
  */
+import { cardText, cardCount } from "../../tools/card-text";
 import { isSettled, type UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { branchRows, checklistItemText, isClosedItem, phaseTitleRow } from "@oh-my-pi/pi-tui/term/painters/checklist";
@@ -69,7 +70,7 @@ function collapsedSelection(items: readonly TspChecklistItem[]): {
 			const hidden = active.length - COLLAPSED_ITEMS;
 			return {
 				items: active.slice(0, COLLAPSED_ITEMS),
-				summary: `… ${hidden} more active ${hidden === 1 ? "todo" : "todos"}`,
+				summary: `… ${cardCount(hidden, "more active todo")}`,
 			};
 		}
 		const first = active.length > 0 ? base.indexOf(active[0]!) : 0;
@@ -81,7 +82,7 @@ function collapsedSelection(items: readonly TspChecklistItem[]): {
 		const hidden = base.length - shown.length;
 		return {
 			items: shown,
-			summary: hidden > 0 ? `… ${hidden} more ${hidden === 1 ? "todo" : "todos"}` : "",
+			summary: hidden > 0 ? `… ${cardCount(hidden, "more todo")}` : "",
 		};
 	};
 	if (open.length === 0) return within(items);
@@ -167,7 +168,7 @@ function paintTodo(node: UiNode, cx: PaintContext): Block {
 		const message = children[0] ? nodePlain(children[0]) : "";
 		const [first = "", ...rest] = message.split("\n");
 		const rows = frameRows(theme, width, {
-			head: `${theme.fg("error", theme.symbols.symbol("status.error"))} ${theme.fg("accent", "Todo")}`,
+			head: `${theme.fg("error", theme.symbols.symbol("status.error"))} ${theme.fg("accent", cardText("toolCard.todo"))}`,
 			// A multi-line message leaves the error color open over its first line's padding.
 			sections: [
 				{
@@ -187,18 +188,20 @@ function paintTodo(node: UiNode, cx: PaintContext): Block {
 	const term = (props.term ?? {}) as TodoTerm;
 	if (term.ops)
 		return {
-			rows: statusLine(theme, stillMark(theme, props), "Todo", term.ops, width),
+			rows: statusLine(theme, stillMark(theme, props), cardText("toolCard.todo"), term.ops, width),
 		};
 	const glyph = theme.fg("accent", theme.symbols.symbol("tool.todo"));
 	if (!checklist) {
 		const note = children[0] ? `\n  ${theme.fg("dim", nodePlain(children[0]))}` : "";
-		return { rows: statusLine(theme, glyph, "Todo", ["0 tasks"], width, note) };
+		return {
+			rows: statusLine(theme, glyph, cardText("toolCard.todo"), [cardText("toolCard.zeroTasks")], width, note),
+		};
 	}
 	const total = ((checklist.props() as TspChecklistProps).phases ?? []).reduce(
 		(sum, phase) => sum + phase.items.length,
 		0,
 	);
-	const head = `${glyph} ${theme.fg("accent", "Todo")} ${theme.fg("dim", `${total} tasks`)}`;
+	const head = `${glyph} ${theme.fg("accent", cardText("toolCard.todo"))} ${theme.fg("dim", cardText("toolCard.tasks", { count: total }))}`;
 	const inner = Math.max(1, width - 4);
 	// The view opens natively; the terminal follows the transcript's expand state. Only a live block
 	// animates: a settled one's rows may go to scrollback, so its fresh completions draw struck.

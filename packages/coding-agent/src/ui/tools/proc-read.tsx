@@ -8,6 +8,7 @@
  * Terminal look: `proc-read` (`src/ui/styles/tools/proc-read.ts`), fed by {@link ProcReadTerm}.
  */
 
+import { cardText, cardState } from "./card-text";
 import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
 import { formatDuration, splitUrlScheme } from "@oh-my-pi/pi-utils";
@@ -126,10 +127,10 @@ export function serviceFacts(service: ServiceView, now: number): string[] {
 	const facts: string[] = [];
 	if (service.pid !== undefined) facts.push(`pid ${service.pid}`);
 	facts.push(
-		`${service.exitedAt === undefined ? "up" : "ran"} ${formatDuration(Math.max(0, (service.exitedAt ?? now) - service.startedAt))}`,
+		`${service.exitedAt === undefined ? cardText("toolCard.up") : cardText("toolCard.ran")} ${formatDuration(Math.max(0, (service.exitedAt ?? now) - service.startedAt))}`,
 	);
-	if (service.hold === "detached") facts.push("detached");
-	else if (service.hold === "persist") facts.push("persistent");
+	if (service.hold === "detached") facts.push(cardText("toolCard.detached"));
+	else if (service.hold === "persist") facts.push(cardText("toolCard.persistent"));
 	return facts;
 }
 
@@ -171,7 +172,9 @@ function JobItem(props: { readonly job: ProcJob }): JSXNode {
 }
 
 function head(id: string, ...facts: (string | undefined)[]): TspSpan[] {
-	const spans: TspSpan[] = [{ s: "toolTitle strong", t: id ? "Proc" : "Proc jobs & services" }];
+	const spans: TspSpan[] = [
+		{ s: "toolTitle strong", t: id ? cardText("toolCard.proc") : cardText("toolCard.backgroundJobs") },
+	];
 	if (id) spans.push({ t: " " }, { s: "accent", t: safeText(id) });
 	for (const fact of facts) if (fact) spans.push({ t: " " }, { s: "muted", t: fact });
 	return spans;
@@ -189,9 +192,9 @@ function firstText(result: ToolResult): string {
 function resultView(result: ToolResult<{ proc?: ProcReadDetails }>, now: number, id: string): ToolView {
 	const details = result.details?.proc;
 	const daemon = details?.daemon ? serviceView(details.daemon) : undefined;
-	const daemonText = daemon ? [daemon.state, ...serviceFacts(daemon, now)].join(" · ") : undefined;
+	const daemonText = daemon ? [cardState(daemon.state), ...serviceFacts(daemon, now)].join(" · ") : undefined;
 	if (result.isError) {
-		const message = firstText(result) || "Process read failed.";
+		const message = firstText(result) || cardText("toolCard.procReadFailed");
 		return {
 			label: head(id, daemonText),
 			tone: "error",
@@ -257,8 +260,11 @@ function resultView(result: ToolResult<{ proc?: ProcReadDetails }>, now: number,
 	const jobs = details?.jobs ?? [];
 	const services = (details?.daemons ?? []).map(serviceView);
 	const agents = details?.agents ?? [];
-	const counts = [`${jobs.length} jobs`, `${services.length} services`];
-	if (agents.length) counts.push(`${agents.length} agents`);
+	const counts = [
+		cardText("toolCard.jobs", { count: jobs.length }),
+		cardText("toolCard.services", { count: services.length }),
+	];
+	if (agents.length) counts.push(cardText("toolCard.agents", { count: agents.length }));
 	const term: ProcReadTerm = {
 		look: "proc-read",
 		phase: "result",
@@ -276,7 +282,7 @@ function resultView(result: ToolResult<{ proc?: ProcReadDetails }>, now: number,
 	return {
 		label: head(id, counts.join(" · ")),
 		body: (
-			<list empty="No background jobs or services." role="omp.tool.proc.table">
+			<list empty={cardText("toolCard.noJobs")} role="omp.tool.proc.table">
 				{jobs.map(job => (
 					<JobItem job={job} />
 				))}
@@ -287,7 +293,7 @@ function resultView(result: ToolResult<{ proc?: ProcReadDetails }>, now: number,
 						detail={[
 							{
 								s: "muted",
-								t: [service.state, ...serviceFacts(service, now)].join(" · "),
+								t: [cardState(service.state), ...serviceFacts(service, now)].join(" · "),
 							},
 						]}
 						tone={stateTone(service.state)}
@@ -324,8 +330,12 @@ export const procReadPresenter: ToolPresenter<ReadArgs, { proc?: ProcReadDetails
 };
 
 registerReadScheme("proc", {
-	label: "Process",
-	rootDetail: "jobs & services",
+	get label() {
+		return cardText("toolCard.process");
+	},
+	get rootDetail() {
+		return cardText("toolCard.jobsServices");
+	},
 	detailsKey: "proc",
 	presenter: procReadPresenter as ToolPresenter,
 });

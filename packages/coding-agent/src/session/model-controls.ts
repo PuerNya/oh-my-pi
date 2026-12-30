@@ -17,6 +17,7 @@ import { THINKING_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
 import { getSupportedEfforts, minimumSupportedEffort } from "@oh-my-pi/pi-catalog/model-thinking";
 import { modelsAreEqual, routedModelsAreEqual } from "@oh-my-pi/pi-catalog/models";
 import { logger } from "@oh-my-pi/pi-utils";
+import { sessionText } from "../i18n/session-feedback";
 import { classifyDifficulty } from "../auto-thinking/classifier";
 import { cfgOffline } from "../config/auxiliary-model-policy";
 import type { ModelRegistry } from "../config/model-registry";
@@ -291,7 +292,7 @@ export class ModelControls {
 		},
 	): Promise<{ switched: boolean }> {
 		if (!this.#host.modelRegistry.hasConfiguredAuth(model)) {
-			throw new Error(`No API key for ${model.provider}/${model.id}`);
+			throw new Error(sessionText("sessionUI.model.noKey", { provider: model.provider, model: model.id }));
 		}
 
 		const targetModel = await this.#host.modelRegistry.refreshSelectedModelMetadata(model);
@@ -335,7 +336,7 @@ export class ModelControls {
 		isCurrent?: () => boolean,
 	): Promise<boolean> {
 		if (!this.#host.modelRegistry.hasConfiguredAuth(model)) {
-			throw new Error(`No API key for ${model.provider}/${model.id}`);
+			throw new Error(sessionText("sessionUI.model.noKey", { provider: model.provider, model: model.id }));
 		}
 
 		// A caller that loaded the metadata ahead of time (auto-prewalk, while its judge ran) skips the second probe.
@@ -413,12 +414,12 @@ export class ModelControls {
 				change.thinkingLevel ??
 				(selection.explicitThinkingLevel ? selection.thinkingLevel : change.defaultThinkingLevel);
 			if (!(await this.setModelTemporary(selection.model, level, undefined, "agent", isCurrent))) {
-				throw new Error("Agent model change was superseded.");
+				throw new Error(sessionText("sessionUI.model.superseded"));
 			}
 			return;
 		}
 		if (refused) throw refused;
-		throw new Error(`Agent kind "${change.kind}" has no available model for this session.`);
+		throw new Error(sessionText("sessionUI.model.kindUnavailable", { kind: change.kind }));
 	}
 
 	/**
@@ -549,7 +550,7 @@ export class ModelControls {
 
 		const apiKey = await this.#host.modelRegistry.getApiKey(nextModel, this.#host.sessionId());
 		if (!apiKey) {
-			throw new Error(`No API key for ${nextModel.provider}/${nextModel.id}`);
+			throw new Error(sessionText("sessionUI.model.noKey", { provider: nextModel.provider, model: nextModel.id }));
 		}
 
 		this.#host.modelRegistry.clearSuppressedSelector(formatModelStringWithRouting(nextModel));

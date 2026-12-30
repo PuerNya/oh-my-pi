@@ -8,6 +8,7 @@ import type {
 	RememberInput,
 } from "@oh-my-pi/pi-mnemopi";
 import { logger, prompt, toError, untilAborted, withLoopPhase } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import {
 	composeRecallQuery,
 	prepareEmbeddableRetentionTranscript,
@@ -38,6 +39,9 @@ import { requireMnemopi, requireMnemopiCore } from "./module";
 import { filterRelevantMemories } from "./relevance";
 import { cfgMnemopiAutoRetain, cfgMnemopiInjectionTokenLimit, cfgMnemopiRecallRelevance } from "./settings";
 import type { MnemopiRetentionCursorRow, MnemopiStoredMemoryRow } from "./store-protocol";
+import copy from "./notices.messages.json" with { type: "json" };
+
+const noticeText = defineMessages(copy);
 
 /** A rendered recall block and where each tracked memory's text starts in it. */
 interface RecallBlock {
@@ -686,7 +690,7 @@ export class MnemopiSessionState implements MnemopiSessionStateApi {
 				logger.warn("Mnemopi: automatic recall relevance check failed", { error: toError(error).message });
 				this.session.emitNotice(
 					"warning",
-					`Automatic memory recall skipped: the task relevance check failed or exceeded ${this.#automaticRecallTimeoutMs / 1000} seconds. Explicit memory search is still available.`,
+					noticeText("mnemopi.recall.relevanceFailed", { seconds: this.#automaticRecallTimeoutMs / 1000 }),
 					"mnemopi",
 				);
 			}

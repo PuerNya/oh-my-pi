@@ -1,3 +1,8 @@
+---
+description-translations:
+  zh-Hans: 按指定版本发布所有包
+---
+
 # Release
 
 Release all packages at specified version.

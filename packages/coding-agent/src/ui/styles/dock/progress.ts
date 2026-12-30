@@ -11,6 +11,8 @@ import { type Block, defineRolePainter, EMPTY_BLOCK, type PaintContext } from "@
 import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
 import { formatDuration } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "../../dock/progress.messages.json" with { type: "json" };
 import { statusText } from "../../dock/progress";
 import { termOf } from "../messages/fill";
 
@@ -38,6 +40,7 @@ export type ProgressTerm = {
 	readonly bar?: { readonly value: number; readonly max: number };
 };
 
+const t = defineMessages(messages);
 const BAR_WIDTH = 18;
 const MIN_BAR_WIDTH = 4;
 
@@ -49,7 +52,7 @@ function styled(theme: Theme, piece: TailText, width: number): string {
 
 function judgmentTail(theme: Theme, judgment: NonNullable<ProgressTerm["judgment"]>, width: number): string {
 	const { count, cost, failed } = judgment;
-	let failure = failed > 0 ? ` · ${failed} failed` : "";
+	let failure = failed > 0 ? ` · ${t("dock.progress.failed", { count: failed })}` : "";
 	const compact = failed > 0 ? ` +${failed}!` : "";
 	const fixed = visibleWidth(count) + visibleWidth(cost);
 	if (failure && fixed + visibleWidth(failure) + MIN_BAR_WIDTH + 1 > width && fixed + visibleWidth(compact) <= width)

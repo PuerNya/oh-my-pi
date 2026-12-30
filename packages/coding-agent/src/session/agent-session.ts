@@ -14,6 +14,15 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { sessionText } from "../i18n/session-feedback";
+import {
+	emitLocalizedNotice,
+	emitSessionNotice,
+	noticeEvent,
+	localizeNotice,
+	type NoticePresentation,
+} from "../i18n/session-notices";
+import { languageScope, uiLocale, withLocale } from "@oh-my-pi/pi-utils/i18n";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -176,7 +185,7 @@ import {
 	JOB_RESULT_CUSTOM_TYPE,
 	type JobResultData,
 } from "./transcript/tool-execution";
-import { formatUsageResetWindow } from "./usage-display";
+import { localizedUsageResetWindow } from "./usage-display";
 import { loadAdvisorTranscriptCosts } from "../advisor/transcript-costs";
 import {
 	CLOSED_ASYNC_DELIVERY,
@@ -336,7 +345,7 @@ import { releaseSharpshooterSession } from "../sharpshooter/backend";
 import { flushSharpshooterExtraction } from "../sharpshooter/extract";
 import { toolReadsSkillUris } from "../system-prompt";
 import { newSessionThinkingLevel, parseConfiguredThinkingLevel, shouldDisableReasoning } from "../thinking/levels";
-import { type ConfiguredThinkingLevel } from "../utils/render-utils";
+import { bindChoiceLabels, type ConfiguredThinkingLevel } from "../utils/render-utils";
 import { isAttachmentOnlyTitleInput, isLowSignalTitleInput } from "../tiny/text";
 import type { ImageAttachmentEntry, ToolSession } from "../tools";
 import { resolveApproval, resolveToolTier } from "../tools/approval";
@@ -514,7 +523,13 @@ import {
 	SWEEP_MIN_INTERVAL_MS,
 } from "./codex-auto-reset";
 import { computeSessionContextBreakdownWithSavings } from "./context-usage-runtime";
-import { COST_GATE_NOTICE_SOURCE, type CostCapRefusal, CostGate, type CostGateApi } from "./cost-gate";
+import {
+	COST_GATE_NOTICE_SOURCE,
+	type CostCapRefusal,
+	CostGate,
+	formatCostCapRefusal,
+	type CostGateApi,
+} from "./cost-gate";
 import { recordCredentialPin, seedCredentialPins } from "./credential-pin";
 import { isDateCwdReminderControl } from "./date-cwd-reminder";
 import type { SentImages } from "./sent-images";
@@ -695,6 +710,7 @@ import {
 	type SessionShakeOptions,
 } from "./session-maintenance";
 import { classifyTitleDrift } from "./title-drift-classifier";
+import { captionLocale } from "./caption-language";
 import {
 	cleanupEmptyMoveSession,
 	copySessionArtifacts,
@@ -910,7 +926,7 @@ const sessionTransitionTurnScope = new AsyncLocalStorage<{
 /** A failed preparation, not a provider failure: the ordinary input can still be restored. */
 class AgentStartPolicyChangedError extends Error {
 	constructor() {
-		super("System prompt changed repeatedly during before_agent_start; original input was not delivered.");
+		super(sessionText("sessionUI.startup.changed"));
 		this.name = "AgentStartPolicyChangedError";
 	}
 }
@@ -929,7 +945,7 @@ export class PromptDroppedError extends Error {
 	readonly refusal: CostCapRefusal | undefined;
 
 	constructor(refusal?: CostCapRefusal) {
-		super(refusal?.message ?? "Prompt dropped before provider dispatch.");
+		super(refusal ? formatCostCapRefusal(refusal) : sessionText("sessionUI.dropped"));
 		this.refusal = refusal;
 		this.name = "PromptDroppedError";
 	}
@@ -942,7 +958,7 @@ export class PromptDroppedError extends Error {
  */
 export class SessionBusyError extends Error {
 	constructor(action: string) {
-		super(`Cannot ${action} while session maintenance or user work is still running`);
+		super(sessionText("sessionUI.busy", { action }));
 		this.name = "SessionBusyError";
 	}
 }
@@ -953,7 +969,7 @@ export class SessionBusyError extends Error {
  */
 export class CollabReplicaTurnError extends Error {
 	constructor() {
-		super("This session mirrors a collab host: its turns run on the host, not here.");
+		super(sessionText("sessionUI.collabReplica"));
 		this.name = "CollabReplicaTurnError";
 	}
 }
@@ -1523,6 +1539,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	#retainedMemoryReleases: Array<() => void> = [];
 	/** Idle recap and idle compaction, once the owner opts in via {@link enableIdleMaintenance}. */
 	#idleMaintenance: IdleMaintenance | undefined;
+	readonly #language = languageScope();
 	#eventListeners: AgentSessionEventListener[] = [];
 	#activeToolExecutionUpdates = new Map<string, Extract<AgentSessionEvent, { type: "tool_execution_update" }>>();
 	/**
@@ -3028,16 +3045,21 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			resolveAutoPrewalkPlanner: () => {
 				const selector = cfgPrewalkFrom.get(this.settings);
 				const resolved = this.#resolvePrewalkTarget(selector);
-				return typeof resolved === "string" ? `planning model "${selector}": ${resolved}` : resolved;
+				return typeof resolved === "string"
+					? sessionText("sessionUI.prewalk.planning", { selector, reason: resolved })
+					: resolved;
 			},
 			prepareAutoPrewalkPlanner: async model => {
 				const name = `${model.provider}/${model.id}`;
 				try {
 					const prepared = await this.#modelRegistry.refreshSelectedModelMetadata(model);
 					if (await this.#modelRegistry.getApiKey(prepared, this.sessionId)) return prepared;
-					return `no credential for planning model ${name}`;
+					return sessionText("sessionUI.prewalk.noCredential", { name });
 				} catch (error) {
-					return `planning model ${name}: ${error instanceof Error ? error.message : String(error)}`;
+					return sessionText("sessionUI.prewalk.plannerFailed", {
+						name,
+						error: error instanceof Error ? error.message : String(error),
+					});
 				}
 			},
 			classifyAutoPrewalk: (request, signal, timeoutMs) =>
@@ -3054,7 +3076,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					},
 					timeoutMs,
 				),
-			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
+			emitNotice: this.emitNotice.bind(this),
 			setModelTemporary: (model, thinkingLevel, isCurrent, metadataResolved) =>
 				this.#models.setModelTemporary(
 					model,
@@ -3071,7 +3093,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				try {
 					await this.reconcileBuiltinTools();
 				} catch (error) {
-					this.emitNotice("error", `Prewalk: failed to update the todo tool: ${error}`, "prewalk");
+					emitLocalizedNotice(this, "error", "sessionNotice.prewalk.update", { error: String(error) }, "prewalk");
 				}
 			},
 			restoreNonMCPToolPresentation: (nonMCPToolNames, nonMCPMountedToolNames, registeredToolNames, options) =>
@@ -3142,7 +3164,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			planModeEnabled: () => this.#planModeState?.enabled === true,
 			getEnabledToolNames: () => this.getEnabledToolNames(),
 			toolRegistry: () => this.#tools.registry,
-			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
+			emitNotice: this.emitNotice.bind(this),
 			planParallel: (request, signal) =>
 				planParallel(request, {
 					settings: this.settings,
@@ -3286,7 +3308,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			hasQueuedMessages: () => this.agent.hasQueuedMessages() || this.#pendingNextTurnMessages.length > 0,
 			runEphemeralTurn: args => this.runEphemeralTurn(args),
 			ephemeralMaxTokensPreservesRequest: () => this.ephemeralMaxTokensPreservesRequest(),
-			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
+			emitNotice: this.emitNotice.bind(this),
 		};
 		this.#fallbackChainValidationDeferred = config.deferRetryFallbackValidation === true;
 		this.#recovery = new TurnRecovery(recoveryHost, {
@@ -3335,7 +3357,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			isDisposed: () => this.#isDisposed,
 			cwd: () => this.sessionManager.getCwd(),
 			addDisposer: dispose => this.addDisposer(dispose),
-			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
+			emitNotice: this.emitNotice.bind(this),
 			memoryBackendSession: () => this,
 			getHindsightSessionState: () => this.getHindsightSessionState(),
 			setHindsightSessionState: state => this.setHindsightSessionState(state),
@@ -3605,7 +3627,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			persistedHead: model => this.#persistedHeadFor(model),
 			clearMemoryPromotionSnapshot: () => this.#memory.clearPromotionSnapshot(),
 			captureMemoryPromotionSnapshot: prompt => this.#memory.capturePromotionSnapshot(prompt),
-			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
+			emitNotice: this.emitNotice.bind(this),
 			notifyCommandMetadataChanged: () => this.#notifyCommandMetadataChanged(),
 			localProtocolOptions: () => this.#localProtocolOptions(),
 			evalPreludes: () => this.getEvalPreludes(),
@@ -3739,7 +3761,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			isDisposed: () => this.#isDisposed,
 			promptGeneration: () => this.#promptGeneration,
 			promptSequence: () => this.#promptSequence,
-			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
+			emitNotice: this.emitNotice.bind(this),
 			schedulePostPromptTask: task => this.#schedulePostPromptTask(task),
 		};
 		this.#streamingEditGuard = new StreamingEditGuard(streamGuardsHost);
@@ -3823,7 +3845,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					if (this.#isDisposed || this.sessionId !== owner)
 						throw new Error("Codex session changed before receipt commit");
 				}),
-			notify: () => this.emitNotice("info", "Codex upstream session rotated", "compaction"),
+			notify: () => emitLocalizedNotice(this, "info", "sessionNotice.rotated", undefined, "compaction"),
 		});
 		bindCodexCompatibleHistory(
 			this.#providerSessionState,
@@ -3946,7 +3968,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			planModeState: () => this.#planModeState,
 			clientBridge: () => this.#clientBridge,
 			emitSessionEvent: event => this.#emitSessionEvent(event),
-			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
+			emitNotice: this.emitNotice.bind(this),
 			sendCustomMessage: (message, options) => this.sendCustomMessage(message, options),
 			extractQueuedAdvisorCards: () => this.#extractQueuedAdvisorCards(),
 			dropPendingAdvisorCards: () => {
@@ -4052,7 +4074,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			},
 			memoryBackendSession: () => this,
 			emitSessionEvent: (event, options) => this.#emitSessionEvent(event, options),
-			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
+			emitNotice: this.emitNotice.bind(this),
 			onSpeculationChange: () => this.#emitSpeculationChange(),
 			scheduleAgentContinue: options => this.#scheduleAgentContinue(options),
 			scheduleCompactionContinuation: options => this.#scheduleCompactionContinuation(options),
@@ -4376,14 +4398,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			preferences: getModelMatchPreferences(this.settings),
 		});
 		const target = resolved.model;
-		if (!target) return resolved.error ?? `model "${selector}" not found`;
+		if (!target) return resolved.error ?? sessionText("sessionUI.prewalk.invalid", { selector });
 		if (cfgOffline.get(this.settings) && target.provider !== this.model?.provider) {
-			return "offline mode restricts automatic prewalk to the active provider";
+			return sessionText("sessionUI.prewalk.offline");
 		}
 		if (cfgDisabledProviders.get(this.settings).includes(target.provider)) {
-			return `provider "${target.provider}" is disabled`;
+			return sessionText("sessionUI.prewalk.disabled", { provider: target.provider });
 		}
-		if (!this.#modelRegistry.hasConfiguredAuth(target)) return `no API key for ${target.provider}/${target.id}`;
+		if (!this.#modelRegistry.hasConfiguredAuth(target))
+			return sessionText("sessionUI.prewalk.noKey", { provider: target.provider, model: target.id });
 		return { target, thinkingLevel: resolved.thinkingLevel };
 	}
 
@@ -4391,14 +4414,20 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	#resolveDefaultPrewalk(): Prewalk | undefined {
 		const resolved = this.#resolvePrewalkTarget(cfgPrewalkInto.get(this.settings));
 		if (typeof resolved !== "string") return resolved;
-		this.emitNotice("warning", `Prewalk not armed: ${resolved}.`, "prewalk");
+		emitLocalizedNotice(this, "warning", "sessionNotice.prewalk.unarmed", { reason: String(resolved) }, "prewalk");
 		return undefined;
 	}
 
 	#resolveAutoPrewalkTarget(selector = cfgPrewalkAutoTarget.get(this.settings)): Prewalk | undefined {
 		const resolved = this.#resolvePrewalkTarget(selector);
 		if (typeof resolved !== "string") return resolved;
-		this.emitNotice("warning", `Auto-prewalk not armed: target "${selector}": ${resolved}.`, "prewalk");
+		emitLocalizedNotice(
+			this,
+			"warning",
+			"sessionNotice.prewalk.autoUnarmed",
+			{ selector, reason: String(resolved) },
+			"prewalk",
+		);
 		return undefined;
 	}
 
@@ -4435,7 +4464,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			try {
 				await this.#tools.reconcileThinkTool();
 			} catch (error) {
-				this.emitNotice("error", `Failed to apply external thinking: ${error}`);
+				emitLocalizedNotice(this, "error", "sessionNotice.externalThinking", { error: String(error) });
 			}
 		});
 		this.#skillfulApplied = cfgSkillful.get(this.settings);
@@ -4596,12 +4625,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 */
 	setForcedToolChoice(toolName: string): void {
 		if (!this.getActiveToolNames().includes(toolName)) {
-			throw new Error(`Tool "${toolName}" is not currently active.`);
+			throw new Error(this.#inLanguage(() => sessionText("sessionUI.toolInactive", { toolName })));
 		}
 
 		const forced = buildNamedToolChoice(toolName, this.model);
 		if (!forced || typeof forced === "string") {
-			throw new Error("Current model does not support forcing a specific tool.");
+			throw new Error(this.#inLanguage(() => sessionText("sessionUI.forceTool")));
 		}
 
 		this.#toolChoiceQueue.pushSequence([forced, "none"], {
@@ -4725,15 +4754,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	async activateNamedSecret(id: string) {
 		const safe = this.#providerBoundary.obfuscateText(id);
 		if (safe !== id) {
-			this.emitNotice("warning", "Unknown secret reference");
+			emitLocalizedNotice(this, "warning", "sessionNotice.unknownSecret");
 			return undefined;
 		}
 		const atom = await this.#secrets.activate(id);
 		if (!atom && this.#secrets.enabled) {
-			this.emitNotice(
-				"warning",
-				`Unknown secret @s:${id} — add it with /secrets add ${id} or omp secrets add ${id}`,
-			);
+			emitLocalizedNotice(this, "warning", "sessionNotice.secretMissing", { id });
 		}
 		return atom;
 	}
@@ -5064,7 +5090,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	/** Records and announces a refused request of this session's own agent loop. */
 	reportCostCapRefusal(refusal: CostCapRefusal): void {
 		this.#costCapRefusal = refusal;
-		this.emitNotice("error", refusal.message, COST_GATE_NOTICE_SOURCE);
+		this.emitNotice("error", formatCostCapRefusal(refusal), COST_GATE_NOTICE_SOURCE);
 	}
 
 	/** Records and announces a cost-cap refusal of the next model request; `undefined` lets it through. */
@@ -5131,9 +5157,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		}
 	}
 
+	#inLanguage<T>(work: () => T): T {
+		return this.#language && languageScope() !== this.#language ? withLocale(this.#language, work) : work();
+	}
+
 	/** Run session work outside an agent run (prompt setup, manual maintenance) under the agent's log context. */
 	#inLogContext<T>(work: () => T): T {
-		return this.agent.logContext ? logger.withContext(this.agent.logContext, work) : work();
+		return this.agent.logContext
+			? logger.withContext(this.agent.logContext, () => this.#inLanguage(work))
+			: this.#inLanguage(work);
 	}
 
 	/**
@@ -5478,6 +5510,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 	/** Emit an event to all listeners */
 	#emit(event: AgentSessionEvent): void {
+		if (event.type === "notice") event = localizeNotice(event, this.#language);
 		// Listener array is copy-on-write (see `subscribe`), so iterating the
 		// current array is safe against (un)subscribes made by a listener.
 		for (const l of this.#eventListeners) {
@@ -5535,8 +5568,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * for out-of-band conditions the user should see but the model shouldn't
 	 * react to (e.g. background queue flush failures).
 	 */
-	emitNotice(level: "info" | "warning" | "error", message: string, source?: string): void {
-		this.#emit({ type: "notice", level, message, source });
+	emitNotice(
+		level: "info" | "warning" | "error",
+		message: string,
+		source?: string,
+		presentation?: NoticePresentation,
+	): void {
+		this.#emit(noticeEvent({ type: "notice", level, message, source }, presentation));
 	}
 
 	/** Prompts scheduled with `/schedule`; inert until a host calls `start()`. */
@@ -5584,13 +5622,19 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			if (error instanceof AgentBusyError) return "busy";
 			this.#promptDropped?.({
 				text: scheduled.text,
-				reason: `Scheduled prompt #${scheduled.id} was not sent: ${toError(error).message}`,
+				reason: sessionText("sessionUI.schedule.missed", { id: scheduled.id, error: toError(error).message }),
 			});
 			return "done";
 		}
 		if (taken) {
 			run.catch((error: unknown) =>
-				this.emitNotice("error", `Scheduled prompt #${scheduled.id} failed: ${toError(error).message}`, "schedule"),
+				emitLocalizedNotice(
+					this,
+					"error",
+					"sessionNotice.scheduled",
+					{ id: String(scheduled.id), error: String(toError(error).message) },
+					"schedule",
+				),
 			);
 		}
 		return "done";
@@ -5923,7 +5967,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// surface keeps showing a working turn that will never finish.
 			const message = toError(error).message;
 			logger.error("agent_end maintenance failed", { error: message });
-			this.emitNotice("warning", `Post-turn maintenance failed: ${message}`, "agent-end");
+			emitLocalizedNotice(this, "warning", "sessionNotice.maintenance", { reason: String(message) }, "agent-end");
 			if (this.#settledAgentEnd !== event) this.#endLoop(event, [...this.agent.state.messages], loopEpoch);
 		} finally {
 			this.#inFlightAgentEndMaintenance.delete(promise);
@@ -8900,17 +8944,17 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const turns = new Map(outerTurns);
 		turns.set(this, turn);
 		const disposedWhenRequested = this.#isDisposed;
-		const run = (async () => {
+		const run = this.#inLanguage(async () => {
 			try {
 				await previous;
 				if (this.#isDisposed && !disposedWhenRequested) {
-					throw new Error("The session was disposed before this session transition could run.");
+					throw new Error(sessionText("sessionUI.disposed"));
 				}
 				return await sessionTransitionTurnScope.run({ turns, body: { session: this, entered: false } }, rerun);
 			} finally {
 				void this.#releaseSessionTransitionTurn(turn, done, fromOutside);
 			}
-		})();
+		});
 		if (!fromOutside) {
 			// The parent waits for this transition's whole subtree, not only its body: `done` settles
 			// once this transition and every one nested in it, at any depth, have settled.
@@ -10662,7 +10706,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 	/** Compact the active session history. */
 	compact(customInstructions?: string, options?: CompactOptions): Promise<CompactionResult> {
-		if (this.#collabReplica) return Promise.reject(new CollabReplicaTurnError());
+		if (this.#collabReplica) return Promise.reject(this.#inLanguage(() => new CollabReplicaTurnError()));
 		if (this.#projectMoveInput)
 			return this.#projectMoveInput.promise.then(() => this.compact(customInstructions, options));
 		return this.#inLogContext(() => this.#maintenance.compact(customInstructions, options));
@@ -10764,6 +10808,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	trackPostPromptTaskForTests(task: Promise<unknown>): void {
 		if (!isBunTestRuntime()) throw new Error("trackPostPromptTaskForTests is test-only");
 		this.#trackPostPromptTask(task);
+	}
+
+	/** Language for a new caption on this branch, even when requested outside the session's language scope. */
+	get captionLocale(): string {
+		return captionLocale(this.sessionManager.getBranchView(), this.#language?.current.locale ?? uiLocale());
 	}
 
 	/** All messages including custom types like BashExecutionMessage */
@@ -11216,7 +11265,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 	#assertVibeSessionTransitionAllowed(action: string): void {
 		if (this.#vibeModeState?.enabled) {
-			throw new Error(`Cannot ${action} while vibe mode is active. Exit vibe mode first.`);
+			throw new Error(sessionText("sessionUI.busyVibe", { action }));
 		}
 	}
 
@@ -11741,6 +11790,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * rejection.
 	 */
 	async prompt(text: string, options?: PromptOptions): Promise<boolean> {
+		if (this.#language && languageScope() !== this.#language)
+			return withLocale(this.#language, () => this.prompt(text, options));
 		if (this.#collabReplica) throw new CollabReplicaTurnError();
 		if (options?.codexInput) {
 			const images = options.codexInput.filter(part => part.type === "image");
@@ -11828,7 +11879,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					message.role === "branchSummary",
 			);
 			if (!resumable) {
-				throw new Error("Nothing to resume");
+				throw new Error(this.#inLanguage(() => sessionText("sessionUI.resume")));
 			}
 			await this.prompt(manualContinuePrompt, {
 				synthetic: true,
@@ -11972,10 +12023,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	#switchOnMentionedPrelude(prelude: MentionablePrelude): boolean {
 		if (this.getEvalPreludes().some(definition => definition.name === prelude.name)) return true;
 		if (!switchPrelude(this, prelude, true)) {
-			this.emitNotice("warning", `${prelude.label} is unavailable in this session.`);
+			emitLocalizedNotice(this, "warning", "sessionNotice.prelude.unavailable", { name: String(prelude.label) });
 			return false;
 		}
-		this.emitNotice("info", `${prelude.label} enabled for this session.`);
+		emitLocalizedNotice(this, "info", "sessionNotice.prelude.enabled", { name: String(prelude.label) });
 		return true;
 	}
 
@@ -12388,7 +12439,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// prompt never reached the agent or the session file. Hand it back to the
 			// host so the user can edit/resubmit instead of losing it (tree/branch
 			// can't offer a message that was never persisted).
-			this.#reportDroppedPrompt(typedText, options, followUps, refusal?.message);
+			this.#reportDroppedPrompt(typedText, options, followUps, refusal ? formatCostCapRefusal(refusal) : undefined);
 			if (options?.throwOnDrop) throw new PromptDroppedError(refusal);
 		}
 		return true;
@@ -12920,11 +12971,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// Validate model
 			const model = this.model;
 			if (!model) {
-				throw new PromptPreflightError(
-					"No model selected.\n\n" +
-						`Use /login, set an API key environment variable, or create ${getAgentDbPath()}\n\n` +
-						"Then use /model to select a model.",
-				);
+				throw new PromptPreflightError(sessionText("security.prompt.noModel", { path: getAgentDbPath() }));
 			}
 
 			// In-band tools are withheld while text tool calls are off, so this model would never write a call
@@ -12947,8 +12994,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				throw new PromptPreflightError(
 					this.#modelRegistry.authStorage.credentials.isSealed(model.provider)
 						? new AIError.SealedCredentialError(model.provider).message
-						: `No API key found for ${model.provider}.\n\n` +
-								`Use /login, set an API key environment variable, or create ${getAgentDbPath()}`,
+						: sessionText("security.prompt.noKey", { provider: model.provider, path: getAgentDbPath() }),
 				);
 			}
 
@@ -16150,7 +16196,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const queued = this.#enterSessionTransition(() => this.newSession(options));
 		if (queued) return queued;
 		using _transition = this.#beginSessionTransition();
-		this.#assertVibeSessionTransitionAllowed("start a new session");
+		this.#assertVibeSessionTransitionAllowed(sessionText("sessionUI.start"));
 		if (options?.sessionId !== undefined) {
 			await this.sessionManager.assertSessionIdAvailable(options.sessionId, options.sessionDir);
 		}
@@ -16350,12 +16396,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const queued = this.#enterSessionTransition(() => this.fork(entryId, options));
 		if (queued) return queued;
 		using _transition = this.#beginSessionTransition();
-		this.#assertVibeSessionTransitionAllowed("fork the session");
-		const requireIdleFor = entryId !== undefined || options?.requireIdle ? "fork the session" : undefined;
+		this.#assertVibeSessionTransitionAllowed(sessionText("sessionUI.fork"));
+		const requireIdleFor = entryId !== undefined || options?.requireIdle ? sessionText("sessionUI.fork") : undefined;
 		if (entryId !== undefined) {
 			const target = this.sessionManager.getEntry(entryId);
 			if (!target || !isTranscriptEntry(target)) {
-				throw new Error(`Invalid entry ID for forking: ${entryId}`);
+				throw new Error(sessionText("sessionUI.forkInvalid", { entryId }));
 			}
 			const leafId = this.#resolveCutLeaf(entryId);
 			// Await inside the `using` scope so the transition stays open until it settles.
@@ -16560,9 +16606,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				(!ref.session && ref.sessionFile) ||
 				(ref.session && !isRegisteredLocalSession(ref.session) && !ref.sessionFile)
 			) {
-				throw new Error(
-					`Cannot move: nested agent ${ref.id} has a parked revival or a writer that cannot follow the move`,
-				);
+				throw new Error(sessionText("sessionUI.move.nested", { id: ref.id }));
 			}
 		}
 		this.#independentMoveWriter.freeze();
@@ -16620,7 +16664,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			hasVmContextOwnedBy(owner) ||
 			listLeftoverProcesses(this.sessionId, heldShellProcesses(this.sessionId), [], () => []).length
 		) {
-			throw new Error(`Cannot freeze session ${this.sessionId}: an independent writer is still running`);
+			throw new Error(sessionText("sessionUI.session.frozen", { session: this.sessionId }));
 		}
 		if (this.#asyncJobManager && !this.#moveJobsHeld) {
 			this.#asyncJobManager.freezeProjectJobs(this.#agentId);
@@ -16663,8 +16707,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 	/** Move the active session and artifacts after enforcing mode transition invariants. */
 	async moveSession(newCwd: string, targetSessionDir?: string): Promise<void> {
-		this.#assertVibeSessionTransitionAllowed("move the session");
-		await this.sessionManager.moveTo(newCwd, targetSessionDir);
+		return this.#inLanguage(() => {
+			this.#assertVibeSessionTransitionAllowed(sessionText("sessionUI.move"));
+			return this.sessionManager.moveTo(newCwd, targetSessionDir);
+		});
 	}
 
 	// =========================================================================
@@ -16747,7 +16793,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			resumeRetry?: boolean;
 		},
 	): Promise<{ switched: boolean }> {
-		const select = () => this.#models.setModel(model, role, options);
+		const select = () => this.#inLanguage(() => this.#models.setModel(model, role, options));
 		return options?.resumeRetry ? this.#selectAndResume(model, select) : select();
 	}
 
@@ -16757,30 +16803,35 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		thinkingLevel?: ConfiguredThinkingLevel,
 		options?: TemporaryModelOptions,
 	): Promise<void> {
-		const select = () => this.#models.setModelTemporary(model, thinkingLevel, options);
+		const select = () => this.#inLanguage(() => this.#models.setModelTemporary(model, thinkingLevel, options));
 		if (options?.resumeRetry) await this.#selectAndResume(model, select);
 		else await select();
 	}
 
 	/** Apply an agent URL change using the same session-only controls as the model and effort pickers. */
 	async applyAgentModelChange(change: AgentModelChange): Promise<AgentModelSelectionState> {
-		if (this.#isDisposed) throw new Error("Agent session is closed.");
-		if ("effort" in change) {
-			if (!this.model) throw new Error("Agent session has no active model.");
-			this.#prewalk.releaseHandoff();
-			this.#models.setThinkingLevelWithinCeiling(change.effort);
-		} else {
-			const generation = this.#sessionGeneration;
-			await this.#models.selectAgentModel(change, () => !this.#isDisposed && generation === this.#sessionGeneration);
-		}
-		const model = this.model;
-		if (!model) throw new Error("Agent session has no active model.");
-		return { model: formatModelStringWithRouting(model), effort: this.configuredThinkingLevel() };
+		return this.#inLanguage(async () => {
+			if (this.#isDisposed) throw new Error(sessionText("sessionUI.closed"));
+			if ("effort" in change) {
+				if (!this.model) throw new Error(sessionText("sessionUI.model.notActive"));
+				this.#prewalk.releaseHandoff();
+				this.#models.setThinkingLevelWithinCeiling(change.effort);
+			} else {
+				const generation = this.#sessionGeneration;
+				await this.#models.selectAgentModel(
+					change,
+					() => !this.#isDisposed && generation === this.#sessionGeneration,
+				);
+			}
+			const model = this.model;
+			if (!model) throw new Error(sessionText("sessionUI.model.notActive"));
+			return { model: formatModelStringWithRouting(model), effort: this.configuredThinkingLevel() };
+		});
 	}
 
 	/** Cycles the scoped model set, or all available models when no scope exists. */
 	cycleModel(direction: "forward" | "backward" = "forward"): Promise<ModelCycleResult | undefined> {
-		return this.#selectAndResume(undefined, () => this.#models.cycleModel(direction));
+		return this.#selectAndResume(undefined, () => this.#inLanguage(() => this.#models.cycleModel(direction)));
 	}
 
 	/** Resolves configured role models and the currently active role index. */
@@ -16790,7 +16841,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 	/** Applies a resolved role model without changing global settings. */
 	applyRoleModel(entry: ResolvedRoleModel, resumeRetry = false): Promise<void> {
-		const select = () => this.#models.applyRoleModel(entry);
+		const select = () => this.#inLanguage(() => this.#models.applyRoleModel(entry));
 		return resumeRetry ? this.#selectAndResume(entry.model, select) : select();
 	}
 
@@ -16799,7 +16850,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		roleOrder: readonly string[],
 		direction: "forward" | "backward" = "forward",
 	): Promise<RoleModelCycleResult | undefined> {
-		return this.#selectAndResume(undefined, () => this.#models.cycleRoleModels(roleOrder, direction));
+		return this.#selectAndResume(undefined, () =>
+			this.#inLanguage(() => this.#models.cycleRoleModels(roleOrder, direction)),
+		);
 	}
 
 	/** Lists available models after applying the configured enabled-model filter; see {@link ModelControls.getAvailableModels}. */
@@ -16964,18 +17017,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				// Credential selection now keeps fast mode away from this account; the
 				// provider's session-wide latch would silence the accounts that offer it too.
 				clearAnthropicFastModeFallback(this.#providerSessionState);
-				this.emitNotice(
-					"warning",
-					"Fast mode was refused for the account serving this turn; retried without it. Later turns use an account or API key that offers it, else standard speed.",
-					"priority",
-				);
+				emitLocalizedNotice(this, "warning", "sessionNotice.fast.account", undefined, "priority");
 			} else {
 				this.setServiceTierFamily("anthropic", undefined);
-				this.emitNotice(
-					"warning",
-					"Priority/fast mode rejected for this model; retried without it. Fast mode is now off.",
-					"priority",
-				);
+				emitLocalizedNotice(this, "warning", "sessionNotice.fast.model", undefined, "priority");
 			}
 			return;
 		}
@@ -16983,11 +17028,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		if (!model || model.provider !== message.provider || model.id !== message.model) return;
 		const withheld = message.disabledFeatures?.includes(SERVICE_TIER_UNAVAILABLE_FEATURE) === true;
 		if (this.#models.noteServiceTierWithheld(model, withheld) && withheld) {
-			this.emitNotice(
-				"info",
-				"No available account offers the selected service tier for this model; running at standard speed until one does.",
-				"priority",
-			);
+			emitLocalizedNotice(this, "info", "sessionNotice.tier.unavailable", undefined, "priority");
 		}
 	}
 
@@ -18154,7 +18195,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * {@link prepareConversationRequest}; release the side session with {@link releaseSideSession}.
 	 */
 	sideRequestOptions(model: Model, sessionId: string, request?: SimpleStreamOptions): SimpleStreamOptions {
-		if (this.#collabReplica) throw new CollabReplicaTurnError();
+		if (this.#collabReplica) throw this.#inLanguage(() => new CollabReplicaTurnError());
 		const parentSessionId = this.sessionId;
 		return this.prepareSimpleStreamOptions(
 			{
@@ -18250,7 +18291,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		using _writer = this.#independentMoveWriter.enter();
 		const model = this.model;
 		if (!model) {
-			throw new Error("No active model on session");
+			throw new Error(sessionText("sessionUI.model.inactive"));
 		}
 		const modelDescription = `${model.provider}/${model.id} (${model.api})`;
 		const sessionGeneration = this.#sessionGeneration;
@@ -18260,15 +18301,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// `modelsAreEqual` intentionally compares only provider/id, while a
 			// replacement with that same identity can still change routing and wire
 			// behavior (baseUrl, requestModelId, compatibility settings, etc.).
-			if (this.model !== model) throw new Error("Active model changed during ephemeral turn; retry.");
+			if (this.model !== model) throw new Error(sessionText("sessionUI.model.changed"));
 			if (this.#sessionGeneration !== sessionGeneration) {
-				throw new Error("Active session changed during ephemeral turn; retry.");
+				throw new Error(sessionText("sessionUI.session.changed"));
 			}
 		};
 		for (const field of ["maxTokens", "maxContextBytes"] as const) {
 			const cap = args[field];
 			if (cap !== undefined && (!Number.isSafeInteger(cap) || cap <= 0)) {
-				throw new Error(`${field} must be a positive safe integer.`);
+				throw new Error(sessionText("sessionUI.session.positive", { field }));
 			}
 		}
 		const cappedBudgetThinking =
@@ -18301,8 +18342,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 						readsConversation: args.tools !== false && args.maxTokens === undefined && !args.history?.length,
 					})
 				: undefined);
-		if (args.readTools && args.tools === false)
-			throw new Error("readTools needs the tool catalog; omit tools: false.");
+		if (args.readTools && args.tools === false) throw new Error(sessionText("sessionUI.session.readTools"));
 		// Only names the factory can build and main declares: the reminder never offers a tool that would not
 		// run, or whose schema the request does not carry.
 		// Only side turns that may read pay for the factory's name probe.
@@ -18377,7 +18417,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			args.maxContextBytes !== undefined &&
 			Buffer.byteLength(JSON.stringify(context), "utf8") > args.maxContextBytes
 		) {
-			throw new Error(`Ephemeral turn context exceeds the configured ${args.maxContextBytes}-byte limit.`);
+			throw new Error(sessionText("sessionUI.session.ephemeralLimit", { limit: args.maxContextBytes }));
 		}
 
 		if (args.tools === false) options.toolChoice = "none";
@@ -18438,7 +18478,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					}
 					if (event.type === "error") {
 						reportUsage(event.error);
-						throw new Error(event.error.errorMessage || "Ephemeral turn failed");
+						throw new Error(event.error.errorMessage || sessionText("sessionUI.session.failed"));
 					}
 				}
 				assistantMessage = roundMessage;
@@ -18479,7 +18519,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		}
 
 		if (!assistantMessage) {
-			throw new Error("Ephemeral turn ended without a final message");
+			throw new Error(sessionText("sessionUI.session.noReply"));
 		}
 		const replyText = providerReplyText;
 		if (args.onTextDelta && replyText.length > emittedReplyText.length) {
@@ -18643,7 +18683,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const sessionFile = this.sessionFile;
 		if (!sessionFile) return;
 		const switched = await this.switchSession(sessionFile);
-		if (!switched) throw new Error("Session reload cancelled");
+		if (!switched) throw new Error(sessionText("sessionUI.session.cancelled"));
 	}
 	/**
 	 * Switch to a different session file.
@@ -18687,7 +18727,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		if (queued) return queued;
 		const explicitModel = options?.model;
 		if (explicitModel && !this.#modelRegistry.hasConfiguredAuth(explicitModel)) {
-			throw new Error(`No API key for ${explicitModel.provider}/${explicitModel.id}`);
+			throw new Error(
+				sessionText("sessionUI.model.noKey", { provider: explicitModel.provider, model: explicitModel.id }),
+			);
 		}
 		using _transition = this.#beginSessionTransition();
 		const previousSessionFile = this.sessionManager.getSessionFile();
@@ -18864,12 +18906,16 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				// Like startup resume: never hand the transcript to a model the
 				// session did not choose unless a UI can say so.
 				if (!this.#allowSessionModelFallback || !cfgRetryModelFallback.get(this.settings)) {
-					throw new Error(`Could not restore model ${targetModelStrings[0]}`);
+					throw new Error(sessionText("sessionUI.model.restore", { model: targetModelStrings[0] }));
 				}
 				const fallback = freshSelection ? freshSelection.model : this.model;
 				modelFallbackWarning = fallback
-					? `Could not restore model ${targetModelStrings[0]}. Using ${fallback.provider}/${fallback.id}`
-					: `Could not restore model ${targetModelStrings[0]}`;
+					? sessionText("sessionUI.model.restoreFallback", {
+							original: targetModelStrings[0],
+							provider: fallback.provider,
+							model: fallback.id,
+						})
+					: sessionText("sessionUI.model.restore", { model: targetModelStrings[0] });
 			}
 			targetModel ??= freshSelection?.model;
 			// The first build was read by the departing model; rebuild it for the
@@ -19161,7 +19207,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					this.#bash.finishSessionTransition(bashTransition, false);
 					logger.warn("Failed to restore cwd after session switch", { cwd: previousSessionState.cwd });
 					const original = error instanceof Error ? error.message : String(error);
-					throw new Error(`${original} (${rollbackFailure}; the process may remain in ${cwdChangeTarget})`);
+					throw new Error(
+						sessionText("sessionUI.move.rollback", { original, failure: rollbackFailure, path: cwdChangeTarget }),
+					);
 				}
 			}
 			this.#bash.finishSessionTransition(bashTransition, false);
@@ -19218,7 +19266,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		using _transition = this.#beginSessionTransition();
 		const selectedEntry = this.sessionManager.getEntry(entryId);
 		if (!selectedEntry || !isTranscriptEntry(selectedEntry) || !isUserRequestEntry(selectedEntry)) {
-			throw new Error("Invalid entry ID for branching");
+			throw new Error(sessionText("sessionUI.branchInvalid"));
 		}
 
 		const draft = userTurnForRewind(this.sessionManager, selectedEntry);
@@ -19404,14 +19452,14 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		using _transition = this.#beginSessionTransition();
 		const previousSessionFile = this.sessionFile;
 		if (!this.sessionManager.getSessionFile()) {
-			throw new Error("Cannot branch /btw: session is not persisted");
+			throw new Error(sessionText("sessionUI.branchNotSaved"));
 		}
 
 		if (!leafId || this.sessionManager.getSessionId() !== sessionId || this.sessionManager.getLeafId() !== leafId) {
-			throw new Error("Cannot branch /btw: session changed since /btw started");
+			throw new Error(sessionText("sessionUI.branchChanged"));
 		}
 
-		this.#assertIdleForSnapshot("branch /btw");
+		this.#assertIdleForSnapshot(sessionText("sessionUI.branch"));
 
 		if (this.#extensionRunner?.hasHandlers("session_before_branch")) {
 			const result = (await this.#extensionRunner.emit({
@@ -19426,7 +19474,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		}
 
 		if (this.sessionManager.getSessionId() !== sessionId || this.sessionManager.getLeafId() !== leafId) {
-			throw new Error("Cannot branch /btw: session changed since /btw started");
+			throw new Error(sessionText("sessionUI.branchChanged"));
 		}
 
 		// The promoted question gets a prompt's image handling.
@@ -19437,7 +19485,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			POST_PROMPT_DRAIN_TIMEOUT_MS,
 			"Timed out draining post-prompt tasks before /btw branch",
 		);
-		this.#assertIdleForSnapshot("branch /btw");
+		this.#assertIdleForSnapshot(sessionText("sessionUI.branch"));
 
 		this.#pendingNextTurnMessages = [];
 		this.#pendingExcludedRows = [];
@@ -19461,7 +19509,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			await this.#advisors.drainAndDetachRecorders();
 			try {
 				if (this.sessionManager.getSessionId() !== sessionId || this.sessionManager.getLeafId() !== leafId) {
-					throw new Error("Cannot branch /btw: session changed since /btw started");
+					throw new Error(sessionText("sessionUI.branchChanged"));
 				}
 				// A prompt may have been admitted during the flush/drain awaits
 				// after the idle check. It still belongs to the pre-branch context.
@@ -19579,7 +19627,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		} = {},
 	): Promise<NavigateTreeResult> {
 		// A branch summary is a request on the host's transcript; moving the replica's leaf alone sends none.
-		if (options.summarize && this.#collabReplica) throw new CollabReplicaTurnError();
+		if (options.summarize && this.#collabReplica) throw this.#inLanguage(() => new CollabReplicaTurnError());
 		const queued = this.#enterSessionTransition(() => this.navigateTree(targetId, options));
 		if (queued) return queued;
 		using _transition = this.#beginSessionTransition();
@@ -19589,7 +19637,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 		const targetEntry = this.sessionManager.getEntry(targetId);
 		if (!targetEntry) {
-			throw new Error(`Entry ${targetId} not found`);
+			throw new Error(sessionText("sessionUI.entry", { id: targetId }));
 		}
 		const targetIsAskResult =
 			targetEntry.type === "message" &&
@@ -19624,7 +19672,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 		// Model required for summarization
 		if (options.summarize && !this.model) {
-			throw new Error("No model available for summarization");
+			throw new Error(sessionText("sessionUI.summaryUnavailable"));
 		}
 
 		// `ask` toolResult, first pass: hand control back to the caller to
@@ -19703,7 +19751,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			const model = this.model!;
 			const apiKey = await this.#modelRegistry.getApiKey(model, this.sessionId);
 			if (!apiKey) {
-				throw new Error(`No API key for ${model.provider}`);
+				throw new Error(sessionText("sessionUI.noKey", { provider: model.provider }));
 			}
 			// The summary is stored as a branch summary entry; only the spend needs journaling.
 			const journal = journalCompletion(this.sessionManager, { purpose: "branch-summary", usageOnly: true });
@@ -19766,7 +19814,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		}
 
 		// A run admitted during the hook or summary awaits would keep writing into the branch the leaf leaves.
-		if (options.requireIdle) this.#assertIdleForSnapshot("navigate the session tree");
+		if (options.requireIdle) this.#assertIdleForSnapshot(sessionText("sessionUI.navigate"));
 
 		// All cancellation/no-op exits are behind us. Invalidate prompt setup
 		// admitted on the abandoned branch before committing any tree changes.
@@ -20293,9 +20341,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		if (!runner?.hasUI() || !this.#interactivePrompts) {
 			if (!coordinator.notifiedKeys.has(actions[0].attemptKey)) {
 				coordinator.notifiedKeys.add(actions[0].attemptKey);
-				this.emitNotice(
+				emitLocalizedNotice(
+					this,
 					"warning",
-					`Saved ${providerLabel} resets are eligible to spend, but auto-redeem is unset and no prompt UI is available. Run \`/usage reset\` or set ${keyList}.`,
+					"security.sessionReset.manual",
+					{ provider: String(providerLabel), keys: String(keyList) },
 					source,
 				);
 			}
@@ -20304,38 +20354,75 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 		const lines = actions.map(action => {
 			if (!("program" in action)) {
-				const codex = action;
-				return codex.reason === "blocked-account"
-					? `${codex.label} is blocked by the Codex ${(codex.blockedWindows ?? []).join(" + ") || "usage"} limit for about ${formatDuration(codex.remainingMs ?? 0)}.`
-					: `${codex.label}: a saved reset expires in ${formatDuration(codex.expiresInMs ?? 0)} (${codex.salvageWindow ?? "weekly"} window ${Math.round((codex.salvageUsedFraction ?? codex.weeklyUsedFraction ?? 0) * 100)}% used).`;
+				return action.reason === "blocked-account"
+					? sessionText("security.resetConsent.codexBusy", {
+							account: action.label,
+							window: (action.blockedWindows ?? []).join(" + ") || sessionText("security.resetConsent.usage"),
+							duration: formatDuration(action.remainingMs ?? 0),
+						})
+					: sessionText("security.resetConsent.codexUnused", {
+							account: action.label,
+							duration: formatDuration(action.expiresInMs ?? 0),
+							window: action.salvageWindow ?? "weekly",
+							percent: Math.round((action.salvageUsedFraction ?? action.weeklyUsedFraction ?? 0) * 100),
+						});
 			}
-			const claude = action;
-			const grant = claude.program === "juniper_tide" ? "5h session-only reset" : (claude.title ?? "saved reset");
-			const early = claude.requiresLimit
-				? ""
-				: " This grant permits early use before the covered window is fully blocked.";
-			return claude.reason === "blocked-account"
-				? `${claude.label}: ${grant} covers ${(claude.blockedWindows ?? []).map(formatUsageResetWindow).join(" + ")} with about ${formatDuration(claude.remainingMs ?? 0)} left.${early}`
-				: `${claude.label}: ${grant} expires in ${formatDuration(claude.expiresInMs ?? 0)}; ${formatUsageResetWindow(claude.salvageWindow ?? "")} is ${Math.round((claude.salvageUsedFraction ?? 0) * 100)}% used.${early}`;
+			const grant =
+				action.program === "juniper_tide"
+					? sessionText("security.resetConsent.session")
+					: (action.title ?? sessionText("security.resetConsent.saved"));
+			const early = action.requiresLimit ? "" : sessionText("security.resetConsent.early");
+			return action.reason === "blocked-account"
+				? sessionText("security.resetConsent.claudeBusy", {
+						account: action.label,
+						grant,
+						windows: (action.blockedWindows ?? []).map(localizedUsageResetWindow).join(" + "),
+						duration: formatDuration(action.remainingMs ?? 0),
+						early,
+					})
+				: sessionText("security.resetConsent.claudeExpiring", {
+						account: action.label,
+						grant,
+						duration: formatDuration(action.expiresInMs ?? 0),
+						window: localizedUsageResetWindow(action.salvageWindow ?? ""),
+						percent: Math.round((action.salvageUsedFraction ?? 0) * 100),
+						early,
+					});
 		});
-		const question =
-			actions.length === 1
-				? `Spend a saved ${providerLabel} rate-limit reset?\n${lines[0]}`
-				: `Spend ${actions.length} saved ${providerLabel} rate-limit resets?\n${lines.join("\n")}`;
+		const question = sessionText(actions.length === 1 ? "security.resetConsent.one" : "security.resetConsent.many", {
+			provider: providerLabel,
+			count: actions.length,
+			lines: lines.join("\n"),
+		});
 		try {
-			const choice = await runner.getUIContext().select(question, [
-				{ label: "Not now", description: "Do not redeem; ask again next time." },
-				{ label: "Redeem once", description: "Redeem now without changing settings." },
-				{ label: "Always redeem", description: `Redeem now and set ${keyList} to yes.` },
-				{ label: "Never redeem", description: `Do not redeem, and set ${keyList} to no.` },
+			const menu = bindChoiceLabels([
+				{
+					id: "later",
+					label: sessionText("security.resetConsent.later"),
+					description: sessionText("security.resetConsent.laterDetail"),
+				},
+				{
+					id: "once",
+					label: sessionText("security.resetConsent.once"),
+					description: sessionText("security.resetConsent.onceDetail"),
+				},
+				{
+					id: "always",
+					label: sessionText("security.resetConsent.always"),
+					description: sessionText("security.resetConsent.alwaysDetail", { keys: keyList }),
+				},
+				{
+					id: "never",
+					label: sessionText("security.resetConsent.never"),
+					description: sessionText("security.resetConsent.neverDetail", { keys: keyList }),
+				},
 			]);
-			if (choice === "Always redeem" || choice === "Never redeem") {
-				for (const key of keys) {
-					if (key.get(this.settings) === "unset")
-						key.set(this.settings, choice === "Always redeem" ? "yes" : "no");
-				}
+			const choice = menu.resolve(await runner.getUIContext().select(question, menu.items()))?.id;
+			if (choice === "always" || choice === "never") {
+				for (const key of keys)
+					if (key.get(this.settings) === "unset") key.set(this.settings, choice === "always" ? "yes" : "no");
 			}
-			if (choice === "Redeem once" || choice === "Always redeem") return actions;
+			if (choice === "once" || choice === "always") return actions;
 		} catch (error) {
 			logger.warn(`${source} prompt failed`, { error: String(error) });
 		}
@@ -20579,25 +20666,45 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			switch (outcome.code) {
 				case "reset": {
 					restored.push(action.target.credentialId);
-					const left =
-						action.availableCount === undefined ? undefined : ` (${Math.max(0, action.availableCount - 1)} left)`;
-					const detail =
+					const left: NoticePresentation[] =
+						action.availableCount === undefined
+							? []
+							: [
+									{
+										key: "security.sessionReset.left",
+										values: { count: Math.max(0, action.availableCount - 1) },
+									},
+								];
+					const detail: NoticePresentation =
 						action.reason === "expiring-credit"
-							? `it was set to expire in ${formatDuration(action.expiresInMs ?? 0)}`
+							? {
+									key: "security.sessionReset.expiring",
+									values: { duration: formatDuration(action.expiresInMs ?? 0) },
+								}
 							: outcome.cleared?.length
-								? `cleared ${outcome.cleared.map(formatUsageResetWindow).join(" + ")}; retrying now`
-								: "retrying now";
-					this.emitNotice(
+								? {
+										key: "security.sessionReset.cleared",
+										values: { windows: outcome.cleared.map(localizedUsageResetWindow).join(" + ") },
+									}
+								: { key: "security.sessionReset.retry" };
+					emitSessionNotice(
+						this,
 						"info",
-						`Auto-redeemed a saved ${providerLabel} rate-limit reset for ${action.label}${left ?? ""}; ${detail}.`,
+						{
+							key: "security.sessionReset.success",
+							values: { provider: providerLabel, account: action.label },
+							parts: { left, detail: [detail] },
+						},
 						source,
 					);
 					break;
 				}
 				case "already_redeemed":
-					this.emitNotice(
+					emitLocalizedNotice(
+						this,
 						"warning",
-						`A saved ${providerLabel} reset for ${action.label} was already redeemed elsewhere.`,
+						"security.sessionReset.spent",
+						{ provider: String(providerLabel), account: String(action.label) },
 						source,
 					);
 					break;
@@ -20606,9 +20713,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					break;
 				case "nothing_to_reset":
 					if (action.reason === "blocked-account") {
-						this.emitNotice(
+						emitLocalizedNotice(
+							this,
 							"warning",
-							`${providerLabel} reset for ${action.label} reported nothing to reset; will retry later.`,
+							"security.sessionReset.empty",
+							{ provider: String(providerLabel), account: String(action.label) },
 							source,
 						);
 					} else {
@@ -20617,9 +20726,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					break;
 				default:
 					if (action.reason === "blocked-account") {
-						this.emitNotice(
+						emitLocalizedNotice(
+							this,
 							"warning",
-							`${providerLabel} auto-redeem for ${action.label} failed (${outcome.code}); will retry later.`,
+							"security.sessionReset.failed",
+							{ provider: String(providerLabel), account: String(action.label), code: String(outcome.code) },
 							source,
 						);
 					} else {
@@ -20720,15 +20831,26 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * while a banked grant on the account clears only those.
 	 */
 	#noticeHeldClaudeResets(held: readonly ClaudeResetHold[], coordinator: CodexAutoRedeemCoordinator): void {
-		const windows = (ids: readonly string[]) => ids.map(formatUsageResetWindow).join(" + ");
+		const windows = (ids: readonly string[]) => ids.map(localizedUsageResetWindow).join(" + ");
 		const name = (credit: UsageResetCredit) =>
 			sanitizeText(credit.title ? `“${credit.title}” (${credit.id})` : credit.id).replace(/\s+/g, " ");
 		for (const hold of held) {
 			if (coordinator.notifiedKeys.has(hold.attemptKey)) continue;
 			coordinator.notifiedKeys.add(hold.attemptKey);
-			this.emitNotice(
+			emitLocalizedNotice(
+				this,
 				"warning",
-				`${hold.label} is blocked by ${windows(hold.blockedWindows)} for about ${formatDuration(hold.remainingMs)}. The saved reset Claude offers next, ${name(hold.credit)}, also clears ${windows(hold.beyond)}, so it was not spent automatically. ${name(hold.narrower)} clears only what blocks it, but Claude offers it after that one. To spend it anyway: \`/usage reset anthropic/${hold.target.credentialId}:${hold.credit.id}\`.`,
+				"security.sessionReset.held",
+				{
+					account: hold.label,
+					blocked: windows(hold.blockedWindows),
+					duration: formatDuration(hold.remainingMs),
+					credit: name(hold.credit),
+					extra: windows(hold.beyond),
+					narrower: name(hold.narrower),
+					id: hold.target.credentialId,
+					creditId: hold.credit.id,
+				},
 				"claude-auto-reset",
 			);
 		}

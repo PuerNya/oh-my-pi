@@ -1,0 +1,55 @@
+{
+	"onboarding.reset.subtitle": [
+		"Spend a saved reset to refresh an account's rate limit now",
+		"使用一次已保存的重置机会，立即恢复账号额度"
+	],
+	"onboarding.reset.spend": ["Spend reset", "使用重置机会"],
+	"onboarding.reset.expired": [" · expired", " · 已过期"],
+	"onboarding.reset.none": ["no resets usable now", "暂无可用的重置机会"],
+	"onboarding.reset.unavailable": ["unavailable", "不可用"],
+	"onboarding.reset.expiry": ["expired", "已过期"],
+	"onboarding.reset.one": ["1 saved reset", "1 次已保存的重置机会"],
+	"onboarding.reset.claude": [
+		"This resets Claude's 5h session limit only; weekly limits stay unchanged.",
+		"仅重置 Claude 的 5 小时会话额度，每周额度不变。"
+	],
+	"onboarding.reset.early": [
+		"Optional early use: this can be spent before the covered limit is reached.",
+		"可提前使用，无需等到额度用尽。"
+	],
+	"onboarding.reset.empty": ["That account has no saved resets usable right now.", "该账号当前没有可用的重置机会。"],
+	"onboarding.reset.use": ["Spend", "使用"],
+	"onboarding.reset.title": ["Spend a saved rate-limit reset", "使用已保存的额度重置机会"],
+	"onboarding.reset.noAccounts": ["No provider accounts with saved resets", "没有保存了重置机会的服务商账号"],
+	"onboarding.reset.resets": ["Rate-limit resets", "额度重置"],
+	"onboarding.reset.hint": [
+		"{move} select · {confirm} spend a reset · {cancel} cancel",
+		"{move} 选择 · {confirm} 使用重置机会 · {cancel} 取消"
+	],
+	"onboarding.reset.now": [" · {count} usable now", " · 当前可用 {count} 次"],
+	"onboarding.reset.until": [" · expires in {duration}", " · {duration}后过期"],
+	"onboarding.reset.saved": ["{count} saved", "已保存 {count} 次"],
+	"onboarding.reset.usable": ["{count} usable", "可用 {count} 次"],
+	"onboarding.reset.available": ["{count} of {total} usable", "可用 {count} 次，共 {total} 次"],
+	"onboarding.reset.expires": ["expires in {duration}", "{duration}后过期"],
+	"onboarding.reset.covers": ["Covers {windows}.", "涵盖 {windows}。"],
+	"onboarding.reset.failed": [
+		"That account's saved resets could not be loaded: {error}",
+		"无法加载该账号的已保存重置机会：{error}"
+	],
+	"onboarding.reset.reason": [
+		"That account's saved resets are unavailable: {reason}",
+		"该账号的重置机会不可用：{reason}"
+	],
+	"onboarding.reset.confirm": ["Spend {subject} on {account}?", "要为 {account} 使用 {subject} 吗？"],
+	"onboarding.reset.check": [
+		"Press {key} again to spend {subject} for {account} ({provider}).",
+		"再按一次 {key}，为 {account}（{provider}）使用 {subject}。"
+	],
+	"onboarding.reset.cancel": ["{key} cancels.", "按 {key} 取消。"],
+	"onboarding.reset.single": ["1 saved reset", "已保存 1 次重置机会"],
+	"onboarding.reset.multiple": ["{count} saved resets", "已保存 {count} 次重置机会"],
+	"onboarding.reset.identified": ["saved reset {id}", "已保存的重置机会 {id}"],
+	"onboarding.reset.blocked": ["That reset can't be spent now: {reason}", "当前无法使用该重置机会：{reason}"],
+	"onboarding.reset.blockedGeneric": ["That reset can't be spent now.", "当前无法使用该重置机会。"]
+}

@@ -1,0 +1,8 @@
+{
+	"hubMetrics.duration": ["duration", "用时"],
+	"hubMetrics.active": ["active", "活跃"],
+	"hubMetrics.span": ["span", "跨度"],
+	"hubMetrics.requests": ["{count} req", "{count} 次请求"],
+	"hubMetrics.tools": ["{count} tools", "{count} 次调用"],
+	"hubMetrics.tokens": ["{count} tok", "{count} 词元"]
+}

@@ -9,9 +9,10 @@
  * sends them as spans (identity colours are terminal-only). Widths are
  * cells; `Infinity` leaves rows whole.
  */
-import { flattenLine, formatDuration, formatNumber, pluralize, sanitizeText } from "@oh-my-pi/pi-utils";
+import { flattenLine, formatDuration, formatNumber, sanitizeText } from "@oh-my-pi/pi-utils";
 import { toolIntentLabel, type TspSpan, type TspText } from "@oh-my-pi/pi-wire";
 import { replaceTabs, truncate, visibleWidth, wrap } from "@oh-my-pi/pi-tui/text/width";
+import { toolDisplayName } from "../../../i18n/tool-names";
 import type {
 	AgentProgress,
 	FindingDetails,
@@ -48,6 +49,10 @@ import {
 	yieldRecords,
 } from "./model";
 import { subprocessToolView } from "./subprocess-views";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import copy from "./rows.messages.json" with { type: "json" };
+
+const t = defineMessages(copy);
 
 /** A run of text: theme span tokens, and the agent whose name colour it takes. */
 export interface Seg {
@@ -142,8 +147,19 @@ function clip(text: string, width: number, expanded: boolean): string {
 }
 
 /** `… 3 more agents`. */
-function moreItems(count: number, noun: string): string {
-	return `… ${count} more ${pluralize(noun, count)}`;
+function moreItems(count: number, noun: "line" | "agent" | "finding" | "yield" | "item"): string {
+	switch (noun) {
+		case "item":
+			return count === 1 ? t("taskRows.moreItemOne") : t("taskRows.moreItemMany", { count: count });
+		case "line":
+			return count === 1 ? t("taskRows.morelineOne") : t("taskRows.morelineMany", { count: count });
+		case "agent":
+			return count === 1 ? t("taskRows.moreagentOne") : t("taskRows.moreagentMany", { count: count });
+		case "finding":
+			return count === 1 ? t("taskRows.morefindingOne") : t("taskRows.morefindingMany", { count: count });
+		case "yield":
+			return count === 1 ? t("taskRows.moreyieldOne") : t("taskRows.moreyieldMany", { count: count });
+	}
 }
 
 function bracket(cx: RowContext, label: string): string {
@@ -152,7 +168,7 @@ function bracket(cx: RowContext, label: string): string {
 
 /** The bracketed hint to expand the task, dim. */
 function expandHint(cx: RowContext): Seg {
-	return seg(bracket(cx, `${cx.expandKey()}: Expand`), "dim");
+	return seg(bracket(cx, t("taskRows.expand", { key: cx.expandKey() })), "dim");
 }
 
 type IconStatus = "success" | "error" | "warning" | "pending" | "running" | "aborted";
@@ -218,7 +234,7 @@ function statRun(
 	const out: Seg[] = [];
 	if (stats.toolCount)
 		out.push(seg(dot), seg(`${formatNumber(stats.toolCount)} ${cx.glyph("icon.extensionTool")}`, "dim"));
-	if (stats.requests) out.push(seg(dot), seg(`${formatNumber(stats.requests)} req`, "dim"));
+	if (stats.requests) out.push(seg(dot), seg(t("taskRows.count_req", { count: formatNumber(stats.requests) }), "dim"));
 	if (stats.contextTokens && stats.contextTokens > 0) {
 		const window = stats.contextWindow;
 		const context =
@@ -233,7 +249,7 @@ function statRun(
 
 /** A spawn's sequential steps as a dim ` [N steps]`. */
 function stepsBadge(steps: number | undefined): Seg[] {
-	return steps ? [seg(` [${steps} ${pluralize("step", steps)}]`, "dim")] : [];
+	return steps ? [seg(steps === 1 ? t("taskRows.stepsOne") : t("taskRows.stepsMany", { count: steps }), "dim")] : [];
 }
 
 // ─── Call preview ───────────────────────────────────────────────────────────
@@ -250,7 +266,7 @@ export function callLines(cx: RowContext, args: Partial<TaskParams> | undefined)
 		const brief = taskFirstLine(spawn.brief);
 		if (brief) line.push(seg(": "), seg(previewLine(brief, 64), "muted"));
 		line.push(...agentTypeBadge(cx, spawn.agent), ...stepsBadge(spawn.steps));
-		if (spawn.item && spawn.isolated) line.push(seg(" [isolated]", "dim"));
+		if (spawn.item && spawn.isolated) line.push(seg(t("taskRows.isolated"), "dim"));
 		lines.push(line);
 	}
 	if (items.length > COLLAPSED_AGENT_LIMIT)
@@ -264,7 +280,7 @@ export function callLines(cx: RowContext, args: Partial<TaskParams> | undefined)
 function taskSection(task: string, cp: Line, expanded: boolean): Line[] {
 	const trimmed = sanitizeText(task).trim();
 	if (!expanded || !trimmed) return [];
-	const lines: Line[] = [[...cp, seg("Task", "dim")]];
+	const lines: Line[] = [[...cp, seg(t("taskRows.Task"), "dim")]];
 	const taskLines = trimmed.split("\n");
 	for (const line of taskLines.slice(0, TASK_LINES)) lines.push([...cp, seg("  "), seg(replaceTabs(line), "dim")]);
 	if (taskLines.length > TASK_LINES)
@@ -360,12 +376,12 @@ function inlineScalar(value: unknown, max: number): string {
 
 /** `Output: a=1, b=[2 items]`: a JSON output on one row. */
 function outputInline(data: unknown): string {
-	const lead = "Output: ";
+	const lead = t("taskRows.outputLead");
 	if (data === null || data === undefined) return `${lead}none`;
 	if (typeof data !== "object") return `${lead}${inlineScalar(data, 60)}`;
 	if (Array.isArray(data)) {
 		if (data.length === 0) return `${lead}[]`;
-		return `${lead}[${data.length} items] ${inlineScalar(data[0], 40)}${data.length > 1 ? "…" : ""}`;
+		return `${lead}[${t("taskRows.items", { count: data.length })}] ${inlineScalar(data[0], 40)}${data.length > 1 ? "…" : ""}`;
 	}
 	const budget = 80 - lead.length;
 	const pairs: string[] = [];
@@ -402,7 +418,7 @@ function outputSection(
 	// With a warning the output sits one level in, under an `Output` label.
 	const inner: Line = warning ? [...cp, seg("  ")] : cp;
 	if (warning) {
-		lines.push([...cp, seg("Output", "dim")]);
+		lines.push([...cp, seg(t("taskRows.Output"), "dim")]);
 		lines.push([
 			...cp,
 			seg("  "),
@@ -427,14 +443,14 @@ function outputSection(
 			}
 			const tree = jsonTreeLines(cx, parsed);
 			if (tree.lines.length > 0) {
-				if (!warning) lines.push([...cp, seg("Output", "dim")]);
+				if (!warning) lines.push([...cp, seg(t("taskRows.Output"), "dim")]);
 				for (const line of tree.lines) lines.push([...cp, seg("  "), ...line]);
 				if (tree.truncated) lines.push([...cp, seg("  "), seg("…", "dim")]);
 				return lines;
 			}
 		}
 	}
-	if (!warning) lines.push([...cp, seg("Output", "dim")]);
+	if (!warning) lines.push([...cp, seg(t("taskRows.Output"), "dim")]);
 	const outputLines = text.split("\n");
 	const shown = cx.expanded ? expandedLines : collapsedLines;
 	for (const line of outputLines.slice(0, shown))
@@ -458,17 +474,17 @@ function reviewRows(cx: RowContext, review: ReviewVerdict, cp: Line): Line[] {
 	const lines: Line[] = [
 		[
 			...cp,
-			seg("Patch is "),
-			seg(summary.overall_correctness, correct ? "success" : "error"),
+			seg(t("taskRows.Patch_is")),
+			seg(correct ? t("taskRows.correct") : t("taskRows.incorrect"), correct ? "success" : "error"),
 			seg(" "),
 			icon(cx, correct ? "success" : "error"),
 			seg(" "),
-			seg(`(${(summary.confidence * 100).toFixed(0)}% confidence)`, "dim"),
+			seg(t("taskRows.confidence", { value: (summary.confidence * 100).toFixed(0) }), "dim"),
 		],
 	];
 	if (summary.explanation) {
 		if (cx.expanded) {
-			lines.push([...cp, seg("Summary", "dim")]);
+			lines.push([...cp, seg(t("taskRows.Summary"), "dim")]);
 			for (const line of sanitizeText(summary.explanation).split("\n"))
 				lines.push([...cp, seg("  "), seg(replaceTabs(line), "dim")]);
 		} else {
@@ -477,11 +493,11 @@ function reviewRows(cx: RowContext, review: ReviewVerdict, cp: Line): Line[] {
 			lines.push([...cp, seg(truncate(`${sentence}.`, 100), "dim")]);
 		}
 	}
-	if (findings.length === 0) lines.push([...cp, seg("Findings: none", "dim")]);
+	if (findings.length === 0) lines.push([...cp, seg(t("taskRows.Findings_none"), "dim")]);
 	else {
 		const counts: Partial<Record<FindingPriority, number>> = {};
 		for (const finding of findings) counts[finding.priority] = (counts[finding.priority] ?? 0) + 1;
-		const row: Seg[] = [...cp, seg("Findings:", "dim"), seg(" ")];
+		const row: Seg[] = [...cp, seg(t("taskRows.Findings"), "dim"), seg(" ")];
 		(Object.keys(PRIORITY) as FindingPriority[]).forEach((label, index) => {
 			const info = PRIORITY[label];
 			if (index > 0) row.push(seg(cx.glyph("sep.dot")));
@@ -537,7 +553,7 @@ function typedYieldRows(cx: RowContext, value: unknown, cp: Line): Line[] {
 	for (const { item, labels } of typed.slice(-shown)) {
 		const label = `${Array.isArray(item.type) ? "yield+" : "yield"}[${labels.join(", ")}]`;
 		let preview: string;
-		if (item.data === undefined) preview = "finalize sections";
+		if (item.data === undefined) preview = t("taskRows.finalize_sections");
 		else if (typeof item.data === "string") preview = previewLine(sanitizeText(item.data), 70);
 		else {
 			let json: string;
@@ -557,15 +573,17 @@ function typedYieldRows(cx: RowContext, value: unknown, cp: Line): Line[] {
 /** The `routed:` note of a model replacement. */
 function routeLine(route: string | undefined, cp: Line, maxWidth: number): Line[] {
 	if (!route) return [];
-	return [truncLine([...cp, seg(`routed: ${replaceTabs(sanitizeText(route))}`, "dim")], maxWidth, "")];
+	return [
+		truncLine([...cp, seg(t("taskRows.routed", { value: replaceTabs(sanitizeText(route)) }), "dim")], maxWidth, ""),
+	];
 }
 
-/** A description too long for the head row, wrapped under it. */
+/** Wrap a long title above the separate agent handle and status row. */
 function descriptionLines(description: string, cp: Line, maxWidth: number): Line[] {
-	if (!Number.isFinite(maxWidth)) return description.split("\n").map(line => [...cp, seg(line, "dim")]);
+	if (!Number.isFinite(maxWidth)) return description.split("\n").map(line => [...cp, seg(line, "strong")]);
 	const prefix = truncLine(cp, Math.max(0, maxWidth - 1), "");
 	const width = Math.max(1, maxWidth - lineWidth(prefix));
-	return wrap(description, width).map(line => [...prefix, seg(line, "dim")]);
+	return wrap(description, width).map(line => [...prefix, seg(line, "strong")]);
 }
 
 // ─── Agent rows ─────────────────────────────────────────────────────────────
@@ -606,14 +624,14 @@ export function resultRows(
 				: "error";
 	const badgeColor = warned ? "warning" : success ? "success" : mergeFailed ? "warning" : "error";
 	const statusText = aborted
-		? "aborted"
+		? t("taskRows.aborted")
 		: warned
-			? "warning"
+			? t("taskRows.warning")
 			: success
-				? "done"
+				? t("taskRows.done")
 				: mergeFailed
-					? "merge failed"
-					: "failed";
+					? t("taskRows.merge_failed")
+					: t("taskRows.failed");
 	const fullDescription = result.description ? replaceTabs(sanitizeText(result.description)).trim() : undefined;
 	const indent: Line = prefix.length > 0 ? [...prefix, seg(" ")] : [];
 	const lead: Line = [...indent, icon(cx, iconStatus), seg(" ")];
@@ -629,12 +647,13 @@ export function resultRows(
 	const badges = [...roleBadge, ...statusBadge];
 	const model = modelBadge(cx, result, maxWidth - lineWidth([...lead, seg(displayId), ...badges]) - 1);
 	const description =
-		fullDescription && lineWidth([...lead, ...model, seg(`${displayId}: ${fullDescription}`), ...badges]) <= maxWidth
+		fullDescription && lineWidth([...lead, ...model, seg(`${fullDescription} · ${displayId}`), ...badges]) <= maxWidth
 			? fullDescription
 			: undefined;
 	const titleColor = success && !warned ? undefined : "accent";
-	const row: Seg[] = [...lead, ...model, { t: displayId, s: description ? "strong" : undefined, agent: result.id }];
-	if (description) row.push(seg(`: ${description}`, titleColor));
+	const row: Seg[] = [...lead, ...model];
+	if (description) row.push(seg(description, titleColor ? "accent strong" : "strong"), seg(" · ", "dim"));
+	row.push({ t: displayId, s: fullDescription ? "dim" : undefined, agent: result.id });
 	row.push(...badges);
 	row.push(
 		...statRun(cx, {
@@ -645,9 +664,9 @@ export function resultRows(
 		}),
 	);
 	row.push(seg(cx.glyph("sep.dot")), seg(formatDuration(result.durationMs), "dim"));
-	if (result.truncated) row.push(seg(" "), seg("[truncated]", "warning"));
-	lines.push(truncLine(row, maxWidth, ""));
+	if (result.truncated) row.push(seg(" "), seg(t("taskRows.truncated"), "warning"));
 	if (fullDescription && !description) lines.push(...descriptionLines(fullDescription, cp, maxWidth));
+	lines.push(truncLine(row, maxWidth, ""));
 	lines.push(...routeLine(result.resolvedModelRoute, cp, maxWidth));
 	lines.push(...taskSection(result.assignment ?? result.task, cp, cx.expanded));
 	if (aborted && result.abortReason) {
@@ -691,7 +710,7 @@ export function resultRows(
 		const view = subprocessToolView(tool);
 		if (view?.final && data.length > 0) {
 			custom = true;
-			lines.push([...cp, seg(`Tool: ${tool}`, "dim")]);
+			lines.push([...cp, seg(t("taskRows.toolLabel", { tool: sanitizeText(toolDisplayName(tool)) }), "dim")]);
 			for (const line of textLines(view.final(data, cx.expanded))) lines.push([...cp, ...line]);
 		}
 	}
@@ -708,16 +727,31 @@ export function resultRows(
 	lines.push(...deferred);
 	const settledOk = !aborted && result.exitCode === 0;
 	if (result.patchPath && result.hasRootChanges !== false && settledOk) {
-		lines.push([...cp, seg(truncate(`Patch: ${replaceTabs(shortenPath(result.patchPath))}`, ARTIFACT_WIDTH), "dim")]);
+		lines.push([
+			...cp,
+			seg(
+				truncate(t("taskRows.Patch", { value: replaceTabs(shortenPath(result.patchPath)) }), ARTIFACT_WIDTH),
+				"dim",
+			),
+		]);
 	} else if (result.branchName && settledOk) {
 		lines.push([
 			...cp,
-			seg(truncate(`Branch: ${replaceTabs(sanitizeText(result.branchName))}`, ARTIFACT_WIDTH), "dim"),
+			seg(
+				truncate(t("taskRows.Branch", { value: replaceTabs(sanitizeText(result.branchName)) }), ARTIFACT_WIDTH),
+				"dim",
+			),
 		]);
 	}
 	if (settledOk) {
 		for (const nested of result.nestedPatchPaths ?? [])
-			lines.push([...cp, seg(truncate(`Nested patch: ${replaceTabs(shortenPath(nested))}`, ARTIFACT_WIDTH), "dim")]);
+			lines.push([
+				...cp,
+				seg(
+					truncate(t("taskRows.Nested_patch", { value: replaceTabs(shortenPath(nested)) }), ARTIFACT_WIDTH),
+					"dim",
+				),
+			]);
 	}
 	if (result.retrySummary) {
 		lines.push([
@@ -775,9 +809,13 @@ export function progressRows(
 	const frozen = live && cx.frozen;
 	const description = progress.description ? replaceTabs(sanitizeText(progress.description)).trim() : undefined;
 	let statusBadge: Seg[] = [];
-	if (progress.retryState && running && !frozen) statusBadge = [seg(" "), seg(bracket(cx, "retrying"), "warning")];
+	if (progress.retryState && running && !frozen)
+		statusBadge = [seg(" "), seg(bracket(cx, t("taskRows.retrying")), "warning")];
 	else if (status === "failed" || status === "aborted")
-		statusBadge = [seg(" "), seg(bracket(cx, status === "failed" ? "failed" : "aborted"), "error")];
+		statusBadge = [
+			seg(" "),
+			seg(bracket(cx, status === "failed" ? t("taskRows.failed") : t("taskRows.aborted")), "error"),
+		];
 	const glyph: Seg = frozen
 		? seg(cx.glyph(running ? "status.running" : "status.pending"), "dim")
 		: icon(cx, status === "failed" ? "error" : status === "completed" ? "success" : status);
@@ -793,23 +831,21 @@ export function progressRows(
 	const badges = [...roleBadge, ...statusBadge];
 	const model = modelBadge(cx, progress, maxWidth - lineWidth([...lead, seg(shownId), ...badges]) - 1);
 	const descriptionShown = Boolean(
-		description && lineWidth([...lead, ...model, seg(`${shownId}: ${description}`), ...badges]) <= maxWidth,
+		description && lineWidth([...lead, ...model, seg(`${description} · ${shownId}`), ...badges]) <= maxWidth,
 	);
 	const nameColor = frozen ? "dim" : status === "completed" ? undefined : "accent";
 	const row: Seg[] = [...lead, ...model];
-	const nameSeg: Seg = frozen
-		? seg(shownId, descriptionShown ? "dim strong" : "dim")
-		: { t: shownId, s: descriptionShown ? "strong" : undefined, agent: progress.id };
-	row.push(nameSeg);
-	if (descriptionShown) row.push(seg(":", nameColor), seg(" "), seg(description!, nameColor));
+	if (description && descriptionShown)
+		row.push(seg(description, nameColor ? nameColor + " strong" : "strong"), seg(" · ", "dim"));
+	row.push(frozen ? seg(shownId, "dim") : { t: shownId, s: description ? "dim" : undefined, agent: progress.id });
 	row.push(...badges);
 	if (running && !description)
 		row.push(seg(" "), seg(previewLine(sanitizeText(progress.assignment ?? progress.task), 40), "muted"));
 	if (live && progress.completionPercent !== undefined)
 		row.push(seg(cx.glyph("sep.dot")), seg(`${progress.completionPercent}%`, "accent"));
 	if (running || status === "completed") row.push(...statRun(cx, progress));
-	lines.push(truncLine(row, maxWidth, ""));
 	if (description && !descriptionShown) lines.push(...descriptionLines(description, cp, maxWidth));
+	lines.push(truncLine(row, maxWidth, ""));
 	lines.push(...routeLine(progress.resolvedModelRoute, cp, maxWidth));
 	lines.push(...taskSection(progress.assignment ?? progress.task, cp, cx.expanded));
 	const hook = seg(cx.glyph("tree.hook"));
@@ -818,7 +854,7 @@ export function progressRows(
 		if (progress.stage && !progress.retryState)
 			lines.push(truncLine([...cp, seg(replaceTabs(sanitizeText(progress.stage)), "muted")], maxWidth, ""));
 		if (!progress.retryState && progress.currentTool) {
-			const line: Seg[] = [...cp, hook, seg(" "), seg(sanitizeText(progress.currentTool), "muted")];
+			const line: Seg[] = [...cp, hook, seg(" "), seg(sanitizeText(toolDisplayName(progress.currentTool)), "muted")];
 			const detail = toolCallDetail(
 				progress.currentToolIntent,
 				progress.currentToolArgs,
@@ -832,7 +868,7 @@ export function progressRows(
 			lines.push(line);
 		} else if (!progress.retryState && progress.recentTools.length > 0) {
 			const recent = progress.recentTools[0]!;
-			const line: Seg[] = [...cp, hook, seg(" "), seg(sanitizeText(recent.tool), "dim")];
+			const line: Seg[] = [...cp, hook, seg(" "), seg(sanitizeText(toolDisplayName(recent.tool)), "dim")];
 			const detail = toolCallDetail(recent.intent, recent.args, recent.argsKey);
 			if (detail) line.push(seg(": "), seg(previewLine(sanitizeText(detail), 40), "dim"));
 			lines.push(line);
@@ -850,7 +886,11 @@ export function progressRows(
 		]);
 	} else if (progress.retryFailure && !running) {
 		const failure = progress.retryFailure;
-		const summary = `auto-retry gave up after ${failure.attempt} ${pluralize("attempt", failure.attempt)}: ${previewLine(sanitizeText(failure.errorMessage), 80)}`;
+		const summary = t("taskRows.gaveUp", {
+			attempts:
+				failure.attempt === 1 ? t("taskRows.attemptOne") : t("taskRows.attemptMany", { count: failure.attempt }),
+			error: previewLine(sanitizeText(failure.errorMessage), 80),
+		});
 		lines.push([...cp, hook, seg(" "), seg(summary, "error")]);
 	}
 	const extracted = progress.extractedToolData;
@@ -888,7 +928,7 @@ export function progressRows(
 		if (recent.length > RECENT_OUTPUT_ROWS) {
 			const visible = recent.slice(recent.length - (RECENT_OUTPUT_ROWS - 1));
 			const hidden = recent.length - visible.length;
-			recent = [`… ${hidden} earlier ${pluralize("line", hidden)}`, ...visible];
+			recent = [hidden === 1 ? t("taskRows.earlierOne") : t("taskRows.earlierMany", { count: hidden }), ...visible];
 		}
 		lines.push(...outputSection(cx, recent.join("\n"), cp, 2, RECENT_OUTPUT_ROWS));
 	}
@@ -925,11 +965,11 @@ function nestedLines(
 	const lines: Line[] = [];
 	for (const details of snapshots) {
 		if (nesting.seen.has(details)) {
-			lines.push([seg("… nested task progress already shown", "dim")]);
+			lines.push([seg(t("taskRows.nested_task_progress_already_shown"), "dim")]);
 			continue;
 		}
 		if (nesting.depth >= MAX_NESTED_DEPTH) {
-			lines.push([seg("… nested task depth limit reached", "dim")]);
+			lines.push([seg(t("taskRows.nested_task_depth_limit_reached"), "dim")]);
 			continue;
 		}
 		nesting.seen.add(details);
@@ -967,11 +1007,11 @@ function hiddenProgressLine(cx: RowContext, hidden: readonly AgentProgress[]): L
 	const counts = { completed: 0, running: 0, pending: 0, failed: 0, aborted: 0 };
 	for (const p of hidden) counts[p.status]++;
 	const parts: Seg[] = [];
-	if (counts.completed > 0) parts.push(seg(`${counts.completed} done`, "dim"));
-	if (counts.running > 0) parts.push(seg(`${counts.running} running`, "dim"));
-	if (counts.pending > 0) parts.push(seg(`${counts.pending} pending`, "dim"));
-	if (counts.failed > 0) parts.push(seg(`${counts.failed} failed`, "error"));
-	if (counts.aborted > 0) parts.push(seg(`${counts.aborted} aborted`, "error"));
+	if (counts.completed > 0) parts.push(seg(t("taskRows.count_done", { count: counts.completed }), "dim"));
+	if (counts.running > 0) parts.push(seg(t("taskRows.count_running", { count: counts.running }), "dim"));
+	if (counts.pending > 0) parts.push(seg(t("taskRows.count_pending", { count: counts.pending }), "dim"));
+	if (counts.failed > 0) parts.push(seg(t("taskRows.count_failed", { count: counts.failed }), "error"));
+	if (counts.aborted > 0) parts.push(seg(t("taskRows.count_aborted", { count: counts.aborted }), "error"));
 	const line: Seg[] = [seg(moreItems(hidden.length, "agent"), "dim")];
 	if (parts.length > 0) {
 		line.push(seg(" (", "dim"));
@@ -988,11 +1028,12 @@ function hiddenProgressLine(cx: RowContext, hidden: readonly AgentProgress[]): L
 /** `⟦1 aborted · 3 succeeded · 1 merge failed · 1 failed · 18 req · 9.0s⟧`. */
 function footerLine(cx: RowContext, tally: RunTally, durationMs: number): Line {
 	const parts: Seg[] = [];
-	if (tally.aborted > 0) parts.push(seg(`${tally.aborted} aborted`, "error"));
-	if (tally.succeeded > 0) parts.push(seg(`${tally.succeeded} succeeded`, "success"));
-	if (tally.mergeFailed > 0) parts.push(seg(`${tally.mergeFailed} merge failed`, "warning"));
-	if (tally.failed > 0) parts.push(seg(`${tally.failed} failed`, "error"));
-	if (tally.requests > 0) parts.push(seg(`${formatNumber(tally.requests)} req`, "dim"));
+	if (tally.aborted > 0) parts.push(seg(t("taskRows.count_aborted", { count: tally.aborted }), "error"));
+	if (tally.succeeded > 0) parts.push(seg(t("taskRows.count_succeeded", { count: tally.succeeded }), "success"));
+	if (tally.mergeFailed > 0)
+		parts.push(seg(t("taskRows.count_merge_failed", { count: tally.mergeFailed }), "warning"));
+	if (tally.failed > 0) parts.push(seg(t("taskRows.count_failed", { count: tally.failed }), "error"));
+	if (tally.requests > 0) parts.push(seg(t("taskRows.count_req", { count: formatNumber(tally.requests) }), "dim"));
 	parts.push(seg(formatDuration(durationMs), "dim"));
 	const line: Seg[] = [seg(cx.glyph("format.bracketLeft"), "dim")];
 	parts.forEach((part, index) => {

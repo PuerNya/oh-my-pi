@@ -1,4 +1,5 @@
 /** `omp.irc.*` cards: a head line, then the message lines behind a dim quote rail, capped while collapsed. */
+import { cardCount } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import { type Block, defineRolePainter, type PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { elapsedAt } from "@oh-my-pi/pi-tui/term/painters/elapsed";
@@ -34,7 +35,7 @@ function bodyRows(cx: PaintContext, body: string, expanded: boolean): string[] {
 		rows.push(`${prefix}${theme.fg("toolOutput", truncate(text, cap))}`);
 	}
 	if (hidden > 0 || cut) {
-		const marker = hidden > 0 ? `… +${hidden} more ${hidden === 1 ? "line" : "lines"}` : "…";
+		const marker = hidden > 0 ? `… +${cardCount(hidden, "more line")}` : "…";
 		rows.push(`${prefix}${theme.fg("dim", `${marker} ${expanded ? "" : expandHint(theme)}`.trimEnd())}`);
 	}
 	return rows;

@@ -1,0 +1,69 @@
+{
+	"status.promptCache.soon": [" (in under a minute)", "（不到一分钟后）"],
+	"status.promptCache.now": [" (just now)", "（刚刚）"],
+	"status.promptCache.expired": ["expired", "已过期"],
+	"status.promptCache.missed": ["omp's refresh found the entry gone", "omp 刷新时发现缓存已失效"],
+	"status.promptCache.tools": ["tool set changed", "工具集已变更"],
+	"status.promptCache.system": ["system prompt changed", "系统提示已变更"],
+	"status.promptCache.retention": ["cache retention setting changed", "缓存保留设置已变更"],
+	"status.promptCache.compact": ["context was compacted", "上下文已压缩"],
+	"status.promptCache.scheduled": ["refresh scheduled", "已安排刷新"],
+	"status.promptCache.refreshing": ["refreshing now", "正在刷新"],
+	"status.promptCache.off": ["off", "已关闭"],
+	"status.promptCache.unknown": [
+		"Cache unverified — no cache count for the last reply",
+		"缓存未确认，上次回复未报告缓存用量"
+	],
+	"status.promptCache.likely": ["Likely cached", "可能已缓存"],
+	"status.promptCache.cached": ["Cached", "已缓存"],
+	"status.promptCache.tier": ["Tier", "保留时长"],
+	"status.promptCache.untracked": ["untracked", "未跟踪"],
+	"status.promptCache.warming": ["Warming", "预热"],
+	"status.promptCache.last": ["Last reply", "上次回复"],
+	"status.promptCache.unavailable": ["cache count unavailable", "缓存用量未知"],
+	"status.promptCache.state": ["State", "状态"],
+	"status.promptCache.cold": ["Not cached", "未缓存"],
+	"status.promptCache.why": ["Why not cached", "未缓存原因"],
+	"status.promptCache.next": ["Next message", "下一条消息"],
+	"status.promptCache.miss": ["Not cached on last reply", "上次回复未命中缓存"],
+	"status.promptCache.hit": ["Cached on last reply", "上次回复命中缓存"],
+	"status.promptCache.unverified": ["Unverified", "未确认"],
+	"status.promptCache.expires": ["Expires", "过期时间"],
+	"status.promptCache.provider": [
+		"unknown; only replies show what the provider kept",
+		"未知，只有收到回复后才能确认提供商保留了哪些缓存"
+	],
+	"status.promptCache.minutes": ["{minutes} min", "{minutes} 分钟"],
+	"status.promptCache.hours": ["{hours} h", "{hours} 小时"],
+	"status.promptCache.days": ["{days} days", "{days} 天"],
+	"status.promptCache.future": [" (in {span})", "（{span}后）"],
+	"status.promptCache.past": [" ({span} ago)", "（{span}前）"],
+	"status.promptCache.model": ["model changed: {from} → {to}", "模型已变更：{from} → {to}"],
+	"status.promptCache.thinking": ["thinking level changed: {from} → {to}", "思考等级已变更：{from} → {to}"],
+	"status.promptCache.refreshAt": ["next refresh {time}", "下次刷新：{time}"],
+	"status.promptCache.until": ["{next}, gives up by {time}", "{next}，最晚于 {time} 停止"],
+	"status.promptCache.offReason": ["off: {reason}", "已关闭：{reason}"],
+	"status.promptCache.resend": ["re-sends {tokens}", "重新发送 {tokens} 个词元"],
+	"status.promptCache.resendMax": ["re-sends up to {tokens}", "最多重新发送 {tokens} 个词元"],
+	"status.promptCache.report": ["read {read} of ~{total} from cache", "共约 {total} 个词元，从缓存读取 {read} 个"],
+	"status.promptCache.notCached": ["Not cached{why}", "未缓存{why}"],
+	"status.promptCache.send": ["Next message {action}", "下一条消息将{action}"],
+	"status.promptCache.lastReport": ["Last reply {report}", "上次回复：{report}"],
+	"status.promptCache.unknownRead": [
+		"Next message sends ~{tokens}; cache reads unknown until it replies",
+		"下一条消息将发送约 {tokens} 个词元，收到回复后才能确认缓存读取量"
+	],
+	"status.promptCache.cachedUntil": ["{state} until {time}", "{state}，有效期至 {time}"],
+	"status.promptCache.read": ["Next message reads ~{tokens} from cache", "下一条消息将从缓存读取约 {tokens} 个词元"],
+	"status.promptCache.uncached": ["{action} uncached", "{action}（不使用缓存）"],
+	"status.promptCache.unknownNext": [
+		"sends ~{tokens}; cache reads unknown until it replies",
+		"发送约 {tokens} 个词元，收到回复后才能确认缓存读取量"
+	],
+	"status.promptCache.nextRead": [
+		"reads ~{read} from cache, sends ~{sent} new",
+		"从缓存读取约 {read} 个词元，新发送约 {sent} 个词元"
+	],
+	"status.promptCache.today": ["at {time}", "{time} 时"],
+	"status.promptCache.expiredAt": ["expired {time}{relativeTime}", "已于 {time} 过期{relativeTime}"]
+}

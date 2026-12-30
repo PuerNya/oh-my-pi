@@ -1,8 +1,9 @@
 import * as fs from "node:fs";
+import { uiText } from "../../../../i18n/interactive-feedback";
 import * as path from "node:path";
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import { replaceTabs, truncateToWidth } from "../../../../utils/text-width";
-import { shortenPath, TRUNCATE_LENGTHS } from "../../../../utils/render-utils";
+import { bindChoiceLabels, shortenPath, TRUNCATE_LENGTHS } from "../../../../utils/render-utils";
 import { isRecord, prompt } from "@oh-my-pi/pi-utils";
 import { findScopedSettings } from "../../../../config/settings";
 import type { CustomCommand, CustomCommandAPI } from "../../../../extensibility/custom-commands/types";
@@ -59,7 +60,6 @@ export type ReviewTargetChoice =
 export type ReviewChoice = ReviewTargetChoice | { label: string; kind: "custom" };
 
 const REVIEW_CONTEXT_PR_LIMIT = 3;
-const PICK_PR_CHOICE_LABEL = "4. Review a specific PR/MR";
 /** Open PRs/MRs fetched per picker page. */
 const PR_PICKER_PAGE_SIZE = 50;
 /** GitHub search serves no results past the first 1000. */
@@ -471,7 +471,7 @@ async function resolveChangeRequestSource(
 		ghMessage = error instanceof Error ? error.message : String(error);
 	}
 	if (!gitlab.available()) {
-		ctx.ui.notify(`Failed to resolve repository for PR picker: ${ghMessage}`, "error");
+		ctx.ui.notify(uiText("feedbackUI.review.failedGithub", { error: ghMessage }), "error");
 		return undefined;
 	}
 	try {
@@ -500,7 +500,7 @@ async function resolveChangeRequestSource(
 		};
 	} catch (error) {
 		const glMessage = error instanceof Error ? error.message : String(error);
-		ctx.ui.notify(`Failed to resolve repository for PR picker: GitHub: ${ghMessage}; GitLab: ${glMessage}`, "error");
+		ctx.ui.notify(uiText("feedbackUI.review.failedRepo", { gh: ghMessage, gl: glMessage }), "error");
 		return undefined;
 	}
 }
@@ -540,10 +540,18 @@ async function selectPullRequestRef(cwd: string, ctx: HookCommandContext): Promi
 			const number = change?.prefix === prefix ? change.number : parsePositivePrNumber(query);
 			if (number !== undefined) {
 				const ref = source.refForNumber(number);
-				return [{ label: `${prefix}${number}`, description: `Review ${formatReviewRefLabel(ref)}`, value: ref }];
+				return [
+					{
+						label: `${prefix}${number}`,
+						description: uiText("feedbackUI.review.reference", { ref: formatReviewRefLabel(ref) }),
+						value: ref,
+					},
+				];
 			}
 			const ref = parseReviewPrRef(query);
-			return ref ? [{ label: `Review ${formatReviewRefLabel(ref)}`, value: ref }] : [];
+			return ref
+				? [{ label: uiText("feedbackUI.review.reference", { ref: formatReviewRefLabel(ref) }), value: ref }]
+				: [];
 		},
 	});
 }
@@ -566,12 +574,12 @@ async function selectCheckout(ctx: HookCommandContext, cwd: string): Promise<str
 	const repos = await listDirectChildRepos(cwd);
 	const where = pickerText(shortenPath(cwd));
 	if (repos.length === 0) {
-		ctx.ui.notify(`No repository in ${where}; use /review <dir> or /review owner/repo#N`, "error");
+		ctx.ui.notify(uiText("feedbackUI.review.noRepo", { where }), "error");
 		return undefined;
 	}
 	// Numbered rows stay distinct even when names sanitize or truncate alike.
 	const labels = repos.map((repo, index) => `${index + 1}. ${pickerText(path.basename(repo))}`);
-	const picked = await ctx.ui.select(`Select repository in ${where}`, labels);
+	const picked = await ctx.ui.select(uiText("feedbackUI.review.selectRepo", { where }), labels);
 	const index = picked === undefined ? -1 : labels.indexOf(picked);
 	return index < 0 ? undefined : repos[index];
 }
@@ -598,19 +606,16 @@ export async function selectReviewChoice(
 ): Promise<ReviewSelection | undefined> {
 	const choices: ReviewMenuChoice[] = [
 		...findRecentPrRefs(ctx, REVIEW_CONTEXT_PR_LIMIT).map(ref => ({
-			label: `Review ${formatReviewRefLabel(ref)} from conversation`,
+			label: uiText("feedbackUI.review.fromChat", { ref: formatReviewRefLabel(ref) }),
 			kind: "pr" as const,
 			ref,
 		})),
 		...LOCAL_REVIEW_CHOICES.map(choice => ({ label: choice.label, kind: choice.kind })),
-		{ label: PICK_PR_CHOICE_LABEL, kind: "pick-pr" },
+		{ label: uiText("feedbackUI.review.pr"), kind: "pick-pr" },
 	];
-	if (options.includeCustom) choices.push({ label: "5. Custom review instructions", kind: "custom" });
-	const selected = await ctx.ui.select(
-		"Review Mode",
-		choices.map(choice => choice.label),
-	);
-	const choice = choices.find(candidate => candidate.label === selected);
+	if (options.includeCustom) choices.push({ label: uiText("feedbackUI.review.custom"), kind: "custom" });
+	const menu = bindChoiceLabels(choices);
+	const choice = menu.resolve(await ctx.ui.select(uiText("feedbackUI.review.title"), menu.labels));
 	if (!choice) return undefined;
 	if (choice.kind === "pr" || choice.kind === "custom") return { choice, cwd };
 	const checkout = await selectCheckout(ctx, cwd);
@@ -618,7 +623,14 @@ export async function selectReviewChoice(
 	if (choice.kind !== "pick-pr") return { choice, cwd: checkout };
 	const ref = await selectPullRequestRef(checkout, ctx);
 	return ref
-		? { choice: { label: `Review ${formatReviewRefLabel(ref)}`, kind: "pr", ref }, cwd: checkout }
+		? {
+				choice: {
+					label: uiText("feedbackUI.review.reference", { ref: formatReviewRefLabel(ref) }),
+					kind: "pr",
+					ref,
+				},
+				cwd: checkout,
+			}
 		: undefined;
 }
 

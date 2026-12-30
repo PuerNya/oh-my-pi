@@ -21,6 +21,10 @@ import { formatRemainingOnlyTotal } from "./usage-amounts";
 import type { Settings } from "../../config/settings";
 import { usageRefreshIntervalMs } from "../../config/model-settings";
 import type { AuthStorage } from "../../session/auth-storage";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./usage-report.messages.json" with { type: "json" };
+
+const tr = defineMessages(messages);
 
 /**
  * Usage reports for a user who asked for them (`/usage`, the dashboard's refresh). With
@@ -49,8 +53,12 @@ function formatUsageAmount(limit: UsageLimit): string {
 		amount.remainingFraction ??
 		(amount.usedFraction !== undefined ? Math.max(0, 1 - amount.usedFraction) : undefined);
 	const unit = amount.unit === "percent" ? "%" : ` ${amount.unit}`;
-	const usedText = used === undefined ? "unknown used" : `${used.toFixed(2)}${unit} used`;
-	const remainingText = remainingFraction === undefined ? "" : ` (${(remainingFraction * 100).toFixed(1)}% left)`;
+	const usedText =
+		used === undefined
+			? tr("usageReport.unknownUsed")
+			: tr("usageReport.used", { amount: `${used.toFixed(2)}${unit}` });
+	const remainingText =
+		remainingFraction === undefined ? "" : tr("usageReport.left", { percent: (remainingFraction * 100).toFixed(1) });
 	return `${usedText}${remainingText}`;
 }
 
@@ -78,7 +86,7 @@ function formatUsageReportAccount(
 	const identity = metadataString(report, "email") ?? (accountId || undefined);
 	if (identity) return accountLabel(report, peers, identity);
 	const projectId = metadataString(report, "projectId") ?? limit.scope.projectId;
-	return accountLabel(report, peers, projectId || `account ${reportIndex + 1}`, false);
+	return accountLabel(report, peers, projectId || tr("usageReport.accountNumber", { number: reportIndex + 1 }), false);
 }
 
 function oneLineNote(note: string): string {
@@ -87,7 +95,7 @@ function oneLineNote(note: string): string {
 
 /** An account's label for its account-wide lines (credits, saved resets). */
 function reportLabel(report: UsageReport, peers: readonly UsageReport[]): string {
-	const identity = metadataString(report, "email") ?? metadataString(report, "accountId") ?? "account";
+	const identity = metadataString(report, "email") ?? metadataString(report, "accountId") ?? tr("usageReport.account");
 	const label = accountLabel(report, peers, identity);
 	return report.provider === "openai-codex" ? label : oneLine(label);
 }
@@ -103,19 +111,26 @@ function formatResetLines(report: UsageReport, peers: readonly UsageReport[], no
 	const resets = summarizeUsageResetCredits(report.resetCredits, nowMs);
 	if (!resets || resets.bankedCount === 0) return [];
 	const availability =
-		resets.redeemableCount === resets.bankedCount ? "available" : `${resets.redeemableCount} usable now`;
+		resets.redeemableCount === resets.bankedCount
+			? tr("security.usageReport.available")
+			: tr("security.usageReport.usable", { count: resets.redeemableCount });
+	const values = { label: reportLabel(report, peers), count: resets.bankedCount, availability };
 	const lines = [
-		`- ${reportLabel(report, peers)}: ${resets.bankedCount} saved rate-limit reset${resets.bankedCount === 1 ? "" : "s"} — ${availability} — /usage reset to spend`,
+		resets.bankedCount === 1
+			? tr("security.usageReport.resetOne", values)
+			: tr("security.usageReport.resets", values),
 	];
 	if (resets.soonestExpiry) {
 		const remaining = Date.parse(resets.soonestExpiry) - nowMs;
 		const day = resets.soonestExpiry.slice(0, 10);
 		lines.push(
-			remaining > 0 ? `  soonest expires in ${formatCoarseDuration(remaining)} (${day})` : `  expired (${day})`,
+			remaining > 0
+				? tr("security.usageReport.expires", { duration: formatCoarseDuration(remaining), day })
+				: tr("security.usageReport.expired", { day }),
 		);
 	}
 	if (resets.redeemableCount === 0 && resets.unavailableReason) {
-		lines.push(`  unavailable: ${oneLine(resets.unavailableReason)}`);
+		lines.push(tr("security.usageReport.unavailable", { reason: oneLine(resets.unavailableReason) }));
 	}
 	return lines;
 }
@@ -128,14 +143,18 @@ function renderUsageReports(
 ): string {
 	const displayReports = collapseSharedUsageReports(reports);
 	const latestFetchedAt = Math.max(...displayReports.map(report => report.fetchedAt ?? 0));
-	const lines = [`Usage${latestFetchedAt ? ` (${formatCoarseDuration(nowMs - latestFetchedAt)} ago)` : ""}`];
+	const lines = [
+		latestFetchedAt
+			? tr("usageReport.updated", { age: formatCoarseDuration(nowMs - latestFetchedAt) })
+			: tr("usageReport.title"),
+	];
 	const grouped = Map.groupBy(displayReports, report => report.provider);
 	for (const provider of [...grouped.keys()].sort((left, right) => left.localeCompare(right))) {
 		const providerReports = grouped.get(provider)!;
 		lines.push("", providerDisplayName(provider));
 		const reportingModels = usageModelSelectors.filter(selector => selector.startsWith(`${provider}/`));
 		if (reportingModels.length > 0) {
-			lines.push("  Models with usage data", ...reportingModels.map(selector => `    ${sanitizeText(selector)}`));
+			lines.push(tr("usageReport.models"), ...reportingModels.map(selector => `    ${sanitizeText(selector)}`));
 		}
 		const activeAccount = resolveActiveAccount?.(provider);
 		// Provider-wide disclaimers render once per provider, not per limit.
@@ -147,10 +166,11 @@ function renderUsageReports(
 			lines.push(...formatCreditLine(report, providerReports));
 			lines.push(...formatResetLines(report, providerReports, nowMs));
 			if (report.limits.length === 0) {
-				const email = typeof report.metadata?.email === "string" ? report.metadata.email : "account";
+				const email =
+					typeof report.metadata?.email === "string" ? report.metadata.email : tr("usageReport.account");
 				const label =
 					report.provider === "openai-codex" ? formatCodexUsageReportLabel(report, providerReports, email) : email;
-				lines.push(`- ${label}: no limits reported`);
+				lines.push(tr("usageReport.noLimits", { label }));
 				continue;
 			}
 			for (const limit of report.limits) {
@@ -159,12 +179,15 @@ function renderUsageReports(
 				const title = formatLimitTitle(limit);
 				lines.push(
 					`- ${title}${formatWindowSuffix(title, window)}`,
-					`  ${formatUsageReportAccount(report, providerReports, limit, reportIndex)}: ${allowance ?? formatUsageAmount(limit)}${inUse ? "  ← in use by this session" : ""}`,
+					`  ${formatUsageReportAccount(report, providerReports, limit, reportIndex)}: ${allowance ?? formatUsageAmount(limit)}${inUse ? tr("usageReport.active") : ""}`,
 					`  ${renderAsciiBar(limit.amount.usedFraction, { showPercent: !allowance })}`,
 				);
 				if (limit.window?.resetsAt && limit.window.resetsAt > nowMs) {
+					const duration = formatCoarseDuration(limit.window.resetsAt - nowMs);
 					lines.push(
-						`  ${limit.window.resetLabel ?? "resets"} in ${formatCoarseDuration(limit.window.resetsAt - nowMs)}`,
+						limit.window.resetLabel == null
+							? tr("usageReport.resetTime", { duration })
+							: tr("usageReport.windowTime", { label: limit.window.resetLabel, duration }),
 					);
 				}
 				for (const line of formatModelShares(limit)) lines.push(`  ${line}`);
@@ -209,7 +232,9 @@ export async function buildUsageReportText(runtime: SlashCommandRuntime): Promis
 				usageModelSelectors,
 			);
 			const text = unavailable ? `${report}\n\n${unavailable}` : report;
-			return sessionAiuLines.length > 0 ? `${text}\n\nSession spend\n${sessionAiuLines.join("\n")}` : text;
+			return sessionAiuLines.length > 0
+				? `${text}\n\n${tr("usageReport.spend")}\n${sessionAiuLines.join("\n")}`
+				: text;
 		}
 		if (unavailable) return unavailable;
 	}
@@ -217,16 +242,16 @@ export async function buildUsageReportText(runtime: SlashCommandRuntime): Promis
 	const stats = runtime.session.sessionManager.getUsageStatistics();
 	const orchestrationTokens = stats.orchestrationInput + stats.orchestrationOutput + stats.orchestrationCacheRead;
 	return [
-		"Usage",
-		`Input tokens: ${stats.input}`,
-		`Output tokens: ${stats.output}`,
-		`Cache read tokens: ${stats.cacheRead}`,
-		`Cache write tokens: ${stats.cacheWrite}`,
-		`Total tokens: ${stats.totalTokens}`,
-		...(orchestrationTokens > 0 ? [`Orchestration tokens: ${orchestrationTokens}`] : []),
-		`Premium requests: ${stats.premiumRequests}`,
+		tr("usageReport.title"),
+		tr("usageReport.input", { count: stats.input }),
+		tr("usageReport.output", { count: stats.output }),
+		tr("usageReport.cacheRead", { count: stats.cacheRead }),
+		tr("usageReport.cacheWrite", { count: stats.cacheWrite }),
+		tr("usageReport.total", { count: stats.totalTokens }),
+		...(orchestrationTokens > 0 ? [tr("usageReport.orchestration", { count: orchestrationTokens })] : []),
+		tr("usageReport.premium", { count: stats.premiumRequests }),
 		...sessionAiuLines,
-		`Cost: $${stats.cost.toFixed(6)}`,
+		tr("usageReport.cost", { cost: stats.cost.toFixed(6) }),
 	].join("\n");
 }
 
@@ -234,7 +259,7 @@ export async function buildUsageReportText(runtime: SlashCommandRuntime): Promis
 function formatSessionAiuLines(aiu: AiuTotals | undefined): string[] {
 	if (!aiu) return [];
 	return [
-		`AI credits (reported): ${formatAiuCredits(aiu, 4)}`,
-		...(aiu.unknownCalls > 0 ? [`Calls without billing frame: ${aiu.unknownCalls.toLocaleString()}`] : []),
+		tr("usageReport.credits", { credits: formatAiuCredits(aiu, 4) }),
+		...(aiu.unknownCalls > 0 ? [tr("usageReport.unknownCalls", { count: aiu.unknownCalls.toLocaleString() })] : []),
 	];
 }

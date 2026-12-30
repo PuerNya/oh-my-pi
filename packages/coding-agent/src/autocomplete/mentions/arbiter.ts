@@ -15,6 +15,7 @@
  */
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import type { TspPickerColumn, TspPickerGroup, TspPickerItem } from "@oh-my-pi/pi-wire";
+import { mentionText as t } from "./labels";
 import { type MentionNamespace, mentionTypedPart } from "./parse";
 import { MENTION_SCOPES, type MentionScopeDef, mentionScopeOf } from "./scopes";
 import {
@@ -34,13 +35,13 @@ const SECONDARY_CATEGORY_CAP = 2;
 const TOTAL_MIXED_CAP = 10;
 
 /** What the jump row of each `@<namespace>:` token says it tags. */
-const NAMESPACE_DETAILS: Readonly<Record<MentionNamespace, string>> = {
-	m: "Tag a model + thinking effort (or ^)",
-	chat: "Tag a live peer or a past conversation",
-	git: "Tag a diff, branch, commit, tag, PR, or issue (or #123)",
-	int: "Tag an MCP resource, or bring in computer use or the browser",
-	ssh: "Tag an SSH host",
-	s: "Tag a saved secret",
+const NAMESPACE_DETAILS: Readonly<Record<MentionNamespace, () => string>> = {
+	m: () => t("mention.jump.models"),
+	chat: () => t("mention.jump.chat"),
+	git: () => t("mention.jump.git"),
+	int: () => t("security.mention.jump.integrations"),
+	ssh: () => t("mention.jump.ssh"),
+	s: () => t("security.mention.jump.secrets"),
 };
 
 /** Universal right-aligned fact columns shared by all mention categories in Tern. */
@@ -64,7 +65,7 @@ function categoryOrderIndex(id: MentionCategoryId): number {
  * detail, the token as the `meta` fact and the category count as `right`.
  */
 function makeNamespaceShortcutItem(scope: MentionScopeDef, namespace: MentionNamespace, count: number): MentionItem {
-	const detail = NAMESPACE_DETAILS[namespace];
+	const detail = NAMESPACE_DETAILS[namespace]();
 	const token = `@${namespace}:`;
 	const facts: Record<string, string> = { meta: token };
 	const shown = shownCount(count);
@@ -199,7 +200,12 @@ export function arbitrateMentions(
 			if (filesHasAny && filesRes) {
 				const alone = nonFileStrong.length === 0 && matchingShortcuts.length === 0;
 				const items = alone ? filesRes.items : filesRes.items.slice(0, Math.min(FILES_WITH_OTHERS_CAP, remaining));
-				selectedSections.push({ groupId: "files", label: "Files", items, count: shownCount(filesRes.total) });
+				selectedSections.push({
+					groupId: "files",
+					label: t("mention.scope.files"),
+					items,
+					count: shownCount(filesRes.total),
+				});
 				remaining -= items.length;
 			}
 
@@ -220,7 +226,7 @@ export function arbitrateMentions(
 			if (matchingShortcuts.length > 0 && remaining > 0) {
 				selectedSections.push({
 					groupId: "categories",
-					label: "Categories",
+					label: t("mention.group.categories"),
 					items: matchingShortcuts.slice(0, Math.min(3, remaining)),
 				});
 			}

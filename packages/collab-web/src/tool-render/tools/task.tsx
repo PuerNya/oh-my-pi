@@ -1,3 +1,4 @@
+import { webText, statusText } from "../../locale";
 /** `task` — spawn subagents: batch shape, streamed progress, per-agent results. */
 import type { ReactNode } from "react";
 import { AgentLink, Badge, Note, Output, ResultText, Row } from "../parts";
@@ -77,7 +78,12 @@ function Summary({ args }: ToolRenderProps): ReactNode {
 		<>
 			{agent && <Badge tone="accent">{agent}</Badge>}
 			{label && <span className="tv-muted">{truncate(label, 72)}</span>}
-			{tasks.length > 1 && <Badge>{tasks.length} tasks</Badge>}
+			{tasks.length > 1 && (
+				<Badge>
+					{tasks.length}
+					{webText("collab.card.suffix.Tasks")}
+				</Badge>
+			)}
 		</>
 	);
 }
@@ -121,7 +127,8 @@ function AgentResult({ res, host }: { res: Record<string, unknown>; host?: ToolR
 					</AgentLink>
 				}
 			>
-				<Badge tone={tone}>{label}</Badge> {res.truncated === true && <Badge tone="warn">truncated</Badge>}{" "}
+				<Badge tone={tone}>{statusText(label)}</Badge>{" "}
+				{res.truncated === true && <Badge tone="warn">{webText("collab.card.truncated")}</Badge>}{" "}
 				{description && <span>{truncate(normalizeWs(description), 96)}</span>}{" "}
 				{stats.length > 0 && <span className="tv-faint">{stats.join(" · ")}</span>}
 			</Row>
@@ -129,8 +136,18 @@ function AgentResult({ res, host }: { res: Record<string, unknown>; host?: ToolR
 			{aborted && abortReason && <Note tone="err">{abortReason}</Note>}
 			{output.trim() !== "" && <Output text={output} maxLines={6} error={tone === "err"} />}
 			{error && !aborted && error !== abortReason && <Note tone={tone === "warn" ? "warn" : "err"}>{error}</Note>}
-			{patchPath && <div className="tv-faint">patch: {patchPath}</div>}
-			{!patchPath && branchName && <div className="tv-faint">branch: {branchName}</div>}
+			{patchPath && (
+				<div className="tv-faint">
+					{webText("collab.card.prefix.patch")}
+					{patchPath}
+				</div>
+			)}
+			{!patchPath && branchName && (
+				<div className="tv-faint">
+					{webText("collab.card.prefix.branch")}
+					{branchName}
+				</div>
+			)}
 		</>
 	);
 }
@@ -164,7 +181,8 @@ function AgentProgressRow({ p, host }: { p: Record<string, unknown>; host?: Tool
 				</AgentLink>
 			}
 		>
-			<Badge tone={tone}>{status}</Badge> {description && <span>{truncate(normalizeWs(description), 96)}</span>}{" "}
+			<Badge tone={tone}>{statusText(status)}</Badge>{" "}
+			{description && <span>{truncate(normalizeWs(description), 96)}</span>}{" "}
 			{intent && <span className="tv-muted">{truncate(normalizeWs(intent), 64)}</span>}{" "}
 			{bits.length > 0 && <span className="tv-faint">{bits.join(" · ")}</span>}
 		</Row>
@@ -196,10 +214,30 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 		const total = details ? num(details.totalDurationMs) : null;
 		footer = (
 			<Row>
-				{ok > 0 && <Badge tone="ok">{ok} succeeded</Badge>}{" "}
-				{mergeFailed > 0 && <Badge tone="warn">{mergeFailed} merge failed</Badge>}{" "}
-				{failed > 0 && <Badge tone="err">{failed} failed</Badge>}{" "}
-				{aborted > 0 && <Badge tone="err">{aborted} aborted</Badge>}{" "}
+				{ok > 0 && (
+					<Badge tone="ok">
+						{ok}
+						{webText("collab.card.suffix.Succeeded")}
+					</Badge>
+				)}{" "}
+				{mergeFailed > 0 && (
+					<Badge tone="warn">
+						{mergeFailed}
+						{webText("collab.card.suffix.MergeFailed")}
+					</Badge>
+				)}{" "}
+				{failed > 0 && (
+					<Badge tone="err">
+						{failed}
+						{webText("collab.card.suffix.Failed")}
+					</Badge>
+				)}{" "}
+				{aborted > 0 && (
+					<Badge tone="err">
+						{aborted}
+						{webText("collab.card.suffix.Aborted")}
+					</Badge>
+				)}{" "}
 				{total != null && <span className="tv-faint">{fmtDuration(total)}</span>}
 			</Row>
 		);
@@ -212,7 +250,7 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 
 	return (
 		<>
-			{context && <Output text={context} maxLines={4} title="context" />}
+			{context && <Output text={context} maxLines={4} title={webText("collab.card.context")} />}
 			{tasks.length > 0 && (
 				<div className="tv-list">
 					{tasks.map((t, i) => (
@@ -230,13 +268,22 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 							>
 								{t.agent && <Badge>{t.agent}</Badge>}{" "}
 								{t.steps.length > 0 && (
-									<Badge>{`${t.steps.length} ${t.steps.length === 1 ? "step" : "steps"}`}</Badge>
+									<Badge>
+										{webText(t.steps.length === 1 ? "collab.card.count.step" : "collab.card.count.steps", {
+											count: t.steps.length,
+										})}
+									</Badge>
 								)}{" "}
-								{t.isolated && <Badge>isolated</Badge>}
+								{t.isolated && <Badge>{webText("collab.card.isolated")}</Badge>}
 							</Row>
-							{t.task && <Output text={t.task} maxLines={6} title="task" />}
+							{t.task && <Output text={t.task} maxLines={6} title={webText("collab.card.task")} />}
 							{t.steps.map((step, n) => (
-								<Output key={n} text={step} maxLines={4} title={`step ${n + 1}/${t.steps.length}`} />
+								<Output
+									key={n}
+									text={step}
+									maxLines={4}
+									title={webText("collab.card.stepNumber", { n: n + 1, total: t.steps.length })}
+								/>
 							))}
 						</div>
 					))}

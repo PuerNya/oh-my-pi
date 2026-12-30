@@ -1,0 +1,40 @@
+{
+	"onboarding.notes.updated": [
+		"Updated omp. Use /changelog for recent changes.",
+		"omp 已更新。使用 /changelog 查看近期变更。"
+	],
+	"onboarding.notes.details": ["Use /changelog for details.", "使用 /changelog 查看详情。"],
+	"onboarding.notes.category.BreakingChanges": ["Breaking Changes", "不兼容变更"],
+	"onboarding.notes.category.Added": ["Added", "新增"],
+	"onboarding.notes.category.Changed": ["Changed", "变更"],
+	"onboarding.notes.category.Deprecated": ["Deprecated", "弃用"],
+	"onboarding.notes.category.Removed": ["Removed", "移除"],
+	"onboarding.notes.category.Fixed": ["Fixed", "修复"],
+	"onboarding.notes.category.Security": ["Security", "安全"],
+	"onboarding.notes.category.Other": ["Other", "其他"],
+	"onboarding.notes.one": [
+		"Updated to v{latestVersion} · 1 change in 1 release",
+		"已更新至 v{latestVersion} · 1 个版本，1 项变更"
+	],
+	"onboarding.notes.several": [
+		"Updated to v{latestVersion} · {changeCount} changes in 1 release",
+		"已更新至 v{latestVersion} · 1 个版本，{changeCount} 项变更"
+	],
+	"onboarding.notes.acrossOne": [
+		"Updated to v{latestVersion} · 1 change across {releaseCount} releases",
+		"已更新至 v{latestVersion} · {releaseCount} 个版本，1 项变更"
+	],
+	"onboarding.notes.across": [
+		"Updated to v{latestVersion} · {changeCount} changes across {releaseCount} releases",
+		"已更新至 v{latestVersion} · {releaseCount} 个版本，{changeCount} 项变更"
+	],
+	"onboarding.notes.breakdown": ["{count} {category}", "{category} {count} 项"],
+	"onboarding.notes.earlierOne": [
+		"+1 earlier release · Use /changelog full for history.",
+		"另有 1 个早期版本 · 使用 /changelog full 查看历史记录。"
+	],
+	"onboarding.notes.earlier": [
+		"+{count} earlier releases · Use /changelog full for history.",
+		"另有 {count} 个早期版本 · 使用 /changelog full 查看历史记录。"
+	]
+}

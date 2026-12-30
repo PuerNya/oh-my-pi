@@ -1,6 +1,12 @@
 import type { StatsJudgeProvider } from "@oh-my-pi/omp-stats";
 import { openTernPage } from "../../tools/browser/tern/user-page";
 import * as openUtils from "../../utils/open";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { englishMessages } from "@oh-my-pi/pi-utils/locale";
+import resultCopy from "./stats-dashboard.messages.json" with { type: "json" };
+
+const tr = defineMessages(resultCopy);
+const english = englishMessages(resultCopy);
 
 export const DEFAULT_STATS_DASHBOARD_PORT = 3847;
 
@@ -22,17 +28,16 @@ export interface StatsDashboardLaunchResult {
 
 let activeStatsServer: StatsDashboardServer | undefined;
 
-const STATS_DASHBOARD_USAGE = "Usage: /stats [--port <port>] [--host <host>]";
-
-function parsePort(value: string | undefined): number | string {
-	if (!value) return `Missing port. ${STATS_DASHBOARD_USAGE}`;
-	if (!/^\d+$/.test(value)) return `Invalid port: ${value}`;
+function parsePort(value: string | undefined, say: typeof tr): number | string {
+	if (!value) return say("slashResult.stats.missingPort", { usage: say("slashResult.stats.usage") });
+	if (!/^\d+$/.test(value)) return say("slashResult.stats.invalidPort", { value });
 	const port = Number(value);
-	if (!Number.isInteger(port) || port < 0 || port > 65_535) return `Invalid port: ${value}`;
+	if (!Number.isInteger(port) || port < 0 || port > 65_535) return say("slashResult.stats.invalidPort", { value });
 	return port;
 }
 
-export function parseStatsDashboardArgs(args: string): StatsDashboardArgs | { error: string } {
+export function parseStatsDashboardArgs(args: string, tui = false): StatsDashboardArgs | { error: string } {
+	const say = tui ? tr : english;
 	const tokens = args.split(/\s+/).filter(Boolean);
 	let port = DEFAULT_STATS_DASHBOARD_PORT;
 	let host = "127.0.0.1";
@@ -40,30 +45,30 @@ export function parseStatsDashboardArgs(args: string): StatsDashboardArgs | { er
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i];
 		if (token === "--port" || token === "-p") {
-			const parsed = parsePort(tokens[++i]);
+			const parsed = parsePort(tokens[++i], say);
 			if (typeof parsed === "string") return { error: parsed };
 			port = parsed;
 			continue;
 		}
 		if (token.startsWith("--port=")) {
-			const parsed = parsePort(token.slice("--port=".length));
+			const parsed = parsePort(token.slice("--port=".length), say);
 			if (typeof parsed === "string") return { error: parsed };
 			port = parsed;
 			continue;
 		}
 		if (token === "--host") {
 			const value = tokens[++i];
-			if (!value) return { error: `Missing host. ${STATS_DASHBOARD_USAGE}` };
+			if (!value) return { error: say("slashResult.stats.missingHost", { usage: say("slashResult.stats.usage") }) };
 			host = value;
 			continue;
 		}
 		if (token.startsWith("--host=")) {
 			const value = token.slice("--host=".length);
-			if (!value) return { error: `Missing host. ${STATS_DASHBOARD_USAGE}` };
+			if (!value) return { error: say("slashResult.stats.missingHost", { usage: say("slashResult.stats.usage") }) };
 			host = value;
 			continue;
 		}
-		return { error: `Unknown option: ${token}. ${STATS_DASHBOARD_USAGE}` };
+		return { error: say("slashResult.stats.unknown", { token, usage: say("slashResult.stats.usage") }) };
 	}
 
 	return { port, host };
@@ -80,7 +85,9 @@ export function parseStatsDashboardArgs(args: string): StatsDashboardArgs | { er
 export async function launchStatsDashboard(
 	args: StatsDashboardArgs,
 	judge?: StatsJudgeProvider,
+	tui = false,
 ): Promise<StatsDashboardLaunchResult> {
+	const say = tui ? tr : english;
 	// Intentional latency boundary: keeps the stats server, aggregator, and DB out of CLI/TUI startup.
 	const stats = await import("@oh-my-pi/omp-stats");
 	let requestedAddressIgnored = false;
@@ -99,8 +106,8 @@ export async function launchStatsDashboard(
 	else openUtils.openPath(url);
 
 	const serverLine = requestedAddressIgnored
-		? `Dashboard already running at: ${url} (requested ${args.host}:${args.port} ignored)`
-		: `Dashboard available at: ${url}`;
+		? say("slashResult.stats.ignored", { url, host: args.host, port: args.port })
+		: say("slashResult.stats.available", { url });
 
-	return { url, message: `${serverLine} (sessions sync in the background)` };
+	return { url, message: say("slashResult.stats.sync", { serverLine }) };
 }

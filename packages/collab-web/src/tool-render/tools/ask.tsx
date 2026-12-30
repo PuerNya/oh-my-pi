@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /** `ask` — an HTML form posed to the user mid-run, answered with its form data. */
 import type { ReactNode } from "react";
 import { Badge, InvalidArg, Note, ResultText, Row } from "../parts";
@@ -98,7 +99,12 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			<span>{truncate(normalizeWs(first), 70)}</span>
-			{count > 1 && <Badge>{count} fields</Badge>}
+			{count > 1 && (
+				<Badge>
+					{count}
+					{webText("collab.card.suffix.Fields")}
+				</Badge>
+			)}
 		</>
 	);
 }
@@ -133,7 +139,9 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 						</div>
 					))}
 				</div>
-				{details?.timedOut === true && <Note tone="warn">auto-selected after timeout — not a user choice</Note>}
+				{details?.timedOut === true && (
+					<Note tone="warn">{webText("collab.card.autoSelectedAfterTimeoutNotAUserChoice")}</Note>
+				)}
 			</>
 		);
 	}

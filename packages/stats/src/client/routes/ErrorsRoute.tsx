@@ -1,3 +1,4 @@
+import { statsText } from "../i18n";
 import { ArrowUpRight, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { getRecentErrors } from "../api";
@@ -94,7 +95,9 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 		errors.data !== null && !complete ? (
 			<>
 				<span>
-					Showing the latest {formatInteger(loaded)} failures in {meta.windowLabel}; older ones are not loaded.
+					{statsText("stats.Errors.ShowingTheLatest")} {formatInteger(loaded)}{" "}
+					{statsText("stats.Errors.FailuresIn")} {meta.windowLabel}
+					{statsText("stats.Errors.OlderOnesAreNotLoaded")}
 				</span>
 				{nextStep !== null && (
 					<button
@@ -104,7 +107,9 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 						disabled={errors.refreshing}
 						onClick={() => setStep(step + 1)}
 					>
-						{errors.refreshing && errors.stale ? "Loading…" : `Load latest ${formatInteger(nextStep)}`}
+						{errors.refreshing && errors.stale
+							? statsText("stats.Errors.Loading")
+							: statsText("stats.Errors.LoadLatest", { v0: formatInteger(nextStep) })}
 					</button>
 				)}
 			</>
@@ -117,8 +122,8 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 	return (
 		<div className="page">
 			<PageHeader
-				title="Errors"
-				description={`Failed model requests in ${meta.windowLabel}, grouped by error signature. Open a failure for its full payload.`}
+				title={statsText("stats.nav.Errors")}
+				description={statsText("stats.Errors.FailedModelRequestsInGroupedByError", { v0: meta.windowLabel })}
 			/>
 
 			<QueryView query={errors} skeleton={<Skeleton height={96} style={{ borderRadius: 12 }} />}>
@@ -126,25 +131,37 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 					<div data-stale={errors.stale}>
 						<StatGrid min={170}>
 							<Stat
-								label="Failures"
+								label={statsText("stats.Errors.Failures")}
 								value={formatInteger(loaded)}
-								hint={complete ? `in ${meta.windowLabel}` : `latest ${formatInteger(loaded)} loaded`}
+								hint={
+									complete
+										? statsText("stats.Errors.In", { v0: meta.windowLabel })
+										: statsText("stats.Errors.LatestLoaded", { v0: formatInteger(loaded) })
+								}
 							/>
 							<Stat
-								label="Signatures"
-								title="Distinct error messages after normalizing ids and numbers"
+								label={statsText("stats.Errors.Signatures")}
+								title={statsText("stats.Errors.DistinctErrorMessagesAfterNormalizingIdsAnd")}
 								value={formatInteger(view.groups.length)}
-								hint={view.groups[0] ? `top: ${formatInteger(view.groups[0].count)} failures` : undefined}
+								hint={
+									view.groups[0]
+										? statsText("stats.Errors.TopFailures", { v0: formatInteger(view.groups[0].count) })
+										: undefined
+								}
 							/>
 							<Stat
-								label="Affected models"
+								label={statsText("stats.Errors.AffectedModels")}
 								value={formatInteger(view.models.length)}
 								hint={view.models[0]?.model}
 							/>
 							<Stat
-								label="Last failure"
+								label={statsText("stats.Errors.LastFailure")}
 								value={view.newest ? formatRelativeTime(view.newest.timestamp) : "–"}
-								hint={view.newest ? formatTimestamp(view.newest.timestamp) : `none in ${meta.windowLabel}`}
+								hint={
+									view.newest
+										? formatTimestamp(view.newest.timestamp)
+										: statsText("stats.Errors.NoneIn", { v0: meta.windowLabel })
+								}
 							/>
 						</StatGrid>
 					</div>
@@ -154,8 +171,8 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 			<div className="grid grid-main-side">
 				<Card
 					index={1}
-					title="Error signatures"
-					description="Same message with ids and counters normalized. Select one to filter the failures below."
+					title={statsText("stats.Errors.ErrorSignatures")}
+					description={statsText("stats.Errors.SameMessageWithIdsAndCountersNormalized")}
 					flush
 					stale={errors.stale}
 				>
@@ -165,8 +182,8 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 						isEmpty={rows => rows.length === 0}
 						empty={
 							<EmptyState
-								title={`No failures in ${meta.windowLabel}`}
-								hint="Every request succeeded or was aborted."
+								title={statsText("stats.Errors.NoFailuresIn", { v0: meta.windowLabel })}
+								hint={statsText("stats.Errors.EveryRequestSucceededOrWasAborted")}
 							/>
 						}
 					>
@@ -192,15 +209,15 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 
 				<Card
 					index={2}
-					title="By model"
-					description="Failures per model. Select one to filter."
+					title={statsText("stats.Costs.ByModel")}
+					description={statsText("stats.Errors.FailuresPerModelSelectOneToFilter")}
 					stale={errors.stale}
 				>
 					<QueryView
 						query={errors}
 						skeleton={<Skeleton height={180} />}
 						isEmpty={rows => rows.length === 0}
-						empty={<EmptyState title="No affected models" />}
+						empty={<EmptyState title={statsText("stats.Errors.NoAffectedModels")} />}
 					>
 						{() => (
 							<BarList
@@ -224,11 +241,14 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 
 			<Card
 				index={3}
-				title="Failures"
+				title={statsText("stats.Errors.Failures")}
 				description={
 					errors.data === null
-						? "Loading failures…"
-						: `${formatInteger(filtered.length)} of ${formatInteger(loaded)} failures, newest first`
+						? statsText("stats.Errors.LoadingFailures")
+						: statsText("stats.Errors.OfFailuresNewestFirst", {
+								v0: formatInteger(filtered.length),
+								v1: formatInteger(loaded),
+							})
 				}
 				actions={
 					<>
@@ -255,7 +275,11 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 								<X size={12} />
 							</button>
 						)}
-						<SearchInput value={search} onChange={setSearch} placeholder="Message, model or project" />
+						<SearchInput
+							value={search}
+							onChange={setSearch}
+							placeholder={statsText("stats.Errors.MessageModelOrProject")}
+						/>
 					</>
 				}
 				flush
@@ -266,14 +290,19 @@ export function ErrorsRoute({ active, range, onRequestClick }: ErrorsRouteProps)
 					query={errors}
 					skeleton={<TableSkeleton rows={10} />}
 					isEmpty={rows => rows.length === 0}
-					empty={<EmptyState title={`No failures in ${meta.windowLabel}`} />}
+					empty={<EmptyState title={statsText("stats.Errors.NoFailuresIn", { v0: meta.windowLabel })} />}
 				>
 					{() => (
 						<RequestTable
 							rows={filtered}
 							columns={FAILURE_COLUMNS}
 							limit={50}
-							empty={<EmptyState title="No failures match" hint="Clear the search or the selected filters." />}
+							empty={
+								<EmptyState
+									title={statsText("stats.Errors.NoFailuresMatch")}
+									hint={statsText("stats.Errors.ClearTheSearchOrTheSelectedFilters")}
+								/>
+							}
 							onRequestClick={onRequestClick}
 						/>
 					)}
@@ -287,7 +316,7 @@ function buildGroupColumns(maxCount: number): Column<ErrorGroupView>[] {
 	return [
 		{
 			key: "signature",
-			header: "Signature",
+			header: statsText("stats.Errors.Signature"),
 			wrap: true,
 			sort: group => group.signature,
 			render: group => (
@@ -298,18 +327,22 @@ function buildGroupColumns(maxCount: number): Column<ErrorGroupView>[] {
 		},
 		{
 			key: "models",
-			header: "Models",
+			header: statsText("stats.nav.Models"),
 			sort: group => group.models.length,
 			render: group => (
 				<LabelCell
 					primary={<span className="mono">{group.models[0]?.model}</span>}
-					secondary={group.models.length > 1 ? `+${group.models.length - 1} more` : group.models[0]?.provider}
+					secondary={
+						group.models.length > 1
+							? statsText("stats.Errors.More", { v0: group.models.length - 1 })
+							: group.models[0]?.provider
+					}
 				/>
 			),
 		},
 		{
 			key: "last",
-			header: "Last seen",
+			header: statsText("stats.Errors.LastSeen"),
 			sort: group => group.lastSeen,
 			render: group => (
 				<span className="muted" title={formatTimestamp(group.lastSeen)}>
@@ -319,7 +352,7 @@ function buildGroupColumns(maxCount: number): Column<ErrorGroupView>[] {
 		},
 		{
 			key: "count",
-			header: "Failures",
+			header: statsText("stats.Errors.Failures"),
 			align: "right",
 			width: 120,
 			sort: group => group.count,
@@ -334,15 +367,17 @@ function SignatureDetail({ group, onRequestClick }: { group: ErrorGroupView; onR
 	const latestId = group.latest.id;
 	return (
 		<div className="errors-detail">
-			<pre className="code-block errors-detail-message">{group.latest.errorMessage ?? "Unknown error"}</pre>
+			<pre className="code-block errors-detail-message">
+				{group.latest.errorMessage ?? statsText("stats.Errors.UnknownError")}
+			</pre>
 			<div className="errors-detail-meta">
 				<span className="muted">
-					{formatInteger(group.count)} failures · first {formatTimestamp(group.firstSeen)} · last{" "}
-					{formatTimestamp(group.lastSeen)}
+					{formatInteger(group.count)} {statsText("stats.Errors.FailuresFirst")} {formatTimestamp(group.firstSeen)}{" "}
+					{statsText("stats.Errors.Last")} {formatTimestamp(group.lastSeen)}
 				</span>
 				{latestId !== undefined && (
 					<button type="button" className="btn" data-size="sm" onClick={() => onRequestClick(latestId)}>
-						Open latest <ArrowUpRight size={13} />
+						{statsText("stats.Errors.OpenLatest")} <ArrowUpRight size={13} />
 					</button>
 				)}
 			</div>
@@ -361,7 +396,7 @@ function SignatureDetail({ group, onRequestClick }: { group: ErrorGroupView; onR
 const FAILURE_COLUMNS: readonly Column<MessageStats>[] = [
 	{
 		key: "time",
-		header: "When",
+		header: statsText("stats.Errors.When"),
 		width: 120,
 		sort: row => row.timestamp,
 		render: row => (
@@ -372,23 +407,23 @@ const FAILURE_COLUMNS: readonly Column<MessageStats>[] = [
 	},
 	{
 		key: "model",
-		header: "Model",
+		header: statsText("stats.Costs.Model"),
 		sort: row => row.model,
 		render: row => <LabelCell primary={<span className="mono">{row.model}</span>} secondary={row.provider} />,
 	},
 	{
 		key: "error",
-		header: "Error",
+		header: statsText("stats.Errors.Error"),
 		sort: row => row.errorMessage ?? "",
 		render: row => (
 			<span className="errors-message" title={row.errorMessage ?? undefined}>
-				{row.errorMessage ?? "Unknown error"}
+				{row.errorMessage ?? statsText("stats.Errors.UnknownError")}
 			</span>
 		),
 	},
 	{
 		key: "project",
-		header: "Project",
+		header: statsText("stats.Errors.Project"),
 		sort: row => row.folder,
 		render: row => (
 			<span className="mono muted" title={row.folder}>
@@ -398,7 +433,7 @@ const FAILURE_COLUMNS: readonly Column<MessageStats>[] = [
 	},
 	{
 		key: "tokens",
-		header: "Tokens",
+		header: statsText("stats.Errors.Tokens"),
 		align: "right",
 		sort: row => row.usage.totalTokens,
 		render: row => <span className="num">{formatInteger(row.usage.totalTokens)}</span>,

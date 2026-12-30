@@ -1,5 +1,9 @@
 import { sanitizeText, truncate } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./memory-backend.messages.json" with { type: "json" };
 import type { MemoryBackendId } from "./types";
+
+const t = defineMessages(messages);
 
 /** Error text for a memory failure notice: it can carry server response text, so strip terminal controls and bound it. */
 export function memoryNoticeErrorText(errorText: string): string {
@@ -20,6 +24,6 @@ export function memoryNoticeErrorText(errorText: string): string {
  * ACP/RPC slash-command handler so the two surfaces stay consistent.
  */
 export function memoryStatsUnavailableMessage(backendId: MemoryBackendId, action: "stats" | "diagnose"): string {
-	if (backendId === "off") return "Memory backend is off — there is nothing to show.";
-	return `Memory ${action} is not available for the ${backendId} backend.`;
+	if (backendId === "off") return t("memoryBackend.disabled");
+	return t(action === "stats" ? "memoryBackend.noStats" : "memoryBackend.noDiagnostics", { backendId });
 }

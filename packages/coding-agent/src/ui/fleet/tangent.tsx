@@ -11,11 +11,15 @@
  * composer talks to rings; every control sends `tan.<verb>=<id>` (`modes/tangents` runs them).
  */
 import type { JSXNode } from "@oh-my-pi/pi-tui";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
 import type { TspSpan } from "@oh-my-pi/pi-wire";
 import { reportLine } from "../../utils/render-utils";
 import type { SecretObfuscator } from "../../secrets/obfuscator";
 import { TRAY_GLYPHS } from "../dock/tray";
 import { providerDisplayText, providerMarkdown } from "../transcript/provider-text";
+import messages from "./tangent.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** Where a tangent stands: under way, or how its run ended. */
 export type TanStatus = "running" | "done" | "failed" | "stopped";
@@ -60,11 +64,11 @@ export interface TangentView {
 	copy(text: string): void;
 }
 
-const VERBS: Readonly<Record<Exclude<TanStatus, "running">, string>> = {
-	done: "finished",
-	failed: "failed",
-	stopped: "stopped",
-};
+const VERBS = {
+	done: "tangentCard.finished",
+	failed: "tangentCard.failed",
+	stopped: "tangentCard.stopped",
+} as const;
 
 const TONES: Readonly<Record<Exclude<TanStatus, "running">, string>> = {
 	done: "success",
@@ -74,7 +78,7 @@ const TONES: Readonly<Record<Exclude<TanStatus, "running">, string>> = {
 
 const PULSE: readonly TspSpan[] = [{ s: "accent", t: "●", fx: "pulse" }];
 
-const PHASES: Readonly<Record<"thinking" | "writing", string>> = { thinking: "Thinking", writing: "Writing" };
+const PHASES = { thinking: "tangentCard.thinking", writing: "tangentCard.writing" } as const;
 
 /** The tag and the name every face of a card leads with; the tag alone while the agent is named. */
 function tagSpans(id: string | undefined): TspSpan[] {
@@ -84,7 +88,7 @@ function tagSpans(id: string | undefined): TspSpan[] {
 
 /** A settled card's state as its head and folded line word it: `✓ finished`. */
 function verbSpan(status: Exclude<TanStatus, "running">): TspSpan {
-	return { s: TONES[status], t: `${TRAY_GLYPHS[status]} ${VERBS[status]}` };
+	return { s: TONES[status], t: `${TRAY_GLYPHS[status]} ${t(VERBS[status])}` };
 }
 
 /** The folded line after the tag and the name: the live line, or the outcome. */
@@ -94,7 +98,7 @@ function foldedSpans(card: TanCard, obfuscator: SecretObfuscator | undefined): T
 		case "call":
 			return [{ t: body.tool }, { t: " " }, { s: "dim", t: body.text }];
 		case "stream":
-			return [{ s: "dim", t: `${PHASES[body.phase]}…` }];
+			return [{ s: "dim", t: `${t(PHASES[body.phase])}…` }];
 		case "idle":
 			return [{ s: "dim", t: body.text }];
 		case "report": {
@@ -139,7 +143,7 @@ function TanNoteBody(props: {
 				<col key="live" role="omp.tan.note.stream" gap="xs">
 					<row key="phase" role="omp.tan.note.phase" align="center" gap="sm">
 						<Pulse />
-						<text key="label" text={PHASES[body.phase]} wrap="none" />
+						<text key="label" text={t(PHASES[body.phase])} wrap="none" />
 					</row>
 					{/* The window shows the tail's last lines: it anchors the text at its bottom and clips the rest. */}
 					<col key="window" role="omp.tan.note.window">
@@ -169,12 +173,18 @@ function TanNoteBody(props: {
 						<md key="report" role="omp.tan.note.report" {...providerMarkdown(body.text, props.obfuscator?.())} />
 					)),
 				<row key="acts" role="omp.tan.note.acts" align="center" gap="xs">
-					<button key="open" text="Open chat" size="sm" actions={{ click: `tan.open=${id}` }} />
+					<button key="open" text={t("tangentCard.openChat")} size="sm" actions={{ click: `tan.open=${id}` }} />
 					{body.text !== "" && !failed && (
-						<button key="copy" text="Copy" size="sm" actions={{ click: `tan.copy=${id}` }} />
+						<button key="copy" text={t("tangentCard.copy")} size="sm" actions={{ click: `tan.copy=${id}` }} />
 					)}
 					{failed && (
-						<button key="retry" text="Retry" size="sm" variant="primary" actions={{ click: `tan.retry=${id}` }} />
+						<button
+							key="retry"
+							text={t("tangentCard.retry")}
+							size="sm"
+							variant="primary"
+							actions={{ click: `tan.retry=${id}` }}
+						/>
 					)}
 				</row>,
 			];
@@ -198,7 +208,7 @@ export function TanNote(props: {
 				status={card.status}
 				align="center"
 				gap="sm"
-				title="Show this tangent"
+				title={t("tangentCard.show")}
 				actions={{ click: `tan.expand=${id}` }}
 			>
 				<icon key="chev" name="chev-r" />
@@ -230,7 +240,9 @@ export function TanNote(props: {
 				role="omp.tan.note.head"
 				align="center"
 				gap="sm"
-				title={id === undefined ? undefined : card.focused ? "Back to Main" : `Message ${id}`}
+				title={
+					id === undefined ? undefined : card.focused ? t("tangentCard.back") : t("tangentCard.message", { id })
+				}
 				actions={id === undefined ? {} : { click: `tan.focus=${id}` }}
 			>
 				<text key="name" role="omp.tan.note.name" spans={tagSpans(id)} wrap="none" />
@@ -259,9 +271,9 @@ export function TanNote(props: {
 				{running && card.age !== undefined && <elapsed key="clock" age={card.age} format="short" />}
 				{id !== undefined && (
 					<row key="tools" role="omp.tan.note.tools" align="center" gap="xs">
-						{running && tool("open", "open", "Open its chat")}
-						{running && tool("stop", "stop", "Stop it")}
-						{tool("fold", "x", "Fold to one line")}
+						{running && tool("open", "open", t("tangentCard.open"))}
+						{running && tool("stop", "stop", t("tangentCard.stop"))}
+						{tool("fold", "x", t("tangentCard.fold"))}
 					</row>
 				)}
 			</row>

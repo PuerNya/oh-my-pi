@@ -1,3 +1,4 @@
+import { webText, statusText } from "../../locale";
 /** `irc` — inter-agent messaging: send/wait/inbox/list ops with delivery receipts. */
 import type { ReactNode } from "react";
 import type { Tone } from "../parts";
@@ -127,7 +128,9 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 				<>
 					{opBadge} <span className="tv-pattern">← {senders}</span>{" "}
 					<span className="tv-muted">
-						{waited.length === 1 ? truncate(normalizeWs(waited[0]!.body), 80) : `${waited.length} messages`}
+						{waited.length === 1
+							? truncate(normalizeWs(waited[0]!.body), 80)
+							: webText("collab.card.messageCount", { count: waited.length })}
 					</span>
 				</>
 			);
@@ -139,7 +142,7 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 				{d?.waited === null && (
 					<>
 						{" "}
-						<Badge tone="warn">timed out</Badge>
+						<Badge tone="warn">{webText("collab.card.timedOut")}</Badge>
 					</>
 				)}
 			</>
@@ -149,10 +152,14 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 		const inbox = d ? parseInbox(d.inbox) : [];
 		return (
 			<>
-				{opBadge} {args.peek === true && <Badge>peek</Badge>}{" "}
+				{opBadge} {args.peek === true && <Badge>{webText("collab.card.peek")}</Badge>}{" "}
 				{d && (
 					<span className="tv-muted">
-						{inbox.length === 0 ? "empty" : `${inbox.length} ${inbox.length === 1 ? "message" : "messages"}`}
+						{inbox.length === 0
+							? webText("collab.card.empty")
+							: webText(inbox.length === 1 ? "collab.card.count.message" : "collab.card.count.messages", {
+									count: inbox.length,
+								})}
 					</span>
 				)}
 			</>
@@ -164,11 +171,21 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 		for (const peer of peers) unread += peer.unread;
 		return (
 			<>
-				{opBadge} {d && <span className="tv-muted">{peers.length === 1 ? "1 peer" : `${peers.length} peers`}</span>}
+				{opBadge}{" "}
+				{d && (
+					<span className="tv-muted">
+						{webText(peers.length === 1 ? "collab.card.count.peer" : "collab.card.count.peers", {
+							count: peers.length,
+						})}
+					</span>
+				)}
 				{unread > 0 && (
 					<>
 						{" "}
-						<Badge tone="warn">{unread} unread</Badge>
+						<Badge tone="warn">
+							{unread}
+							{webText("collab.card.suffix.Unread")}
+						</Badge>
 					</>
 				)}
 			</>
@@ -196,10 +213,10 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 					op ?? "?",
 					to && `to ${to}`,
 					op === "wait" && from && `from ${from}`,
-					to === "all" && "broadcast",
-					args.await === true && "await reply",
-					str(args.replyTo) && "reply",
-					args.peek === true && "peek",
+					to === "all" && webText("collab.card.broadcast"),
+					args.await === true && webText("collab.card.awaitReply"),
+					str(args.replyTo) && webText("collab.card.reply"),
+					args.peek === true && webText("collab.card.peek"),
 				]}
 			/>
 			{message && <Note>{message}</Note>}
@@ -207,7 +224,7 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 				<div className="tv-list">
 					{receipts.map((receipt, i) => (
 						<Row key={i} k={receipt.to}>
-							<Badge tone={outcomeTone(receipt.outcome)}>{receipt.outcome}</Badge>
+							<Badge tone={outcomeTone(receipt.outcome)}>{statusText(receipt.outcome)}</Badge>
 							{receipt.error && <span className="tv-err-text"> — {receipt.error}</span>}
 						</Row>
 					))}
@@ -221,14 +238,16 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 							{msg.replyTo && (
 								<>
 									{" "}
-									<Badge>reply</Badge>
+									<Badge>{webText("collab.card.reply")}</Badge>
 								</>
 							)}
 						</Row>
 					))}
 				</div>
 			)}
-			{timedOut && <Note tone="warn">No reply yet — they may answer later; check inbox or wait again.</Note>}
+			{timedOut && (
+				<Note tone="warn">{webText("collab.card.NoReplyYetTheyMayAnswerLaterCheckInboxOrWaitAgain")}</Note>
+			)}
 			{inbox.length > 0 && (
 				<div className="tv-list">
 					{inbox.map((msg, i) => (
@@ -237,7 +256,7 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 							{msg.replyTo && (
 								<>
 									{" "}
-									<Badge>reply</Badge>
+									<Badge>{webText("collab.card.reply")}</Badge>
 								</>
 							)}
 						</Row>
@@ -248,14 +267,17 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 				<div className="tv-list">
 					{peers.map(peer => (
 						<Row key={peer.id} k={peer.id}>
-							<Badge tone={statusTone(peer.status)}>{peer.status}</Badge>{" "}
+							<Badge tone={statusTone(peer.status)}>{statusText(peer.status)}</Badge>{" "}
 							<span className="tv-faint">
 								{peer.parentId ? `${peer.kind} · of ${peer.parentId}` : peer.kind}
 							</span>
 							{peer.unread > 0 && (
 								<>
 									{" "}
-									<Badge tone="warn">{peer.unread} unread</Badge>
+									<Badge tone="warn">
+										{peer.unread}
+										{webText("collab.card.suffix.Unread")}
+									</Badge>
 								</>
 							)}
 						</Row>

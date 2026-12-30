@@ -25,10 +25,15 @@ import { agentColored } from "../../tools/agent-identity";
 import { cleanText } from "../../tools/agent-common";
 import { shortenEmbeddedPaths } from "../../../utils/render-utils";
 import type { TaskTerm } from "../../tools/task";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { cardCount } from "../../tools/card-text";
+import copy from "../../tools/task.messages.json" with { type: "json" };
 import { assignmentSource, contextSource, flatAgentLabel, noticeLines, runTally } from "../../tools/task/model";
 import { agentLines, callLines, type Line, nestedResultLines, type RowContext } from "../../tools/task/rows";
 import { type FrameSection, frameInner, frameRows, outcomeBg, statusLine } from "./frame";
 import { defineToolLook, isExpanded, toolProps } from "./look";
+
+const t = defineMessages(copy);
 
 /** Markdown sections render this many cells narrower than the card. */
 const MARKDOWN_INSET = 3;
@@ -72,6 +77,7 @@ function paintTask(node: UiNode, cx: PaintContext): Block {
 	const rows = rowContext(cx, expanded, facts);
 	const args = facts.args;
 	const label = flatAgentLabel(args);
+	const title = t("taskCard.Task");
 	const sections: FrameSection[] = [];
 	const context = markdownSection(theme, contextSource(args), width);
 	const brief = markdownSection(theme, assignmentSource(args), width);
@@ -83,8 +89,8 @@ function paintTask(node: UiNode, cx: PaintContext): Block {
 
 	if (facts.phase === "call") {
 		outcome = "pending";
-		head = statusLine(theme, { glyph: glyph("tool.task", "accent"), title: "Task", description: label });
-		if (args?.isolated === true) head += `${theme.symbols.symbol("sep.dot")}isolated`;
+		head = statusLine(theme, { glyph: glyph("tool.task", "accent"), title, description: label });
+		if (args?.isolated === true) head += `${theme.symbols.symbol("sep.dot")}${t("taskCard.isolated")}`;
 		if (!facts.hasResult) {
 			if (context) sections.push(context);
 			if (brief) sections.push(brief);
@@ -97,7 +103,7 @@ function paintTask(node: UiNode, cx: PaintContext): Block {
 		if (errored) border = "error";
 		head = statusLine(theme, {
 			glyph: errored ? glyph("status.error", "error") : glyph("status.success", "success"),
-			title: "Task",
+			title,
 			description: label,
 		});
 		if (context) sections.push(context);
@@ -111,7 +117,7 @@ function paintTask(node: UiNode, cx: PaintContext): Block {
 		outcome = facts.isPartial ? "pending" : failed ? "error" : tally.mergeFailed > 0 ? "warning" : "success";
 		if (failed) border = "error";
 		const count = details.results.length > 0 ? details.results.length : (details.progress?.length ?? 0);
-		const meta = count > 0 ? `${count} ${count === 1 ? "agent" : "agents"}` : label;
+		const meta = count > 0 ? cardCount(count, "agent") : label;
 		const headGlyph = facts.isPartial
 			? glyph("tool.task", "accent")
 			: failed
@@ -119,14 +125,14 @@ function paintTask(node: UiNode, cx: PaintContext): Block {
 				: tally.mergeFailed > 0
 					? glyph("status.warning", "warning")
 					: glyph("status.success", "success");
-		head = statusLine(theme, { glyph: headGlyph, title: "Task", meta: meta ? [meta] : undefined });
+		head = statusLine(theme, { glyph: headGlyph, title, meta: meta ? [meta] : undefined });
 		// A live card's running agents: their rows focus the agent on click and band under the pointer.
 		const owners: (string | undefined)[] = [];
 		const lines = inkLines(agentLines(rows, details, tally, frameInner(width), facts.frozen ? undefined : owners));
 		if (context) sections.push(context);
 		if (brief) sections.push(brief);
 		if (lines.length === 0) {
-			const text = facts.text?.trim() ? facts.text : "No results";
+			const text = facts.text?.trim() ? facts.text : t("taskCard.No_results");
 			sections.push({ separator: true, lines: [theme.fg("dim", truncate(text, width))] });
 		} else {
 			for (const line of noticeLines(facts.text ?? "")) lines.push(theme.fg("dim", line));

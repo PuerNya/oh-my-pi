@@ -1,0 +1,10 @@
+{
+	"hookPicker.options": ["options", "选项"],
+	"hookPicker.No_matching_options": ["No matching options", "没有匹配的选项"],
+	"hookPicker.Select": ["Select", "选择"],
+	"hookPicker.Not_available": ["Not available", "不可用"],
+	"hookPicker.Search": ["Search: ", "搜索："],
+	"hookPicker.deadline": ["{heading} ({seconds}s)", "{heading}（{seconds} 秒）"],
+	"security.hookConfirm.yes": ["Yes", "是"],
+	"security.hookConfirm.no": ["No", "否"]
+}

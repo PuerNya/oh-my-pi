@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs/promises";
 import { TRANSCRIPT_READ_CAP } from "@oh-my-pi/pi-coding-agent/collab/host";
 import { TempDir } from "@oh-my-pi/pi-utils";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
+import { recentActivityLine } from "../src/ui/overlays/pickers/agent-hub-model";
 import { AgentActivityIndex, activityRowsFromProgress } from "../src/activity";
 
 function messageEntry(id: string, timestamp: number, message: Record<string, unknown>): string {
@@ -236,16 +238,23 @@ describe("AgentActivityIndex", () => {
 				task: "Audit auth",
 				status: "running",
 				lastUpdate: 4_000,
-				currentTool: "read",
-				currentToolArgs: "src/auth.ts",
+				currentTool: "bash",
 				currentToolStartMs: 3_900,
 				recentOutput: ["Found unsafe redirect"],
-				recentTools: [{ tool: "grep", args: "redirect", endMs: 3_800 }],
+				recentTools: [{ tool: "grep", args: "grep", endMs: 3_800 }],
 			} as never,
 			4_000,
 		);
 		expect(rows.map(row => row.kind)).toEqual(["tool", "tool", "lifecycle", "response"]);
 		expect(rows.at(-1)?.summary).toBe("Found unsafe redirect");
+		withLocale("zh-Hans", () => {
+			expect(recentActivityLine(rows[0]!)).toMatchObject({ title: "文本搜索", summary: "grep" });
+			expect(recentActivityLine(rows[1]!)).toMatchObject({ title: "命令行", summary: "命令行" });
+		});
+		withLocale("en-US", () => {
+			expect(recentActivityLine(rows[1]!)).toMatchObject({ title: "bash", summary: "bash" });
+		});
+		expect(rows[1]?.toolName).toBe("bash");
 	});
 
 	it("bounds retained rows and drops terminal tool mappings after eviction", async () => {

@@ -1,3 +1,8 @@
+---
+description-translations:
+  zh-Hans: 并行复现并修复 GitHub 上的未关闭议题
+---
+
 # Fix Issues Command
 
 Diagnose, reproduce, then fix reproducible open GitHub issues in parallel: one clean worktree/issue; symlink build artifacts to avoid rebuilds.

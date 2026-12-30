@@ -19,6 +19,7 @@
  *
  * Terminal look: `read-group` (`src/ui/styles/transcript/read-group.ts`), fed by {@link ReadGroupTerm}.
  */
+import { cardText, cardCount } from "../tools/card-text";
 import * as path from "node:path";
 import { type Accessor, batch, computed, type JSXNode, type Signal, signal, structural } from "@oh-my-pi/pi-tui";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
@@ -294,7 +295,7 @@ function rowError(row: SummaryRow): string {
 
 /** The failure message of a failed read, `Error:` dropped. */
 function entryError(entry: ReadEntry | undefined): string {
-	return (entry?.contentText ?? "").replace(/^Error:\s*/, "").trim() || "Read failed";
+	return (entry?.contentText ?? "").replace(/^Error:\s*/, "").trim() || cardText("toolCard.readFailed");
 }
 
 /** Whether a read previews as rendered Markdown (tagged Markdown, not asked raw). */
@@ -901,13 +902,13 @@ function FileRow(props: { readonly row: SummaryRow }): JSXNode {
 		error !== undefined
 			? [{ s: "error", t: `— ${error.split("\n", 1)[0]}` }]
 			: corrected
-				? [{ s: "muted", t: `corrected from ${shortenPath(corrected)}` }]
+				? [{ s: "muted", t: cardText("toolCard.corrected", { path: shortenPath(corrected) }) }]
 				: undefined;
 	return (
 		<row key={row.targetPath} role="omp.tool.file" tone={tone} hovercard={rowPeek(row)}>
 			<icon name={status === "error" ? "x-circle" : filePath.endsWith("/") ? "folder" : "file"} tone={tone} />
 			<text spans={spans} lines={1} truncate="middle" shrink={1} title={error ?? filePath} />
-			{conflicts ? <badge text={`${conflicts} conflict${conflicts === 1 ? "" : "s"}`} /> : undefined}
+			{conflicts ? <badge text={cardCount(conflicts, "conflict")} /> : undefined}
 			{detail ? <text spans={detail} lines={1} truncate="end" shrink={1} /> : undefined}
 		</row>
 	);
@@ -956,11 +957,7 @@ function Preview(props: { readonly entry: ReadEntry; readonly group: ReadGroup }
 			path={split.path}
 		/>,
 		hidden > 0 && (
-			<text
-				key="more"
-				spans={[{ s: "muted", t: `${hidden} more line${hidden === 1 ? "" : "s"}` }]}
-				role="omp.tool.stats"
-			/>
+			<text key="more" spans={[{ s: "muted", t: cardCount(hidden, "more line") }]} role="omp.tool.stats" />
 		),
 	];
 }
@@ -1016,7 +1013,7 @@ function GroupNode(props: GroupNodeProps): JSXNode {
 		<tool
 			key={props.nodeKey}
 			name="read"
-			title="Read"
+			title={() => cardText("toolCard.read")}
 			status={prop("status")}
 			frame="inline"
 			collapsible={prop("collapsible")}
@@ -1076,12 +1073,12 @@ function groupView(
 				targetKind: "path",
 				...(href ? { href } : {}),
 				...(peek ? { peek } : {}),
-				...(corrected ? { meta: [`corrected from ${shortenPath(corrected)}`] } : {}),
+				...(corrected ? { meta: [cardText("toolCard.corrected", { path: shortenPath(corrected) })] } : {}),
 				...(conflicts
 					? {
 							badges: [
 								{
-									text: `${conflicts} conflict${conflicts === 1 ? "" : "s"}`,
+									text: cardCount(conflicts, "conflict"),
 									tone: "warning",
 								},
 							],

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
+import { withLocale } from "@oh-my-pi/pi-utils/i18n";
 import type { AsyncJob } from "@oh-my-pi/pi-coding-agent/async/job-manager";
 import {
 	buildTape,
@@ -517,6 +518,39 @@ describe("tray items", () => {
 		expect(done?.item === "done" && done.entries[0]?.name).toBe("Old");
 	});
 
+	it("switches tool labels on running and closed Tape spans without changing command text or tool IDs", () => {
+		const f = fixture();
+		const memory = new TrayMemory();
+		const command = "bash build.sh";
+		f.refs.push(ref("Scout", "running"));
+		f.sessions.push(
+			observed("Scout", "active", {
+				currentTool: "bash",
+				currentToolArgs: command,
+				currentToolArgsKey: "command",
+				currentToolStartMs: 46_000,
+			}),
+		);
+		const capture = () => {
+			const { items } = build(f, memory);
+			const agent = items[0];
+			if (agent?.item !== "agent") throw new Error("Missing agent card");
+			expect(trayDoingText(agent)).toBe("命令行 bash build.sh");
+			return buildTape(input(f), memory, items).lanes[0]!.spans[0]!;
+		};
+		const live = withLocale("zh-Hans", capture);
+		expect(live.state).toBe("run");
+		f.sessions[0] = observed("Scout", "active", {
+			recentTools: [{ tool: "bash", args: command, argsKey: "command", endMs: 48_000 }],
+		});
+		const done = withLocale("zh-Hans", capture);
+		expect(done.state).toBe("ok");
+		for (const span of [live, done]) {
+			expect(withLocale("zh-Hans", () => span.label)).toBe("命令行 bash build.sh");
+			expect(withLocale("en-US", () => span.label)).toBe("Bash bash build.sh");
+			expect(span.tool).toBe("bash");
+		}
+	});
 	it("shows a running agent's latest call: the one it runs, else writes, else its last, with what that changed", () => {
 		const f = fixture();
 		f.refs.push(ref("Scout", "running"));

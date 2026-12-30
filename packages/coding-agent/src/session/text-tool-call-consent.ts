@@ -20,7 +20,14 @@ import { logger, sanitizeText } from "@oh-my-pi/pi-utils";
 import type { Settings } from "../config/settings";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
 import { singleLine, truncateToWidth } from "../utils/text-width";
+import { bindChoiceLabels } from "../utils/render-utils";
 import { cfgToolsTextToolCallModels, cfgToolsTextToolCalls } from "./context-settings";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import { browserMessages } from "@oh-my-pi/pi-utils/locale";
+import copy from "./text-tool-call-consent.messages.json" with { type: "json" };
+
+const msg = defineMessages(copy);
+const english = browserMessages(copy, "en-US");
 
 /** A refused call the model wrote as text. */
 export interface WrittenToolCall {
@@ -46,9 +53,6 @@ export interface TextToolCallConsentHost {
 	ui(): Pick<ExtensionUIContext, "select"> | undefined;
 	notice(message: string): void;
 }
-
-const KEEP_OFF = "Keep off (recommended)";
-const ENABLE = "Dangerously enable for this model (saved)";
 
 /** Unanswered this long, the question counts as declined: a protocol client may never answer. */
 const ANSWER_TIMEOUT_MS = 5 * 60_000;
@@ -83,7 +87,8 @@ function preview(text: string): string {
 
 function previewRows(rows: readonly string[], indent: string): string {
 	const shown = rows.slice(0, PREVIEW_ROWS).map(row => indent + preview(row));
-	if (rows.length > PREVIEW_ROWS) shown.push(`${indent}… ${rows.length - PREVIEW_ROWS} more`);
+	if (rows.length > PREVIEW_ROWS)
+		shown.push(indent + msg("security.textTools.moreRows", { count: rows.length - PREVIEW_ROWS }));
 	return shown.join("\n");
 }
 
@@ -101,7 +106,7 @@ function describeCall(call: WrittenToolCall): string {
 	const lines = [`  ${preview(call.tool)}`];
 	if (rows.length > 0) lines.push(previewRows(rows, "    "));
 	if (call.lacksIntent) {
-		lines.push("    Intent missing, though this tool asks for one: likely forged. Refused even when enabled.");
+		lines.push(`    ${msg("security.textTools.missingIntent")}`);
 	}
 	return lines.join("\n");
 }
@@ -112,18 +117,21 @@ function describe(trigger: TextToolCallTrigger, model: Model<Api>): string {
 		case "calls": {
 			const { calls } = trigger;
 			const shown = calls.slice(0, PREVIEW_ROWS).map(describeCall);
-			if (calls.length > PREVIEW_ROWS) shown.push(`  … ${calls.length - PREVIEW_ROWS} more calls`);
-			return `${name} tried to run ${calls.length === 1 ? "this tool call" : `these ${calls.length} tool calls`} by writing plain text. Nothing ran.\n${shown.join("\n")}`;
+			if (calls.length > PREVIEW_ROWS) {
+				shown.push(`  ${msg("security.textTools.moreCalls", { count: calls.length - PREVIEW_ROWS })}`);
+			}
+			const summary =
+				calls.length === 1
+					? msg("security.textTools.singleAttempt", { model: name })
+					: msg("security.textTools.multipleAttempts", { model: name, count: calls.length });
+			return `${summary}\n${shown.join("\n")}`;
 		}
 		case "edit":
-			return `${name} tried to edit files by writing plain text. Nothing was changed.\n${previewRows(trigger.written.split("\n"), "    ")}`;
+			return `${msg("security.textTools.editAttempt", { model: name })}\n${previewRows(trigger.written.split("\n"), "    ")}`;
 		case "dialect":
-			return `${name} is set to call tools by writing them as plain text. It has no tools while this is off.`;
+			return msg("security.textTools.dialect", { model: name });
 	}
 }
-
-const RISK =
-	"Anything the model reads (a file, a web page, an image) can get it to write out a tool call, and omp cannot tell that from a call it meant to make. If enabled, such calls from this model run like any other, under your approval mode, in this and every later session.";
 
 export class TextToolCallConsent {
 	readonly #host: TextToolCallConsentHost;
@@ -150,20 +158,23 @@ export class TextToolCallConsent {
 	}
 
 	/** One line on whether `model`'s text calls run, and why. */
-	status(model: Model<Api>): string {
+	status(model: Model<Api>, tui = false): string {
+		const tr = tui ? msg : english;
 		const { settings } = this.#host;
 		const key = modelKey(model);
 		if (hasKnownNativeToolCalls(model)) {
-			return `Text tool calls for ${preview(key)}: off. This host supports regular tool calls, so they cannot be turned on.`;
+			return tr("security.textTools.native", { model: preview(key) });
 		}
 		const authority = settings.grantAuthority();
 		const own = cfgToolsTextToolCallModels.get(authority)[key] !== undefined;
-		const state = `Text tool calls for ${preview(key)}: ${textToolCallsAllowed(settings, model) ? "on (dangerous)" : "off"}`;
-		if (own) return `${state}, set for this model.`;
-		if (cfgToolsTextToolCalls.isConfigured(authority)) return `${state}, from ${cfgToolsTextToolCalls.id}.`;
-		return this.#madeNativeCall(key)
-			? `${state}. It makes regular tool calls, so it does not need them.`
-			: `${state}.`;
+		const state = tr(textToolCallsAllowed(settings, model) ? "security.textTools.on" : "security.textTools.off", {
+			model: preview(key),
+		});
+		if (own) return tr("security.textTools.own", { state });
+		if (cfgToolsTextToolCalls.isConfigured(authority)) {
+			return tr("security.textTools.setting", { state, setting: cfgToolsTextToolCalls.id });
+		}
+		return tr(this.#madeNativeCall(key) ? "security.textTools.notNeeded" : "security.textTools.state", { state });
 	}
 
 	#notify(attempt: string, hint = ""): void {
@@ -215,10 +226,7 @@ export class TextToolCallConsent {
 		}
 		const ui = this.#asked.has(key) ? undefined : this.#host.ui();
 		if (!ui) {
-			this.#notify(
-				attempt,
-				`\nIf you trust everything this model reads, allow it with /text-tools on (${cfgToolsTextToolCallModels.id}). Injected text could then run tools.`,
-			);
+			this.#notify(attempt, `\n${msg("security.textTools.hint", { setting: cfgToolsTextToolCallModels.id })}`);
 			return false;
 		}
 		this.#asked.add(key);
@@ -226,23 +234,28 @@ export class TextToolCallConsent {
 		try {
 			// A dialog may resolve to its highlighted option when it times out; that is no consent.
 			let timedOut = false;
-			const choice = await ui.select(
-				`Dangerously enable in-band text tool calls?\n\n${attempt}\n\n${RISK}`,
-				[
-					{ label: KEEP_OFF, description: "Refuse such calls; do not ask again this session." },
-					{ label: ENABLE, description: "Saved for every session; undo with /text-tools off." },
-				],
+			const menu = bindChoiceLabels([
 				{
-					signal,
-					timeout: ANSWER_TIMEOUT_MS,
-					onTimeout: () => {
-						timedOut = true;
-					},
+					enable: false,
+					label: msg("security.textTools.keepOff"),
+					description: msg("security.textTools.keepOffDetail"),
 				},
-			);
+				{
+					enable: true,
+					label: msg("security.textTools.enable"),
+					description: msg("security.textTools.enableDetail"),
+				},
+			]);
+			const choice = await ui.select(msg("security.textTools.prompt", { attempt }), menu.items(), {
+				signal,
+				timeout: ANSWER_TIMEOUT_MS,
+				onTimeout: () => {
+					timedOut = true;
+				},
+			});
 			// Closed by an interrupt, not answered: the question is still open.
 			if (choice === undefined && signal?.aborted) this.#asked.delete(key);
-			if (choice === ENABLE && !timedOut) this.set(model, true);
+			if (!timedOut && !signal?.aborted && menu.resolve(choice)?.enable) this.set(model, true);
 		} catch (error) {
 			logger.warn("Text tool call prompt failed", { error: String(error) });
 		}

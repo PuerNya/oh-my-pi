@@ -7,10 +7,7 @@ import {
 	ManualCompactionNoOpError,
 } from "@oh-my-pi/pi-agent-core/compaction";
 import {
-	getEnvApiKey,
-	getProviderDetails,
 	type Model,
-	type ProviderDetails,
 	resolveUsedFraction,
 	type UsageLimit,
 	type UsageReport,
@@ -42,24 +39,23 @@ import {
 } from "../../hindsight";
 import { memoryStatsUnavailableMessage, resolveMemoryBackend } from "../../memory-backend";
 import { jobDisplayLabel } from "../../async/job-label";
-import { promptCacheDetails } from "../view-model/status-line/prompt-cache";
+import { captureSessionReport } from "../view-model/overlays/session-info";
 import { type MoveOverlayResult } from "../view-model/overlays/move-overlay";
 import { moveDirectorySource } from "../move-directory-source";
 import type { InteractiveModeContext } from "../../modes/types";
 import type { WorkingSpec } from "../../ui/dock";
 import { continuesConversation } from "../utils/conversation-position";
-import { compactionLabel } from "../../session/compaction/labels";
+import { compactionLabel } from "../../ui/status/compaction";
 import { completedCompactionMethod } from "../../session/compaction/presentation";
 import { computeSessionContextBreakdown, estimateSessionSnapcompactSavings } from "../../session/context-usage-runtime";
 import { buildSessionContextView } from "../../session/context-view";
 import { USER_INTERRUPT_LABEL } from "../../session/messages";
 import { announceSessionMove, isEmptySession } from "../../session/session-move-notice";
-import { sessionModeRows } from "../../slash-commands/helpers/session-modes";
 import { buildToolsMarkdown } from "../../slash-commands/helpers/tools-markdown";
 import type { AgentSession, AsyncJobSnapshotItem } from "../../session/agent-session";
 import { retryStatusText } from "../../session/retry-display";
 import { buildJobTree, jobTreeGuide, jobTreeIndent } from "../view-model/overlays/job-tree";
-import type { AuthStorage, OAuthAccountIdentity } from "../../session/auth-storage";
+import type { OAuthAccountIdentity } from "../../session/auth-storage";
 import {
 	type CompactMode,
 	countShakenItems,
@@ -68,12 +64,6 @@ import {
 	type ShakeMode,
 	type ShakeResult,
 } from "../../session/compaction";
-import {
-	currentRuntimeIdentity,
-	formatRuntimeIdentity,
-	runtimeIdentityHistory,
-	sameRuntimeIdentity,
-} from "../../session/runtime-identity";
 import type { NewSessionOptions } from "../../session/session-entries";
 import {
 	cleanSourceCheckoutIfConfigured,
@@ -122,7 +112,6 @@ import {
 	summarizeUsageResetCredits,
 	usageUnavailable,
 } from "../../session/usage-display";
-import { formatAiuCredits } from "../../session/aiu-billing";
 import { formatRemainingOnlyTotal, isUsedOnlyAbsoluteAmount } from "../../slash-commands/helpers/usage-amounts";
 import { requestUsageReports } from "../../slash-commands/helpers/usage-report";
 import type { UnavailableUsageAccount } from "../view-model/overlays/usage-dashboard";
@@ -161,6 +150,10 @@ import {
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
 import { bold } from "@oh-my-pi/pi-tui/theme/theme";
+import { defineMessages, uiLocale } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./command-controller.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** How long `/fork` waits for Tern to open the fork's pane. */
 const TERN_FORK_TIMEOUT_MS = 10_000;
@@ -172,12 +165,7 @@ const TERN_FORK_UNCONFIRMED: Partial<Record<TernErrorKind, true>> = {
 	protocol: true,
 };
 
-/** Rows `/session` spends on the builds that wrote the session, including the elision row. */
-const MAX_LISTED_BUILDS = 5;
-
-function formatCreditValue(value: number): string {
-	return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
-}
+export { renderProviderSection } from "../view-model/overlays/session-info";
 
 interface ForkTerminalDependencies {
 	classifyMultiplexer: (env: NodeJS.ProcessEnv) => MultiplexerId | null;
@@ -387,7 +375,9 @@ export class CommandController {
 	): Promise<void> {
 		if (initialError !== undefined) {
 			this.ctx.showError(
-				`Failed to switch workspace: ${initialError instanceof Error ? initialError.message : String(initialError)}`,
+				t("status.command.workspace", {
+					error: initialError instanceof Error ? initialError.message : String(initialError),
+				}),
 			);
 		}
 
@@ -401,13 +391,19 @@ export class CommandController {
 			} catch {}
 			if (!realigned) {
 				this.ctx.showError(
-					`Failed to roll back move: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)} (failed to re-align workspace to ${actual})`,
+					t("status.command.rollbackFailure", {
+						error: rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
+						path: actual,
+					}),
 				);
 				await this.ctx.shutdown({ cancellable: false });
 				return;
 			}
 			this.ctx.showError(
-				`Failed to roll back move: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)} (workspace remains at ${actual})`,
+				t("status.command.rollback", {
+					error: rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
+					path: actual,
+				}),
 			);
 			return;
 		}
@@ -424,11 +420,11 @@ export class CommandController {
 			realigned = await applyCwdChange(actual, true);
 		} catch {}
 		if (!realigned) {
-			this.ctx.showError(`Failed to restore source workspace after rollback: workspace remains at ${actual}`);
+			this.ctx.showError(t("status.command.restore", { path: actual }));
 			await this.ctx.shutdown({ cancellable: false });
 			return;
 		}
-		this.ctx.showError(`Failed to restore source workspace after rollback: workspace remains at ${actual}`);
+		this.ctx.showError(t("status.command.restore", { path: actual }));
 	}
 
 	openInBrowser(urlOrPath: string): void {
@@ -439,23 +435,27 @@ export class CommandController {
 		try {
 			const { outputPath, useUserThemes } = parseExportArgs(text.slice("/export".length));
 			if (outputPath === "--copy" || outputPath === "clipboard" || outputPath === "copy") {
-				this.ctx.showWarning("Use /dump to copy the session to clipboard.");
+				this.ctx.showWarning(t("status.command.useDump"));
 				return;
 			}
 
 			// The viewed session: the focused subagent's transcript (plus its own
 			// subagents) from a focused view, otherwise the main session.
 			const filePath = await this.ctx.viewSession.exportToHtml(outputPath, useUserThemes);
-			this.ctx.showStatus(`Session exported to: ${filePath}`, feedback.receipt);
+			this.ctx.showStatus(t("status.command.exported", { path: filePath }), feedback.receipt);
 			this.openInBrowser(filePath);
 		} catch (error: unknown) {
-			this.ctx.showError(`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`);
+			this.ctx.showError(
+				t("status.command.exportError", {
+					error: error instanceof Error ? error.message : t("status.command.unknown"),
+				}),
+			);
 		}
 	}
 	async handleTraceCommand(): Promise<void> {
 		const sessionFile = this.ctx.viewSession.sessionFile;
 		if (!sessionFile) {
-			this.ctx.showWarning("No session file yet — send a message first.");
+			this.ctx.showWarning(t("status.command.noFile"));
 			return;
 		}
 		try {
@@ -465,9 +465,13 @@ export class CommandController {
 			const { hostname, port } = await startServer();
 			const url = `${formatStatsDashboardUrl(hostname, port)}/#/traces?s=${encodeURIComponent(sessionFile)}`;
 			this.openInBrowser(url);
-			this.ctx.showStatus(`Trace: ${url}`);
+			this.ctx.showStatus(t("status.command.trace", { url }));
 		} catch (error: unknown) {
-			this.ctx.showError(`Failed to open trace: ${error instanceof Error ? error.message : "Unknown error"}`);
+			this.ctx.showError(
+				t("status.command.traceError", {
+					error: error instanceof Error ? error.message : t("status.command.unknown"),
+				}),
+			);
 		}
 	}
 
@@ -477,7 +481,7 @@ export class CommandController {
 		try {
 			const formatted = session.formatSessionAsText();
 			if (!formatted) {
-				this.ctx.showError("No messages to dump yet.");
+				this.ctx.showError(t("status.command.empty"));
 				return;
 			}
 			// Build the LLM request JSON sidecar first so its path (and a
@@ -487,18 +491,22 @@ export class CommandController {
 			try {
 				sidecarPath = await session.dumpLlmRequestToTmpDir();
 			} catch (error: unknown) {
-				sidecarError = error instanceof Error ? error.message : "Unknown error";
+				sidecarError = error instanceof Error ? error.message : t("status.command.unknown");
 			}
 			const doc = sidecarPath
 				? `${formatted}\n\n---\nLLM request JSON: ${sidecarPath}\nThis file persists on disk and may contain raw context/secrets — treat accordingly.`
 				: formatted;
 			await copyToClipboard(doc);
-			const statusParts = ["Session copied to clipboard"];
-			if (sidecarPath) statusParts.push(`LLM request JSON: ${sidecarPath}`);
-			if (sidecarError) statusParts.push(`LLM request JSON unavailable: ${sidecarError}`);
+			const statusParts = [t("status.command.copied")];
+			if (sidecarPath) statusParts.push(t("status.command.json", { path: sidecarPath }));
+			if (sidecarError) statusParts.push(t("status.command.jsonError", { error: sidecarError }));
 			this.ctx.showStatus(statusParts.join("\n"));
 		} catch (error: unknown) {
-			this.ctx.showError(`Failed to copy session: ${error instanceof Error ? error.message : "Unknown error"}`);
+			this.ctx.showError(
+				t("status.command.copyError", {
+					error: error instanceof Error ? error.message : t("status.command.unknown"),
+				}),
+			);
 		}
 	}
 
@@ -516,14 +524,16 @@ export class CommandController {
 		try {
 			const archive = await write(session);
 			if (!archive) {
-				this.ctx.showError("No messages to dump yet.");
+				this.ctx.showError(t("status.command.empty"));
 				return;
 			}
 			await copyToClipboard(archive.path);
-			this.ctx.showStatus([...formatDumpArchiveReport(archive), "Archive path copied to clipboard"].join("\n"));
+			this.ctx.showStatus([...formatDumpArchiveReport(archive), t("status.command.archive")].join("\n"));
 		} catch (error: unknown) {
 			this.ctx.showError(
-				`Failed to write session dump: ${error instanceof Error ? error.message : "Unknown error"}`,
+				t("status.command.dumpError", {
+					error: error instanceof Error ? error.message : t("status.command.unknown"),
+				}),
 			);
 		}
 	}
@@ -536,18 +546,20 @@ export class CommandController {
 				compact: !isRaw,
 			});
 			if (advisorHistory === null) {
-				this.ctx.showError("Advisor is not active for this session.");
+				this.ctx.showError(t("status.command.advisorInactive"));
 				return;
 			}
 			if (!advisorHistory) {
-				this.ctx.showError("Advisor has no history yet.");
+				this.ctx.showError(t("status.command.advisorEmpty"));
 				return;
 			}
 			await copyToClipboard(advisorHistory);
-			this.ctx.showStatus("Advisor history copied to clipboard", feedback.receipt);
+			this.ctx.showStatus(t("status.command.advisorCopied"), feedback.receipt);
 		} catch (error: unknown) {
 			this.ctx.showError(
-				`Failed to copy advisor history: ${error instanceof Error ? error.message : "Unknown error"}`,
+				t("status.command.copyAdvisor", {
+					error: error instanceof Error ? error.message : t("status.command.unknown"),
+				}),
 			);
 		}
 	}
@@ -565,15 +577,17 @@ export class CommandController {
 			}
 			const rendered = renderedLines.join("\n").trimEnd();
 			if (!rendered) {
-				this.ctx.showError("No messages to dump yet.");
+				this.ctx.showError(t("status.command.empty"));
 				return;
 			}
 			const tmpPath = path.join(os.tmpdir(), `${Snowflake.next()}-tmp.txt`);
 			await Bun.write(tmpPath, `${rendered}\n`);
-			this.ctx.showStatus(`Debug transcript written to:\n${tmpPath}`);
+			this.ctx.showStatus(t("status.command.debug", { path: tmpPath }));
 		} catch (error: unknown) {
 			this.ctx.showError(
-				`Failed to write debug transcript: ${error instanceof Error ? error.message : "Unknown error"}`,
+				t("status.command.debugError", {
+					error: error instanceof Error ? error.message : t("status.command.unknown"),
+				}),
 			);
 		}
 	}
@@ -591,7 +605,7 @@ export class CommandController {
 
 		const loader = new AbortController();
 		const dialog = this.ctx.showEditorAreaDialog(() =>
-			loaderView("Sharing session...", () => {
+			loaderView(t("status.command.sharing"), () => {
 				loader.abort();
 				restoreEditor();
 			}),
@@ -609,21 +623,23 @@ export class CommandController {
 				restoreEditor();
 
 				if (typeof result === "string") {
-					this.ctx.showStatus(`Share URL: ${result}`);
+					this.ctx.showStatus(t("status.command.url", { url: result }));
 					this.openInBrowser(result);
 				} else if (result) {
 					const parts: string[] = [];
-					if (result.url) parts.push(`Share URL: ${result.url}`);
+					if (result.url) parts.push(t("status.command.url", { url: result.url }));
 					if (result.message) parts.push(result.message);
 					if (parts.length > 0) this.ctx.showStatus(parts.join("\n"));
 					if (result.url) this.openInBrowser(result.url);
 				} else {
-					this.ctx.showStatus("Session shared", feedback.receipt);
+					this.ctx.showStatus(t("status.command.shared"), feedback.receipt);
 				}
 			} catch (err) {
 				if (!loader.signal.aborted) {
 					restoreEditor();
-					this.ctx.showError(`Custom share failed: ${err instanceof Error ? err.message : String(err)}`);
+					this.ctx.showError(
+						t("status.command.customShare", { error: err instanceof Error ? err.message : String(err) }),
+					);
 				}
 			} finally {
 				await fs.rm(tmpFile, { force: true }).catch(() => {});
@@ -643,15 +659,19 @@ export class CommandController {
 			if (loader.signal.aborted) return;
 			restoreEditor();
 
-			const lines = [`Share URL: ${result.url}`];
+			const lines = [t("status.command.url", { url: result.url })];
 			if (result.gistUrl) lines.push(`Gist: ${result.gistUrl}`);
-			if (result.truncated) lines.push("Note: large content was trimmed to fit the share size limit.");
+			if (result.truncated) lines.push(t("status.command.trimmed"));
 			this.ctx.showStatus(lines.join("\n"));
 			this.openInBrowser(result.url);
 		} catch (error: unknown) {
 			if (!loader.signal.aborted) {
 				restoreEditor();
-				this.ctx.showError(`Failed to share session: ${error instanceof Error ? error.message : "Unknown error"}`);
+				this.ctx.showError(
+					t("status.command.shareError", {
+						error: error instanceof Error ? error.message : t("status.command.unknown"),
+					}),
+				);
 			}
 		}
 	}
@@ -659,157 +679,7 @@ export class CommandController {
 	async handleSessionCommand(): Promise<void> {
 		const session = this.ctx.commandSession();
 		if (!session) return;
-		const stats = session.getSessionStats();
-		const premiumRequests =
-			"premiumRequests" in stats && typeof stats.premiumRequests === "number"
-				? stats.premiumRequests
-				: session.sessionManager.getUsageStatistics().premiumRequests;
-		const normalizedPremiumRequests = Math.round((premiumRequests + Number.EPSILON) * 100) / 100;
-
-		let info = "";
-		info += `${currentTheme().fg("dim", "File:")} ${stats.sessionFile ?? "In-memory"}\n`;
-		info += `${currentTheme().fg("dim", "ID:")} ${stats.sessionId}\n`;
-		info += `${currentTheme().fg("dim", "Local:")} ${session.localRoot}\n`;
-		const builds = runtimeIdentityHistory(session.sessionManager.getEntries());
-		const running = currentRuntimeIdentity();
-		// A source checkout's diff hash changes with each edit, so a long-lived session can collect
-		// many builds: keep the first and the latest few. Every row is keyed so the overlay never
-		// mistakes a colourless continuation row for a section heading.
-		const hidden = builds.length > MAX_LISTED_BUILDS ? builds.length - MAX_LISTED_BUILDS + 1 : 0;
-		for (const [index, build] of builds.entries()) {
-			if (hidden > 0 && index > 0 && index <= hidden) {
-				if (index === 1) info += `${currentTheme().fg("dim", `Builds 2–${hidden + 1}:`)} ${hidden} more\n`;
-				continue;
-			}
-			const key = builds.length === 1 ? "Build:" : `Build ${index + 1}:`;
-			info += `${currentTheme().fg("dim", key)} ${replaceTabs(sanitizeText(formatRuntimeIdentity(build)))}\n`;
-		}
-		if (!sameRuntimeIdentity(builds[builds.length - 1], running)) {
-			info += `${currentTheme().fg("dim", "Running:")} ${replaceTabs(sanitizeText(formatRuntimeIdentity(running)))}\n`;
-		}
-		info += `\n${bold("Modes")}\n`;
-		for (const [label, value] of sessionModeRows(session)) {
-			info += `${currentTheme().fg("dim", `${label}:`)} ${replaceTabs(sanitizeText(value))}\n`;
-		}
-		info += `\n${bold("Provider")}\n`;
-		const model = session.model;
-		if (!model) {
-			info += `${currentTheme().fg("dim", "No model selected")}\n`;
-		} else {
-			const authMode = resolveProviderAuthMode(session.modelRegistry.authStorage, model.provider);
-			const credentialSource = session.modelRegistry.authStorage.keys.describe(model.provider, stats.sessionId);
-			const providerDetails = getProviderDetails({
-				model,
-				sessionId: stats.sessionId,
-				authMode,
-				credentialSource,
-				preferWebsockets: session.preferWebsockets,
-				providerSessionState: session.providerSessionState,
-			});
-			info += renderProviderSection(providerDetails, currentTheme());
-			if (stats.routedModels !== undefined) {
-				const routed = Object.entries(stats.routedModels)
-					.sort(([aId, aCount], [bId, bCount]) => bCount - aCount || aId.localeCompare(bId))
-					.map(
-						([id, count]) =>
-							`${replaceTabs(sanitizeText(id))}${count > 1 ? currentTheme().fg("dim", ` ×${count}`) : ""}`,
-					);
-				info += `${currentTheme().fg("dim", "Served:")} ${routed.join(", ")}\n`;
-			}
-		}
-		info += `\n`;
-		info += `${bold("Messages")}\n`;
-		info += `${currentTheme().fg("dim", "User:")} ${stats.userMessages}\n`;
-		info += `${currentTheme().fg("dim", "Assistant:")} ${stats.assistantMessages}\n`;
-		info += `${currentTheme().fg("dim", "Tool Calls:")} ${stats.toolCalls}\n`;
-		info += `${currentTheme().fg("dim", "Tool Results:")} ${stats.toolResults}\n`;
-		if (stats.editRejections !== undefined) {
-			const kinds = Object.entries(stats.editRejections).sort(
-				([aKind, aCount], [bKind, bCount]) => bCount - aCount || aKind.localeCompare(bKind),
-			);
-			const total = kinds.reduce((sum, [, count]) => sum + count, 0);
-			const breakdown = kinds
-				.map(([kind, count]) => `${replaceTabs(sanitizeText(kind.replaceAll("_", " ")))} ${count}`)
-				.join(", ");
-			info += `${currentTheme().fg("dim", "Edit Rejections:")} ${total} ${currentTheme().fg("dim", `(${breakdown})`)}\n`;
-		}
-		info += `${currentTheme().fg("dim", "Total:")} ${stats.totalMessages}\n\n`;
-		info += `${bold("Tokens")}\n`;
-		info += `${currentTheme().fg("dim", "Input:")} ${stats.tokens.input.toLocaleString()}\n`;
-		info += `${currentTheme().fg("dim", "Output:")} ${stats.tokens.output.toLocaleString()}\n`;
-		if (stats.tokens.cacheRead > 0) {
-			info += `${currentTheme().fg("dim", "Cache Read:")} ${stats.tokens.cacheRead.toLocaleString()}\n`;
-		}
-		if (stats.tokens.cacheWrite > 0) {
-			info += `${currentTheme().fg("dim", "Cache Write:")} ${stats.tokens.cacheWrite.toLocaleString()}\n`;
-		}
-		info += `${currentTheme().fg("dim", "Total:")} ${stats.tokens.total.toLocaleString()}\n`;
-		if (stats.tokensMissingCalls) {
-			info += `${currentTheme().fg("dim", "Calls without token counts:")} ${stats.tokensMissingCalls.toLocaleString()}\n`;
-		}
-
-		const cacheStatus = session.getPromptCacheStatus();
-		if (cacheStatus) {
-			info += `\n${bold("Prompt Cache")}\n`;
-			for (const row of promptCacheDetails(cacheStatus, Date.now())) {
-				const value = row.tone === "warning" ? currentTheme().fg("warning", row.value) : row.value;
-				info += `${currentTheme().fg("dim", `${row.label}:`)} ${value}\n`;
-			}
-		}
-
-		if (stats.cost > 0 || normalizedPremiumRequests > 0 || stats.credits !== undefined || stats.aiu !== undefined) {
-			info += `\n${bold("Cost")}\n`;
-			if (stats.cost > 0) {
-				info += `${currentTheme().fg("dim", "Total:")} ${stats.cost.toFixed(4)}\n`;
-			}
-			if (stats.aiu !== undefined) {
-				info += `${currentTheme().fg("dim", "AI Credits (reported):")} ${formatAiuCredits(stats.aiu, 4)}\n`;
-				if (stats.aiu.unknownCalls > 0) {
-					info += `${currentTheme().fg("dim", "Calls without billing frame:")} ${stats.aiu.unknownCalls.toLocaleString()}\n`;
-				}
-			}
-			if (normalizedPremiumRequests > 0) {
-				info += `${currentTheme().fg("dim", "Premium Requests:")} ${normalizedPremiumRequests.toLocaleString()}\n`;
-			}
-			if (stats.credits !== undefined) {
-				info += `${currentTheme().fg("dim", "Credits:")} ${formatCreditValue(stats.credits.cost)}\n`;
-				info += `${currentTheme().fg("dim", "Committed Credits:")} ${formatCreditValue(stats.credits.committedCost)}\n`;
-				info += `${currentTheme().fg("dim", "Committed ACU:")} ${formatCreditValue(stats.credits.acuCost)}\n`;
-			}
-		}
-
-		if (this.ctx.lspServers && this.ctx.lspServers.length > 0) {
-			info += `\n${bold("LSP Servers")}\n`;
-			for (const server of this.ctx.lspServers) {
-				const statusColor =
-					server.status === "ready"
-						? "success"
-						: server.status === "available"
-							? "dim"
-							: server.status === "connecting"
-								? "warning"
-								: "error";
-				const statusText =
-					server.status === "error" && server.error ? `${server.status}: ${server.error}` : server.status;
-				info += `${currentTheme().fg("dim", `${server.name}:`)} ${currentTheme().fg(statusColor, statusText)} ${currentTheme().fg("dim", `(${server.fileTypes.join(", ")})`)}\n`;
-			}
-		}
-
-		if (this.ctx.mcpManager) {
-			const mcpServers = this.ctx.mcpManager.getConnectedServers();
-			info += `\n${bold("MCP Servers")}\n`;
-			if (mcpServers.length === 0) {
-				info += `${currentTheme().fg("dim", "None connected")}\n`;
-			} else {
-				for (const name of mcpServers) {
-					const conn = this.ctx.mcpManager.getConnection(name);
-					const toolCount = conn?.tools?.length ?? 0;
-					info += `${currentTheme().fg("dim", `${name}:`)} ${currentTheme().fg("success", "connected")} ${currentTheme().fg("dim", `(${toolCount} tools)`)}\n`;
-				}
-			}
-		}
-
-		this.ctx.showSessionInfo(info, session.getContextUsage());
+		this.ctx.showSessionInfo(captureSessionReport(session, this.ctx));
 	}
 
 	static readonly #advisorStatusGlyph: Record<string, string> = {
@@ -820,12 +690,12 @@ export class CommandController {
 		error: "✕",
 	};
 
-	static readonly #advisorStatusLabel: Record<string, string> = {
-		running: "running",
-		paused: "off",
-		no_model: "no model",
-		quota_exhausted: "quota exhausted",
-		error: "error",
+	static readonly #advisorStatusLabel: Record<string, () => string> = {
+		running: () => t("status.command.running"),
+		paused: () => t("status.command.off"),
+		no_model: () => t("status.command.missing"),
+		quota_exhausted: () => t("status.command.exhausted"),
+		error: () => t("status.command.error"),
 	};
 
 	async handleAdvisorStatusCommand(): Promise<void> {
@@ -834,8 +704,8 @@ export class CommandController {
 		const stats = session.getAdvisorStats();
 		if (!stats.configured) {
 			this.showCommandReport({
-				title: "Advisor Status",
-				body: () => reportTextView("Advisor is disabled."),
+				title: t("status.command.advisor"),
+				body: () => reportTextView(t("status.command.disabled")),
 			});
 			return;
 		}
@@ -861,7 +731,7 @@ export class CommandController {
 			let info = "";
 			for (const a of stats.advisors) {
 				const glyph = CommandController.#advisorStatusGlyph[a.status] ?? "?";
-				const label = CommandController.#advisorStatusLabel[a.status] ?? a.status;
+				const label = CommandController.#advisorStatusLabel[a.status]?.() ?? a.status;
 				const color =
 					a.status === "running"
 						? "success"
@@ -870,12 +740,12 @@ export class CommandController {
 							: "dim";
 				info += `\n${currentTheme().fg(color, glyph)} ${bold(a.name)} ${currentTheme().fg("dim", `[${label}]`)}\n`;
 				if (a.model) {
-					info += `${currentTheme().fg("dim", "Model:")} ${a.model.provider}/${a.model.id}\n`;
+					info += `${currentTheme().fg("dim", t("status.command.model"))} ${a.model.provider}/${a.model.id}\n`;
 				} else if (a.unavailableModel !== undefined) {
 					const selector = sanitizeDisplayWarning(a.unavailableModel);
-					info += `${currentTheme().fg("warning", `Configured model "${selector}" is unavailable.`)}\n`;
+					info += `${currentTheme().fg("warning", t("status.command.unavailableModel", { selector }))}\n`;
 				} else if (a.status === "no_model") {
-					info += `${currentTheme().fg("dim", "No model is assigned to the 'advisor' role.")}\n`;
+					info += `${currentTheme().fg("dim", t("status.command.noAdvisorModel"))}\n`;
 				}
 				if (a.model && usageReports) {
 					const identity = resolveActiveAdvisorAccount(a.model.provider, a.sessionId);
@@ -890,22 +760,23 @@ export class CommandController {
 				if (a.status === "running" || a.status === "quota_exhausted") {
 					const ctx =
 						a.contextWindow > 0
-							? `${a.contextTokens.toLocaleString()} / ${a.contextWindow.toLocaleString()} (${Math.round((a.contextTokens / a.contextWindow) * 100)}%)`
-							: `${a.contextTokens.toLocaleString()}`;
-					info += `${currentTheme().fg("dim", "Context:")} ${ctx}\n`;
-					info += `${currentTheme().fg("dim", "Messages:")} ${a.messages.total.toLocaleString()}\n`;
-					info += `${currentTheme().fg("dim", "Spend:")} ${a.tokens.input.toLocaleString()} in / ${a.tokens.output.toLocaleString()} out`;
+							? `${a.contextTokens.toLocaleString(uiLocale())} / ${a.contextWindow.toLocaleString(uiLocale())} (${Math.round((a.contextTokens / a.contextWindow) * 100)}%)`
+							: `${a.contextTokens.toLocaleString(uiLocale())}`;
+					info += `${currentTheme().fg("dim", t("status.command.contextLabel"))} ${ctx}\n`;
+					info += `${currentTheme().fg("dim", t("status.command.messageCount"))} ${a.messages.total.toLocaleString(uiLocale())}\n`;
+					info += `${currentTheme().fg("dim", t("status.command.spendLabel"))} ${t("status.command.io", { input: a.tokens.input.toLocaleString(uiLocale()), output: a.tokens.output.toLocaleString(uiLocale()) })}`;
 					if (a.cost > 0) info += `, $${a.cost.toFixed(4)}`;
 					info += "\n";
 				}
 			}
 			if (stats.active) {
-				info += `\n${bold("Totals")}\n`;
-				info += `${currentTheme().fg("dim", "Tokens:")} ${stats.tokens.total.toLocaleString()}\n`;
-				if (stats.cost > 0) info += `${currentTheme().fg("dim", "Cost:")} $${stats.cost.toFixed(4)}\n`;
+				info += `\n${bold(t("status.command.totals"))}\n`;
+				info += `${currentTheme().fg("dim", t("status.command.tokenCount"))} ${stats.tokens.total.toLocaleString(uiLocale())}\n`;
+				if (stats.cost > 0)
+					info += `${currentTheme().fg("dim", t("status.command.costLabel"))} $${stats.cost.toFixed(4)}\n`;
 			}
 			this.showCommandReport({
-				title: `Advisor Status (${stats.advisors.length} advisors)`,
+				title: t("status.command.advisorCount", { count: stats.advisors.length }),
 				body: () => reportTextView(info.trim()),
 			});
 			return;
@@ -916,12 +787,12 @@ export class CommandController {
 		if (stats.advisors.length === 1) {
 			const a = stats.advisors[0];
 			const glyph = CommandController.#advisorStatusGlyph[a.status] ?? "?";
-			const label = CommandController.#advisorStatusLabel[a.status] ?? a.status;
+			const label = CommandController.#advisorStatusLabel[a.status]?.() ?? a.status;
 			info += `${currentTheme().fg(a.status === "running" ? "success" : "error", glyph)} ${a.name} ${currentTheme().fg("dim", `[${label}]`)}\n\n`;
 		}
 		if (model) {
-			info += `${bold("Provider")}\n`;
-			info += `${currentTheme().fg("dim", "Model:")} ${model.provider}/${model.id}\n`;
+			info += `${bold(t("status.command.provider"))}\n`;
+			info += `${currentTheme().fg("dim", t("status.command.model"))} ${model.provider}/${model.id}\n`;
 		}
 		if (model && usageReports) {
 			const identity = resolveActiveAdvisorAccount(model.provider, stats.advisors[0]?.sessionId);
@@ -932,30 +803,31 @@ export class CommandController {
 				(report, limit) => !identity || limitMatchesActiveAccount(report, limit, identity),
 			);
 			if (quota) {
-				info += `\n${bold("Quota")}\n`;
+				info += `\n${bold(t("status.command.quota"))}\n`;
 				info += `${currentTheme().fg("dim", quota)}\n`;
 			}
 		}
-		info += `\n${bold("Messages")}\n`;
-		info += `${currentTheme().fg("dim", "User:")} ${stats.messages.user.toLocaleString()}\n`;
-		info += `${currentTheme().fg("dim", "Assistant:")} ${stats.messages.assistant.toLocaleString()}\n`;
-		info += `${currentTheme().fg("dim", "Total:")} ${stats.messages.total.toLocaleString()}\n`;
-		info += `\n${bold("Context")}\n`;
+		info += `\n${bold(t("status.command.messages"))}\n`;
+		info += `${currentTheme().fg("dim", t("status.command.user"))} ${stats.messages.user.toLocaleString(uiLocale())}\n`;
+		info += `${currentTheme().fg("dim", t("status.command.assistant"))} ${stats.messages.assistant.toLocaleString(uiLocale())}\n`;
+		info += `${currentTheme().fg("dim", t("status.command.total"))} ${stats.messages.total.toLocaleString(uiLocale())}\n`;
+		info += `\n${bold(t("status.command.context"))}\n`;
 		if (stats.contextWindow > 0) {
 			const percent = Math.round((stats.contextTokens / stats.contextWindow) * 100);
-			info += `${currentTheme().fg("dim", "Tokens:")} ${stats.contextTokens.toLocaleString()} / ${stats.contextWindow.toLocaleString()} (${percent}%)\n`;
+			info += `${currentTheme().fg("dim", t("status.command.tokenCount"))} ${stats.contextTokens.toLocaleString(uiLocale())} / ${stats.contextWindow.toLocaleString(uiLocale())} (${percent}%)\n`;
 		} else {
-			info += `${currentTheme().fg("dim", "Tokens:")} ${stats.contextTokens.toLocaleString()}\n`;
+			info += `${currentTheme().fg("dim", t("status.command.tokenCount"))} ${stats.contextTokens.toLocaleString(uiLocale())}\n`;
 		}
-		info += `\n${bold("Spend")}\n`;
-		info += `${currentTheme().fg("dim", "Input:")} ${stats.tokens.input.toLocaleString()}\n`;
-		info += `${currentTheme().fg("dim", "Output:")} ${stats.tokens.output.toLocaleString()}\n`;
+		info += `\n${bold(t("status.command.spend"))}\n`;
+		info += `${currentTheme().fg("dim", t("status.command.input"))} ${stats.tokens.input.toLocaleString(uiLocale())}\n`;
+		info += `${currentTheme().fg("dim", t("status.command.output"))} ${stats.tokens.output.toLocaleString(uiLocale())}\n`;
 		if (stats.tokens.cacheRead > 0) {
-			info += `${currentTheme().fg("dim", "Cache Read:")} ${stats.tokens.cacheRead.toLocaleString()}\n`;
+			info += `${currentTheme().fg("dim", t("status.command.cacheRead"))} ${stats.tokens.cacheRead.toLocaleString(uiLocale())}\n`;
 		}
-		if (stats.cost > 0) info += `${currentTheme().fg("dim", "Cost:")} $${stats.cost.toFixed(4)}\n`;
+		if (stats.cost > 0)
+			info += `${currentTheme().fg("dim", t("status.command.costLabel"))} $${stats.cost.toFixed(4)}\n`;
 		this.showCommandReport({
-			title: "Advisor Status",
+			title: t("status.command.advisor"),
 			body: () => reportTextView(info.trim()),
 		});
 	}
@@ -971,7 +843,7 @@ export class CommandController {
 		if (full) this.ctx.viewSession.requestJobCaptions();
 		const tree = this.ctx.viewSession.getAsyncJobTree();
 		if (!tree) {
-			this.ctx.showWarning("Async background jobs are unavailable in this session.");
+			this.ctx.showWarning(t("status.command.jobsUnavailable"));
 			return;
 		}
 		if (this.ctx.shell.native() && !full) {
@@ -981,11 +853,11 @@ export class CommandController {
 
 		const now = Date.now();
 		const columns = this.ctx.shell.size().columns;
-		let info = `${currentTheme().fg("dim", "Running:")} ${tree.running.length}\n`;
+		let info = `${currentTheme().fg("dim", t("status.command.runningJobs"))} ${tree.running.length}\n`;
 		if (tree.running.length === 0 && tree.recent.length === 0) {
-			info += `\n${currentTheme().fg("dim", "No async jobs yet.")}`;
+			info += `\n${currentTheme().fg("dim", t("status.command.noJobs"))}`;
 			this.showCommandReport({
-				title: "Background Jobs",
+				title: t("status.command.jobs"),
 				body: () => reportTextView(info),
 			});
 			return;
@@ -1024,7 +896,7 @@ export class CommandController {
 		}
 
 		this.showCommandReport({
-			title: "Background Jobs",
+			title: t("status.command.jobs"),
 			body: () => reportTextView(info.trimEnd()),
 		});
 	}
@@ -1038,7 +910,7 @@ export class CommandController {
 			if (!provider.fetchUsageReports) {
 				const sessionAiu = this.ctx.session.getSessionStats().aiu;
 				if (sessionAiu) this.ctx.showUsageDashboard([], sessionAiu);
-				else this.ctx.showWarning("Usage reporting is not configured for this session.");
+				else this.ctx.showWarning(t("status.command.noUsage"));
 				return;
 			}
 			try {
@@ -1048,7 +920,9 @@ export class CommandController {
 					fetchUsageReports: provider.fetchUsageReports.bind(provider),
 				});
 			} catch (error) {
-				this.ctx.showError(`Failed to fetch usage data: ${error instanceof Error ? error.message : String(error)}`);
+				this.ctx.showError(
+					t("status.command.fetch", { error: error instanceof Error ? error.message : String(error) }),
+				);
 			}
 		}
 
@@ -1065,28 +939,28 @@ export class CommandController {
 		const allEntries = await parseChangelog(changelogPath);
 		const entriesToShow = selectChangelogEntries(allEntries, view);
 		const changelogMarkdown =
-			entriesToShow.length > 0 ? renderChangelogEntries(entriesToShow).markdown : "No changelog entries found.";
+			entriesToShow.length > 0 ? renderChangelogEntries(entriesToShow).markdown : t("status.command.noChanges");
 		const shown = entriesToShow.length;
 		const titleCount = shown > 0 ? shown : view.kind === "last" ? view.count : shown;
 		const title =
 			view.kind === "full"
-				? "Full Changelog"
+				? t("status.command.changes")
 				: view.kind === "last"
 					? titleCount === 1
-						? "Last Release"
-						: `Last ${titleCount} Releases`
-					: "Recent Changes";
+						? t("status.command.release")
+						: t("status.command.lastReleases", { count: titleCount })
+					: t("status.command.recent");
 		const hint =
 			view.kind === "full"
 				? ""
-				: `\n\n${currentTheme().fg("dim", "Use")} ${bold("/changelog full")} ${currentTheme().fg("dim", "to view the complete changelog.")}`;
+				: `\n\n${currentTheme().fg("dim", t("status.command.use"))} ${bold("/changelog full")} ${currentTheme().fg("dim", t("status.command.viewChanges"))}`;
 
 		this.#showMarkdownPanel(title, changelogMarkdown + hint);
 	}
 
 	handleHotkeysCommand(): void {
 		if (!this.ctx.shell.native()) {
-			this.#showMarkdownPanel("Keyboard Shortcuts", buildHotkeysMarkdown(this.ctx.keybindings));
+			this.#showMarkdownPanel(t("status.command.hotkeys"), buildHotkeysMarkdown(this.ctx.keybindings));
 			return;
 		}
 		// A native terminal gets a dismissable sheet with keycaps instead of a markdown table.
@@ -1102,7 +976,7 @@ export class CommandController {
 		this.#showSheet(node, dispose, {
 			page: false,
 			role: "omp.overlay.hotkeys",
-			head: "Keyboard shortcuts",
+			head: t("status.command.shortcuts"),
 			focus: node,
 		});
 	}
@@ -1114,14 +988,14 @@ export class CommandController {
 			tools: session.agent.state.tools,
 			mountedCommands: session.getToolCommandEntries(),
 		});
-		this.#showMarkdownPanel("Available Tools", tools);
+		this.#showMarkdownPanel(t("status.command.tools"), tools);
 	}
 
 	async handleContextCommand(): Promise<void> {
 		const session = this.ctx.commandSession();
 		if (!session) return;
 		if (!session.model) {
-			this.ctx.showWarning("Context usage is unavailable: no model is selected for this session.");
+			this.ctx.showWarning(t("status.command.missingModel"));
 			return;
 		}
 		// The estimate can wait on the first font scan. A report opened or a transcript reset
@@ -1131,7 +1005,7 @@ export class CommandController {
 		if (epoch !== this.#reportEpoch || session !== this.ctx.viewSession) return;
 		const breakdown = computeSessionContextBreakdown(session, snapcompact);
 		if (!(breakdown.contextWindow > 0) || !Number.isFinite(breakdown.contextWindow)) {
-			this.ctx.showWarning("Context usage is unavailable: the model's context window is unknown or invalid.");
+			this.ctx.showWarning(t("status.command.invalidWindow"));
 			return;
 		}
 		const data = buildSessionContextView(session, breakdown);
@@ -1173,10 +1047,10 @@ export class CommandController {
 		if (action === "view") {
 			const payload = await backend.buildDeveloperInstructions(agentDir, cwd, settings, session);
 			if (!payload) {
-				this.ctx.showWarning("Memory payload is empty (memory backend off, disabled, or no memory available).");
+				this.ctx.showWarning(t("status.command.memoryEmpty"));
 				return;
 			}
-			this.#showMarkdownPanel("Memory Injection Payload", payload);
+			this.#showMarkdownPanel(t("status.command.memoryContent"), payload);
 			return;
 		}
 
@@ -1185,9 +1059,11 @@ export class CommandController {
 				await backend.clear(agentDir, cwd, session);
 				// Cleared memory must leave the prompt now, even while the cache is warm.
 				await session.forceHeadFold();
-				this.ctx.showStatus("Memory data cleared and system prompt refreshed.");
+				this.ctx.showStatus(t("status.command.memoryCleared"));
 			} catch (error) {
-				this.ctx.showError(`Memory clear failed: ${error instanceof Error ? error.message : String(error)}`);
+				this.ctx.showError(
+					t("status.command.clearError", { error: error instanceof Error ? error.message : String(error) }),
+				);
 			}
 			return;
 		}
@@ -1195,9 +1071,11 @@ export class CommandController {
 		if (action === "enqueue" || action === "rebuild") {
 			try {
 				await backend.enqueue(agentDir, cwd, session);
-				this.ctx.showStatus("Memory consolidation enqueued.");
+				this.ctx.showStatus(t("status.command.memoryQueued"));
 			} catch (error) {
-				this.ctx.showError(`Memory enqueue failed: ${error instanceof Error ? error.message : String(error)}`);
+				this.ctx.showError(
+					t("status.command.enqueueError", { error: error instanceof Error ? error.message : String(error) }),
+				);
 			}
 			return;
 		}
@@ -1205,12 +1083,14 @@ export class CommandController {
 			try {
 				const payload = await backend.queuePreview?.({ agentDir, cwd, session });
 				if (!payload) {
-					this.ctx.showWarning(`Memory queue is not available for the ${backend.id} backend.`);
+					this.ctx.showWarning(t("status.command.unsupported", { backend: backend.id }));
 					return;
 				}
-				this.#showMarkdownPanel("Memory Queue", payload);
+				this.#showMarkdownPanel(t("status.command.memoryQueue"), payload);
 			} catch (error) {
-				this.ctx.showError(`Memory queue failed: ${error instanceof Error ? error.message : String(error)}`);
+				this.ctx.showError(
+					t("status.command.queueError", { error: error instanceof Error ? error.message : String(error) }),
+				);
 			}
 			return;
 		}
@@ -1218,9 +1098,11 @@ export class CommandController {
 		if (action === "sync") {
 			try {
 				await backend.enqueue(agentDir, cwd, session);
-				this.ctx.showStatus("Memory consolidation ran.", feedback.receipt);
+				this.ctx.showStatus(t("status.command.memoryDone"), feedback.receipt);
 			} catch (error) {
-				this.ctx.showError(`Memory sync failed: ${error instanceof Error ? error.message : String(error)}`);
+				this.ctx.showError(
+					t("status.command.syncError", { error: error instanceof Error ? error.message : String(error) }),
+				);
 			}
 			return;
 		}
@@ -1233,9 +1115,17 @@ export class CommandController {
 					this.ctx.showWarning(memoryStatsUnavailableMessage(backend.id, action));
 					return;
 				}
-				this.#showMarkdownPanel(`Memory ${action === "stats" ? "Stats" : "Diagnostics"}`, payload);
+				this.#showMarkdownPanel(
+					action === "stats" ? t("status.command.stats") : t("status.command.diagnostics"),
+					payload,
+				);
 			} catch (error) {
-				this.ctx.showError(`Memory ${action} failed: ${error instanceof Error ? error.message : String(error)}`);
+				this.ctx.showError(
+					t("status.command.memoryError", {
+						action,
+						error: error instanceof Error ? error.message : String(error),
+					}),
+				);
 			}
 			return;
 		}
@@ -1245,7 +1135,11 @@ export class CommandController {
 			return;
 		}
 
-		this.ctx.showError("Usage: /memory <view|stats|diagnose|clear|reset|enqueue|rebuild|queue|sync|mm ...>");
+		this.ctx.showError(
+			t("status.command.syntax", {
+				command: "/memory <view|stats|diagnose|clear|reset|enqueue|rebuild|queue|sync|mm ...>",
+			}),
+		);
 	}
 
 	async #handleMentalModelsSubcommand(argumentText: string): Promise<void> {
@@ -1257,11 +1151,11 @@ export class CommandController {
 		const state = this.ctx.session.getHindsightSessionState();
 		const primary = state && !state.aliasOf ? state : undefined;
 		if (!primary) {
-			this.ctx.showError("Hindsight backend is not active for this session.");
+			this.ctx.showError(t("status.command.noHindsight"));
 			return;
 		}
 		if (!primary.config.mentalModelsEnabled) {
-			this.ctx.showError("Mental models are disabled (hindsight.mentalModelsEnabled = false).");
+			this.ctx.showError(t("status.command.mmDisabled"));
 			return;
 		}
 
@@ -1270,14 +1164,14 @@ export class CommandController {
 				await this.#mmList(primary);
 				return;
 			case "show":
-				if (!arg) return this.ctx.showError("Usage: /memory mm show <id>");
+				if (!arg) return this.ctx.showError(t("status.command.syntax", { command: "/memory mm show <id>" }));
 				await this.#mmShow(primary, arg);
 				return;
 			case "refresh":
 				await this.#mmRefresh(primary, arg);
 				return;
 			case "history":
-				if (!arg) return this.ctx.showError("Usage: /memory mm history <id>");
+				if (!arg) return this.ctx.showError(t("status.command.syntax", { command: "/memory mm history <id>" }));
 				await this.#mmHistory(primary, arg);
 				return;
 			case "seed":
@@ -1288,11 +1182,13 @@ export class CommandController {
 				return;
 			case "delete":
 			case "remove":
-				if (!arg) return this.ctx.showError("Usage: /memory mm delete <id>");
+				if (!arg) return this.ctx.showError(t("status.command.syntax", { command: "/memory mm delete <id>" }));
 				await this.#mmDelete(primary, arg);
 				return;
 			default:
-				this.ctx.showError("Usage: /memory mm <list|show|refresh|history|seed|reload|delete>");
+				this.ctx.showError(
+					t("status.command.syntax", { command: "/memory mm <list|show|refresh|history|seed|reload|delete>" }),
+				);
 		}
 	}
 
@@ -1304,16 +1200,18 @@ export class CommandController {
 			});
 			const items = response.items ?? [];
 			if (items.length === 0) {
-				this.ctx.showStatus(`No mental models on bank ${state.bankId}.`);
+				this.ctx.showStatus(t("status.command.noModels", { bank: state.bankId }));
 				return;
 			}
 			const lines = items
 				.slice()
 				.sort((a, b) => a.id.localeCompare(b.id))
 				.map(summarizeMentalModel);
-			this.#showMarkdownPanel(`Mental Models — ${state.bankId}`, lines.join("\n"));
+			this.#showMarkdownPanel(t("status.command.models", { bank: state.bankId }), lines.join("\n"));
 		} catch (error) {
-			this.ctx.showError(`mm list failed: ${error instanceof Error ? error.message : String(error)}`);
+			this.ctx.showError(
+				t("status.command.listError", { error: error instanceof Error ? error.message : String(error) }),
+			);
 		}
 	}
 
@@ -1323,16 +1221,21 @@ export class CommandController {
 				detail: "content",
 			});
 			if (!model) {
-				this.ctx.showError(`Mental model not found: ${id}`);
+				this.ctx.showError(t("status.command.notFound", { id }));
 				return;
 			}
-			const tags = model.tags && model.tags.length > 0 ? `\n_tags: ${model.tags.join(", ")}_` : "";
-			const refreshed = model.last_refreshed_at ? `\n_last refreshed: ${model.last_refreshed_at}_` : "";
-			const sourceQuery = model.source_query ? `\n\n**Source query:** ${model.source_query}` : "";
-			const content = (model.content ?? "_(empty — background reflect may still be running)_").trim();
+			const tags =
+				model.tags && model.tags.length > 0 ? t("status.command.tags", { tags: model.tags.join(", ") }) : "";
+			const refreshed = model.last_refreshed_at
+				? t("status.command.refreshed", { date: model.last_refreshed_at })
+				: "";
+			const sourceQuery = model.source_query ? t("status.command.sourceQuery", { query: model.source_query }) : "";
+			const content = (model.content ?? t("status.command.mmEmpty")).trim();
 			this.#showMarkdownPanel(model.name, `**id:** \`${model.id}\`${tags}${refreshed}${sourceQuery}\n\n${content}`);
 		} catch (error) {
-			this.ctx.showError(`mm show failed: ${error instanceof Error ? error.message : String(error)}`);
+			this.ctx.showError(
+				t("status.command.showError", { error: error instanceof Error ? error.message : String(error) }),
+			);
 		}
 	}
 
@@ -1343,7 +1246,7 @@ export class CommandController {
 				// auto-refresh filter so curated/manual models can still be
 				// refreshed on demand.
 				await state.client.refreshMentalModel(state.bankId, id);
-				this.ctx.showStatus(`Refresh queued for mental model ${id}.`);
+				this.ctx.showStatus(t("status.command.refreshQueued", { id }));
 			} else {
 				// Bulk refresh: only touch models that opted into automatic
 				// refresh via `trigger.refresh_after_consolidation`. Curated
@@ -1356,15 +1259,13 @@ export class CommandController {
 				});
 				const items = list.items ?? [];
 				if (items.length === 0) {
-					this.ctx.showStatus(`No mental models on bank ${state.bankId}.`);
+					this.ctx.showStatus(t("status.command.noModels", { bank: state.bankId }));
 					return;
 				}
 				const targets = items.filter(m => m.trigger?.refresh_after_consolidation === true);
 				const skipped = items.length - targets.length;
 				if (targets.length === 0) {
-					this.ctx.showStatus(
-						`No mental models opted into auto-refresh; ${skipped} curated model(s) left untouched. Pass an explicit id to refresh one of them.`,
-					);
+					this.ctx.showStatus(t("status.command.noneEnabled", { count: skipped }));
 					return;
 				}
 				let queued = 0;
@@ -1374,21 +1275,24 @@ export class CommandController {
 						queued++;
 					} catch (error) {
 						this.ctx.showWarning(
-							`Refresh failed for ${item.id}: ${error instanceof Error ? error.message : String(error)}`,
+							t("status.command.refreshFailed", {
+								id: item.id,
+								error: error instanceof Error ? error.message : String(error),
+							}),
 						);
 					}
 				}
-				const skippedSuffix = skipped > 0 ? `; skipped ${skipped} curated model(s)` : "";
-				this.ctx.showStatus(
-					`Refresh queued for ${queued}/${targets.length} auto-refresh model(s)${skippedSuffix}.`,
-				);
+				const skippedSuffix = skipped > 0 ? t("status.command.skipped", { count: skipped }) : "";
+				this.ctx.showStatus(t("status.command.queued", { queued, total: targets.length, suffix: skippedSuffix }));
 			}
 			// Reload the cache after a brief grace so the new content (if the refresh
 			// completes synchronously on the server) flows into the system prompt.
 			await Bun.sleep(500);
 			await reloadMentalModelsForSession(state.session);
 		} catch (error) {
-			this.ctx.showError(`mm refresh failed: ${error instanceof Error ? error.message : String(error)}`);
+			this.ctx.showError(
+				t("status.command.refreshError", { error: error instanceof Error ? error.message : String(error) }),
+			);
 		}
 	}
 
@@ -1399,11 +1303,11 @@ export class CommandController {
 				state.client.getMentalModelHistory(state.bankId, id),
 			]);
 			if (!model) {
-				this.ctx.showError(`Mental model not found: ${id}`);
+				this.ctx.showError(t("status.command.notFound", { id }));
 				return;
 			}
 			if (history.length === 0) {
-				this.ctx.showStatus(`No history recorded for ${id}.`);
+				this.ctx.showStatus(t("status.command.noHistory", { id }));
 				return;
 			}
 			// History is most-recent first. Each entry stores the content BEFORE that
@@ -1419,9 +1323,11 @@ export class CommandController {
 				const diff = diffMentalModelContent(before, after);
 				sections.push(`### ${history[i].changed_at}\n\n\`\`\`diff\n${diff}\n\`\`\``);
 			}
-			this.#showMarkdownPanel(`History — ${model.name}`, sections.join("\n\n"));
+			this.#showMarkdownPanel(t("status.command.history", { name: model.name }), sections.join("\n\n"));
 		} catch (error) {
-			this.ctx.showError(`mm history failed: ${error instanceof Error ? error.message : String(error)}`);
+			this.ctx.showError(
+				t("status.command.historyError", { error: error instanceof Error ? error.message : String(error) }),
+			);
 		}
 	}
 
@@ -1439,7 +1345,7 @@ export class CommandController {
 				config.mentalModelMaxTokens,
 			);
 			if (seeds.length === 0) {
-				this.ctx.showStatus(`No built-in seeds apply to scoping=${config.scoping}.`);
+				this.ctx.showStatus(t("status.command.noSeeds", { scope: config.scoping }));
 				return;
 			}
 			const list = await state.client.listMentalModels(state.bankId, {
@@ -1463,22 +1369,27 @@ export class CommandController {
 					created++;
 				} catch (error) {
 					this.ctx.showWarning(
-						`Seed failed for ${seed.id}: ${error instanceof Error ? error.message : String(error)}`,
+						t("status.command.seedFailure", {
+							id: seed.id,
+							error: error instanceof Error ? error.message : String(error),
+						}),
 					);
 				}
 			}
-			this.ctx.showStatus(`Seeded ${created} new mental model(s); ${skipped} already present.`);
+			this.ctx.showStatus(t("status.command.seeded", { created, skipped }));
 		} catch (error) {
-			this.ctx.showError(`mm seed failed: ${error instanceof Error ? error.message : String(error)}`);
+			this.ctx.showError(
+				t("status.command.seedError", { error: error instanceof Error ? error.message : String(error) }),
+			);
 		}
 	}
 
 	async #mmReload(state: HindsightSessionState): Promise<void> {
 		const ok = await reloadMentalModelsForSession(state.session);
 		if (ok) {
-			this.ctx.showStatus("Mental-model cache reloaded.");
+			this.ctx.showStatus(t("status.command.mmReload"));
 		} else {
-			this.ctx.showError("Reload failed (Hindsight backend not active or mental models disabled).");
+			this.ctx.showError(t("status.command.mmReloadFailed"));
 		}
 	}
 
@@ -1486,15 +1397,17 @@ export class CommandController {
 		try {
 			const removed = await state.client.deleteMentalModel(state.bankId, id);
 			if (!removed) {
-				this.ctx.showError(`Mental model not found: ${id}`);
+				this.ctx.showError(t("status.command.notFound", { id }));
 				return;
 			}
 			// Drop the cached snippet so the closing tag does not silently keep
 			// stale content in the system prompt until the next agent_end TTL.
 			await reloadMentalModelsForSession(state.session);
-			this.ctx.showStatus(`Deleted mental model ${id} from bank ${state.bankId}.`);
+			this.ctx.showStatus(t("status.command.removed", { id, bank: state.bankId }));
 		} catch (error) {
-			this.ctx.showError(`mm delete failed: ${error instanceof Error ? error.message : String(error)}`);
+			this.ctx.showError(
+				t("status.command.deleteError", { error: error instanceof Error ? error.message : String(error) }),
+			);
 		}
 	}
 
@@ -1531,12 +1444,16 @@ export class CommandController {
 	async handleFreshCommand(): Promise<void> {
 		const result = this.ctx.session.freshSession();
 		if (!result) {
-			this.ctx.showWarning("Wait for the current response to finish or abort it before refreshing provider state.");
+			this.ctx.showWarning(t("status.command.waitRefresh"));
 			return;
 		}
-		const stateLabel = result.closedProviderSessions === 1 ? "provider state" : "provider states";
+
 		this.ctx.statusLine.refresh();
-		this.ctx.showStatus(`Fresh provider session started (${result.closedProviderSessions} ${stateLabel} pruned).`);
+		this.ctx.showStatus(
+			result.closedProviderSessions === 1
+				? t("status.command.refreshedOne", { count: result.closedProviderSessions })
+				: t("status.command.refreshedMany", { count: result.closedProviderSessions }),
+		);
 	}
 
 	async handleResetContextCommand(): Promise<void> {
@@ -1548,7 +1465,7 @@ export class CommandController {
 		}
 		const result = await this.ctx.session.resetSessionContext();
 		if (!result) {
-			this.ctx.showWarning("Wait for the current response to finish or abort it before resetting the context.");
+			this.ctx.showWarning(t("status.command.waitReset"));
 			return;
 		}
 		// Drop the rendered transcript so the UI matches the now-empty model
@@ -1559,19 +1476,23 @@ export class CommandController {
 		this.ctx.updateEditorBorderColor();
 		this.ctx.clearTransientSessionUi();
 		this.ctx.resetTranscript();
-		const noun = result.droppedCount === 1 ? "message" : "messages";
+
 		this.ctx.present(() =>
-			successLineView(`Context reset — ${result.droppedCount} ${noun} dropped; session continues.`),
+			successLineView(
+				result.droppedCount === 1
+					? t("status.command.resetOne", { count: result.droppedCount })
+					: t("status.command.resetMany", { count: result.droppedCount }),
+			),
 		);
 		this.ctx.shell.host?.replayHistory();
 	}
 
 	async handleDeleteCommand(): Promise<void> {
 		if (!this.ctx.sessionManager.getSessionFile()) {
-			this.ctx.showError("Nothing to delete (in-memory session)");
+			this.ctx.showError(t("status.command.noDelete"));
 			return;
 		}
-		await this.#runNewSessionFlow({ drop: true }, "Session deleted");
+		await this.#runNewSessionFlow({ drop: true }, t("status.command.deleted"));
 	}
 
 	async handleForkCommand(placement?: "pane" | "window"): Promise<void> {
@@ -1597,7 +1518,7 @@ export class CommandController {
 
 		const success = await this.ctx.session.fork();
 		if (!success) {
-			this.ctx.showError("Fork failed (session not persisted or cancelled)");
+			this.ctx.showError(t("status.command.forkFailed"));
 			return;
 		}
 
@@ -1606,8 +1527,8 @@ export class CommandController {
 		this.ctx.present(() =>
 			successLineView(
 				previousSessionId
-					? `Session forked · return to original: ${resumeCommand(previousSessionId)} or /resume ${previousSessionId}`
-					: `Session forked`,
+					? t("status.command.return", { command: resumeCommand(previousSessionId), id: previousSessionId })
+					: t("status.command.forked"),
 			),
 		);
 		const modelPresetWarning = unsavedModelPresetWarning(this.ctx.settings);
@@ -1622,7 +1543,7 @@ export class CommandController {
 		const tern = classified === null ? resolveTernPane(environment) : null;
 		if (tern) {
 			const refusal = await this.#forkIntoTern(tern, placement);
-			if (refusal !== undefined) this.ctx.showError(`Tern could not open the fork: ${refusal}`);
+			if (refusal !== undefined) this.ctx.showError(t("status.command.ternError", { error: refusal }));
 			return;
 		}
 		const multiplexer = detectTerminalLaunchMultiplexer(environment, classified);
@@ -1634,8 +1555,8 @@ export class CommandController {
 
 		if (this.ctx.session.isStreaming) {
 			const confirmed = await this.ctx.showHookConfirm(
-				"Fork while a response is running?",
-				"The child may not include the partial response. Continue opening a fork? The current session will keep running here.",
+				t("status.command.forkBusy"),
+				t("status.command.forkWarning"),
 				undefined,
 				{ kind: "user" },
 			);
@@ -1644,27 +1565,25 @@ export class CommandController {
 
 		const initialSessionFile = this.ctx.sessionManager.getSessionFile();
 		if (!initialSessionFile) {
-			this.ctx.showError("Cannot open a fork in another terminal: the current session has not been persisted yet.");
+			this.ctx.showError(t("status.command.notSaved"));
 			return;
 		}
 
 		const childArgs = restartArgv(dependencies.argv(), FORK_LAUNCH_OVERRIDES);
 		if (hasForkApiKeyOverride(childArgs)) {
-			this.ctx.showError(
-				"Cannot open a fork in another terminal when --api-key was supplied at startup; the key cannot be forwarded without exposing it in the multiplexer command. Configure provider credentials in the auth store and retry.",
-			);
+			this.ctx.showError(t("security.fork.apiKey"));
 			return;
 		}
 		const shellGrammar = placementInfo.shellGrammar;
 		if (shellGrammar === "posix") {
 			const confirmed = await this.ctx.showHookConfirm(
-				"Confirm destination shell compatibility",
-				"This fork command uses POSIX shell syntax. Continue only if the destination's configured interactive shell accepts POSIX syntax; this cannot be inferred from the current terminal.",
+				t("security.fork.shell"),
+				t("security.fork.posix"),
 				undefined,
 				{ kind: "user" },
 			);
 			if (!confirmed) {
-				this.ctx.showWarning("Fork cancelled: POSIX shell compatibility was not confirmed for the destination.");
+				this.ctx.showWarning(t("security.fork.cancel"));
 				return;
 			}
 		}
@@ -1674,20 +1593,20 @@ export class CommandController {
 			saved = await this.#saveForFork();
 		} catch (error) {
 			logger.error("Failed to flush the session before opening a terminal fork", { error });
-			this.ctx.showError("Cannot open a fork in another terminal: failed to save the current session.");
+			this.ctx.showError(t("status.command.saveFailed"));
 			return;
 		}
 
 		const sessionFile = this.ctx.sessionManager.getSessionFile();
 		if (!saved || !sessionFile) {
-			this.ctx.showError("Cannot open a fork in another terminal: the current session is no longer persisted.");
+			this.ctx.showError(t("status.command.lostSession"));
 			return;
 		}
 		const sourceSessionFile = path.resolve(sessionFile);
 		try {
 			await fs.access(sourceSessionFile);
 		} catch {
-			this.ctx.showError("Cannot open a fork in another terminal: the persisted session transcript is unavailable.");
+			this.ctx.showError(t("status.command.missingTranscript"));
 			return;
 		}
 
@@ -1739,19 +1658,19 @@ export class CommandController {
 			const result = await dependencies.launchTerminal(launchPlan.request);
 			if (result.warning) {
 				this.ctx.showWarning(
-					`Opened a fork in ${placementInfo.displayName}, but ${result.warning} This session continues here.`,
+					t("status.command.openedWarning", { name: placementInfo.displayName, warning: result.warning }),
 				);
 				return;
 			}
 			this.ctx.showStatus(
-				`Opened a fork in ${placementInfo.displayName} (${placementInfo.placementLabel}); this session continues here.`,
+				t("status.command.opened", { name: placementInfo.displayName, where: placementInfo.placementLabel }),
 			);
 		} catch (error) {
 			logger.error("Failed to open a terminal fork", { multiplexer, error });
 			this.ctx.showError(
 				error instanceof TerminalLaunchError
-					? `Could not open a fork in ${placementInfo.displayName}: ${error.message}`
-					: `Could not open a fork in ${placementInfo.displayName}. See logs for details.`,
+					? t("status.command.openFailed", { name: placementInfo.displayName, error: error.message })
+					: t("status.command.openLogs", { name: placementInfo.displayName }),
 			);
 		}
 	}
@@ -1786,8 +1705,8 @@ export class CommandController {
 				logger.debug("Tern unreachable for /fork", { error: message });
 				return message;
 			}
-			if (!client.supports("fork")) return "this Tern build cannot open forks; update Tern";
-			if (!(await this.#saveForFork())) return "the current session is not persisted";
+			if (!client.supports("fork")) return t("status.command.updateTern");
+			if (!(await this.#saveForFork())) return t("status.command.unpersisted");
 			try {
 				forked = await client.fork(
 					placement === "window" ? { block: tern.pane, tab: true } : { block: tern.pane },
@@ -1801,7 +1720,7 @@ export class CommandController {
 					return error.message;
 				}
 				this.ctx.showError(
-					`Tern did not confirm the fork: ${error instanceof Error ? error.message : String(error)}`,
+					t("status.command.unconfirmed", { error: error instanceof Error ? error.message : String(error) }),
 				);
 				return undefined;
 			}
@@ -1809,10 +1728,10 @@ export class CommandController {
 			client.close();
 		}
 		const notes: string[] = [];
-		if (placement === "window" && forked.tab === undefined) notes.push("this Tern opens forks only in panes");
-		if (this.ctx.session.isStreaming) notes.push("the running response continues here, not in the fork");
-		const where = forked.tab === undefined ? "pane" : "tab";
-		this.ctx.present(() => successLineView([`Session forked into a new ${where}`, ...notes].join(" · ")));
+		if (placement === "window" && forked.tab === undefined) notes.push(t("status.command.panesOnly"));
+		if (this.ctx.session.isStreaming) notes.push(t("status.command.continues"));
+		const where = forked.tab === undefined ? t("status.command.pane") : t("status.command.tab");
+		this.ctx.present(() => successLineView([t("status.command.newFork", { where }), ...notes].join(" · ")));
 		return undefined;
 	}
 
@@ -1848,7 +1767,7 @@ export class CommandController {
 
 		const unquoted = stripOuterDoubleQuotes(input);
 		if (!unquoted) {
-			this.ctx.showError("Usage: /move <path>");
+			this.ctx.showError(t("status.command.syntax", { command: "/move <path>" }));
 			return;
 		}
 
@@ -1872,7 +1791,7 @@ export class CommandController {
 				parentExists = false;
 			}
 			if (!parentExists) {
-				this.ctx.showError(`Cannot create "${path.basename(resolvedPath)}": parent directory does not exist`);
+				this.ctx.showError(t("status.command.noParent", { name: path.basename(resolvedPath) }));
 				return;
 			}
 		}
@@ -1881,8 +1800,8 @@ export class CommandController {
 		const moved = await this.#withSessionMove(async () => {
 			if (!isDirectory) {
 				const confirmed = await this.ctx.showHookConfirm(
-					"Create directory?",
-					`"${path.basename(resolvedPath)}" does not exist. Create it?`,
+					t("status.command.create"),
+					t("status.command.confirm", { name: path.basename(resolvedPath) }),
 					undefined,
 					{ kind: "user" },
 				);
@@ -1890,7 +1809,9 @@ export class CommandController {
 				try {
 					await fs.mkdir(resolvedPath, { recursive: true });
 				} catch (err) {
-					this.ctx.showError(`Failed to create directory: ${err instanceof Error ? err.message : String(err)}`);
+					this.ctx.showError(
+						t("status.command.createError", { error: err instanceof Error ? err.message : String(err) }),
+					);
 					return false;
 				}
 			}
@@ -1903,7 +1824,7 @@ export class CommandController {
 			return this.#relocateSession(resolvedPath);
 		});
 		if (moved && !quiet) {
-			this.ctx.present(() => successLineView(`Moved to ${resolvedPath}`));
+			this.ctx.present(() => successLineView(t("status.command.moved", { path: resolvedPath })));
 			await announceSessionMove(this.ctx.session, {
 				fromCwd: cwd,
 				cwd: resolvedPath,
@@ -1936,7 +1857,7 @@ export class CommandController {
 				await this.ctx.session.withQueueDrainPaused(() => this.ctx.session.abort({ reason: USER_INTERRUPT_LABEL }));
 			}
 			this.ctx.showWorking("maintenance", {
-				label: `Creating worktree on ${branchName}…`,
+				label: t("status.command.creating", { branch: branchName }),
 				startedAt: Date.now(),
 			});
 			let worktree: SessionWorktree;
@@ -1946,7 +1867,9 @@ export class CommandController {
 					session: this.ctx.sessionManager.getSessionId(),
 				});
 			} catch (err) {
-				this.ctx.showError(`Worktree creation failed: ${err instanceof Error ? err.message : String(err)}`);
+				this.ctx.showError(
+					t("status.command.createWorktree", { error: err instanceof Error ? err.message : String(err) }),
+				);
 				return false;
 			} finally {
 				this.ctx.clearWorking("maintenance");
@@ -1963,7 +1886,7 @@ export class CommandController {
 				? await cleanSourceCheckoutIfConfigured(cwd, this.ctx.settings)
 				: { cleaned: false, errorMessage: undefined };
 			if (cleanup.errorMessage !== undefined) {
-				this.ctx.showWarning(`Worktree created, but cleaning source checkout failed: ${cleanup.errorMessage}`);
+				this.ctx.showWarning(t("status.command.cleanup", { error: cleanup.errorMessage }));
 			}
 			this.ctx.present(() => successLineView(formatSessionWorktreeSummary(worktree, cleanup.cleaned)));
 			return true;
@@ -1986,7 +1909,7 @@ export class CommandController {
 		const shown = this.ctx.working === undefined;
 		if (shown)
 			this.ctx.showWorking("maintenance", {
-				label: "Running post-checkout hook…",
+				label: t("status.command.hook"),
 				startedAt: Date.now(),
 			});
 		let warnings: string[];
@@ -2003,7 +1926,9 @@ export class CommandController {
 		try {
 			await this.ctx.settings.flush();
 		} catch (err) {
-			this.ctx.showError(`Failed to save pending settings: ${err instanceof Error ? err.message : String(err)}`);
+			this.ctx.showError(
+				t("status.command.saveSettings", { error: err instanceof Error ? err.message : String(err) }),
+			);
 			return false;
 		}
 
@@ -2018,7 +1943,9 @@ export class CommandController {
 		try {
 			await this.ctx.session.moveSession(resolvedPath);
 		} catch (err) {
-			this.ctx.showError(`Move failed: ${err instanceof Error ? err.message : String(err)}`);
+			this.ctx.showError(
+				t("status.command.moveFailed", { error: err instanceof Error ? err.message : String(err) }),
+			);
 			return false;
 		}
 		// A failed move applies the source cwd again after rolling the session file back. Only the last
@@ -2073,14 +2000,16 @@ export class CommandController {
 			const stored = await persistence;
 			if (!isCurrent()) return;
 			if (!stored) {
-				this.ctx.showError("Session name cannot be empty.");
+				this.ctx.showError(t("status.command.emptyName"));
 				return;
 			}
 			const name = sessionManager.getSessionName()!;
-			this.ctx.showStatus(`Session renamed to "${name}".`, feedback.state);
+			this.ctx.showStatus(t("status.command.renamed", { name }), feedback.state);
 		} catch (err) {
 			if (!isCurrent()) return;
-			this.ctx.showError(`Rename failed: ${err instanceof Error ? err.message : String(err)}`);
+			this.ctx.showError(
+				t("status.command.renameFailed", { error: err instanceof Error ? err.message : String(err) }),
+			);
 		}
 	}
 
@@ -2088,7 +2017,7 @@ export class CommandController {
 		const isDeferred = this.ctx.session.isStreaming;
 		const shouldPersistCwd = isPersistentShellCdCommand(command);
 		if (isDeferred && shouldPersistCwd) {
-			this.ctx.showWarning("Wait for the current response to finish or abort it before changing directories.");
+			this.ctx.showWarning(t("status.command.waitMove"));
 			return;
 		}
 
@@ -2152,14 +2081,14 @@ export class CommandController {
 				if (shouldPersistCwd) return await this.#applyBashResultCwd(result);
 			} catch (error) {
 				this.ctx.showError(
-					`Bash command completed, but OMP failed to update its working directory: ${
-						error instanceof Error ? error.message : "Unknown error"
-					}`,
+					t("status.command.cwd", { error: error instanceof Error ? error.message : t("status.command.unknown") }),
 				);
 			}
 		} catch (error) {
 			run.setComplete(undefined, false);
-			this.ctx.showError(`Bash command failed: ${error instanceof Error ? error.message : "Unknown error"}`);
+			this.ctx.showError(
+				t("status.command.bash", { error: error instanceof Error ? error.message : t("status.command.unknown") }),
+			);
 		} finally {
 			finished = true;
 			detachInput?.();
@@ -2242,7 +2171,9 @@ export class CommandController {
 			});
 		} catch (error) {
 			run.setComplete(undefined, false);
-			this.ctx.showError(`Python execution failed: ${error instanceof Error ? error.message : "Unknown error"}`);
+			this.ctx.showError(
+				t("status.command.python", { error: error instanceof Error ? error.message : t("status.command.unknown") }),
+			);
 		}
 
 		if (this.ctx.pythonRun === run) this.ctx.pythonRun = undefined;
@@ -2260,7 +2191,7 @@ export class CommandController {
 		const messageCount = entries.filter(e => e.type === "message").length;
 
 		if (messageCount < 2) {
-			this.ctx.showWarning("Nothing to compact (no messages yet)");
+			this.ctx.showWarning(t("status.command.nothing"));
 			return "ok";
 		}
 
@@ -2351,7 +2282,7 @@ export class CommandController {
 		if (session.isCompacting) {
 			// Another pass (auto, or an extension's `ctx.compact()`) already compacts.
 			const label = compactionLabel(request.mode, "pending", currentTheme().symbols);
-			this.ctx.showStatus(`${label} skipped: context is already compacting`);
+			this.ctx.showStatus(t("status.command.skipCompact", { label }));
 			while (session.isCompacting) {
 				await Bun.sleep(10);
 			}
@@ -2379,18 +2310,20 @@ export class CommandController {
 			result = await this.ctx.session.shake(mode);
 		} catch (error) {
 			const label = compactionLabel("shake", "pending", currentTheme().symbols);
-			this.ctx.showError(`${label} failed: ${error instanceof Error ? error.message : String(error)}`);
+			this.ctx.showError(
+				t("status.command.compactError", { label, error: error instanceof Error ? error.message : String(error) }),
+			);
 			return;
 		}
 
 		if (!countShakenItems(result)) {
-			this.ctx.showStatus(formatShakeSummary(result));
+			this.ctx.showStatus(formatShakeSummary(result, undefined, true));
 			return;
 		}
 		this.ctx.statusLine.refresh();
 		const label = compactionLabel(result.usedSpotlight ? "spotlight" : "shake", "done", currentTheme().symbols);
 		// The shake's token divider confirms it; the counts are text-terminal detail.
-		this.ctx.showStatus(formatShakeSummary(result, label), feedback.state);
+		this.ctx.showStatus(formatShakeSummary(result, label, true), feedback.state);
 	}
 
 	async executeCompaction(
@@ -2420,7 +2353,7 @@ export class CommandController {
 			// another view is focused).
 			(!background && this.ctx.eventController.compactionWorkingSpec(session)?.kind === "maintenance")
 		) {
-			this.ctx.showWarning("Context compaction is already in progress");
+			this.ctx.showWarning(t("status.command.compacting"));
 			return "failed";
 		}
 		const sessionId = background ? this.ctx.sessionManager.getSessionId() : undefined;
@@ -2428,7 +2361,13 @@ export class CommandController {
 			this.ctx.viewSession === session && (!background || this.ctx.sessionManager.getSessionId() === sessionId);
 
 		const verb = compactionLabel(effectiveMode, "running", currentTheme().symbols);
-		const label = `${verb}${isAuto ? " automatically" : ""}${background ? " in the background" : ""}`;
+		const label = background
+			? isAuto
+				? t("status.command.autoBackground", { verb })
+				: t("status.command.background", { verb })
+			: isAuto
+				? t("status.command.auto", { verb })
+				: verb;
 		const startedAt = Date.now();
 		let manualSpec: WorkingSpec | undefined;
 		if (background) {
@@ -2488,8 +2427,8 @@ export class CommandController {
 					const label = compactionLabel(effectiveMode, "pending", currentTheme().symbols);
 					this.ctx.showError(
 						error.message === "Compaction cancelled"
-							? `${label} cancelled`
-							: `${label} cancelled: ${error.message}`,
+							? t("status.command.cancel", { label })
+							: t("status.command.cancelReason", { label, error: error.message }),
 					);
 				}
 			} else {
@@ -2498,7 +2437,7 @@ export class CommandController {
 				logger.error("Compaction failed", { error: message });
 				if (inView()) {
 					const label = compactionLabel(effectiveMode, "pending", currentTheme().symbols);
-					this.ctx.showError(`${label} failed: ${message}`);
+					this.ctx.showError(t("status.command.compactError", { label, error: message }));
 				}
 			}
 		}
@@ -2520,10 +2459,8 @@ function renderJobLine(job: AsyncJobSnapshotItem, now: number): string {
 	return `${currentTheme().fg("dim", job.id)} ${currentTheme().fg("dim", `[${job.type}]`)} ${status} ${currentTheme().fg("dim", `(${duration})`)}`;
 }
 function formatJobStatus(status: AsyncJobSnapshotItem["status"]): string {
-	if (status === "running") return currentTheme().fg("warning", "running");
-	if (status === "completed") return currentTheme().fg("success", "completed");
-	if (status === "cancelled") return currentTheme().fg("dim", "cancelled");
-	return currentTheme().fg("error", "failed");
+	const tone = { running: "warning", completed: "success", cancelled: "dim", failed: "error" } as const;
+	return currentTheme().fg(tone[status], t(`status.command.${status}`));
 }
 
 function truncateJobLabel(label: string, maxWidth: number): string {
@@ -2541,34 +2478,9 @@ function truncateJobLabel(label: string, maxWidth: number): string {
 }
 
 function formatNumber(value: number, maxFractionDigits = 1): string {
-	return new Intl.NumberFormat("en-US", {
+	return new Intl.NumberFormat(uiLocale(), {
 		maximumFractionDigits: maxFractionDigits,
 	}).format(value);
-}
-
-function resolveProviderAuthMode(authStorage: AuthStorage, provider: string): string {
-	if (authStorage.credentials.hasOAuth(provider)) {
-		return "oauth";
-	}
-	if (authStorage.credentials.has(provider)) {
-		return "api key";
-	}
-	if (getEnvApiKey(provider)) {
-		return "env api key";
-	}
-	if (authStorage.keys.source(provider) !== undefined) {
-		return "runtime/fallback";
-	}
-	return "unknown";
-}
-
-export function renderProviderSection(details: ProviderDetails, uiTheme: Pick<Theme, "fg">): string {
-	const lines: string[] = [];
-	lines.push(`${uiTheme.fg("dim", "Name:")} ${details.provider}`);
-	for (const field of details.fields) {
-		lines.push(`${uiTheme.fg("dim", `${field.label}:`)} ${field.value}`);
-	}
-	return `${lines.join("\n")}\n`;
 }
 
 function resolveProviderUsageTotal(reports: UsageReport[]): number {
@@ -2618,7 +2530,8 @@ function formatAccountLabel(
 		typeof report.metadata?.projectId === "string" && report.metadata.projectId
 			? report.metadata.projectId
 			: limit.scope.projectId || undefined;
-	const base = typeof projectId === "string" && projectId ? projectId : `account ${index + 1}`;
+	const base =
+		typeof projectId === "string" && projectId ? projectId : t("status.command.account", { index: index + 1 });
 	return codex ? formatCodexTuiLabel(report, peers, base) : base;
 }
 
@@ -2634,7 +2547,8 @@ function formatUnlimitedReportLabel(report: UsageReport, peers: readonly UsageRe
 			? formatCodexTuiLabel(report, peers, accountId)
 			: `${accountId}${orgSuffix(report)}`;
 	const projectId = report.metadata?.projectId;
-	const base = typeof projectId === "string" && projectId ? projectId : `account ${index + 1}`;
+	const base =
+		typeof projectId === "string" && projectId ? projectId : t("status.command.account", { index: index + 1 });
 	return report.provider === "openai-codex" ? formatCodexTuiLabel(report, peers, base) : base;
 }
 
@@ -2723,8 +2637,9 @@ function formatAggregateAmount(limits: UsageLimit[], uiTheme: Theme): string {
 		const avgUsed = fractions.reduce((total, value) => total + value, 0) / limits.length;
 		// Clamped per account: one past its limit takes nothing from what the others have left.
 		const avgFree = fractions.reduce((total, value) => total + Math.max(0, 1 - value), 0) / limits.length;
-		if (avgFree === 0 && avgUsed > 1) return uiTheme.fg("error", `${formatNumber(avgUsed * 100)}% used`);
-		return `${formatNumber(avgFree * 100)}% free`;
+		if (avgFree === 0 && avgUsed > 1)
+			return uiTheme.fg("error", t("status.command.used", { percent: formatNumber(avgUsed * 100) }));
+		return t("status.command.free", { percent: formatNumber(avgFree * 100) });
 	}
 
 	const amounts = limits
@@ -2734,7 +2649,7 @@ function formatAggregateAmount(limits: UsageLimit[], uiTheme: Theme): string {
 		const totalUsed = amounts.reduce((sum, amount) => sum + (amount.used ?? 0), 0);
 		const totalLimit = amounts.reduce((sum, amount) => sum + (amount.limit ?? 0), 0);
 		const remainingPct = totalLimit > 0 ? Math.max(0, 100 - (totalUsed / totalLimit) * 100) : 0;
-		return `${formatNumber(remainingPct)}% free`;
+		return t("status.command.free", { percent: formatNumber(remainingPct) });
 	}
 
 	if (limits.length > 0 && limits.every(isUsedOnlyAbsoluteAmount)) return "";
@@ -2749,10 +2664,13 @@ function formatAggregateAmount(limits: UsageLimit[], uiTheme: Theme): string {
 	const uniqueAccountIds = new Set(
 		limits.map(limit => limit.scope.accountId).filter((id): id is string => typeof id === "string" && id.length > 0),
 	);
-	if (uniqueAccountIds.size > 0) return `${uniqueAccountIds.size} ${uniqueAccountIds.size === 1 ? "acct" : "accts"}`;
+	if (uniqueAccountIds.size > 0)
+		return uniqueAccountIds.size === 1
+			? t("status.command.oneAccount", { count: uniqueAccountIds.size })
+			: t("status.command.accounts", { count: uniqueAccountIds.size });
 	// No account IDs available — keep the pre-existing fallback so providers
 	// that don't populate scope.accountId still show a summary.
-	return `${limits.length} accts`;
+	return t("status.command.accounts", { count: limits.length });
 }
 
 function resolveResetRange(limits: UsageLimit[], nowMs: number): string | null {
@@ -2766,14 +2684,22 @@ function resolveResetRange(limits: UsageLimit[], nowMs: number): string | null {
 	// Use the shared verb when every contributing window agrees (e.g. all "tick");
 	// mixed or absent labels fall back to the generic "resets".
 	const labels = new Set(windows.map(window => window.resetLabel ?? "resets"));
-	const verb = labels.size === 1 ? [...labels][0]! : "resets";
+	const rawVerb = labels.size === 1 ? [...labels][0]! : "resets";
+	const verb =
+		rawVerb === "resets"
+			? t("status.command.resets")
+			: rawVerb === "tick"
+				? t("status.command.tick")
+				: rawVerb === "regen"
+					? t("status.command.regen")
+					: rawVerb;
 	const offsets = windows.map(window => window.resetsAt! - nowMs);
 	const minReset = Math.min(...offsets);
 	const maxReset = Math.max(...offsets);
 	if (maxReset - minReset > 60_000) {
-		return `${verb} in ${formatDuration(minReset)}–${formatDuration(maxReset)}`;
+		return t("status.command.resetRange", { verb, start: formatDuration(minReset), end: formatDuration(maxReset) });
 	}
-	return `${verb} in ${formatDuration(minReset)}`;
+	return t("status.command.resetAt", { verb, time: formatDuration(minReset) });
 }
 
 function resolveStatusIcon(status: AggregateDisplayStatus, uiTheme: Theme): string {
@@ -2798,7 +2724,7 @@ function renderUsageBar(limit: UsageLimit, uiTheme: Theme, barWidth: number): st
 			limit.amount.unit === "usd"
 				? `$${usedAmount.toFixed(2)}`
 				: `${formatNumber(usedAmount, 2)} ${limit.amount.unit}`;
-		return uiTheme.fg("dim", truncateJobLabel(`${used} used`, barWidth));
+		return uiTheme.fg("dim", truncateJobLabel(t("status.command.amount", { used }), barWidth));
 	}
 	const fraction = resolveUsedFraction(limit);
 	if (fraction === undefined) {
@@ -2843,8 +2769,10 @@ export function renderUsageReports(
 	const displayReports = bindExhaustedUsageWindows(collapseSharedUsageReports(reports));
 	const lines: string[] = [];
 	const latestFetchedAt = Math.max(0, ...reports.map(report => report.fetchedAt ?? 0));
-	const headerSuffix = latestFetchedAt ? ` (${formatDuration(nowMs - latestFetchedAt)} ago)` : "";
-	lines.push(bold(uiTheme.fg("accent", `Usage${headerSuffix}`)));
+	const headerSuffix = latestFetchedAt
+		? t("status.command.ago", { time: formatDuration(nowMs - latestFetchedAt) })
+		: "";
+	lines.push(bold(uiTheme.fg("accent", t("status.command.usage", { headerSuffix }))));
 	const grouped = new Map<string, UsageReport[]>();
 	for (const report of displayReports) {
 		const list = grouped.get(report.provider) ?? [];
@@ -2932,11 +2860,11 @@ export function renderUsageReports(
 					: activeAccount?.email || activeAccount?.accountId || activeAccount?.projectId
 				: formatActiveAccountLabel(activeAccount);
 		if (activeAccountLabel) {
-			lines.push(`  ${uiTheme.fg("accent", "in use by this session:")} ${activeAccountLabel}`);
+			lines.push(`  ${uiTheme.fg("accent", t("status.command.activeAccount"))} ${activeAccountLabel}`);
 		}
 		const reportingModels = usageModelSelectors.filter(selector => selector.startsWith(`${provider}/`));
 		if (reportingModels.length > 0) {
-			lines.push(`  ${uiTheme.fg("accent", "Models with usage data")}`);
+			lines.push(`  ${uiTheme.fg("accent", t("status.command.usageModels"))}`);
 			for (const selector of reportingModels) {
 				lines.push(`    ${replaceTabs(truncateToWidth(sanitizeText(selector), availableWidth - 4))}`);
 			}
@@ -2944,7 +2872,7 @@ export function renderUsageReports(
 		for (const account of unavailableAccounts) {
 			if (account.provider !== provider) continue;
 			const label = replaceTabs(sanitizeText(account.label.replace(/[\r\n]+/g, " ")));
-			const status = ` — ${provider === "google-ai-ultra" ? usageUnavailable(provider) : "usage unavailable"}`;
+			const status = ` — ${provider === "google-ai-ultra" ? usageUnavailable(provider) : t("status.command.unavailable")}`;
 			const boundedLabel = truncateToWidth(label, Math.max(0, availableWidth - 2 - visibleWidth(status)));
 			lines.push(`  ${uiTheme.fg("dim", truncateToWidth(`${boundedLabel}${status}`, availableWidth - 2))}`);
 		}
@@ -2993,36 +2921,40 @@ export function renderUsageReports(
 						((!!activeAccount.accountId && activeAccount.accountId === report.metadata?.accountId) ||
 							(!!activeAccount.email && activeAccount.email === report.metadata?.email));
 			if (credits) {
-				const line = `    • ${label}: ${credits.text}${isActive ? " (active)" : ""}`;
+				const line = `    • ${label}: ${credits.text}${isActive ? t("status.command.active") : ""}`;
 				creditAccountLines.push(uiTheme.fg(credits.tone ?? "dim", line));
 			}
 			if (!hasResets) continue;
 			const availability =
-				resets.redeemableCount === resets.bankedCount ? "" : ` · ${resets.redeemableCount} usable now`;
+				resets.redeemableCount === resets.bankedCount
+					? ""
+					: t("status.command.usable", { count: resets.redeemableCount });
 			resetAccountLines.push(
-				`    • ${label}: ${resets.bankedCount} saved reset${resets.bankedCount === 1 ? "" : "s"}${availability}${isActive ? " (active)" : ""}`,
+				`    • ${label}: ${resets.bankedCount === 1 ? t("status.command.savedOne", { count: resets.bankedCount }) : t("status.command.savedMany", { count: resets.bankedCount })}${availability}${isActive ? t("status.command.active") : ""}`,
 			);
 			if (resets.soonestExpiry) {
 				const expiryMs = Date.parse(resets.soonestExpiry);
 				const remaining = expiryMs - nowMs;
 				const expiryDate = resets.soonestExpiry.slice(0, 10);
 				if (remaining > 0) {
-					resetAccountLines.push(`        soonest expires in ${formatDuration(remaining)} (${expiryDate})`);
+					resetAccountLines.push(
+						t("status.command.soonest", { time: formatDuration(remaining), date: expiryDate }),
+					);
 				} else {
-					resetAccountLines.push(`        expired (${expiryDate})`);
+					resetAccountLines.push(t("status.command.expired", { date: expiryDate }));
 				}
 			}
 			if (resets.redeemableCount === 0 && resets.unavailableReason) {
 				const reason = sanitizeText(resets.unavailableReason.replace(/[\r\n\t]+/g, " "));
-				resetAccountLines.push(`        unavailable: ${reason}`);
+				resetAccountLines.push(t("status.command.unavailableReason", { reason }));
 			}
 		}
 		if (creditAccountLines.length > 0) {
-			lines.push(`  ${uiTheme.fg("accent", "Purchased credits")}`, ...creditAccountLines);
+			lines.push(`  ${uiTheme.fg("accent", t("status.command.purchased"))}`, ...creditAccountLines);
 		}
 		if (resetAccountLines.length > 0) {
 			lines.push(
-				`  ${uiTheme.fg("accent", "Saved rate-limit resets")} ${uiTheme.fg("dim", "(/usage reset to spend)")}`,
+				`  ${uiTheme.fg("accent", t("status.command.saved"))} ${uiTheme.fg("dim", t("status.command.spendReset"))}`,
 			);
 			for (const line of resetAccountLines) lines.push(uiTheme.fg("dim", line));
 		}
@@ -3137,7 +3069,7 @@ export function renderUsageReports(
 			const tierSuffix = typeof tier === "string" && tier ? ` ${uiTheme.fg("dim", `(${tier})`)}` : "";
 			const daybreakSuffix = report.metadata?.daybreak === true ? uiTheme.fg("success", " daybreak") : "";
 			lines.push(
-				`${uiTheme.fg("success", uiTheme.symbols.symbol("status.success"))} ${label}${daybreakSuffix}${tierSuffix} ${uiTheme.fg("dim", "-- no limits")}`,
+				`${uiTheme.fg("success", uiTheme.symbols.symbol("status.success"))} ${label}${daybreakSuffix}${tierSuffix} ${uiTheme.fg("dim", t("status.command.noLimits"))}`,
 			);
 		}
 		// No per-provider footer; global header shows last check.

@@ -1,0 +1,24 @@
+{
+	"loop.condition.spawn": [
+		"Loop condition {command} could not run: {error}. Loop mode disabled.",
+		"循环条件 {command} 无法运行：{error}。循环模式已关闭。"
+	],
+	"loop.condition.timeout": [
+		"Loop condition {command} timed out after {timeout}. Loop mode disabled.",
+		"循环条件 {command} 在 {timeout} 后超时。循环模式已关闭。"
+	],
+	"loop.condition.satisfied": [
+		"Loop condition {command} is now satisfied. Loop mode disabled.",
+		"循环条件 {command} 已满足。循环模式已关闭。"
+	],
+	"loop.condition.false": [
+		"Loop condition {command} no longer holds. Loop mode disabled.",
+		"循环条件 {command} 不再成立。循环模式已关闭。"
+	],
+	"loop.condition.failed": [
+		"Loop condition {command} failed ({status}){detail}. Loop mode disabled.",
+		"循环条件 {command} 执行失败（{status}）{detail}。循环模式已关闭。"
+	],
+	"loop.condition.noStatus": ["no exit status", "无退出状态"],
+	"loop.condition.exit": ["exit {exitCode}", "退出码 {exitCode}"]
+}

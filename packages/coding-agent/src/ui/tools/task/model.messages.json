@@ -1,0 +1,3 @@
+{
+	"taskBrief.step": ["**Step {number}**\n\n{text}", "**步骤 {number}**\n\n{text}"]
+}

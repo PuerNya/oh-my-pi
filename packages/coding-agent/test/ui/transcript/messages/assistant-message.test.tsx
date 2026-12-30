@@ -7,9 +7,11 @@ import { driverImages } from "@oh-my-pi/pi-tui/term/backend";
 import { paintNode, staticEnvironment } from "@oh-my-pi/pi-tui/term/paint";
 import { stripEscapes } from "@oh-my-pi/pi-tui/text/ansi";
 import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
+import { type LanguageScope, withLocale } from "@oh-my-pi/pi-utils/i18n";
 import { SecretObfuscator } from "../../../../src/secrets/obfuscator";
 import { SILENT_ABORT_MARKER, USER_INTERRUPT_LABEL } from "../../../../src/session/messages";
 import { LIVE_DELEGATION_MESSAGE_TYPE } from "../../../../src/session/transcript/messages";
+import { splitAssistantMessageToolTimeline } from "../../../../src/session/transcript/transcript-render-helpers";
 import { Transcript } from "../../../../src/ui/shell/transcript";
 import { figureWorkSettled } from "../../../../src/ui/transcript/figures/svg";
 import { AssistantMessageBlock } from "../../../../src/ui/transcript/messages/assistant-message";
@@ -44,6 +46,114 @@ function assistant(content: Content[], out: number, extra: Partial<AssistantMess
 		...extra,
 	} as AssistantMessage;
 }
+
+function retryReply(outcome: "failed" | "recovered"): AssistantMessage {
+	return assistant([{ type: "text", text: "Partial result" }], 0, {
+		stopReason: "error",
+		errorMessage: "503 final response",
+		retryDetails: {
+			summary: { id: "visit", model: "p/m", completed: outcome === "failed" ? 11 : 12, groups: 2, outcome },
+			groups: [
+				{
+					key: "rate",
+					kind: "rate",
+					status: 429,
+					entries: Array.from({ length: 11 }, (_, ordinal) => ({
+						ordinal,
+						timestamp: TS + ordinal * 5000,
+						source: "provider" as const,
+						waitMs: 5000,
+						error: `diagnostic-${ordinal}.`,
+					})),
+				},
+				{
+					key: "service",
+					kind: "http",
+					status: 503,
+					entries: [{ ordinal: 11, timestamp: TS + 55000, error: "503 final response" }],
+				},
+			],
+		},
+	});
+}
+
+test("terminal expansion shows a recovered visit once, with bounded diagnostics and preserved answer", () => {
+	withLocale("zh-Hans", () => {
+		const errorExpanded = signal(false);
+		const message = retryReply("recovered");
+		const node = single(<AssistantMessageBlock model={{ message, errorExpanded, finalized: true }} />);
+		const env = staticEnvironment(loadThemeSync("dark"));
+		const rows = () => stripEscapes(paintNode(env, node, 100).rows.join("\n"));
+		const brief = rows();
+		expect(brief).toContain("Partial result");
+		expect(brief.match(/重试 12 次/g)).toHaveLength(1);
+		expect(brief).not.toMatch(/429|503|diagnostic/);
+		errorExpanded.set(true);
+		const detail = rows();
+		expect(detail).toMatch(/429\s+请求频率受限\s+×11/);
+		expect(detail).toMatch(/503\s+服务暂不可用\s+×1/);
+		expect(detail).toContain("首次请求");
+		expect(detail).toContain("上游要求等待");
+		expect(detail).toContain("diagnostic-9.");
+		expect(detail).not.toContain("diagnostic-10.");
+		expect(detail).toContain("下一页");
+		expect(detail.match(/503 final response/g)).toHaveLength(1);
+		errorExpanded.set(false);
+		expect(rows()).toBe(brief);
+	});
+});
+
+test("Tern opens one category, pages its records and keeps the failed visit actionable across locale changes", async () => {
+	const track = signal(0);
+	const scope: LanguageScope = { current: { locale: "en-US" }, track };
+	await withLocale(scope, async () => {
+		await using ui = await nativeShell();
+		const calls: [string, string | undefined][] = [];
+		const message = retryReply("failed");
+		ui.shell.transcript.append(() => (
+			<AssistantMessageBlock
+				model={{ message, finalized: true, actions: true, onAction: (act, text) => calls.push([act, text]) }}
+			/>
+		));
+		const visit = ui.node("section", "retry-details");
+		const visible = () => JSON.stringify(ui.tree(visit.id));
+		expect(visible()).not.toMatch(/429|503|diagnostic/);
+		ui.send({ ev: "toggle", sf: ui.sf, id: visit.id, collapsed: false });
+		expect(visible()).toContain("Rate limit reached");
+		expect(visible()).not.toContain("diagnostic");
+		const group = ui.node("section", "retry-group-0");
+		ui.send({ ev: "toggle", sf: ui.sf, id: group.id, collapsed: false });
+		expect(visible()).toContain("diagnostic-0.");
+		expect(visible()).not.toContain("503 final response");
+		ui.click("row", "next");
+		scope.current = { locale: "zh-Hans" };
+		track.set(1);
+		expect(visible()).toContain("请求频率受限");
+		expect(visible()).toContain("第 10 次重试");
+		expect(visible()).toContain("diagnostic-10.");
+		expect(visible()).not.toContain("diagnostic-0.");
+		ui.click("row", "previous");
+		expect(visible()).toContain("diagnostic-0.");
+		ui.click("row", "copy-error");
+		ui.click("row", "retry");
+		ui.click("row", "switch-model");
+		expect(calls).toEqual([
+			["copy-error", "503 final response"],
+			["retry", undefined],
+			["switch-model", undefined],
+		]);
+	});
+});
+
+test("splitting a mixed retry visit keeps its details on exactly one segment", () => {
+	const message = retryReply("failed");
+	message.content.push({ type: "toolCall", name: "read", id: "call", arguments: {} }, { type: "text", text: "After" });
+	const timeline = splitAssistantMessageToolTimeline(message);
+	expect(timeline.beforeTools.retryDetails).toBe(message.retryDetails);
+	expect(timeline.beforeTools.errorMessage).toBe("503 final response");
+	expect(timeline.afterToolCalls.get("call")?.retryDetails).toBeUndefined();
+	expect(timeline.afterToolCalls.get("call")?.content).toEqual([{ type: "text", text: "After" }]);
+});
 
 test("a recovered turn shows a compact model and error reason without terminal formatting", () => {
 	const message = assistant([], 0, {

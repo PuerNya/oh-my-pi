@@ -1,0 +1,180 @@
+{
+	"security.slashResult.reset.heading": ["Saved rate-limit resets:", "已保存的限额重置次数："],
+	"security.slashResult.reset.instructions": [
+		"Spend one with `/usage reset <provider>/<credential id>` or `/usage reset <provider>/active`; name the reset with `:<credit id>` after either.",
+		"使用 `/usage reset <provider>/<credential id>` 或 `/usage reset <provider>/active` 消耗一次重置机会；在任一命令后附加 `:<credit id>` 可指定要使用的重置额度。"
+	],
+	"security.slashResult.pin.heading": ["OAuth accounts for {providerName}:", "{providerName} 的 OAuth 账户："],
+	"security.slashResult.pin.active": [" (active)", "（当前账户）"],
+	"security.slashResult.pin.instructions": [
+		"Pin one with `/session pin <number|email|account id>`.",
+		"使用 `/session pin <number|email|account id>` 固定一个账户。"
+	],
+	"slashResult.jobs.emptyReport": [
+		"No background jobs running. (Background jobs run async tools — e.g. long-running bash, debug, or task subagents that would otherwise tie up a turn. They appear here while alive and briefly after (until their result is delivered; at most ~5 minutes).)",
+		"没有正在运行的后台任务。（后台任务用于运行异步工具，如耗时的 bash、debug 或 task 子代理，以免阻塞当前轮次。任务在运行期间及结束后会短暂显示在此处，直到结果送达，最长约 5 分钟。）"
+	],
+	"slashResult.jobs.heading": ["Background Jobs", "后台任务"],
+	"slashResult.jobs.runningCount": ["Running: {count}", "运行中：{count}"],
+	"slashResult.session.id": ["Session: {id}", "会话：{id}"],
+	"slashResult.session.title": ["Title: {title}", "标题：{title}"],
+	"slashResult.session.cwd": ["CWD: {cwd}", "工作目录：{cwd}"],
+	"slashResult.session.streaming": ["Cannot delete the session while streaming.", "流式输出期间无法删除会话。"],
+	"slashResult.session.inMemory": [
+		"No session file to delete (in-memory session).",
+		"会话仅存于内存中，没有可删除的会话文件。"
+	],
+	"slashResult.session.cancelled": ["Session deletion cancelled.", "已取消删除会话。"],
+	"slashResult.session.startFailed": ["Failed to start a new session: {error}", "启动新会话失败：{error}"],
+	"slashResult.session.deleteFailed": [
+		"Started new session {id}, but failed to delete {sessionFile}: {error}",
+		"已启动新会话 {id}，但删除 {sessionFile} 失败：{error}"
+	],
+	"slashResult.session.deleted": [
+		"Session deleted: {sessionFile}. New session: {id} ({file}).",
+		"已删除会话：{sessionFile}。新会话：{id}（{file}）。"
+	],
+	"slashResult.stats.syncing": ["Syncing session files...", "正在同步会话文件…"],
+	"slashResult.changelog.empty": ["No changelog entries found.", "未找到更新日志条目。"],
+	"slashResult.tools.empty": ["No tools are available.", "没有可用的工具。"],
+	"slashResult.reset.loadError": ["Could not load saved resets: {error}", "无法加载已保存的重置次数：{error}"],
+	"slashResult.reset.noAccounts": [
+		"No provider accounts found. Use /login to add one.",
+		"未找到提供商账户。请使用 /login 添加账户。"
+	],
+	"slashResult.jobs.unavailable": [
+		"Async background jobs are unavailable in this session.",
+		"当前会话不支持异步后台任务。"
+	],
+	"slashResult.jobs.none": ["No running background jobs to cancel.", "没有可取消的后台任务。"],
+	"slashResult.jobs.notFound": ["No running background job with id \"{id}\".", "未找到 ID 为“{id}”的运行中后台任务。"],
+	"slashResult.jobs.cancelled": ["Cancelled background job {id}.", "已取消后台任务 {id}。"],
+	"slashResult.jobs.cancelFailed": ["Could not cancel background job {id}.", "无法取消后台任务 {id}。"],
+	"slashResult.pin.streaming": [
+		"Cannot pin an account while the session is streaming.",
+		"会话正在流式输出，无法固定账户。"
+	],
+	"slashResult.pin.loadError": ["Could not load provider accounts: {error}", "无法加载提供商账户：{error}"],
+	"slashResult.pin.noModel": ["Select a model before pinning a provider account.", "请先选择模型，再固定提供商账户。"],
+	"slashResult.pin.authSource": [
+		"No stored OAuth accounts for {providerName}. Current auth comes from {source}.",
+		"没有已保存的 {providerName} OAuth 账户。当前认证来自 {source}。"
+	],
+	"slashResult.pin.noAccounts": [
+		"No stored OAuth accounts for {providerName}. Use /login to add one.",
+		"没有已保存的 {providerName} OAuth 账户。请使用 /login 添加。"
+	],
+	"slashResult.pin.noMatch": [
+		"No {providerName} account matches \"{selector}\".",
+		"没有与“{selector}”匹配的 {providerName} 账户。"
+	],
+	"slashResult.pin.ambiguous": [
+		"\"{selector}\" matches multiple {providerName} accounts: {listed}. Use the account number.",
+		"“{selector}”匹配多个 {providerName} 账户：{listed}。请使用账户编号。"
+	],
+	"slashResult.pin.unavailable": ["{label} is no longer available to pin.", "{label} 已不可用，无法固定。"],
+	"slashResult.pin.pinned": [
+		"Pinned {label} to this session for {providerName}.",
+		"已将 {label} 固定为本会话的 {providerName} 账户。"
+	],
+	"slashResult.pin.streamingUnpin": [
+		"Cannot unpin an account while the session is streaming.",
+		"会话正在流式输出，无法取消固定账户。"
+	],
+	"slashResult.pin.noModelUnpin": [
+		"Select a model before unpinning a provider account.",
+		"请先选择模型，再取消固定提供商账户。"
+	],
+	"slashResult.pin.none": [
+		"No {providerName} account is pinned to this session.",
+		"本会话未固定任何 {providerName} 账户。"
+	],
+	"slashResult.pin.unpinned": [
+		"Unpinned {label}; {providerName} account selection is automatic again.",
+		"已取消固定 {label}，恢复自动选择 {providerName} 账户。"
+	],
+	"slashResult.pin.auto": [
+		"Unpinned the {providerName} account; selection is automatic again.",
+		"已取消固定 {providerName} 账户，恢复自动选择。"
+	],
+	"slashResult.jobs.usage": ["Usage: /jobs kill <id>|all", "用法：/jobs kill <id>|all"],
+	"slashResult.jobs.countOne": ["Cancelled {count} background job.", "已取消 {count} 个后台任务。"],
+	"slashResult.jobs.count": ["Cancelled {count} background jobs.", "已取消 {count} 个后台任务。"],
+	"slashResult.schedule.cancelCountOne": ["Cancelled {count} scheduled prompt.", "已取消 {count} 条定时提示。"],
+	"slashResult.schedule.cancelCount": ["Cancelled {count} scheduled prompts.", "已取消 {count} 条定时提示。"],
+	"slashResult.schedule.cancelUsage": ["Usage: /schedule cancel <id>|all", "用法：/schedule cancel <id>|all"],
+	"slashResult.schedule.noCancel": ["No scheduled prompts to cancel.", "没有可取消的定时提示。"],
+	"slashResult.schedule.cancelled": ["Cancelled scheduled prompt #{id}.", "已取消定时提示 #{id}。"],
+	"slashResult.schedule.notFound": [
+		"No scheduled prompt #{id}; /schedule lists them.",
+		"没有编号为 #{id} 的定时提示；使用 /schedule 查看列表。"
+	],
+	"slashResult.schedule.title": ["Scheduled prompts", "定时提示"],
+	"security.slashResult.secrets.storage": ["Storage: {source}", "存储位置：{source}"],
+	"security.slashResult.secrets.saved": ["Saved secrets:", "已保存的密钥："],
+	"security.slashResult.secrets.none": ["  None", "  无"],
+	"security.slashResult.secrets.session": ["Session-only secrets:", "仅本会话可用的密钥："],
+	"security.slashResult.secrets.title": ["Secrets", "密钥"],
+	"security.slashResult.secrets.sessionMissing": ["Session-only secret #{n} not found.", "未找到本会话的密钥 #{n}。"],
+	"security.slashResult.secrets.removed": ["Removed {label}", "已移除 {label}"],
+	"security.slashResult.secrets.invalid": ["Invalid or unsafe secret name.", "密钥名称无效或不安全。"],
+	"security.slashResult.secrets.missing": ["Saved secret not found.", "未找到已保存的密钥。"],
+	"security.slashResult.secrets.removedSaved": ["Removed @s:{id}", "已移除 @s:{id}"],
+	"security.slashResult.secrets.disabled": [
+		"Secret protection is disabled. Change secrets.enabled to add a secret.",
+		"密钥保护已禁用。请修改 secrets.enabled 后再添加密钥。"
+	],
+	"security.slashResult.secrets.name": ["Name for the secret", "密钥名称"],
+	"security.slashResult.secrets.example": ["e.g. stripe-api-key", "例如 stripe-api-key"],
+	"security.slashResult.secrets.value": ["Secret value", "密钥值"],
+	"security.slashResult.secrets.empty": ["A secret value cannot be empty.", "密钥值不能为空。"],
+	"security.slashResult.secrets.unsafe": [
+		"The name resembles a secret value. Choose a different name.",
+		"名称看起来像密钥值，请使用其他名称。"
+	],
+	"security.slashResult.secrets.overwrite": ["Overwrite secret?", "覆盖密钥？"],
+	"security.slashResult.secrets.replace": ["Replace the saved value for @s:{id}?", "要替换 @s:{id} 已保存的值吗？"],
+	"security.slashResult.secrets.activationFailed": [
+		"Secret saved, but it could not be activated in this session.",
+		"密钥已保存，但无法在本会话中启用。"
+	],
+	"security.slashResult.secrets.fallback": [
+		"Saved in agent.db (OS keychain unavailable).",
+		"已保存到 agent.db（系统钥匙串不可用）。"
+	],
+	"security.slashResult.secrets.stored": ["Saved @s:{id}", "已保存 @s:{id}"],
+	"security.slashResult.secrets.accessError": ["Could not access saved secrets.", "无法访问已保存的密钥。"],
+	"slashResult.stats.failed": ["Stats dashboard failed: {error}", "统计面板启动失败：{error}"],
+	"slashResult.perf.title": ["CPU sampling", "CPU 采样"],
+	"security.slashResult.login.received": [
+		"OAuth callback received; completing login…",
+		"已收到 OAuth 回调，正在完成登录…"
+	],
+	"security.slashResult.login.none": [
+		"No OAuth login is waiting for a manual callback.",
+		"没有正在等待手动回调的 OAuth 登录。"
+	],
+	"security.slashResult.login.unknown": ["Unknown OAuth provider: {providerId}", "未知的 OAuth 提供商：{providerId}"],
+	"security.slashResult.secrets.keychain": ["OS keychain", "系统钥匙串"],
+	"security.slashResult.secrets.db": ["agent.db (OS keychain unavailable)", "agent.db（系统钥匙串不可用）"],
+	"security.slashResult.secrets.usage": [
+		"Usage: /secrets [list | add [name] | rm <name> | rm #<n>]. Enter values only in the hidden prompt.",
+		"用法：/secrets [list | add [name] | rm <name> | rm #<n>]。只在隐藏输入框中输入密钥值。"
+	],
+	"slashResult.schedule.prompt": [
+		"Write the prompt after the time, on the same or following lines. Usage: /schedule {hint}, /schedule [list] or /schedule cancel <id>|all",
+		"请在时间后面输入提示，可写在同一行或后续行。用法：/schedule {hint}、/schedule [list] 或 /schedule cancel <id>|all"
+	],
+	"slashResult.fork.usage": ["Usage: /fork [pane|window|tab]", "用法：/fork [pane|window|tab]"],
+	"security.slashResult.login.pending": [
+		"OAuth login already in progress{provider}. Paste the redirect URL with /login <url>.",
+		"OAuth 登录正在进行中{provider}。请使用 /login <url> 粘贴重定向网址。"
+	],
+	"security.slashResult.login.provider": [" for {pending}", "（{pending}）"],
+	"slashResult.session.syntax": ["Usage: /session {hint}", "用法：/session {hint}"],
+	"slashResult.jobs.syntax": ["Usage: /jobs [full|kill <id>|kill all]", "用法：/jobs [full|kill <id>|kill all]"],
+	"slashResult.usage.syntax": [
+		"Usage: /usage [show|reset [provider/credential-id|provider/active][:credit-id]]",
+		"用法：/usage [show|reset [provider/credential-id|provider/active][:credit-id]]"
+	]
+}

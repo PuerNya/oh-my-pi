@@ -1,0 +1,10 @@
+{
+	"status.tan.usage": ["Usage: /tan <work>", "用法：/tan <工作内容>"],
+	"status.tan.noModel": ["No active model available for /tan.", "没有可用于 /tan 的活动模型。"],
+	"status.tan.disabled": [
+		"Background jobs are disabled; enable async jobs to use /tan.",
+		"后台任务已停用；请启用异步任务后再使用 /tan。"
+	],
+	"status.tan.persisted": ["/tan requires a persisted session.", "/tan 需要已保存的会话。"],
+	"status.tan.dispatched": ["Dispatched background tan {cloneId}", "已派发后台 tan 任务 {cloneId}"]
+}

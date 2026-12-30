@@ -1,0 +1,59 @@
+{
+	"worktreeSession.clean": ["started from clean HEAD", "从干净的 HEAD 开始"],
+	"worktreeSession.moved": [
+		"uncommitted changes moved, source checkout cleaned",
+		"已移动未提交的更改并清理原检出目录"
+	],
+	"worktreeSession.carried": ["uncommitted changes carried over", "已带入未提交的更改"],
+	"worktreeSession.branch": ["{path} on branch {branch}", "{path}，分支为 {branch}"],
+	"worktreeSession.ovnfs": [
+		"Moved to ovnfs checkout {checkout} at {on} ({changes}; `ovnfs land {checkout}` lands its commits).",
+		"已移至 ovnfs 检出目录 {checkout}，位置为 {on}（{changes}；使用 `ovnfs land {checkout}` 合入其提交）。"
+	],
+	"worktreeSession.checkedOut": ["checked out", "已检出"],
+	"worktreeSession.cloned": ["cloned via {backend}", "已通过 {backend} 克隆"],
+	"worktreeSession.linked": ["Moved to worktree {on} ({how}, {changes}).", "已移至工作树 {on}（{how}，{changes}）。"],
+	"worktreeSession.hookExit": [
+		"Worktree created, but post-checkout hook exited with {code}",
+		"工作树已创建，但 post-checkout 钩子退出码为 {code}"
+	],
+	"worktreeSession.hookDetail": [
+		"Worktree created, but post-checkout hook exited with {code}: {detail}",
+		"工作树已创建，但 post-checkout 钩子退出码为 {code}：{detail}"
+	],
+	"worktreeSession.hookFailed": [
+		"Worktree created, but post-checkout hook could not run: {error}",
+		"工作树已创建，但无法运行 post-checkout 钩子：{error}"
+	],
+	"worktreeSession.rescanFailed": [
+		"Worktree created, but skill and command rescan failed: {error}",
+		"工作树已创建，但重新扫描技能和命令失败：{error}"
+	],
+	"worktreeSession.saveFailed": ["Failed to save pending settings: {error}", "保存待处理的设置失败：{error}"],
+	"worktreeSession.notGit": ["Not inside a git repository: {cwd}", "不在 Git 仓库中：{cwd}"],
+	"worktreeSession.invalidBranch": ["Invalid branch name: {branch}", "无效的分支名称：{branch}"],
+	"worktreeSession.branchExists": [
+		"Branch '{branch}' already exists; pick another name.",
+		"分支“{branch}”已存在，请换一个名称。"
+	],
+	"worktreeSession.noCommits": [
+		"Cannot create a worktree: {cwd} has no commits.",
+		"无法创建工作树：{cwd} 中没有提交。"
+	],
+	"approval.worktreeSession.dirty": ["has uncommitted changes", "有未提交的更改"],
+	"approval.worktreeSession.commits": ["has new commits (branch is kept)", "有新提交（分支将保留）"],
+	"approval.worktreeSession.detached": [
+		"HEAD is not on {branch}; commits only reachable from HEAD are lost",
+		"HEAD 不在 {branch} 上；仅通过 HEAD 可访问的提交将丢失"
+	],
+	"approval.worktreeSession.remove": ["Remove worktree?", "移除工作树？"],
+	"worktreeSession.kept": [
+		"Kept worktree {path}: it changed while the session was closing.",
+		"已保留工作树 {path}：关闭会话期间该工作树发生了变化。"
+	],
+	"worktreeSession.branchKept": ["; its commits are on branch {branch}", "；其提交位于分支 {branch} 上"],
+	"worktreeSession.removed": [
+		"Removed worktree {path}. Resuming opens in the directory you launch omp from{commits}.",
+		"已移除工作树 {path}。恢复会话时将在启动 omp 的目录中打开{commits}。"
+	]
+}

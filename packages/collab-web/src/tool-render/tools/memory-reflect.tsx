@@ -1,3 +1,4 @@
+import { webText } from "../../locale";
 /**
  * `reflect` — ask the long-term memory backend a question; the answer comes
  * back as plain result text (details are always empty).
@@ -18,9 +19,13 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 	const failedSilently = result?.isError === true && !resultTextOf(result);
 	return (
 		<>
-			{query && <Output text={query} title="query" maxLines={4} />}
-			{context && <Output text={context} title="context" maxLines={6} />}
-			{failedSilently ? <Note tone="err">Reflect failed</Note> : <ResultText result={result} maxLines={12} />}
+			{query && <Output text={query} title={webText("collab.card.query")} maxLines={4} />}
+			{context && <Output text={context} title={webText("collab.card.context")} maxLines={6} />}
+			{failedSilently ? (
+				<Note tone="err">{webText("collab.card.ReflectFailed")}</Note>
+			) : (
+				<ResultText result={result} maxLines={12} />
+			)}
 		</>
 	);
 }

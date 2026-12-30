@@ -10,6 +10,8 @@
  */
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { emitLocalizedNotice } from "../i18n/session-notices";
+import { uiText } from "../i18n/interactive-feedback";
 import * as fs from "node:fs/promises";
 import type { ImageContent, TextContent } from "@oh-my-pi/pi-ai";
 import { isRecord, logger } from "@oh-my-pi/pi-utils";
@@ -459,7 +461,7 @@ export class CollabHost {
 				? encodeFrame({ t: "ui-request", request: fullRequest })
 				: undefined;
 		if (!frame || Buffer.byteLength(frame) > MAX_REPLICATED_PAYLOAD_BYTES) {
-			this.#ctx.session.emitNotice("warning", "Prompt too large to share; answer on the host terminal.", "collab");
+			emitLocalizedNotice(this.#ctx.session, "warning", "sessionNotice.collab.promptLarge", undefined, "collab");
 			return null;
 		}
 		const { promise, resolve } = Promise.withResolvers<CollabGuestUiResult>();
@@ -573,7 +575,7 @@ export class CollabHost {
 		socket.onOpen = () => {
 			this.#relayConnected = true;
 			if (opened) {
-				if (!this.ending) this.#ctx.showStatus("Collab relay reconnected", relayStatus);
+				if (!this.ending) this.#ctx.showStatus(uiText("feedbackUI.collab.online"), relayStatus);
 			} else {
 				opened = true;
 				firstOpen.resolve();
@@ -595,10 +597,10 @@ export class CollabHost {
 				return;
 			}
 			if (willReconnect) {
-				this.#ctx.showStatus(`Collab relay connection lost (${reason}), reconnecting…`, relayStatus);
+				this.#ctx.showStatus(uiText("feedbackUI.collab.offline", { reason }), relayStatus);
 			} else {
 				void this.#teardown();
-				this.#ctx.session.emitNotice("warning", `Collab ended: ${reason}`, "collab");
+				emitLocalizedNotice(this.#ctx.session, "warning", "sessionNotice.collab.ended", { reason }, "collab");
 				this.#onEnded?.();
 			}
 		};
@@ -694,7 +696,7 @@ export class CollabHost {
 			publication => publication,
 			err => {
 				logger.warn("Collab host registry publication failed", { error: String(err) });
-				this.#ctx.showStatus("Collab host discovery unavailable (omp collab list will not show this session)", {
+				this.#ctx.showStatus(uiText("feedbackUI.collab.hidden"), {
 					dim: true,
 				});
 				return null;
@@ -1079,9 +1081,11 @@ export class CollabHost {
 			// A hello without the write token demotes the peer; it can no longer answer.
 			this.#dropAskRecipient(fromPeer);
 		}
-		this.#ctx.session.emitNotice(
+		emitLocalizedNotice(
+			this.#ctx.session,
 			"info",
-			`${cleanName} joined the collab session${canWrite ? "" : " (read-only)"}`,
+			canWrite ? "sessionNotice.collab.joined" : "sessionNotice.collab.viewer",
+			{ name: cleanName },
 			"collab",
 		);
 		this.#updateStatusSegment();
@@ -1325,7 +1329,7 @@ export class CollabHost {
 			.abort({ reason: USER_INTERRUPT_LABEL })
 			.then(() => {
 				if (!this.#guestTrafficAllowed()) return;
-				this.#ctx.session.emitNotice("info", `${name} interrupted`, "collab");
+				emitLocalizedNotice(this.#ctx.session, "info", "sessionNotice.collab.interrupted", { name }, "collab");
 			})
 			.catch(err => logger.warn("collab guest abort failed", { error: String(err) }));
 	}
@@ -1358,7 +1362,7 @@ export class CollabHost {
 			.then(() => {
 				if (!this.#guestTrafficAllowed()) return;
 				this.#ctx.updatePendingMessagesDisplay();
-				session.emitNotice("info", `${name} interrupted`, "collab");
+				emitLocalizedNotice(session, "info", "sessionNotice.collab.interrupted", { name }, "collab");
 			})
 			.catch(err => logger.warn("collab guest interrupt failed", { error: String(err) }));
 	}
@@ -1400,7 +1404,7 @@ export class CollabHost {
 		this.#dropAskRecipient(peer);
 		// Relay controls arrive outside the normal frame handler.
 		if (!this.#guestTrafficAllowed()) return;
-		if (name) this.#ctx.session.emitNotice("info", `${name} left the collab session`, "collab");
+		if (name) emitLocalizedNotice(this.#ctx.session, "info", "sessionNotice.collab.left", { name }, "collab");
 		this.#updateStatusSegment();
 		this.#scheduleStateBroadcast();
 	}
@@ -1416,11 +1420,7 @@ export class CollabHost {
 			this.#scheduleResyncRetry();
 		}
 		if (name) {
-			this.#ctx.session.emitNotice(
-				"warning",
-				`${name} fell too far behind and was dropped; they can rejoin`,
-				"collab",
-			);
+			emitLocalizedNotice(this.#ctx.session, "warning", "sessionNotice.collab.dropped", { name }, "collab");
 		}
 		this.#updateStatusSegment();
 		this.#scheduleStateBroadcast();

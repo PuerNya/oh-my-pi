@@ -5,6 +5,7 @@
  * `… N more lines`), the args listed above it when expanded, an expand hint
  * while collapsed.
  */
+import { cardText } from "../../tools/card-text";
 import type { UiNode } from "@oh-my-pi/pi-tui";
 import type { Block, PaintContext } from "@oh-my-pi/pi-tui/term/paint";
 import { jsonRows } from "@oh-my-pi/pi-tui/term/painters/json";
@@ -66,7 +67,7 @@ function paintMcp(node: UiNode, cx: PaintContext): Block {
 		if (!expanded) hint = expandHint(theme);
 	} else {
 		const text = term.error ?? term.text;
-		if (text === undefined) output.push(theme.fg("dim", "(no output)"));
+		if (text === undefined) output.push(theme.fg("dim", cardText("toolCard.noOutput")));
 		else {
 			const lines =
 				term.markdown && term.error === undefined
@@ -80,7 +81,10 @@ function paintMcp(node: UiNode, cx: PaintContext): Block {
 			output.push(...lines.slice(0, lines.length - hidden));
 			if (hidden > 0)
 				hint = expanded
-					? theme.fg("dim", `${theme.symbols.ellipsis} ${hidden} more lines`)
+					? theme.fg(
+							"dim",
+							cardText("toolCard.moreLinesSymbol", { symbol: theme.symbols.ellipsis, count: hidden }),
+						)
 					: moreLinesHint(theme, hidden);
 			else if (!expanded) hint = expandHint(theme);
 		}
@@ -88,7 +92,7 @@ function paintMcp(node: UiNode, cx: PaintContext): Block {
 	const lines =
 		expanded && term.args
 			? [
-					theme.fg("dim", "Args"),
+					theme.fg("dim", cardText("toolCard.args")),
 					...jsonRows(theme, term.args, EXPANDED_JSON).rows.map(row => truncate(row, cx.width)),
 					"",
 					...output,

@@ -1,0 +1,61 @@
+{
+	"activity.working": ["Working…", "处理中…"],
+	"activity.workingPlain": ["Working...", "处理中…"],
+	"activity.retryWait": ["Retrying ({attempt}/{max}) in {delay}", "{delay} 后重试（第 {attempt}/{max} 次）"],
+	"activity.retryLabel": ["Retrying · attempt {attempt} of {max}", "正在重试 · 第 {attempt}/{max} 次"],
+	"activity.reset": ["resets in {duration}", "{duration} 后重置"],
+	"activity.withReset": ["{reason}; {reset}", "{reason}；{reset}"],
+	"activity.cancelHint": [" ({key} to cancel)", "（按 {key} 取消）"],
+	"activity.retryHint": ["to retry", "重试"],
+	"activity.cancel": ["Cancel", "取消"],
+	"activity.stop": ["Stop", "停止"],
+	"activity.aborted": ["Operation aborted", "操作已中止"],
+	"activity.abortOne": ["Aborted after {count} retry attempt", "重试 {count} 次后已中止"],
+	"activity.abortMany": ["Aborted after {count} retry attempts", "重试 {count} 次后已中止"],
+	"activity.printRetry": ["Retrying ({attempt}/{max}): {error}", "正在重试（第 {attempt}/{max} 次）：{error}"],
+	"activity.warning": ["Warning: {message}", "警告：{message}"],
+	"activity.error": ["Error: {message}", "错误：{message}"],
+	"activity.extension": ["Extension error ({path}): {error}\n", "扩展出错（{path}）：{error}\n"],
+	"activity.extensionAction": ["Extension {action} failed: {error}\n", "扩展调用 {action} 失败：{error}\n"],
+	"activity.startupPlan": [
+		"Note: plan.defaultOnStartup is ignored in print mode (no interactive surface to review the plan). Use --plan-yolo for a headless plan flow.\n",
+		"提示：打印模式无法交互审阅计划，因此会忽略 plan.defaultOnStartup。如需在无界面模式执行计划，请用 --plan-yolo。\n"
+	],
+	"activity.mcpWait": [
+		"Warning: MCP server \"{server}\" not ready{after}; its tools are unavailable for this run.",
+		"警告：MCP 服务器“{server}”{after}尚未就绪，本次运行无法使用其工具。"
+	],
+	"activity.after": [" after {timeout}ms", "在等待 {timeout} 毫秒后"],
+	"activity.mcpFailed": [
+		"Warning: MCP server \"{server}\" failed to connect: {error}; its tools are unavailable for this run.",
+		"警告：无法连接 MCP 服务器“{server}”：{error}。本次运行无法使用其工具。"
+	],
+	"activity.mcpUnavailable": ["Error: MCP servers not ready: {servers}", "错误：以下 MCP 服务器尚未就绪：{servers}"],
+	"activity.timeout": [
+		"Error: --max-time reached before the run ended; unfinished holding jobs were cancelled.",
+		"错误：运行尚未结束就已达到 --max-time 上限；已取消仍需等待的未完成任务。"
+	],
+	"activity.asyncWork": [
+		"Error: the run still has background work (jobs, subagents or pending results) and async.printWake is off; pass --wait-async to wait for it.",
+		"错误：仍有后台任务、子智能体或待处理结果，且已关闭 async.printWake；请用 --wait-async 等待完成。"
+	],
+	"activity.noResult": ["Error: the run ended without a yield result.", "错误：运行已结束，但没有收到 yield 结果。"],
+	"activity.schema": [
+		"Warning: the result does not match --output-schema: {error}",
+		"警告：结果不符合 --output-schema：{error}"
+	],
+	"activity.request": ["Request {reason}", "请求状态：{reason}"],
+	"activity.store": [
+		"Session persistence failed: {detail}. Writes are retried; unsaved entries stay in memory until the store accepts them again.",
+		"会话保存失败：{detail}。系统会重试写入，在恢复保存前，未保存的记录会留在内存中。"
+	],
+	"activity.storeFinal": [
+		"Session persistence is still failing at shutdown: {detail}. The session transcript is not durable; unsaved entries are lost.",
+		"关闭时仍无法保存会话：{detail}。会话记录未能完整保存，未写入的记录已丢失。"
+	],
+	"activity.invalidYield": [
+		"the model submitted invalid yield results {count} times; stopped to avoid an infinite submit loop.{detail}",
+		"模型已连续提交 {count} 次无效的 yield 结果，为避免无限循环，已停止提交。{detail}"
+	],
+	"activity.lastYield": [" Last yield error: {error}", "最近一次 yield 错误：{error}"]
+}

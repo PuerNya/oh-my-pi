@@ -1,0 +1,18 @@
+{
+	"status.liveCommand.remote": ["Remote: {label}", "远端：{label}"],
+	"status.liveCommand.defaultDevice": ["System default", "系统默认设备"],
+	"status.liveCommand.remoteAudio": [
+		"This call's audio runs on the app that started it",
+		"此通话的音频由发起通话的应用处理"
+	],
+	"status.liveCommand.sessionModel": [
+		"Session-only voice model: {label}. Set live.provider and live.model to keep it.",
+		"仅本次会话使用语音模型 {label}。设置 live.provider 和 live.model 可保留此选择。"
+	],
+	"status.liveCommand.minute": ["minute", "分钟"],
+	"status.liveCommand.minutes": ["minutes", "分钟"],
+	"status.liveCommand.idleEnd": [
+		"Live call ended after {minutes} {unit} without speech or agent work",
+		"连续 {minutes} {unit}无人说话且智能体无活动，实时通话已结束"
+	]
+}

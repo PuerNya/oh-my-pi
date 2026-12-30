@@ -22,8 +22,11 @@ import type { SetupScene } from "../types";
 import { keyLabel } from "./choice";
 import { actionKeyId } from "../../keys/hints";
 import { formatKey } from "@oh-my-pi/pi-tui/theme/keys";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./sign-in.messages.json" with { type: "json" };
 
-const SCENE_TITLE = "Sign in to your providers";
+const t = defineMessages(messages);
+
 const SHEET_ROLE = "omp.setup.sheet";
 
 /**
@@ -48,16 +51,19 @@ function outcomeLines(outcome: Outcome | undefined): SignInLine[] {
 	if (outcome.kind === "success") {
 		return [
 			{
-				text: `${currentTheme().symbols.symbol("status.success")} Signed in to ${outcome.provider}`,
+				text: t("onboarding.signin.success", {
+					icon: currentTheme().symbols.symbol("status.success"),
+					provider: outcome.provider,
+				}),
 				color: "success",
 			},
-			{ text: `Credentials saved to ${getAgentDbPath()}`, color: "dim" },
+			{ text: t("onboarding.signin.credentials", { path: getAgentDbPath() }), color: "dim" },
 		];
 	}
 	return [
-		{ text: `Login failed: ${outcome.message}`, color: "error" },
+		{ text: t("onboarding.signin.failure", { message: outcome.message }), color: "error" },
 		{
-			text: `Choose another provider or press ${doneKeyLabel()} to continue.`,
+			text: t("onboarding.signin.retry", { key: doneKeyLabel() }),
 			color: "dim",
 		},
 	];
@@ -65,11 +71,15 @@ function outcomeLines(outcome: Outcome | undefined): SignInLine[] {
 
 export const signInScene: SetupScene = {
 	id: "providers",
-	title: SCENE_TITLE,
-	get subtitle() {
-		return `Sign in to one or more providers. Press ${doneKeyLabel()} when you're done.`;
+	get title() {
+		return t("onboarding.signin.title");
 	},
-	step: "Sign in",
+	get subtitle() {
+		return t("onboarding.signin.intro", { key: doneKeyLabel() });
+	},
+	get step() {
+		return t("onboarding.signin.step");
+	},
 	minVersion: 1,
 	mount(context) {
 		const host = context.host;
@@ -84,18 +94,20 @@ export const signInScene: SetupScene = {
 			let status: TspText | undefined;
 			if (last?.kind === "success")
 				status = [
-					{ s: "success", t: `Signed in to ${last.provider}.` },
-					{ s: "muted", t: " Add another provider or continue." },
+					{ s: "success", t: t("onboarding.signin.signedIn", { provider: last.provider }) },
+					{ s: "muted", t: t("onboarding.signin.another") },
 				];
 			else if (last?.kind === "error")
-				status = [{ s: "error", t: `Couldn't sign in to ${last.provider}: ${last.message}` }];
+				status = [
+					{ s: "error", t: t("onboarding.signin.failed", { provider: last.provider, message: last.message }) },
+				];
 			return {
-				title: SCENE_TITLE,
-				subtitle: "You can connect more than one.",
+				title: t("onboarding.signin.title"),
+				subtitle: t("onboarding.signin.subtitle"),
 				role: SHEET_ROLE,
 				size: "lg",
 				...(status ? { status } : {}),
-				leave: { id: "skip", label: signedIn() ? "Continue" : "Skip" },
+				leave: { id: "skip", label: signedIn() ? t("onboarding.signin.continue") : t("onboarding.signin.skip") },
 			};
 		});
 
@@ -137,7 +149,7 @@ export const signInScene: SetupScene = {
 					onManualCodeInput: PASTE_CODE_LOGIN_PROVIDERS.has(providerId)
 						? signal =>
 								state.showManualInput(
-									`Paste the address from your browser (or the code it shows), then press ${keyLabel(actionKeyId("tui.input.submit", "enter"))}:`,
+									t("onboarding.signin.paste", { key: keyLabel(actionKeyId("tui.input.submit", "enter")) }),
 									signal,
 								)
 						: undefined,

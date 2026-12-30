@@ -3,6 +3,8 @@ import * as path from "node:path";
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import type { AutocompleteItem } from "../autocomplete/autocomplete";
 import { logger, prompt } from "@oh-my-pi/pi-utils";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import menu from "../slash-commands/menu.messages.json" with { type: "json" };
 import type { ExtensionContext, ExtensionFactory } from "../extensibility/extensions";
 import { shouldShowDashboard } from "../ui/apps/autoresearch/model";
 import commandResumeTemplate from "./command-resume.md" with { type: "text" };
@@ -28,6 +30,7 @@ import { createUpdateNotesTool } from "./tools/update-notes";
 import type { AutoresearchRuntime, PendingRunSummary } from "./types";
 import type { ExperimentResult } from "./tool-details";
 
+const t = defineMessages(menu);
 const EXPERIMENT_TOOL_NAMES = ["init_experiment", "run_experiment", "log_experiment", "update_notes"];
 const EXPERIMENT_TOOLS = new Set(EXPERIMENT_TOOL_NAMES);
 
@@ -129,16 +132,17 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 
 	api.registerCommand("autoresearch", {
 		description: "Toggle builtin autoresearch mode, or pass off / clear, or a goal message.",
+		descriptionTranslations: { "zh-Hans": "切换自动研究模式，或输入 off、clear 或研究目标" },
 		getArgumentCompletions(argumentPrefix: string): AutocompleteItem[] | null {
 			if (argumentPrefix.includes(" ")) return null;
 			const normalized = argumentPrefix.trim().toLowerCase();
 			if (normalized.length === 0) return null;
 			const completions: AutocompleteItem[] = [
-				{ label: "off", value: "off", description: "Leave autoresearch mode" },
+				{ label: "off", value: "off", description: t("commandMenu.autoresearch.off") },
 				{
 					label: "clear",
 					value: "clear",
-					description: "Reset worktree to baseline and close the active session",
+					description: t("approval.autoresearch.clear"),
 				},
 			];
 			const filtered = completions.filter(item => item.label.startsWith(normalized));

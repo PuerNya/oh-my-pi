@@ -6,13 +6,17 @@ import type { KeybindingsManager } from "../../../config/keybindings/keybindings
 import { matchesSelectCancel } from "../../../config/keybindings/matchers";
 import { type HotkeyPart, hotkeyGroups } from "../../keys/hotkeys";
 import { ActionButton } from "./common";
+import { defineMessages } from "@oh-my-pi/pi-utils/i18n";
+import messages from "./hotkeys-sheet.messages.json" with { type: "json" };
+
+const t = defineMessages(messages);
 
 /** A shortcut cell as spans: each key alternative a `key` span, typed tokens as code, prose dim. */
 function keySpans(parts: readonly HotkeyPart[]): TspSpan[] {
 	return parts.flatMap((part): TspSpan[] => {
 		if ("text" in part) return [{ t: part.text, s: "dim" }];
 		if ("token" in part) return [{ t: part.token, s: "code" }];
-		if (part.keys.length === 0) return [{ t: "Disabled", s: "dim" }];
+		if (part.keys.length === 0) return [{ t: t("ui.hotkeys-sheet.disabled"), s: "dim" }];
 		return part.keys.flatMap((id, index): TspSpan[] =>
 			index > 0
 				? [
@@ -58,8 +62,8 @@ export function HotkeysSheet(props: HotkeysSheetProps): JSXNode {
 					<table
 						role="omp.hotkeys.table"
 						cols={[
-							{ id: "keys", head: "Key" },
-							{ id: "action", head: "Action", grow: 1 },
+							{ id: "keys", head: t("ui.hotkeys-sheet.key") },
+							{ id: "action", head: t("ui.hotkeys-sheet.action"), grow: 1 },
 						]}
 						rows={group.rows.map((row, rowIndex) => ({
 							id: String(rowIndex),
@@ -70,7 +74,12 @@ export function HotkeysSheet(props: HotkeysSheetProps): JSXNode {
 			))}
 			<row key="actions" role="omp.actions" align="center" gap="sm">
 				<spacer grow={1} />
-				<ActionButton id="close" label="Close" title="Close  esc" keys={["escape"]} />
+				<ActionButton
+					id="close"
+					label={t("ui.hotkeys-sheet.close")}
+					title={t("ui.hotkeys-sheet.closeHint")}
+					keys={["escape"]}
+				/>
 			</row>
 		</col>
 	);

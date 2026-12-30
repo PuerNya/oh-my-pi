@@ -66,11 +66,11 @@ it.each(["Markdown", "Highlight", "initialization"])("reports %s failures as sta
 	expect(status.textContent).toBe(`Failed to load viewer: ${reason}`);
 });
 
-it("shares Markdown and highlighting with real tool cards without leaking math into the transcript", () => {
+it.each(["en-US", "zh-Hans"])("localizes the %s viewer without altering transcript or tool content", language => {
 	const { document, window } = parseHTML(
 		'<!doctype html><html><head><style id="custom-theme">:root { --accent: red; }</style></head><body><p id="viewer-status"></p><script id="session-data"></script></body></html>',
 	);
-	const text = "$x^2$\n\n```js\nconst transcriptCode = 1;\n```";
+	const text = "Search entries… $x^2$\n\n```js\nconst transcriptCode = 1;\n```";
 	document.getElementById("session-data")!.textContent = Buffer.from(
 		JSON.stringify({
 			header: { type: "session", version: 3, id: "test", timestamp: TIMESTAMP, cwd: "/tmp" },
@@ -111,7 +111,7 @@ it("shares Markdown and highlighting with real tool cards without leaking math i
 			}
 		},
 		customElements: { get: elements.get.bind(elements), define: elements.set.bind(elements) },
-		localStorage: { getItem: () => null, setItem() {} },
+		localStorage: { getItem: (key: string) => (key === "omp.language" ? language : null), setItem() {} },
 		getComputedStyle: (element: HTMLElement) => element.style,
 		// React work is explicit; transcript layout-only timers are irrelevant in this DOM.
 		setImmediate: enqueue,
@@ -125,8 +125,14 @@ it("shares Markdown and highlighting with real tool cards without leaking math i
 	expect(document.getElementById("custom-theme")?.previousElementSibling?.getAttribute("data-omp-export-viewer")).toBe(
 		"",
 	);
+	expect(document.getElementById("tree-search")?.getAttribute("placeholder")).toBe(
+		language === "zh-Hans" ? "搜索条目…" : "Search entries…",
+	);
+	expect(document.getElementById("transcript-tab")?.textContent).toBe(
+		language === "zh-Hans" ? "会话记录" : "Transcript",
+	);
 	const transcript = document.querySelector(".assistant-message");
-	expect(transcript?.textContent).toContain("$x^2$");
+	expect(transcript?.textContent).toContain("Search entries… $x^2$");
 	expect(transcript?.querySelector("math")).toBeNull();
 	expect(transcript?.querySelector(".shared-highlight")?.textContent).toContain("const transcriptCode = 1;");
 
